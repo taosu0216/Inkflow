@@ -1,0 +1,161 @@
+import type { Editor } from '@tiptap/core'
+import {
+  absolutePositionToRelativePosition,
+  relativePositionToAbsolutePosition,
+  ySyncPluginKey,
+} from '@tiptap/y-tiptap'
+import * as Y from 'yjs'
+import { registerAnchors } from '../shell/anchors'
+import { bounds, fromScreen, toScreen, type Point, type View } from './geometry'
+import type { BoardShape } from './model'
+
+function reference(position: Y.RelativePosition) {
+  return btoa(String.fromCharCode(...Y.encodeRelativePosition(position)))
+}
+
+function visible(box: DOMRect, point: Point) {
+  return point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom
+}
+
+export function documentAnchors(editor: Editor, epoch: string) {
+  const view = editor.view
+  const page = view.dom.closest<HTMLElement>('.ink-page')
+  if (!page) return
+  const { changed, dispose } = registerAnchors(page, {
+    capture({ x, y }) {
+      const binding = ySyncPluginKey.getState(editor.state)?.binding
+      const target = document.elementFromPoint(x, y)
+      if (!binding || !target || !page.contains(target)) return
+      if (target.matches('iframe')) {
+        const box = target.getBoundingClientRect()
+        let position = ''
+        editor.state.doc.forEach((node, pos, index) => {
+          if (node.type.name === 'embed' && view.nodeDOM(pos)?.contains(target)) {
+            position = reference(Y.createRelativePositionFromTypeIndex(binding.type, index))
+          }
+        })
+        if (position)
+          return { kind: 'embed', epoch, position, x: (x - box.left) / box.width, y: (y - box.top) / box.height }
+      }
+      const hit = view.posAtCoords({ left: x, top: y })
+      let cursor = hit && editor.state.doc.resolve(hit.pos)
+      // A checkbox, list bullet or page margin doesn't itself have a text position.
+      if (!cursor?.parent.isTextblock) {
+        const box = view.dom.getBoundingClientRect()
+        const line = view.posAtCoords({ left: box.left + box.width / 2, top: y })
+        if (!line) return
+        const block = editor.state.doc.resolve(line.pos)
+        if (!block.parent.isTextblock) return
+        cursor = editor.state.doc.resolve(x < box.left + box.width / 2 ? block.start() : block.end())
+      }
+      let pos = cursor.pos
+      let caret = view.coordsAtPos(pos, -1)
+      // Tiptap attaches a position to the preceding character, even across a soft wrap.
+      if ((!cursor.parentOffset || y > caret.bottom + 10) && pos < cursor.end()) {
+        caret = view.coordsAtPos(++pos, -1)
+      }
+      if (y < caret.top - 10 || y > caret.bottom + 10) return
+      const relative = absolutePositionToRelativePosition(pos, binding.type, binding.mapping)
+      const offset = Math.max(-48, Math.min(48, x - caret.left))
+      if (relative.item || relative.type) return { kind: 'text', epoch, position: reference(relative), offset }
+    },
+    resolve(anchor, reveal) {
+      if (anchor.kind === 'board' || anchor.epoch !== epoch) return null
+      const binding = ySyncPluginKey.getState(editor.state)?.binding
+      if (!binding || editor.isDestroyed) return
+      try {
+        const relative = Y.decodeRelativePosition(Uint8Array.from(atob(anchor.position), (c) => c.charCodeAt(0)))
+        if (!relative.item && !relative.type) return null
+        const absolute = Y.createAbsolutePositionFromRelativePosition(relative, binding.doc)
+        if (!absolute) return null
+        // A deleted character otherwise resolves to the gap beside the surviving text.
+        if (
+          reference(Y.createRelativePositionFromTypeIndex(absolute.type, absolute.index, relative.assoc)) !==
+          anchor.position
+        )
+          return null
+        const pos = relativePositionToAbsolutePosition(binding.doc, binding.type, relative, binding.mapping)
+        if (pos == null || pos < 0 || pos > editor.state.doc.content.size) return null
+        let point: Point
+        if (anchor.kind === 'embed') {
+          const node = view.nodeDOM(pos)
+          const frame = node instanceof Element && node.querySelector('iframe')
+          if (!frame) return null
+          const box = frame.getBoundingClientRect()
+          point = { x: box.left + box.width * anchor.x, y: box.top + box.height * anchor.y }
+        } else {
+          const rect = view.coordsAtPos(pos, -1)
+          point = {
+            x: Math.max(16, Math.min(innerWidth - 16, rect.left + anchor.offset)),
+            y: (rect.top + rect.bottom) / 2,
+          }
+        }
+        const box = page.getBoundingClientRect()
+        if (reveal) {
+          const previous = page.scrollTop
+          page.scrollTop += point.y - box.top - box.height * 0.44
+          point.y -= page.scrollTop - previous
+        }
+        if (visible(box, point)) return point
+      } catch {
+        return null
+      }
+    },
+  })
+  const observer = new ResizeObserver(changed)
+  observer.observe(view.dom)
+  editor.on('transaction', changed)
+  return () => {
+    observer.disconnect()
+    editor.off('transaction', changed)
+    dispose()
+  }
+}
+
+export function boardAnchors(
+  node: HTMLElement,
+  epoch: string,
+  shapes: BoardShape[],
+  view: View,
+  setView: (view: View) => void,
+  area?: { center: Point; top: number; bottom: number },
+) {
+  return registerAnchors(node, {
+    capture(point) {
+      const box = node.getBoundingClientRect()
+      if (!visible(box, point)) return
+      const world = fromScreen({ x: point.x - box.left, y: point.y - box.top }, view)
+      const id = document.elementFromPoint(point.x, point.y)?.closest('[data-shape]')?.getAttribute('data-shape')
+      const shape = shapes.find((s) => s.id === id)
+      // Leave room for the epoch and coordinates within the 500-character comment field.
+      if (!shape || JSON.stringify(shape.id).length > 300) return { kind: 'board', epoch, ...world }
+      const area = bounds([shape])
+      return {
+        kind: 'board',
+        epoch,
+        id: shape.id,
+        x: area.w ? (world.x - area.x) / area.w : 0,
+        y: area.h ? (world.y - area.y) / area.h : 0,
+      }
+    },
+    resolve(anchor, reveal) {
+      if (anchor.kind !== 'board' || anchor.epoch !== epoch) return null
+      let world: Point = anchor
+      if (anchor.id) {
+        const shape = shapes.find((s) => s.id === anchor.id)
+        if (!shape) return null
+        const box = bounds([shape])
+        world = { x: box.x + anchor.x * box.w, y: box.y + anchor.y * box.h }
+      }
+      const box = node.getBoundingClientRect()
+      const local = toScreen(world, view)
+      const point = { x: box.left + local.x, y: box.top + local.y, insets: area }
+      if (reveal) {
+        const { x, y } = area?.center ?? { x: box.width / 2, y: box.height / 2 }
+        setView({ ...view, x: view.x + x - local.x, y: view.y + y - local.y })
+        return { x: box.left + x, y: box.top + y, insets: area }
+      }
+      if (visible(box, point)) return point
+    },
+  }).dispose
+}

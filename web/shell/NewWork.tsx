@@ -1,0 +1,171 @@
+import { useEffect, useRef, useState } from 'react'
+import Document from 'kubai-icons-react/icons/file-text'
+import Shapes from 'kubai-icons-react/icons/shapes'
+import Web from 'kubai-icons-react/icons/globe'
+import Coder from 'kubai-icons-react/icons/file-code'
+import Book from 'kubai-icons-react/icons/book-open'
+import MapIcon from 'kubai-icons-react/icons/map'
+import Coffee from 'kubai-icons-react/icons/coffee'
+import Upload from 'kubai-icons-react/line/icons/upload'
+import Arrow from 'kubai-icons-react/line/icons/arrow-right'
+import Check from 'kubai-icons-react/line/icons/check'
+import { parseProject, type Project } from '../../src/domain'
+import { templates } from '../templates'
+import type { StudioProps } from '../session'
+import { workspaceApi, type WorkspaceInfo } from '../workspace-api'
+import { destinationFor } from './api'
+
+const blank: Project[] = [
+  templates.find(item => item.title === '空白网页')!,
+  { title: '我的应用', kind: 'react', files: {
+    'main.tsx': `import React, { useState } from 'react'
+
+export default function App() {
+  const [count, setCount] = useState(0)
+  return <main>
+    <h1>我的应用</h1>
+    <button onClick={() => setCount(count + 1)}>点击次数 {count}</button>
+  </main>
+}`,
+    'styles.css': 'body { margin: 0; color: #243630; font: 16px system-ui }\nmain { padding: 8% }\nbutton { cursor: pointer; font: inherit; padding: .5em 1em }',
+  } },
+  { title: '我的笔记', kind: 'markdown', files: { 'index.md': '# 我的笔记\n\n写下你的想法。' } },
+]
+
+const labels = { html: '网页', react: 'React', markdown: 'Markdown', document: '文档', board: '白板', bundle: '应用' }
+
+export default function NewWork({ session }: { session: StudioProps }) {
+  const [project, choose] = useState<Project>()
+  const [error, setError] = useState('')
+  const [importing, setImporting] = useState(false)
+  const ticket = useRef(0)
+  const [title, setTitle] = useState('')
+  const [loaded, setLoaded] = useState(false)
+  const [destinations, setDestinations] = useState<WorkspaceInfo>()
+  const [projectId, setProjectId] = useState('')
+  const [destinationError, setDestinationError] = useState(false)
+  const roomId = session.room?.id
+  const hasGrant = session.usingCreationGrant
+  const ready = hasGrant || !!projectId
+
+  useEffect(() => {
+    if (hasGrant || !project || destinations || destinationError) return
+    let active = true
+    workspaceApi<WorkspaceInfo>('session', 'POST', {}).then(info => {
+      if (!active) return
+      const current = destinationFor(roomId, info)
+      setDestinations(info)
+      if (info.workspaces.some(space => (space.role === 'edit' || space.role === 'owner') &&
+        space.projects.some(item => item.id === current))) setProjectId(current)
+    }).catch(() => { if (active) setDestinationError(true) })
+    return () => { active = false }
+  }, [project, roomId, destinations, destinationError, hasGrant])
+
+  function select(candidate: Project, fromFile = false) {
+    ticket.current++
+    choose(candidate)
+    setTitle(candidate.title)
+    setError('')
+    setLoaded(fromFile)
+    setImporting(false)
+  }
+
+  async function native(kind: 'document' | 'board') {
+    const request = ++ticket.current
+    setImporting(true)
+    try {
+      const { createDocument, createBoard } = await import('../native')
+      if (request === ticket.current) select(kind === 'document' ? createDocument() : createBoard())
+    } catch {
+      if (request === ticket.current) {
+        setError('编辑器加载失败，请重试。')
+        setImporting(false)
+      }
+    }
+  }
+
+  async function importFile(source: File) {
+    const request = ++ticket.current
+    setImporting(true)
+    setError('')
+    choose(undefined)
+    try {
+      if (source.size > 5 * 1024 * 1024) throw Error()
+      const candidate = parseProject(JSON.parse(await source.text()))
+      if (request !== ticket.current) return
+      if (candidate?.kind === 'bundle') setError('请打开「空间与项目」，上传完整的 ZIP 作品包。')
+      else if (candidate) select(candidate, true)
+      else setError('草稿缺少必要文件或超出大小限制。')
+    } catch {
+      if (request === ticket.current) setError('无法读取草稿。请选择墨流导出的 JSON 文件。')
+    } finally {
+      if (request === ticket.current) setImporting(false)
+    }
+  }
+
+  if (project) return <form className="if-stack" onSubmit={e => {
+    e.preventDefault()
+    if (title.trim() && ready) void session.create({ ...project, title: title.trim() }, projectId)
+  }}>
+    {loaded && <p>导入后会运行作品中的代码，请确认文件来源可信。</p>}
+    <label className="if-label">作品名称
+      <input className="if-input" autoFocus onFocus={e => e.target.select()} value={title}
+        onChange={e => setTitle(e.target.value)} maxLength={120} aria-label="作品名称" />
+    </label>
+    {!hasGrant && (destinationError ? <div className="if-actions">
+      <p role="alert">无法读取项目，已保留作品内容。</p>
+      <button type="button" className="if-secondary" onClick={() => setDestinationError(false)}>重新读取项目</button>
+    </div> : <label className="if-label">保存到项目
+      <select aria-label="保存到项目" className="if-input" value={projectId} disabled={!destinations || session.busy}
+        onChange={event => setProjectId(event.target.value)}>
+        {!projectId && <option value="" disabled>{destinations ? '请选择可编辑的项目' : '正在读取项目…'}</option>}
+        {destinations?.workspaces.map(space => <optgroup key={space.id} label={space.name}
+          disabled={space.role !== 'owner' && space.role !== 'edit'}>
+          {space.projects.map(item => <option key={item.id} value={item.id}>{space.name} / {item.name}</option>)}
+        </optgroup>)}
+      </select>
+    </label>)}
+    {(session.dirty || session.pending) && <p>请保存当前作品，再新建作品。</p>}
+    <div className="if-actions">
+      <button type="button" className="if-secondary" disabled={session.busy} onClick={() => choose(undefined)}>重新选择</button>
+      {session.dirty ? <button type="button" className="if-primary" onClick={() => void session.save()} disabled={session.busy || session.conflict}>
+        保存当前作品
+      </button> : <button className="if-primary" type="submit" disabled={!ready || !title.trim() || session.busy || session.pending}>
+        {session.busy ? '正在创建…' : '创建并打开'}<Arrow trigger="auto" size={17} />
+      </button>}
+    </div>
+  </form>
+
+  return <div className="if-stack">
+    <div className="if-kinds">
+      <button onClick={() => void native('document')}><Document color="#2b8575" trigger="auto" size={29} />文档</button>
+      <button onClick={() => void native('board')}><Shapes color="#c36b41" trigger="auto" size={29} />白板</button>
+      {blank.map(item => {
+        const Icon = item.kind === 'html' ? Web : item.kind === 'react' ? Coder : Book
+        return <button key={item.kind} onClick={() => select(item)}>
+          <Icon trigger="auto" color={item.kind === 'html' ? '#3374a5' : item.kind === 'react' ? '#5b6eb0' : '#8c7546'} size={29} />
+          {labels[item.kind]}
+        </button>
+      })}
+    </div>
+    <div><h3>使用模板</h3>
+      {templates.filter(t => t !== blank[0]).map(item => {
+        const Icon = item.kind === 'react' ? Coffee : item.kind === 'html' ? MapIcon : Book
+        return <button key={item.title} className="if-row" onClick={() => select(item)}>
+          <Icon color="#347162" trigger="auto" size={22} /><span>{item.title}</span><small>{labels[item.kind]}</small>
+        </button>
+      })}
+    </div>
+    <label className="if-secondary if-upload" data-kubai-trigger>
+      {importing ? <Check trigger="auto" size={16} /> : <Upload trigger="auto" size={16} />}
+      {importing ? '正在读取…' : '导入墨流草稿'}
+      <input aria-label="导入墨流草稿" type="file" accept=".json,application/json"
+        onChange={e => {
+          const source = e.target.files?.[0]
+          if (source) void importFile(source)
+          e.target.value = ''
+        }} />
+    </label>
+    {error && <p role="alert">{error}</p>}
+  </div>
+}

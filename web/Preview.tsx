@@ -1,0 +1,90 @@
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react'
+import {createPortal} from 'react-dom'
+import { manifest, type Project, type Room } from '../src/domain'
+import { compileHtml, prelude } from './preview/prelude'
+import { attachBridge } from './preview/bridge'
+
+export type PreviewProps={project:Project;publishedId?:string;room?:Room}
+type FrameProps=PreviewProps & {html:string; scripts?:boolean; onPage?:(path:string)=>void}
+
+function saveFile(file:File) {
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(file)
+  link.download=file.name
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+
+export function Frame({html,scripts=true,project,publishedId,room,onPage}:FrameProps) {
+  const [destination,show]=useState<URL|File>()
+  const review=useCallback((next:URL|File)=>show(current=>current??next),[])
+  // A data URL has no editor base URI. srcdoc can inherit the editor's location.
+  const url=useMemo(()=>{
+    const doc=project.kind==='bundle'?prelude(scripts,!publishedId,true)+html:html
+    return 'data:text/html;charset=utf-8,'+encodeURIComponent(doc.toWellFormed())
+  },[html,project.kind,publishedId,scripts])
+  const access=manifest(project)
+  const disconnect=useRef<(() => void)|undefined>(undefined)
+  const cleanup=useCallback((frame:HTMLIFrameElement|null)=>{
+    if(!frame) {
+      disconnect.current?.()
+      disconnect.current=undefined
+    }
+  },[])
+  return <><iframe key={JSON.stringify([publishedId,room?.id,access])+url}
+    ref={cleanup} title="作品预览" sandbox={scripts?'allow-scripts allow-forms':''}
+    referrerPolicy="no-referrer" src={url}
+    onLoad={event=>{
+      const frame=event.currentTarget.contentWindow
+      if(frame&&scripts&&!disconnect.current) disconnect.current=attachBridge(frame,access,publishedId,{room,onPage,review})
+    }}
+    style={{display:'block',width:'100%',height:'100%',border:0,background:'white'}}/>
+    {destination&&createPortal(<dialog className="if-ui if-external" aria-label={destination instanceof File?'下载作品生成的文件':'打开外部链接'}
+      ref={node=>{if(node&&!node.open)node.showModal()}}
+      onKeyDown={e=>e.stopPropagation()} onClose={()=>show(undefined)}>
+      {destination instanceof File?<div className="if-stack">
+        <h2>下载作品生成的文件？</h2>
+        <p>{destination.name} · {Math.ceil(destination.size/1024)} KiB</p>
+        <div className="if-actions">
+          <button className="if-secondary" onClick={e=>e.currentTarget.closest('dialog')?.close()}>取消</button>
+          <button className="if-primary" onClick={e=>{
+            e.currentTarget.closest('dialog')?.close()
+            saveFile(destination)
+          }}>确认下载</button>
+        </div>
+      </div>:<div className="if-stack">
+        <h2>前往 {destination.host}？</h2>
+        <p>{destination.href}</p>
+        <div className="if-actions">
+          <button className="if-secondary" onClick={e=>e.currentTarget.closest('dialog')?.close()}>取消</button>
+          <a className="if-primary" target="_blank" rel="noopener noreferrer" href={destination.href}
+            referrerPolicy="no-referrer" onClick={e=>e.currentTarget.closest('dialog')?.close()}>打开网页</a>
+        </div>
+      </div>}
+    </dialog>,document.body)}
+  </>
+}
+
+function renderer(compile:typeof compileHtml,runtime='') {
+  return function Compiled(props:PreviewProps) {
+    const {project,publishedId}=props
+    const result=useMemo(()=>{
+      try { return compile(project,runtime,!publishedId) }
+      catch(error) {return {error:String(error)}}
+    },[project,publishedId])
+    if('error' in result) return <pre role="alert" style={{whiteSpace:'pre-wrap',padding:20}}>{result.error}</pre>
+    return <Frame {...props} {...result}/>
+  }
+}
+
+const Html=renderer(compileHtml)
+const Markdown=lazy(async()=>({default:renderer((await import('./preview/markdown')).compileMarkdown)}))
+const ReactApp=lazy(async()=>{
+  const [compiler,runtime]=await Promise.all([import('./compiler'),import('./preview/runtime.generated.js?raw')])
+  return {default:renderer(compiler.compileProject,runtime.default)}
+})
+
+export function Preview(props:PreviewProps) {
+  const App=props.project.kind==='react'?ReactApp:props.project.kind==='markdown'?Markdown:Html
+  return <Suspense fallback={<p role="status">正在打开作品…</p>}><App {...props}/></Suspense>
+}

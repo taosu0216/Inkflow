@@ -1,0 +1,116 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#153f36;--teal:#166955;--rule:#d1e2d7;--muted:#526e63}
+body{margin:0;color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif;font-variant-numeric:tabular-nums}
+form{border:1px solid var(--rule);border-radius:18px;background:#f6f9f3;overflow:hidden}
+header{overflow:hidden;padding:19px 21px 17px;position:relative;background:#e3eee0;isolation:isolate}
+.caption{font-size:13px;color:#365c4f}
+.summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#finish{font:600 43px/1.15 Georgia,serif;letter-spacing:-1px}
+#balance{display:inline-block;padding:4px 11px;border-radius:20px;font-size:13px;background:var(--teal);color:#fff}
+#balance.late{background:#973f29}
+header svg{position:absolute;height:100%;right:0;top:0;width:206px;z-index:-1}
+main{padding:17px 20px 14px}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+button,input{font:inherit;color:inherit;accent-color:var(--teal);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #c78830;outline-offset:2px}
+nav button{font-size:14px;border:1px solid #bbd1c6;border-radius:9px;background:#fcfefb;min-height:39px;padding:6px 0}
+nav button[aria-pressed=true]{border-color:var(--teal);background:var(--teal);color:white;font-weight:600}
+.settings{display:grid;grid-template-columns:130px 1fr;gap:22px;margin:15px 0 11px;align-items:end}
+label{font-weight:500;font-size:13px;color:var(--muted);display:block}
+label[for=mins]{display:flex;justify-content:space-between}
+#start{min-height:37px;min-width:0;width:100%;background:#fff;padding:4px 6px;border:1px solid #bbd1c6;border-radius:7px;margin-top:4px;font-size:16px}
+#mins{display:block;width:100%;margin:4px 0 0;height:37px}
+#stay{color:var(--ink);font-weight:600}
+#route{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:11px 0 13px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.stop{font-size:13px;text-align:center;display:flex;flex-direction:column;gap:2px;color:var(--muted)}
+.stop+.stop{border-left:1px solid var(--rule)}
+.stop strong{font:600 19px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;color:var(--ink)}
+#math{margin:11px 0 3px;font-size:13px}
+footer{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:12px}
+footer button{white-space:nowrap;background:transparent;padding:6px 2px;border:0;color:var(--teal);font-weight:600;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:470px){header{padding:14px 12px}header svg{width:139px;right:-13px}main{padding:14px 11px 9px}.settings{grid-template-columns:115px 1fr;gap:12px}.summary{gap:8px}#finish{font-size:36px}#balance{font-size:12px;padding:3px 7px}.stop{font-size:12px}.stop strong{font-size:16px}nav button{font-size:13px}}
+@media(max-width:335px){header svg{width:106px;right:-14px}.settings{grid-template-columns:104px 1fr;gap:8px}.stop{font-size:11px}nav button,#math,label{font-size:12px}}
+@media(max-width:295px){header svg{display:none}}
+@media(max-width:245px){.settings{grid-template-columns:1fr}nav button{font-size:11px}#route{grid-template-columns:1fr 1fr;row-gap:9px}}
+</style></head>
+<body>
+<form id="plan" onsubmit="return false">
+<header>
+  <div class="caption">预计散队　/　最晚 08:40</div>
+  <div class="summary" role="status"><output id="finish">08:25</output><span id="balance">余 15 分钟</span></div>
+  <svg viewBox="0 0 210 110" aria-hidden="true" preserveAspectRatio="xMaxYMax meet">
+    <circle cx="126" cy="57" r="40" fill="#f6ce78"/>
+    <path fill="#c6deca" d="M0 110Q33 81 63 82T119 89T210 64V110Z"/>
+    <path fill="#90bbaa" d="M40 110Q68 94 117 97T210 77V110Z"/>
+    <g fill="none" stroke="#366354" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M209 45Q169 79 130 82T54 82M172 69Q190 66 213 69M152 76L173 51"/>
+      <path stroke-width="1.8" d="M106 68L107 82L102 82M114 68L116 81L112 82"/>
+      <path stroke-width="1.6" d="M20 38Q28 38 32 46Q38 41 48 43M55 25Q61 24 65 31Q69 27 76 28"/>
+    </g>
+    <g fill="#457d64">
+      <path d="M177 64Q179 38 196 31Q196 54 177 64M183 65Q199 52 211 57Q204 66 183 65M169 70Q180 74 188 89Q172 88 169 70M164 63Q149 51 164 39Q170 49 164 63M64 82Q49 86 42 77Q56 71 64 82"/>
+    </g>
+    <path fill="#1b433b" d="M95 42L80 46L96 49Q92 66 106 72Q119 78 134 60L158 50L138 51L153 41L124 49Q119 45 117 39C109 29 97 34 95 42Z"/>
+    <path fill="#fcf6de" d="M99 48Q101 57 108 57Q111 67 121 69C100 81 94 60 99 48Z"/>
+    <path fill="#629180" d="M107 55Q115 45 137 53Q121 64 107 55Z"/>
+    <path d="M117 54L132 54" stroke="#d4e7c9" stroke-width="2"/>
+    <circle cx="102" cy="41" r="3.3" fill="#fff4d0"/><circle cx="102" cy="41" r="1.9" fill="#102e27"/>
+  </svg>
+</header>
+<main>
+  <nav aria-label="选择路线">
+    <button type="button" id="hill" aria-pressed="true">主线 · 榉树坡</button>
+    <button type="button" id="bridge" aria-pressed="false">备选 · 石桥南</button>
+  </nav>
+  <div class="settings">
+    <div><label for="start">A 点出发</label><input type="time" id="start" value="06:50" required></div>
+    <div><label for="mins">每站停留 <output id="stay">15 分钟</output></label><input type="range" id="mins" min="5" max="30" value="15" step="1"></div>
+  </div>
+  <div id="route" aria-label="各站到达时间"></div>
+  <p id="math"></p>
+  <footer><span>试算只在本页生效。</span><button type="button" id="restorePlan">恢复原计划</button></footer>
+</main>
+</form>
+<script>
+const byId = id => document.getElementById(id)
+const start=byId('start'),mins=byId('mins'),balance=byId('balance')
+const two=n=>String(n).padStart(2,'0')
+const clock=m=>(m>=1440?'次日 ':'')+two(Math.floor(m/60)%24)+':'+two(m%60)
+let alt=false
+function update(){
+  byId('hill').setAttribute('aria-pressed',String(!alt))
+  byId('bridge').setAttribute('aria-pressed',String(alt))
+  const stay=Number(mins.value)
+  byId('stay').textContent=stay+' 分钟'
+  if(!start.value){
+    byId('finish').textContent='--:--'
+    balance.textContent='请填出发时间'
+    balance.classList.add('late')
+    byId('route').replaceChildren()
+    byId('math').textContent=''
+    return
+  }
+  const [hour,minute]=start.value.split(':').map(Number)
+  const a=hour*60+minute,b=a+12,mid=b+stay+(alt?10:16),d=mid+stay+(alt?8:12),end=d+stay+10,left=520-end
+  byId('finish').textContent=clock(end)
+  balance.textContent=left===0?'准点散队':(left>0?'余 ':'超 ')+Math.abs(left)+' 分钟'
+  balance.classList.toggle('late',left<0)
+  const stops=[['A 出发',a],['B 芦沟弯',b],[alt?'E 石桥南':'C 榉树坡',mid],['D 鱼鳞亭',d]]
+  byId('route').replaceChildren(...stops.map(([label,time])=>{
+    const stop=document.createElement('div'),v=document.createElement('strong')
+    stop.className='stop'
+    v.textContent=clock(time)
+    stop.append(label,v)
+    return stop
+  }))
+  byId('math').textContent='步行 '+(alt?30:40)+' + 观鸟 '+(stay*3)+' + 核对 10 = '+(end-a)+' 分钟'
+}
+byId('hill').onclick=()=>{alt=false;update()}
+byId('bridge').onclick=()=>{alt=true;update()}
+byId('restorePlan').onclick=()=>{byId('plan').reset();alt=false;update()}
+start.oninput=mins.oninput=update
+update()
+</script>
+</body></html>

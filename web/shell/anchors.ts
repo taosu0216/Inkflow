@@ -1,0 +1,96 @@
+import type { Point } from './geometry'
+import { anchorPoint } from './geometry'
+
+export type ContentAnchor = { epoch: string } & (
+  | { kind: 'text'; position: string; offset: number }
+  | ({ kind: 'embed'; position: string } & Point)
+  | ({ kind: 'board'; id?: string } & Point)
+)
+export type Marker = Point & { insets?: { top: number; bottom: number } }
+export type AnchorHost = {
+  capture(point: Point): ContentAnchor | undefined
+  // Missing content is different from a marker that is simply scrolled out of view.
+  resolve(anchor: ContentAnchor, reveal: boolean): Marker | null | undefined
+}
+
+const prefix = 'ink:1:'
+const surfaces = new WeakMap<Element, AnchorHost>()
+const eventName = 'inkflow:marker-layout'
+
+export function registerAnchors(node: Element, target: AnchorHost) {
+  const root = node.closest('.if-surface')
+  const changed = () => root?.dispatchEvent(new Event(eventName))
+  if (root) {
+    surfaces.set(root, target)
+    changed()
+  }
+  return {
+    changed,
+    dispose() {
+      if (root && surfaces.get(root) === target) {
+        surfaces.delete(root)
+        changed()
+      }
+    },
+  }
+}
+
+export function parseAnchor(value?: string): ContentAnchor | undefined {
+  if (!value?.startsWith(prefix) || value.length > 500) return
+  try {
+    const a = JSON.parse(value.slice(prefix.length))
+    if (typeof a?.epoch !== 'string' || !/^[\w-]{0,64}$/.test(a.epoch)) return
+    if (a.kind === 'text') {
+      if (!Number.isFinite(a.offset) || Math.abs(a.offset) > 48) return
+    } else if (!Number.isFinite(a.x) || !Number.isFinite(a.y)) return
+    if (a.kind === 'board') {
+      if (
+        (a.id === undefined || (typeof a.id === 'string' && !!a.id)) &&
+        Math.abs(a.x) <= 1e8 &&
+        Math.abs(a.y) <= 1e8
+      )
+        return a
+    } else if (a.kind === 'text' || (a.kind === 'embed' && a.x >= 0 && a.x <= 1 && a.y >= 0 && a.y <= 1)) {
+      if (typeof a.position === 'string' && /^[A-Za-z0-9+/]{1,120}={0,2}$/.test(a.position)) return a
+    }
+  } catch {
+    /* Plain text supplied by a client remains a quote. */
+  }
+}
+
+export function captureAnchor(root: Element | null, point: Point) {
+  const anchor = root && surfaces.get(root)?.capture(point)
+  if (anchor) {
+    const encoded = prefix + JSON.stringify(anchor)
+    if (parseAnchor(encoded)) return encoded
+  }
+  return 'view:' + ((point.x * 100) / innerWidth).toFixed(2) + ',' + ((point.y * 100) / innerHeight).toFixed(2)
+}
+
+export function resolveAnchor(root: Element, value: string, reveal = false): Marker | null | undefined {
+  const view = anchorPoint(value)
+  if (view) return { x: (innerWidth * view.x) / 100, y: (innerHeight * view.y) / 100 }
+  const anchor = parseAnchor(value)
+  if (anchor) return surfaces.get(root)?.resolve(anchor, reveal)
+}
+
+export function observeAnchors(root: Element, update: () => void) {
+  let frame = 0
+  const refresh = () => {
+    if (frame) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      update()
+    })
+  }
+  root.addEventListener(eventName, refresh)
+  root.addEventListener('scroll', refresh, true)
+  window.addEventListener('resize', refresh)
+  update()
+  return () => {
+    cancelAnimationFrame(frame)
+    root.removeEventListener(eventName, refresh)
+    root.removeEventListener('scroll', refresh, true)
+    window.removeEventListener('resize', refresh)
+  }
+}

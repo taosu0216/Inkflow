@@ -1,0 +1,181 @@
+import { RequestError } from '../src/errors.ts'
+export { RequestError }
+import type { Project, Snapshot, Room } from '../src/domain.ts'
+import type { NativeEdit } from '../src/native.ts'
+import type { RoomComment, HistoryEntry } from '../src/room/types.ts'
+import type { RoomSummary, Access } from '../src/platform.ts'
+export type { Room }
+export type ConnectionInfo={
+  id:string;name:string;method:string;description:string;workspace:string|null
+  owned:boolean;inputs:Record<string,string[]|string>;fields:string[]
+}
+export type Audience='team'|'personal'|'public'
+export type Discovery = {
+  version: 1
+  limits: Record<string, unknown>
+  connections: Array<{ name:string; description:string; inputs: Record<string,string[]|string> }>
+  guide:string
+  module:string
+  declarations:string
+  schema:string
+  mcp:string|null
+  server:boolean
+  bundles:{files:number;bytes:number;compressed:number}|null
+}
+
+function apiError(status:number,creating:boolean) {
+  const denied=status===401 || status===403
+  const message = denied && creating ? '无法保存到这个项目。请切换项目或检查创建权限。'
+    : denied ? '协作链接无效，请向作者索取完整的邀请链接。'
+    : status===404 ? '找不到作品。请检查链接，或确认作者已经发布。'
+    : status===409 ? '其他人保存了新版本。请保留本地更改并读取最新草稿。'
+    : status===422 ? '作品包含此接口无法保留的内容。请打开原作品编辑，或用原始项目文件保存。'
+    : status===400 || status===413 ? '请检查入口、权限声明和文件大小。作品最多 32 个文件，合计 96 KiB。'
+    : '请求失败，请稍后重试。'
+  return new RequestError(status,message)
+}
+
+function validId(id:string) {
+  if(typeof id!=='string'||!/^[A-Za-z0-9_-]+$/.test(id)) throw new RequestError(400,'作品编号无效。')
+  return id
+}
+
+/** Publishing never saves local changes. An explicit room grant takes priority over workspace access. */
+export class InkflowClient {
+  readonly origin:string
+  readonly #workspace?:string
+  constructor(origin:string,workspaceToken?:string) {
+    const url=URL.parse(origin)
+    const loopback=url && ['localhost','127.0.0.1','[::1]'].includes(url.hostname)
+    if(!url || url.pathname!=='/' || url.search || url.hash || url.username || url.password ||
+      !(url.protocol==='https:' || (loopback && url.protocol==='http:'))) {
+      throw new RequestError(400,'请提供 HTTPS 服务地址。本机调试可用 http://localhost 或 http://127.0.0.1。')
+    }
+    this.origin=url.origin
+    if(workspaceToken&&!/^ink_[\w-]{43}$/.test(workspaceToken)) throw new RequestError(400,'请使用空间内生成的 Agent 凭证。')
+    this.#workspace=workspaceToken
+  }
+
+  private async request<T>(path:string, key?:string, method='GET', data?:unknown):Promise<T> {
+    const headers = new Headers()
+    const token=key||(!path.startsWith('/api/p/')&&path!=='/api/sdk'?this.#workspace:undefined)
+    if(token) headers.set('Authorization','Bearer '+token)
+    if(data) headers.set('Content-Type','application/json')
+    const response=await fetch(this.origin+path, {
+      headers,method,body:JSON.stringify(data),cache:'no-store',credentials:'same-origin',
+      redirect:'error',signal:AbortSignal.timeout(15000),
+    })
+    if(!response.ok) {
+      if((path.endsWith('/composition')||path.startsWith('/api/compose'))&&[400,413].includes(response.status)){
+        throw new RequestError(response.status,response.status===413?'内容超出容量。请拆分改动或缩小文档。'
+          :'请检查文档段落、白板图形与引用，或重新读取作品后核对修改位置。')
+      }
+      throw apiError(response.status,path.split('?')[0]==='/api/rooms')
+    }
+    return response.json() as Promise<T>
+  }
+
+  discover(){return this.request<Discovery>('/api/sdk')}
+  connections(workspace?:string){
+    return this.request<{connections:ConnectionInfo[]}>('/api/connections'+(workspace?'?workspace='+validId(workspace):''))
+  }
+  links(room:Room){
+    return this.request<{links:{connection:string;name:string;audience:Audience}[]}>('/api/rooms/'+validId(room.id)+'/links',room.key)
+  }
+  /** Workspace tokens may link team operations. A public grant requires its owner's browser session. */
+  link(room:Room,connection:string,audience:Audience='team'){
+    return this.request<{name:string;audience:Audience}>('/api/rooms/'+validId(room.id)+'/links',room.key,'POST',
+      {connection:validId(connection),audience})
+  }
+  unlink(room:Room,connection:string){
+    return this.request<{revoked:boolean}>('/api/rooms/'+validId(room.id)+'/links/'+validId(connection),room.key,'DELETE')
+  }
+  /** Binary transport for uploadBundle and downloadBundle. A public download never sends credentials. */
+  async transferBundle(path:string,key?:string,data?:Uint8Array) {
+    const url=new URL(path,this.origin)
+    if(url.origin!==this.origin||!/^\/api\/(?:bundles|(?:p|rooms)\/[\w-]+\/bundle)$/.test(url.pathname))
+      throw new RequestError(400,'请检查作品包地址。')
+    const published=url.pathname.startsWith('/api/p/')
+    const headers=new Headers()
+    const grant=key||this.#workspace
+    if(!published&&grant) headers.set('Authorization','Bearer '+grant)
+    if(data) headers.set('Content-Type','application/zip')
+    return fetch(url.href,{
+      method:data?(url.pathname==='/api/bundles'?'POST':'PUT'):'GET', headers,
+      redirect:'error',cache:'no-store',credentials:published?'omit':'same-origin',
+      signal:AbortSignal.timeout(45000),body:data as Uint8Array<ArrayBuffer>|undefined,
+    })
+  }
+  create(project:Project, creationKey?:string,projectId?:string) {
+    return this.request<Room & {revision:number}>('/api/rooms'+(projectId?'?project='+validId(projectId):''),creationKey,'POST',project)
+  }
+  rooms(projectId?:string) {
+    return this.request<{rooms:RoomSummary[]}>('/api/rooms'+(projectId?'?project='+validId(projectId):''))
+  }
+  /** Set a 20-minute, single-room cookie in an isolated browser context. The page URL contains no credential. */
+  async preparePreview(room:Room,request:{post(url:string,options:{headers:Record<string,string>;maxRedirects:number}):Promise<{ok():boolean;status():number}>}) {
+    if(!this.#workspace)throw new RequestError(403,'请使用空间的 Agent 凭证。')
+    const id=validId(room.id)
+    const response=await request.post(this.origin+'/api/rooms/'+id+'/browser',{
+      headers:{Authorization:'Bearer '+this.#workspace},maxRedirects:0,
+    })
+    if(!response.ok()) throw apiError(response.status(),false)
+    return this.origin+'/room/'+id
+  }
+  compose(composition:unknown,projectId?:string) {
+    return this.request<Room & {revision:number}>('/api/compose'+(projectId?'?project='+validId(projectId):''),undefined,'POST',composition)
+  }
+  composition(room:Room) {
+    return this.request<{revision:number;composition:unknown}>('/api/rooms/'+validId(room.id)+'/composition',room.key)
+  }
+  replaceComposition(room:Room,composition:unknown,revision:number){
+    return this.request<{revision:number}>('/api/rooms/'+validId(room.id)+'/composition',room.key,'PUT',{revision,composition})
+  }
+  /** Apply one revision of changes to a live document or board without restarting other editors. */
+  patchComposition(room:Room,changes:readonly NativeEdit[],revision:number){
+    return this.request<{revision:number}>('/api/rooms/'+validId(room.id)+'/composition',room.key,'PATCH',{revision,changes})
+  }
+  read(room:Room){return this.request<Snapshot>('/api/rooms/'+validId(room.id),room.key)}
+  readWithAccess(room:Room){
+    return this.request<Snapshot & {access:'edit'|'comment'|'read';canInvite:boolean}>('/api/rooms/'+validId(room.id)+'?access=1',room.key)
+  }
+  save(room:Room,draft:Project,revision:number){
+    return this.request<{revision:number}>('/api/rooms/'+validId(room.id),room.key,'PUT',{revision,draft})
+  }
+  publish(room:Room,revision:number){
+    return this.request<{revision:number}>('/api/rooms/'+validId(room.id)+'/publish',room.key,'POST',{revision})
+  }
+  unpublish(room:Room,revision:number) {
+    return this.request<{revision:number}>('/api/rooms/'+validId(room.id)+'/unpublish',room.key,'POST',{revision})
+  }
+  history(room:Room){return this.request<HistoryEntry[]>('/api/rooms/'+validId(room.id)+'/history',room.key)}
+  renameVersion(room:Room,revision:number,label:string,expected=''){
+    return this.request<{revision:number;label:string}>('/api/rooms/'+validId(room.id)+'/history/'+Number(revision),
+      room.key,'PATCH',{label,expected})
+  }
+  version(room:Room,revision:number){return this.request<Project>('/api/rooms/'+validId(room.id)+'/history/'+Number(revision),room.key)}
+  restore(room:Room,from:number,revision:number){
+    return this.request<Snapshot>('/api/rooms/'+validId(room.id)+'/restore',room.key,'POST',{from,revision})
+  }
+  comments(room:Room){
+    return this.request<RoomComment[]>('/api/rooms/'+validId(room.id)+'/comments',room.key)
+  }
+  comment(room:Room,text:string,details:{parentId?:string;author?:string;anchor?:string}={}){
+    return this.request<RoomComment>('/api/rooms/'+validId(room.id)+'/comments',room.key,'POST',{...details,text})
+  }
+  resolve(room:Room,id:string,resolved=true){
+    return this.request<RoomComment>('/api/rooms/'+validId(room.id)+'/comments/'+validId(id),room.key,'PATCH',{resolved})
+  }
+  grant(room:Room,access:Access='comment'){
+    return this.request<Room & {access:Access;inviteId:string}>('/api/rooms/'+validId(room.id)+'/invite',room.key,'POST',{access})
+  }
+  invites(room:Room) {
+    return this.request<{inviteId:string;access:Access;createdAt:string}[]>('/api/rooms/'+validId(room.id)+'/invite',room.key)
+  }
+  revoke(room:Room,inviteId:string) {
+    return this.request<{revoked:true}>('/api/rooms/'+validId(room.id)+'/invite/'+validId(inviteId),room.key,'DELETE')
+  }
+  loadPublished(id:string){return this.request<Project>('/api/p/'+validId(id))}
+  inviteUrl(room:Room){return this.origin+'/room/'+validId(room.id)+(room.key?'#edit='+encodeURIComponent(room.key):'')}
+  publicUrl(id:string){return this.origin+'/p/'+validId(id)}
+}

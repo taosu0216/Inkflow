@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "inkflow-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none" },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "ArtifactRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ArtifactRoom"] }],
+  "d1_databases": [{ "binding": "DB", "database_name": "inkflow-local", "database_id": "local" }],
+  "r2_buckets": [{ "binding": "BUNDLES", "bucket_name": "inkflow-local" }],
+  "worker_loaders": [{ "binding": "LOADER" }]
+}

@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Inkflow permissions",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-zA-Z0-9._-]{0,63}$",
+      "not": {
+        "enum": [
+          "constructor",
+          "__defineGetter__",
+          "__defineSetter__",
+          "hasOwnProperty",
+          "__lookupGetter__",
+          "__lookupSetter__",
+          "isPrototypeOf",
+          "propertyIsEnumerable",
+          "toString",
+          "valueOf",
+          "__proto__",
+          "toLocaleString"
+        ]
+      }
+    },
+    "names": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/name"
+      }
+    }
+  },
+  "properties": {
+    "collections": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": {
+        "enum": [
+          "private",
+          "public",
+          "shared",
+          "server"
+        ]
+      },
+      "description": "Private per browser, public entries per contributor, shared keys, or server-only."
+    },
+    "connections": {
+      "$ref": "#/$defs/names",
+      "description": "Browser and server operations. Together with serverConnections, up to 16 distinct names."
+    },
+    "serverConnections": {
+      "$ref": "#/$defs/names",
+      "description": "Server-only operations. The same name may not also appear in connections."
+    }
+  }
+}

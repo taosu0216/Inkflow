@@ -1,0 +1,97 @@
+import { indexRoom } from './account'
+import { forbidden, json, missing } from './http'
+import { accessFor, authorization, bearer, currentProject, editable, type Identity } from './identity'
+import type { Metadata } from './platform'
+import type { Services, RequestScope } from './services'
+import type { Project } from './domain'
+
+function roomHeaders(req:Request) {
+  const headers=new Headers()
+  for(const name of ['Authorization','Upgrade','Sec-WebSocket-Protocol','Mcp-Session-Id','MCP-Protocol-Version',
+    'Last-Event-ID','Accept','Content-Type']) {
+    const value=req.headers.get(name)
+    if(value) headers.set(name,value)
+  }
+  return headers
+}
+
+export async function scopeFor(req:Request,services:Services,user:Identity|null,id:string,reader:boolean):Promise<RequestScope> {
+  const headers=roomHeaders(req)
+  const key=bearer(req)
+  const invite=key&&!key.startsWith('ink_')||headers.get('Sec-WebSocket-Protocol')?.includes('edit.')
+  if(reader||!invite) headers.delete('Authorization')
+  if(!reader&&user&&services.db) {
+    const member=invite?null:await authorization(services.db,user,'room',id)
+    if(member) headers.set('x-inkflow-access',accessFor(member.role))
+    if(member?.role==='owner'&&!user.scope) headers.set('x-inkflow-invite','1')
+    headers.set('x-inkflow-user',user.id+':'+user.pass)
+    if(member&&user.expires) headers.set('x-inkflow-expires',String(user.expires))
+    headers.set('x-inkflow-actor',encodeURIComponent(user.name))
+  }
+  const meta=async()=>{
+    const trusted=new Headers(headers)
+    trusted.set('x-inkflow-internal','1')
+    trusted.delete('Upgrade')
+    const response=await services.rooms.dispatch(id,'meta',new Request(new URL('/api/rooms/'+id+'/meta',req.url),{headers:trusted}))
+    return response.ok?response.json() as Promise<Metadata>:null
+  }
+  return {req,services,user,id,reader,headers,meta}
+}
+
+export async function disconnect(services:Services,workspace:string,userId:string) {
+  if(!services.db) return
+  const ids=await services.db.all<{id:string}>('SELECT a.id FROM artifacts a JOIN projects p ON a.project=p.id WHERE p.workspace=?',workspace)
+  // Keep the number of simultaneous Durable Object requests bounded.
+  for(let start=0;start<ids.length;start+=5) {
+    await Promise.all(ids.slice(start,start+5).map(({id})=>services.rooms.dispatch(id,'disconnect',
+      new Request('https://rooms.invalid/api/rooms/'+id+'/disconnect',{
+        headers:{'x-inkflow-internal':'1'},method:'POST',body:JSON.stringify({userId}),
+      }))))
+  }
+}
+
+export async function creation(req:Request,services:Services,user:Identity|null) {
+  const key=bearer(req)
+  if(services.creationKey&&key===services.creationKey) return {projectId:null,user:null}
+  if(!services.db||!user||key&&!key.startsWith('ink_')) return null
+  const target=await currentProject(services.db,user,new URL(req.url).searchParams.get('project'))
+  return target&&editable(target.role)?{projectId:target.projectId,user}:null
+}
+
+export async function makeRoom(req:Request,services:Services,permit:NonNullable<Awaited<ReturnType<typeof creation>>>,
+  id:string,project:unknown) {
+  const headers=new Headers({'Content-Type':'application/json','x-inkflow-room':id})
+  if(permit.projectId) headers.set('x-inkflow-project',permit.projectId)
+  if(permit.user) headers.set('x-inkflow-actor',encodeURIComponent(permit.user.name))
+  const create=new Request(new URL('/api/rooms',req.url),{method:'POST',body:JSON.stringify(project),headers})
+  const response=await services.rooms.dispatch(id,'create',create)
+  if(!response.ok||!permit.projectId||!services.db) return response
+  const {title,kind}=project as Project
+  await indexRoom(services.db,{id,title,kind,projectId:permit.projectId,updatedAt:new Date().toISOString(),revision:1,publishedRevision:null})
+  // Members authenticate with their own session. An editor cannot keep a permanent room key after removal.
+  return json({id,key:'',revision:1},201)
+}
+
+export async function forward(scope:RequestScope,op:string,body?:Uint8Array|null) {
+  const {req,services,id,headers}=scope
+  const init:RequestInit={method:req.method,headers}
+  if(body?.length) init.body=body as Uint8Array<ArrayBuffer>
+  const response=await services.rooms.dispatch(id,op,new Request(req.url,init))
+  if(response.ok&&services.db&&!scope.reader&&
+    (op==='save'||op==='publish'||op==='restore'||op==='unpublish')) {
+    const state=await scope.meta()
+    if(state&&state.projectId!==id) await indexRoom(services.db,state)
+  }
+  return response
+}
+
+export async function clone(scope:RequestScope,copyBundle:(scope:RequestScope,draft:Project)=>Promise<Response>) {
+  const {req,services,user,id,headers}=scope
+  const destination=await creation(req,services,user)
+  if(!destination) return forbidden()
+  const data=await services.rooms.dispatch(id,'read',new Request(new URL('/api/rooms/'+id,req.url),{headers}))
+  if(!data.ok) return missing()
+  const {draft}=await data.json() as {draft:Project}
+  if(draft.kind==='bundle') return copyBundle(scope,draft)
+  return makeRoom(req,services,destination,crypto.randomUUID(),{...draft,title:draft.title.slice(0,114)+' · 副本'})
+}

@@ -1,0 +1,246 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import Message from 'kubai-icons-react/icons/message-circle'
+import History from 'kubai-icons-react/icons/history'
+import MembersIcon from 'kubai-icons-react/icons/user-group'
+import ShareIcon from 'kubai-icons-react/icons/share'
+import Folder from 'kubai-icons-react/icons/folder-open'
+import Code from 'kubai-icons-react/icons/code'
+import Present from 'kubai-icons-react/icons/presentation'
+import Settings from 'kubai-icons-react/icons/settings'
+import Plus from 'kubai-icons-react/line/icons/plus'
+import Chevron from 'kubai-icons-react/line/icons/chevron-right'
+import Arrow from 'kubai-icons-react/line/icons/arrow-up-right'
+import Save from 'kubai-icons-react/line/icons/save'
+import Download from 'kubai-icons-react/line/icons/download'
+import Reset from 'kubai-icons-react/line/icons/rotate-ccw'
+import Phone from 'kubai-icons-react/line/icons/smartphone'
+import Desktop from 'kubai-icons-react/line/icons/monitor'
+import Close from 'kubai-icons-react/line/icons/x'
+import Pencil from 'kubai-icons-react/line/icons/pencil'
+import type { StudioProps } from './session'
+import type { Project } from '../src/domain'
+import { Surface } from './shell/Surface'
+import Dock from './shell/Dock'
+import { downloadProject } from './shell/api'
+import { Members, Publish, Share } from './shell/Publication'
+
+const NewWork = lazy(() => import('./shell/NewWork'))
+const Comments = lazy(() => import('./shell/Comments'))
+const Versions = lazy(() => import('./shell/Versions'))
+const Source = lazy(() => import('./shell/Source'))
+const WorkspacePanel = lazy(() => import('./WorkspacePanel'))
+
+const panels = {
+  menu: '墨流', comments: '评论', versions: '版本', members: '成员', share: '分享',
+  create: '新建作品', workspace: '空间与项目', settings: '作品设置', publish: '发布作品', reload: '读取最新版本',
+}
+type Panel = keyof typeof panels
+
+const shortcuts = [
+  ['comments', Message, '#178269'], ['versions', History, '#3875a5'],
+  ['members', MembersIcon, '#b46835'], ['share', ShareIcon, '#7067a3'],
+] as const
+
+function Rename({ session, close }: { session: StudioProps; close: () => void }) {
+  const [original] = useState(session.draft.title)
+  const [name, setName] = useState(session.draft.title)
+  const renamed = original !== session.draft.title
+  return <form className="if-stack" onSubmit={async e => {
+    e.preventDefault()
+    if (renamed || !name.trim() || session.busy) return
+    session.change({ ...session.draft, title: name.trim() })
+    if (session.room) await session.save()
+    close()
+  }}>
+    <label className="if-label">作品名称
+      <input className="if-input" aria-label="作品名称" maxLength={120} value={name}
+        onFocus={e => e.target.select()} onChange={e => setName(e.target.value)} />
+    </label>
+    {renamed && !session.dirty && <p role="alert">作品名称已改为「{session.draft.title}」。请重新打开设置，核对名称。</p>}
+    <button className="if-secondary" disabled={renamed || session.busy || session.pending || session.conflict || !name.trim() || name.trim() === session.draft.title}>
+      <Pencil trigger="auto" size={16} />修改名称
+    </button>
+  </form>
+}
+
+export default function Studio(session: StudioProps) {
+  const { room, draft, dirty, busy, pending, connected, error, conflict, revision, access, peers, commentsTick } = session
+  const [panel, open] = useState<Panel>()
+  const [editing, edit] = useState(false)
+  const [phone, togglePhone] = useState(false)
+  const [presenting, present] = useState(false)
+  const [refresh, refreshPreview] = useState(0)
+  const [preview, render] = useState(draft)
+  const [seen, markSeen] = useState(0)
+  const [picking, pick] = useState(false)
+  const editable = access === 'edit'
+  const native = draft.kind === 'document' || draft.kind === 'board'
+  const nativeDraft = useRef<(() => Project) | null>(null)
+  const download = () => downloadProject(nativeDraft.current?.() ?? draft)
+  const sourceAvailable = editable && !native && draft.kind !== 'bundle'
+  const blocked = busy || conflict || pending
+  const unread = commentsTick > seen
+  const status = conflict ? '有新版本' : busy || pending ? '保存中…' : dirty ? '有未保存的更改'
+    : !room ? '本地草稿' : access === 'read' ? '仅查看' : access === 'comment' ? '可评论' : '已保存'
+
+  // Keep running previews alive while typing and while opening review panels.
+  useEffect(() => {
+    if (native) return
+    if (!editing) { render(draft); return }
+    const timer = setTimeout(() => render(draft), 320)
+    return () => clearTimeout(timer)
+  }, [draft, editing, native])
+
+  useEffect(() => {
+    if (panel === 'comments') markSeen(commentsTick)
+  }, [panel, commentsTick])
+
+  function close() {
+    open(undefined)
+    pick(false)
+  }
+
+  function startPresentation() {
+    close()
+    edit(false)
+    present(true)
+    void document.documentElement.requestFullscreen?.().catch(() => {})
+  }
+  function exitPresentation() {
+    present(false)
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+  }
+
+  useEffect(() => {
+    if (!presenting) return
+    window.addEventListener('inkflow:exit-presentation', exitPresentation)
+    return () => window.removeEventListener('inkflow:exit-presentation', exitPresentation)
+  }, [presenting])
+
+  useEffect(() => {
+    const changed = () => { if (!document.fullscreenElement) present(false) }
+    document.addEventListener('fullscreenchange', changed)
+    return () => document.removeEventListener('fullscreenchange', changed)
+  }, [])
+
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && editable) {
+        event.preventDefault()
+        if (!blocked && !panel) void session.save()
+      }
+      if (event.key === 'Escape') {
+        if (picking) pick(false)
+        else if (presenting) exitPresentation()
+        else if (panel) close()
+        else if (editing) edit(false)
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [blocked, panel, session.save, editing, picking, presenting, editable])
+
+  function content() {
+    switch (panel) {
+      case 'menu': return <div className="if-menu">
+        <div className="if-summary">
+          <button className="if-name" title={editable ? '修改作品名称' : draft.title}
+            disabled={!editable} onClick={() => open('settings')}>
+            <span>{draft.title}</span>{editable && <Pencil trigger="auto" size={15} />}
+          </button>
+          <div className="if-inline">
+            <small>{status}</small>
+            {room && <small>版本 {revision}</small>}
+            {room && <button className="if-online" onClick={() => open('members')}>
+              <i data-online={connected} />{connected ? peers + ' 人在线' : '连接中…'}
+            </button>}
+          </div>
+        </div>
+        <div className="if-shortcuts">
+          {shortcuts.map(([name, Icon, color]) => name === 'versions' && !editable ? null :
+            <button key={name} onClick={() => open(name)}>
+              <Icon trigger="auto" color={color} size={27} />
+              {panels[name]}{name === 'comments' && unread && <i className="if-badge" />}
+            </button>)}
+        </div>
+        <div className="if-group">
+          <button className="if-row" onClick={() => open('workspace')}>
+            <Folder trigger="auto" color="#9b6b33" size={21} /><span>空间与项目</span><Chevron trigger="auto" size={15} />
+          </button>
+          {sourceAvailable && <button className="if-row" onClick={() => { edit(!editing); close() }}>
+            <Code trigger="auto" color="#516c82" size={21} /><span>{editing ? '关闭源码' : '编辑源码'}</span>
+          </button>}
+          <button className="if-row" disabled={pending} onClick={startPresentation}>
+            <Present trigger="auto" color="#26715f" size={21} /><span>演示</span>
+          </button>
+          <button className="if-row" onClick={() => open('settings')}>
+            <Settings trigger="auto" color="#65716c" size={21} /><span>设置</span><Chevron trigger="auto" size={15} />
+          </button>
+        </div>
+        {editable && (!room || dirty || error) && <button className="if-secondary" onClick={() => void session.save()} disabled={blocked}>
+          <Save trigger="auto" size={17} />{room ? '保存草稿' : '保存到我的空间'}
+        </button>}
+        <div className="if-actions">
+          <button className="if-secondary" onClick={() => open('create')}><Plus trigger="auto" size={16} />新建作品</button>
+          {editable && <button className="if-primary" onClick={() => open('publish')} disabled={blocked}>
+            {session.publishedUrl ? '更新发布' : '发布'}<Arrow trigger="auto" size={17} />
+          </button>}
+        </div>
+      </div>
+      case 'create': return <NewWork session={session} />
+      case 'workspace': return <WorkspacePanel room={editable ? room : undefined} project={draft} change={session.change} close={close} />
+      case 'members': return <Members session={session} />
+      case 'share': return <Share session={session} publish={() => open('publish')} members={() => open('members')} />
+      case 'publish': return editable && <Publish session={session} done={() => open('share')} />
+      case 'comments': return <Comments session={session} picking={picking} pick={pick} />
+      case 'versions': return editable && <Versions session={session} close={close} />
+      case 'settings': return <div className="if-stack">
+        {editable && <Rename session={session} close={() => open('menu')} />}
+        {!native && <div className="if-group">
+          <button className="if-row" onClick={() => { togglePhone(!phone); close() }}>
+            {phone ? <Desktop trigger="auto" size={18} /> : <Phone trigger="auto" size={18} />}
+            <span>{phone ? '恢复全宽' : '预览手机尺寸'}</span>
+          </button>
+          <button className="if-row" onClick={() => { refreshPreview(n => n + 1); close() }}>
+            <Reset trigger="auto" size={18} /><span>重新载入预览</span>
+          </button>
+        </div>}
+        {editable && draft.kind !== 'bundle' && <button className="if-secondary" onClick={download}>
+          <Download trigger="auto" size={17} />下载草稿
+        </button>}
+      </div>
+      case 'reload': return <div className="if-stack">
+        <p>读取新版本会替换未保存的更改。可以下载当前草稿留作副本。</p>
+        <button className="if-secondary" onClick={download}><Download trigger="auto" size={17} />下载当前草稿</button>
+        <button className="if-primary" onClick={() => { session.reload(); close() }}>放弃更改并读取</button>
+      </div>
+    }
+  }
+
+  const readOnly = !editable || presenting
+  return <div className="if-stage">
+    {editing && sourceAvailable && <div className="if-ui if-source-slot">
+      <Suspense fallback={<p role="status">正在打开源码…</p>}><Source session={session} close={() => edit(false)} /></Suspense>
+    </div>}
+    <main className={'if-surface' + (phone && !native && !presenting ? ' is-phone' : '')}>
+      <Surface key={refresh} draftRef={nativeDraft}
+        project={native || draft.kind !== preview.kind ? draft : preview} room={room} readOnly={readOnly} localPreview={!editable}
+        onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} />
+    </main>
+    <div className="if-ui">
+      {presenting ? <button className="if-exit" title="退出演示" aria-label="退出演示" onClick={exitPresentation}>
+        <Close trigger="auto" size={17} />
+      </button> : <>
+        <Dock title={panel && panels[panel]} hidden={picking} close={close} warning={!!error || conflict || dirty || pending}
+          unread={unread} create={() => open('create')} toggle={() => panel ? close() : open('menu')}
+          back={panel !== 'menu' ? () => open('menu') : undefined}>
+          <Suspense fallback={<p role="status">正在打开…</p>}>{content()}</Suspense>
+        </Dock>
+        {(conflict || error) && panel !== 'reload' && <div className="if-alert" role="alert">
+          {conflict ? <>其他人保存了新版本。<button className="if-secondary" onClick={() => open('reload')}>读取最新版本</button></> : error}
+        </div>}
+      </>}
+    </div>
+  </div>
+}

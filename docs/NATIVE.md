@@ -1,0 +1,117 @@
+# 用 JSON 创建和修改文档、白板
+
+一份 JSON 就能创建可编辑的文档或白板。保存草稿不会改动公开版。助手和编辑者可以一起修改内容。只改一部分时，用局部修改接口。
+
+## 从空目录创建文档
+
+需要 Node.js 24 和服务地址 `INKFLOW_ORIGIN`。把空间生成的 Agent 凭证放入环境变量 `INKFLOW_CREATE_KEY`。指定项目可设置 `INKFLOW_PROJECT` 为项目编号，省略时使用当前项目。凭证不要写进作品或日志。
+
+```sh
+curl -fsS "$INKFLOW_ORIGIN/sdk.js" -o sdk.mjs
+node --input-type=module <<'NODE'
+import { InkflowClient, composeNative, describeNative } from './sdk.mjs'
+const { INKFLOW_ORIGIN, INKFLOW_CREATE_KEY, INKFLOW_PROJECT } = process.env
+const client = new InkflowClient(INKFLOW_ORIGIN, INKFLOW_CREATE_KEY)
+const document = {
+  kind: 'document', title: '周末出行',
+  blocks: [
+    { type: 'heading', text: '集合地点', level: 1 },
+    { type: 'paragraph', text: '早上九点，公园门口' },
+    { type: 'task', text: '带雨伞', checked: false },
+    { type: 'embed', html: '<button onclick="this.textContent=2">1</button>', height: 100 },
+  ],
+}
+const preview = describeNative(composeNative(document))
+const room = await client.compose(preview, INKFLOW_PROJECT)
+const { composition, revision } = await client.composition(room)
+const index = composition.blocks.findIndex(b => b.type === 'task')
+const saved = await client.patchComposition(room, [
+  { op:'splice', index, deleteCount:1, blocks:[{...composition.blocks[index], checked:true}] },
+], revision)
+console.log(room.id, saved.revision)
+NODE
+```
+
+命令会输出作品编号和新版本号。下次运行使用同一空间凭证和 `const room = { id: '作品编号', key: '' }` 读取草稿。需要新建独立空间时，Node 可调用 `await createWorkspace(INKFLOW_ORIGIN, '创作者')`，它会返回 `client`、`projectId`、`workspace` 和 `token`。请把 `token` 存入密码管理器。已登录的同站网页可用 `new InkflowClient(location.origin)`。
+
+`composeNative` 把 JSON 转成编辑器能打开的作品，`describeNative` 把作品转回 JSON。这两步不联网。只想创建时可用 `client.compose(document, INKFLOW_PROJECT)`。读回的 JSON 会补齐默认值和图形编号，不包含光标、撤销记录或协作历史。
+
+## 创建白板
+
+把这份 JSON 作为 `client.compose` 的第一个参数。移动便签时，箭头会跟着移动。
+
+```json
+{
+  "kind": "board",
+  "title": "路线",
+  "shapes": [
+    { "id": "a", "type": "note", "x": 0, "y": 0, "text": "车站" },
+    { "id": "b", "type": "ellipse", "x": 360, "y": 10, "w": 180, "h": 120, "text": "公园" },
+    { "type": "arrow", "from": "a", "to": "b", "color": "#1d876b" },
+    { "type": "pen", "x": 10, "y": 200, "points": [[0, 0], [35, 12], [80, 6]] }
+  ]
+}
+```
+
+- `note` 是便签，`text` 是文字，`rect` 是矩形，`ellipse` 是椭圆。`x`、`y` 表示左上角坐标，右方和下方为正。可填写文字 `text`、正数宽高 `w`、`h` 和六位颜色值 `#RRGGBB`。
+- 图形编号 `id` 是唯一的非空字符串。省略时会生成编号。图形按数组顺序叠放，也可用 `order` 指定顺序，数值越大越靠上。
+- 箭头 `arrow` 的 `from` 和 `to` 引用两个不同的图形编号。端点可选便签、文字、矩形或椭圆。自由箭头用 `x,y` 指定起点，`w,h` 表示终点相对起点的位移，可为负数。画笔 `pen` 的各点从笔迹左上角起算，坐标不能为负。
+- 要改指定便签，读取白板草稿后修改 `composition.shapes.find(s => s.id === 'a').text`，提交完整的 `composition` 和读到的版本号。
+
+## 文档内容
+
+| 内容 | 写法 |
+| --- | --- |
+| 标题、正文 | `heading` 的 `level` 为 1 至 6，默认 1。正文用 `paragraph`。两者都需要 `text` |
+| 列表 | `task` 的 `checked` 是布尔值，默认未完成。`bullet` 表示项目符号，`number` 表示编号，起始编号 `start` 默认为 1。每项需要 `text`，可用 `children` 数组嵌套内容 |
+| 引用、代码、分隔线 | `quote` 包含非空的 `blocks` 数组。`code` 包含纯文本 `text` 和可选的 `language`。`divider` 表示分隔线 |
+| 交互块 | `embed` 需要非空的 `html`。它在独立的预览窗口内运行。高度 `height` 为 80 至 1600 像素的整数，默认 220 |
+
+文字可写字符串或片段数组。样式有 `bold`、`italic`、`underline`、`strike`，行内代码 `code` 单独使用。
+
+编辑器的「链接地址」可以填写网址或邮箱。输入 `help@example.org`，编辑器会生成邮件链接。用 JSON 写文档时，`href` 需填写完整地址，例如 `mailto:help@example.org`、`https://example.org` 或 `http://example.org`。
+
+```json
+{
+  "type": "paragraph",
+  "text": [
+    { "text": "雨天", "marks": ["bold"] },
+    { "text": "带伞" },
+    { "break": true },
+    { "text": "查看路线", "href": "https://example.org" }
+  ]
+}
+```
+
+## 和编辑者一起改内容
+
+先读 `client.composition(room)`。用返回的 `revision` 保存，编辑者不用刷新页面。一次允许 1 至 64 项。位置按前一条修改完成后的内容计算。任何一项失败，整批都不会保存。读到新版本后要重新核对位置。
+
+| 修改 | 传入的内容 |
+| --- | --- |
+| 插入、替换或删除段落 | `{op:'splice',index:1,deleteCount:0,blocks:[{type:'paragraph',text:'新段落'}]}` |
+| 添加图形 | `{op:'add',shape:{id:'exit',type:'rect',x:220,y:90,text:'出口'}}` |
+| 移动或改字 | `{op:'update',id:'exit',changes:{x:320,text:'东门'}}` |
+| 删除图形 | `{op:'remove',id:'exit'}` |
+
+文档按顶层 `blocks` 从 0 编号。`index` 为第一个改动位置。`deleteCount` 是从这里开始要删除的块数，`blocks` 是要插入的块。`blocks:[]` 可只删不加。删除所有段落会保留一个空段。未修改的段落保留原来的协作位置。把同一组列表切成两段时，较短的一段可能需要重新定位评论。
+
+白板的图形编号和类型不可更改。整批修改完毕时，每条连线都必须有有效端点。删除便签时，把指向它的连线一起移除，或把端点改到另一张便签上。
+
+需要更换整份文档、附件或权限声明时，用 `client.replaceComposition(room, composition, revision)`。整份替换会开启新一轮协作，请先确认没有其他人正在改稿。旧评论的文字仍在，部分原位置可能失效。
+
+## HTTP 接口和保存规则
+
+请求头使用 `Authorization: Bearer <空间凭证>`，请求正文使用 `Content-Type: application/json`。
+
+| 请求 | 正文 | 返回 |
+| --- | --- | --- |
+| `POST /api/compose?project=<项目编号>` | 文档或白板 JSON。项目参数可省略 | `{id, key, revision}` |
+| `GET /api/rooms/<作品编号>/composition` | 无 | `{composition, revision}` |
+| `PATCH /api/rooms/<作品编号>/composition` | `{changes, revision}` | `{revision}` |
+| `PUT /api/rooms/<作品编号>/composition` | `{composition, revision}` | `{revision}` |
+
+- 标题不能为空，最多 120 个 UTF-16 单位。文档必须有 `blocks` 数组，白板必须有 `shapes` 数组。空数组可以创建空白作品。列表和引用合计最多 32 层。
+- `manifest` 可声明[数据权限](SDK.md)，如 `{"collections":{"notes":"private"}}`。`files` 是文件名到文本的映射。附件不能覆盖当前入口或 `inkflow.json`。作品含入口、附件、权限声明最多 32 个文件，编码后的作品合计不超过 768 KiB。发布会公开全部源文件。
+- 请保留读回的附件、权限和未修改的内容。版本冲突会返回 409，读取新草稿并合并修改，别把旧稿配上新版本号重试。文档和白板不能互换类型。
+- 未知内容或字段会使本地转换报错。服务无法识别原稿时返回 422，并保留原稿。请使用能打开该内容的编辑器，避免删掉未知部分再保存。

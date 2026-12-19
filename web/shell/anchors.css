@@ -1,0 +1,27 @@
+.if-stage:has(.if-stack[data-locating]) :is(.if-panel, .if-launch) { visibility: hidden }
+/* Leave the marked word or shape readable while the thread is collapsed. */
+.if-annotations:has(.if-anchor-back) .if-pin.is-active {
+  color: transparent;
+  background: #ff9a2d35;
+  border: 1px solid #b54e2c99;
+  border-radius: 8px;
+  box-shadow: 0 0 0 4px #ff93591a;
+}
+.if-annotations .if-anchor-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: absolute;
+  left: 50%;
+  margin-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(450px, 92vw);
+  padding: 12px 16px;
+  white-space: nowrap;
+  border-radius: 24px;
+  color: var(--if-ink);
+  background: white;
+  box-shadow: 0 3px 18px #0b24112e;
+}
+.if-anchor-back span { color: var(--if-sub); overflow: hidden; text-overflow: ellipsis }

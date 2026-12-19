@@ -1,0 +1,184 @@
+import { accountInfo, authorization, cookie, currentProject, editable, issue, type Identity } from './identity'
+import { digest, forbidden, invalid, json, label, missing, payload } from './http'
+import type { Database, RoomSummary, Statement } from './platform'
+
+const uuid = () => crypto.randomUUID()
+function makeSpace(person:string, name:string, projectName:string) {
+  const workspace=uuid(), project=uuid()
+  const create:Statement[]=[
+    ['INSERT INTO workspaces(id,name) VALUES(?,?)',workspace,name],
+    ['INSERT INTO members(workspace,person,role) VALUES(?,?,?)',workspace,person,'owner'],
+    ['INSERT INTO projects(id,name,workspace) VALUES(?,?,?)',project,projectName,workspace],
+  ]
+  return {workspace,project,create}
+}
+
+async function newSession(db:Database, req:Request, name:string) {
+  const person=uuid(), {project,create}=makeSpace(person,'个人空间','我的作品')
+  const {code,lifetime,command,id:pass}=await issue(person,'session','浏览器')
+  await db.batch([
+    ['INSERT INTO people(id,name,active) VALUES(?,?,?)',person,name,project],
+    ...create,command,
+  ])
+  const me={id:person,name,active:project,scope:null,pass}
+  return json(await accountInfo(db,me),201,cookie(req,code,lifetime))
+}
+
+async function transfer(db:Database, req:Request, code:unknown) {
+  if(typeof code!=='string' || code.length!==43) return invalid()
+  const owner=await db.one<{person:string}>("DELETE FROM passes WHERE purpose='transfer' AND digest=? AND expires>unixepoch() RETURNING person",await digest(code))
+  if(!owner) return forbidden()
+  const session=await issue(owner.person,'session','浏览器')
+  await db.run(...session.command)
+  return json({ok:true},200,cookie(req,session.code,session.lifetime))
+}
+
+async function join(db:Database,user:Identity,code:unknown) {
+  if(typeof code!=='string'||code.length!==43) return invalid()
+  const invite=await db.one<{workspace:string;role:string}>(
+    "DELETE FROM passes WHERE purpose='join' AND digest=? AND expires>unixepoch() AND person<>? RETURNING workspace,label AS role",
+    await digest(code),user.id)
+  if(!invite) return forbidden()
+  await db.batch([
+    ['INSERT OR IGNORE INTO members(workspace,person,role) VALUES (?,?,?)',invite.workspace,user.id,invite.role],
+    ['UPDATE people SET active=(SELECT id FROM projects WHERE workspace=? ORDER BY rowid LIMIT 1) WHERE id=?',invite.workspace,user.id],
+  ])
+  return json({ok:true,workspace:invite.workspace})
+}
+
+export async function listRooms(db:Database,user:Identity,project?:string|null) {
+  return db.all<RoomSummary>(
+    'SELECT a.id, a.project AS projectId,a.title,a.kind,a.updated AS updatedAt,a.revision,a.publication AS publishedRevision '+
+    'FROM artifacts a JOIN projects p ON p.id=a.project JOIN members m ON p.workspace=m.workspace WHERE m.person=? '+
+    'AND (? IS NULL OR m.workspace=?) AND (? IS NULL OR a.project=?) ORDER BY a.updated DESC LIMIT 250',
+    user.id,user.scope,user.scope,project||null,project||null)
+}
+
+export async function indexRoom(db:Database,meta:RoomSummary) {
+  await db.run('INSERT INTO artifacts(id,project,title,kind,revision,publication,updated) VALUES(?,?,?,?,?,?,?) '+
+    'ON CONFLICT(id) DO UPDATE SET title=excluded.title,kind=excluded.kind,revision=excluded.revision,publication=excluded.publication,updated=excluded.updated '+
+    'WHERE artifacts.revision<=excluded.revision',
+    meta.id,meta.projectId,meta.title,meta.kind,meta.revision,meta.publishedRevision,meta.updatedAt)
+}
+
+type Options={db:Database; user:Identity|null; disconnect:(workspace:string,subject:string)=>Promise<void>}
+export async function account(req:Request,{db,user,disconnect}:Options):Promise<Response> {
+  const url=new URL(req.url)
+  const {method}=req
+  const [, ,route, id, resource, target] = url.pathname.split('/')
+  const data=await payload(req)
+  const name=label(data.name)
+  if(route==='session'&&method==='POST'&&!id&&!user&&!req.headers.has('Authorization')) {
+    return newSession(db,req,name || '创作者')
+  }
+  if(route==='session'&&id==='transfer'&&method==='POST'&&data.code!==undefined) return transfer(db,req,data.code)
+  if(!user) return forbidden()
+  if(route==='session'&&!id&&(method==='GET'||method==='POST')) return json(await accountInfo(db,user))
+  if(route==='rooms'&&method==='GET'&&!id) {
+    return json({rooms:await listRooms(db,user,url.searchParams.get('project'))})
+  }
+  if(route==='projects'&&method==='POST'&&!id) {
+    if(!name||typeof data.workspace!=='string') return invalid()
+    const space=await authorization(db,user,'workspace',data.workspace)
+    if(!editable(space?.role)) return forbidden()
+    const projectId=uuid()
+    const commands:Statement[]=[['INSERT INTO projects(id,name,workspace) VALUES(?,?,?)',projectId,name,data.workspace]]
+    if(!user.scope) commands.push(['UPDATE people SET active=? WHERE id=?',projectId,user.id])
+    await db.batch(commands)
+    return json({id:projectId,name},201)
+  }
+  if(route==='projects'&&id&&method==='PATCH') {
+    if(!name) return invalid()
+    const selected=await authorization(db,user,'project',id)
+    if(!editable(selected?.role)) return forbidden()
+    await db.run('UPDATE projects SET name=? WHERE id=?',name,id)
+    return json({id,name})
+  }
+  // Workspace keys can author content, but cannot mint accounts, keys or invitations.
+  if(user.scope) return forbidden()
+  if(route==='session') {
+    if(!id&&method==='DELETE') {
+      await db.run('DELETE FROM passes WHERE id=?',user.pass)
+      return json({ok:true},200,cookie(req,'',0))
+    }
+    if(!id&&method==='PATCH') {
+      if(name) await db.run('UPDATE people SET name=? WHERE id=?',name,user.id)
+      if(typeof data.activeProject==='string') {
+        const project=await authorization(db,user,'project',data.activeProject)
+        if(!project) return forbidden()
+        await db.run('UPDATE people SET active=? WHERE id=?',project.projectId,user.id)
+        return json(await accountInfo(db,{...user,active:project.projectId,name:name??user.name}))
+      }
+      if(!name) return invalid()
+      return json(await accountInfo(db,{...user,name}))
+    }
+    if(id==='transfer'&&method==='POST') {
+      const pass=await issue(user.id,'transfer','登录')
+      await db.batch([["DELETE FROM passes WHERE person=? AND purpose='transfer'",user.id],pass.command])
+      return json({code:pass.code,seconds:pass.lifetime},201)
+    }
+    if(id==='join'&&method==='POST') return join(db,user,data.code)
+  }
+  if(route==='workspaces') {
+    if(!id&&method==='POST') {
+      if(!name) return invalid()
+      const {create,workspace,project}=makeSpace(user.id,name,'第一个项目')
+      await db.batch([...create,['UPDATE people SET active=? WHERE id=?',project,user.id]])
+      return json({id:workspace,name,project},201)
+    }
+    const space=await authorization(db,user,'workspace',id)
+    if(!space) return forbidden()
+    if(resource==='members'&&method==='GET') {
+      const members=await db.all('SELECT p.id,p.name,m.role FROM people p JOIN members m ON p.id=m.person WHERE m.workspace=? ORDER BY m.rowid',id)
+      return json({members})
+    }
+    if(resource==='tokens') {
+      if(method==='GET') return json({tokens:await db.all("SELECT id,label,expires FROM passes WHERE person=? AND workspace=? AND purpose='agent' AND expires>unixepoch()",user.id,id)})
+      if(method==='POST') {
+        const pass=await issue(user.id,'agent',name||'Agent',id)
+        await db.run(...pass.command)
+        return json({id:pass.id,token:pass.code,seconds:pass.lifetime},201)
+      }
+      if(method==='DELETE'&&target) {
+        const removed=await db.run("DELETE FROM passes WHERE person=? AND workspace=? AND purpose='agent' AND id=?",user.id,id,target)
+        if(!removed) return missing()
+        await disconnect(id,user.id+':'+target)
+        return json({revoked:true})
+      }
+    }
+    if(space.role!=='owner') return forbidden()
+    if(!resource&&method==='PATCH'&&name) {
+      await db.run('UPDATE workspaces SET name=? WHERE id=?',name,id)
+      return json({id,name})
+    }
+    if(resource==='invitations'&&method==='POST') {
+      if(data.role!=='read'&&data.role!=='comment'&&data.role!=='edit') return invalid()
+      const invitation=await issue(user.id,'join',data.role,id)
+      await db.run(...invitation.command)
+      return json({id:invitation.id,code:invitation.code,seconds:invitation.lifetime},201)
+    }
+    if(resource==='invitations'&&method==='GET') {
+      return json({invitations:await db.all("SELECT id,label AS role,expires FROM passes WHERE workspace=? AND purpose='join' AND expires>unixepoch()",id)})
+    }
+    if(resource==='invitations'&&method==='DELETE'&&target) {
+      const removed=await db.run("DELETE FROM passes WHERE id=? AND purpose='join' AND workspace=?",target,id)
+      return removed?json({revoked:true}):missing()
+    }
+    if(resource==='members'&&target&&target!==user.id&&(method==='DELETE'||method==='PATCH')) {
+      if(method==='PATCH') {
+        const role=data.role
+        if(role!=='read'&&role!=='comment'&&role!=='edit') return invalid()
+        await db.run("UPDATE members SET role=? WHERE workspace=? AND person=? AND role<>'owner'",role,id,target)
+      } else {
+        await db.batch([
+          ["DELETE FROM members WHERE workspace=? AND person=? AND role<>'owner'",id,target],
+          ['DELETE FROM passes WHERE workspace=? AND person=?',id,target],
+        ])
+      }
+      await disconnect(id,target)
+      return json({ok:true})
+    }
+  }
+  return missing()
+}
+export {currentProject}

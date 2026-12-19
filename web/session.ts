@@ -1,0 +1,392 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Project } from '../src/domain'
+import type { LiveEvent } from '../src/room/types'
+import { InkflowClient, RequestError, type Room } from '../sdk/client'
+import { templates } from './templates'
+import { createRoom, messageFor, readPreference, writePreference } from './shell/api'
+import { reconcile, type Revision } from './shell/reconcile'
+
+export const client = new InkflowClient(location.origin)
+export { messageFor }
+export const loadPublished = (id: string) => client.loadPublished(id)
+const fragment = (name: string) => new URLSearchParams(location.hash.slice(1)).get(name) ?? ''
+
+function savedKey(id: string) {
+  try {
+    return sessionStorage.getItem('inkflow.edit:' + id) || ''
+  } catch {
+    return ''
+  }
+}
+
+function remember(room: Room) {
+  try {
+    if (room.key) sessionStorage.setItem('inkflow.edit:' + room.id, room.key)
+  } catch { /* The full invitation remains usable without storage. */ }
+}
+
+type Access = { access: 'edit' | 'comment' | 'read'; canInvite: boolean }
+
+// The collaboration stream owns the native body. A form may change its
+// title or its permissions, but must not restore an older body or epoch.
+function nativeMetadata(project: Project) {
+  const { [project.kind + '.json']: body, ...files } = project.files
+  return JSON.stringify([project.title, JSON.parse(body).epoch ?? '', files])
+}
+
+async function saveMetadata(room: Room, before: Revision, base: Project, publishing: boolean) {
+  const draft = before.draft
+  const file = draft.kind + '.json'
+  const original = nativeMetadata(base)
+  for (let attempt = 0; ; attempt++) {
+    const latest = await client.read(room)
+    if (latest.draft.kind !== draft.kind || nativeMetadata(latest.draft) !== original ||
+      (publishing && latest.revision !== before.revision)) {
+      throw new RequestError(409, '作品已更改，请读取最新版本。')
+    }
+    const merged = { ...draft, files: { ...draft.files, [file]: latest.draft.files[file] } }
+    try {
+      const saved = await client.save(room, merged, latest.revision)
+      return { draft: merged, revision: saved.revision }
+    } catch (error) {
+      // Retry one rejected conditional write only. Never retry an ambiguous
+      // network outcome, nor publish changes the author has not reviewed.
+      if (publishing || attempt || !(error instanceof RequestError) || error.status !== 409) throw error
+    }
+  }
+}
+
+type State = Revision & Access & {
+  room?: Room
+  busy: boolean
+  connected: boolean
+  peers: number
+  names: string[]
+  publishedUrl: string | null
+  error: string
+  reviewTick: number
+  commentsTick: number
+}
+
+export type StudioProps = State & {
+  change: (project: Project) => void
+  reload: () => void
+  save: () => Promise<boolean>
+  publish: () => Promise<boolean>
+  usingCreationGrant: boolean
+  create: (project: Project, projectId?: string) => Promise<void>
+  restore: (revision: number) => Promise<boolean>
+  unpublish: () => Promise<boolean>
+  author: string
+  setAuthor: (name: string) => void
+  pending: boolean
+  onPending: (pending: boolean) => void
+  onSnapshot: (revision: number, content: string) => void
+}
+
+export function useSession(id?: string): StudioProps {
+  const [state, render] = useState<State>(() => ({
+    room: id ? { id, key: fragment('edit') } : undefined,
+    draft: templates[0], dirty: false, busy: false, connected: false,
+    peers: 0, names: [], conflict: false, publishedUrl: null, error: '', revision: 0,
+    reviewTick: 0, commentsTick: 0, access: 'edit', canInvite: !id,
+  }))
+  const [author, identify] = useState(() => {
+    const saved = readPreference('author').slice(0, 60)
+    if (saved) return saved
+    const alias = ['松鼠', '海燕', '白鲸', '山雀', '水獭', '白鹭'][Math.floor(Math.random() * 6)] + (10 + Math.floor(Math.random() * 90))
+    writePreference('author', alias)
+    return alias
+  })
+  const [pending, onPending] = useState(false)
+  const current = useRef(state)
+  const editBase = useRef(state.draft)
+  const deferredSync = useRef(false)
+  const receiveSnapshot = useRef<StudioProps['onSnapshot'] | undefined>(undefined)
+  const socket = useRef<WebSocket | null>(null)
+  const name = useRef(author)
+  const { room } = state
+  const update = useCallback((patch: Partial<State>) => {
+    current.current = { ...current.current, ...patch }
+    render(current.current)
+  }, [])
+
+  const sync = useCallback(async (target: Room, discard?: Project) => {
+    if (current.current.busy) {
+      deferredSync.current = true
+      return
+    }
+    if (target.key && !/^[a-zA-Z0-9_-]+$/.test(target.key)) {
+      update({ error: '邀请链接不完整。请向作者索取完整的邀请链接。' })
+      return
+    }
+    try {
+      const snapshot = await client.readWithAccess(target)
+      const now = current.current
+      if (target !== now.room || snapshot.revision < now.revision) return
+      if (now.busy) {
+        deferredSync.current = true
+        return
+      }
+      remember(target)
+      const next = reconcile(now, snapshot, discard)
+      update({
+        ...next,
+        access: snapshot.access, canInvite: snapshot.canInvite,
+        publishedUrl: snapshot.published ? client.publicUrl(target.id) : null,
+        error: next === now && now.dirty ? now.error : '',
+      })
+    } catch (error) {
+      if (target !== current.current.room) return
+      const key = !current.current.revision && !target.key && savedKey(target.id)
+      if (key && error instanceof RequestError && [401, 403, 404].includes(error.status)) {
+        update({ room: { id: target.id, key } })
+      } else update({ error: messageFor(error) })
+    }
+  }, [update])
+
+  const ready = state.revision > 0
+  useEffect(() => {
+    if (!room) return
+    if (!ready) {
+      void sync(room)
+      return
+    }
+    let stopped = false
+    let retry: number
+    let delay = 1000
+    let incremental = 0
+    let received: { revision: number; content: string } | undefined
+    let refresh: number | undefined
+
+    // The two sockets can arrive in either order. Only combine a complete
+    // acknowledged editor snapshot with consecutive content-only saves.
+    const applySnapshot = () => {
+      const now = current.current
+      if (!received || received.revision !== incremental || now.revision >= incremental ||
+        now.access !== 'edit' || now.busy || now.room !== room) return false
+      const { draft } = now
+      const files = { ...draft.files, [draft.kind + '.json']: received.content }
+      update({ draft: { ...draft, files }, revision: incremental })
+      received = undefined
+      clearTimeout(refresh)
+      refresh = undefined
+      return true
+    }
+    receiveSnapshot.current = (revision, content) => {
+      if (revision <= current.current.revision) return
+      received = { revision, content }
+      applySnapshot()
+    }
+    // Commenters, viewers and presentation mode have no collaboration
+    // socket. Batch their reads and recover a delayed editor connection.
+    const scheduleRead = () => {
+      if (refresh !== undefined) return
+      refresh = window.setTimeout(() => {
+        refresh = undefined
+        if (!stopped && incremental > current.current.revision) void sync(room)
+      }, current.current.access === 'edit' ? 900 : 200)
+    }
+    const connect = () => {
+      const url = new URL('/api/rooms/' + room.id + '/live', client.origin)
+      url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+      const ws = new WebSocket(url, room.key ? ['inkflow', 'edit.' + room.key] : ['inkflow'])
+      socket.current = ws
+      ws.onopen = () => {
+        if (stopped) return
+        delay = 1000
+        ws.send(JSON.stringify({ type: 'identity', name: name.current }))
+        update({ connected: true, reviewTick: current.current.reviewTick + 1 })
+        void sync(room)
+      }
+      ws.onmessage = (event) => {
+        if (stopped) return
+        let info: LiveEvent
+        try { info = JSON.parse(event.data) } catch { return }
+        const now = current.current
+        update({
+          peers: info.peers, names: info.names || [],
+          publishedUrl: info.published ? client.publicUrl(room.id) : null,
+          ...(info.event === 'comment' ? { commentsTick: now.commentsTick + 1 } : {}),
+          ...(info.event === 'publish'||info.event === 'history' ? { reviewTick: now.reviewTick + 1 } : {}),
+        })
+        if (info.revision <= now.revision || info.revision === incremental) return
+        if (info.incremental && (now.draft.kind === 'document' || now.draft.kind === 'board')
+          && info.revision === Math.max(now.revision, incremental) + 1) {
+          incremental = info.revision
+          if (!applySnapshot()) scheduleRead()
+        } else {
+          incremental = 0
+          clearTimeout(refresh)
+          refresh = undefined
+          void sync(room)
+        }
+      }
+      ws.onclose = event => {
+        if (stopped) return
+        update({ connected: false, peers: 0, names: [] })
+        if (event.code === 4004) {
+          // Changing a workspace role closes existing streams too. Recheck access before reconnecting.
+          update({ access: 'read', canInvite: false })
+          void client.readWithAccess(room).then(info=>{
+            if(stopped) return
+            update({access:info.access,canInvite:info.canInvite,error:''})
+            connect()
+          }).catch(()=>{
+            if(!stopped) update({error:'此邀请已失效，请向作者索取新的链接。'})
+          })
+          return
+        }
+        retry = window.setTimeout(connect, delay)
+        delay = Math.min(15000, delay * 2)
+      }
+    }
+    connect()
+    return () => {
+      stopped = true
+      clearTimeout(refresh)
+      receiveSnapshot.current = undefined
+      clearTimeout(retry)
+      socket.current?.close()
+      socket.current = null
+    }
+  }, [room, ready, sync, update])
+
+  useEffect(() => {
+    const guard = (event: BeforeUnloadEvent) => {
+      if (!current.current.dirty && !pending) return
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', guard)
+    return () => window.removeEventListener('beforeunload', guard)
+  }, [pending])
+
+  function finish() {
+    update({ busy: false })
+    const target = current.current.room
+    if (deferredSync.current && target) {
+      deferredSync.current = false
+      void sync(target)
+    }
+  }
+
+  function failed(error: unknown) {
+    const conflict = error instanceof RequestError && error.status === 409
+    update({ error: messageFor(error), conflict: current.current.conflict || conflict })
+    return false
+  }
+
+  const persist = async (publishing: boolean) => {
+    const before = current.current
+    if (before.access !== 'edit' || before.busy || before.conflict || pending) return false
+    update({ busy: true, error: '' })
+    let target = before.room
+    let revision = before.revision
+    let draft = before.draft
+    try {
+      if (!target) {
+        const created = await createRoom(client, draft, fragment('start'))
+        target = { id: created.id, key: created.key }
+        revision = created.revision
+        remember(target)
+        history.replaceState(null, '', client.inviteUrl(target))
+      } else if (before.dirty) {
+        if (draft.kind === 'document' || draft.kind === 'board') {
+          const saved = await saveMetadata(target, before, editBase.current, publishing)
+          draft = saved.draft
+          revision = saved.revision
+        } else revision = (await client.save(target, draft, revision)).revision
+      }
+      const dirty = current.current.draft !== before.draft
+      update({ room: target, revision, dirty, ...(!dirty ? { draft } : {}) })
+      if (publishing) {
+        const published = await client.publish(target, revision)
+        update({ revision: published.revision, publishedUrl: client.publicUrl(target.id), reviewTick: current.current.reviewTick + 1 })
+      }
+      return true
+    } catch (error) {
+      return failed(error)
+    } finally {
+      finish()
+    }
+  }
+
+  // Only the user's own room receives automatic saves. A local example is
+  // anonymous until the visitor explicitly creates, saves or publishes a copy.
+  useEffect(() => {
+    if (!room || state.busy || !state.dirty || state.conflict || state.error || pending) return
+    const timeout = setTimeout(() => void persist(false), 1100)
+    return () => clearTimeout(timeout)
+  }, [room, state.busy, state.draft, state.dirty, state.conflict, state.error, pending])
+
+  async function create(project: Project, projectId?: string) {
+    if (current.current.busy || current.current.dirty || pending) return
+    update({ busy: true, error: '' })
+    try {
+      const result = await createRoom(client, project, fragment('start'), projectId)
+      remember(result)
+      location.assign(client.inviteUrl(result))
+    } catch (error) {
+      failed(error)
+      finish()
+    }
+  }
+
+  async function restore(from: number) {
+    const now = current.current
+    if (!now.room || now.access !== 'edit' || now.busy || now.conflict || now.dirty || pending) return false
+    update({ busy: true, error: '' })
+    try {
+      const snapshot = await client.restore(now.room, from, now.revision)
+      update({
+        ...reconcile(current.current, snapshot),
+        publishedUrl: snapshot.published ? client.publicUrl(now.room.id) : null,
+      })
+      return true
+    } catch (error) {
+      return failed(error)
+    } finally {
+      finish()
+    }
+  }
+
+  async function unpublish() {
+    const now = current.current
+    if (!now.room || now.access !== 'edit' || now.busy || now.conflict || pending) return false
+    update({ busy: true, error: '' })
+    try {
+      await client.unpublish(now.room, now.revision)
+      update({ publishedUrl: null, reviewTick: current.current.reviewTick + 1 })
+      return true
+    } catch (error) {
+      return failed(error)
+    } finally {
+      finish()
+    }
+  }
+
+  return {
+    ...state, author, pending, onPending, create, restore, unpublish, usingCreationGrant: !!fragment('start'),
+    onSnapshot: (revision, content) => receiveSnapshot.current?.(revision, content),
+    change: (draft) => {
+      if (current.current.access !== 'edit') return
+      if (!current.current.dirty) editBase.current = state.draft
+      update({ draft, dirty: true, error: '' })
+    },
+    reload: useCallback(() => {
+      const now = current.current
+      if (now.room) void sync(now.room, now.draft)
+    }, [sync]),
+    save: () => persist(false),
+    publish: () => persist(true),
+    setAuthor: (value) => {
+      name.current = value.trim().slice(0, 60) || '协作者'
+      identify(name.current)
+      writePreference('author', name.current)
+      window.dispatchEvent(new CustomEvent('inkflow:author', { detail: name.current }))
+      if (socket.current?.readyState === WebSocket.OPEN)
+        socket.current.send(JSON.stringify({ type: 'identity', name: name.current }))
+    },
+  }
+}

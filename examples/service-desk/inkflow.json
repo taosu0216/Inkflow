@@ -1,0 +1,6 @@
+{
+  "collections": {
+    "tickets": "server",
+    "views": "private"
+  }
+}

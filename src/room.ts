@@ -1,0 +1,304 @@
+import { DurableObject } from 'cloudflare:workers'
+import type { Env } from './env'
+import { manifest, parseProject, publish, save, validateProject, type Project } from './domain'
+import { CommandError } from './records'
+import { conflict, forbidden as denied, invalid, json, label as nameOf, missing, randomCode as newKey } from './http'
+import { nativeState, nativeUpdate, replaceNative } from './room/native'
+import { patchNative } from './native'
+import { RoomSockets } from './room/sockets'
+import { RoomStore, type Grant, type Head } from './room/storage'
+import { sessionKey, Subscriptions } from './room/subscriptions'
+import type { RoomComment } from './room/types'
+
+type Body = Record<string, unknown>
+const hash = (value: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
+
+function credential(request: Request) {
+  const bearer = request.headers.get('Authorization')?.match(/^Bearer ([\w-]{1,256})$/i)
+  if (bearer) return bearer[1]
+  if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return
+  return request.headers.get('Sec-WebSocket-Protocol')?.split(/,\s*/)
+    .find(protocol => protocol.startsWith('edit.'))?.slice(5)
+}
+
+function validAccess(value: unknown): value is Grant['access'] {
+  return value === 'edit' || value === 'comment' || value === 'read'
+}
+
+function actorOf(request: Request) {
+  const value = request.headers.get('x-inkflow-actor') || ''
+  try {
+    return nameOf(decodeURIComponent(value))
+  } catch {
+    return nameOf(value)
+  }
+}
+
+function projectOf(body: unknown) {
+  const project = parseProject(body)
+  if (!project || validateProject(project).length) return null
+  try {
+    nativeState(project)
+    return project
+  } catch {
+    return null
+  }
+}
+
+function bundle(project: Project | null) {
+  return project?.kind === 'bundle' ? JSON.parse(project.files['inkflow.bundle.json']) : null
+}
+
+export class ArtifactRoom extends DurableObject<Env> {
+  private indexing=false
+  private readonly store = new RoomStore(this.ctx.storage)
+  private readonly sockets = new RoomSockets(this.ctx, this.store)
+  private readonly subscriptions = new Subscriptions(this.ctx.storage.sql, this.sockets)
+
+  async fetch(request: Request): Promise<Response> {
+    const { pathname, searchParams } = new URL(request.url)
+    const { method, headers } = request
+    const creating = method === 'POST' && pathname === '/api/rooms'
+    const path = /^\/api\/(rooms|p)\/([\w-]+)(?:\/([a-z]+)(?:\/([\w-]+))?)?$/.exec(pathname)
+    if (!path && !creating) return missing()
+
+    let body: Body = {}
+    if (request.body) {
+      const input = await request.json().catch(() => null)
+      if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid()
+      body = input as Body
+    }
+    const [, group, id, route, child] = path ?? []
+    const token = credential(request)
+    const key = creating || (route === 'invite' && method === 'POST') ? 'room_' + newKey() : undefined
+    const viewer = route === 'data' && typeof body.viewer === 'string' &&
+      /^[\w-]{16,128}$/.test(body.viewer) ? body.viewer : undefined
+    // All reads, conditions and writes below share one synchronous turn of this room.
+    const [digest, issued, visitor, session] = await Promise.all([
+      token ? hash(token) : null, key ? hash(key) : null, viewer ? hash(viewer) : null,
+      route === 'mcp' ? sessionKey(request, body) : null,
+    ])
+    const head = this.store.head()
+    const actor = actorOf(request)
+    if (creating) {
+      const room = headers.get('x-inkflow-room')
+      if (!room) return denied()
+      if (head) return conflict()
+      const draft = projectOf(body)
+      if (!draft) return invalid()
+      this.store.create(room, headers.get('x-inkflow-project') || room, issued!, draft, actor || '协作者')
+      return json({ id: room, key, revision: 1 }, 201)
+    }
+    if (!head || id !== head.id) return missing()
+    const reader = group === 'p'
+    const access = headers.get('x-inkflow-access')
+    const grant = validAccess(access) ? { inviteId: 'owner', access } : digest && this.store.lookup(digest)
+    const canEdit = grant?.access === 'edit'
+    const canInvite = canEdit && grant?.inviteId === 'owner' &&
+      (!validAccess(access) || headers.get('x-inkflow-invite') === '1')
+    if (!reader && route === 'meta' && !child && method === 'GET' && headers.get('x-inkflow-internal') === '1') {
+      const { draft, published } = this.store.snapshot(head)
+      return json({
+        ...head, title: draft.title, kind: draft.kind, canEdit, canRead: Boolean(grant), access: grant?.access,
+        manifest: published && manifest(published), draftManifest: manifest(draft),
+        bundle: bundle(published), draftBundle: bundle(draft),
+      })
+    }
+    if (!reader && route === 'disconnect' && !child && method === 'POST' && headers.get('x-inkflow-internal') === '1') {
+      if (typeof body.userId !== 'string' || !body.userId) return invalid()
+      this.sockets.disconnect(body.userId)
+      return json({ disconnected: true })
+    }
+    if (!reader && !grant) return denied()
+    if (child && route !== 'history' && route !== 'comments' && route !== 'invite') return missing()
+    if (reader && !head.publishedRevision) return missing()
+    if (reader && !route && method === 'GET') return json(this.store.project(head.publishedRevision))
+
+    if (route === 'data' || route === 'changes') {
+      if (!reader && !canEdit) return denied()
+      const channel = reader ? 'published' : 'preview'
+      if (route === 'changes' && method === 'GET') {
+        return this.sockets.connect(request, { channel, inviteId: grant?.inviteId })
+      }
+      if (route !== 'data' || method !== 'POST' || !visitor) return invalid()
+      const project = this.store.project(reader ? head.publishedRevision : head.revision)!
+      const identity = btoa(String.fromCharCode(...new Uint8Array(visitor)))
+      try {
+        const server=headers.get('x-inkflow-server')
+        if(server&&server!==String(reader?head.publishedRevision:head.revision)) return conflict()
+        const { rows, notify } = this.store.records(channel, manifest(project), identity, body.command,!!server)
+        for(const name of notify) this.sockets.records(channel, name)
+        return json(rows)
+      } catch (error) {
+        if (error instanceof CommandError) return json({ error: error.code }, error.status)
+        throw error
+      }
+    }
+    if (reader || !grant) return missing()
+    if (route === 'mcp') return this.subscriptions.handle(request, body, grant, head, session)
+    if (!route && method === 'GET') {
+      const snapshot = this.store.snapshot(head)
+      return json(searchParams.get('access') === '1'
+        ? { ...snapshot, access: grant.access, canInvite }
+        : snapshot)
+    }
+    if (route === 'live' && method === 'GET') {
+      return this.sockets.connect(request, { channel: 'live', inviteId: grant.inviteId, name: actor })
+    }
+    if (route === 'comments') {
+      if (method === 'GET' && !child) return json(this.store.comments())
+      if (grant.access === 'read') return denied()
+      return this.discuss(method, child, body, head, actor)
+    }
+    if (!canEdit) return denied()
+    if (route === 'composition' && method === 'PATCH') {
+      if (!Number.isSafeInteger(body.revision)) return invalid()
+      if (body.revision !== head.revision) return conflict()
+      const project = this.store.project(head.revision)!
+      let patch
+      try {
+        patch = patchNative(project, body.changes)
+      } catch (error) {
+        if (error instanceof RangeError) return json({ error: 'limit_exceeded' }, 413)
+        return invalid()
+      }
+      if (!patch.delta) return json({ revision: head.revision })
+      const revision = head.revision + 1
+      this.store.append(revision, patch.draft, actor || '协作者', null, patch.delta)
+      this.sockets.nativeSaved(nativeUpdate(patch.delta), revision)
+      return json({ revision })
+    }
+    if (route === 'collab' && method === 'GET') {
+      return this.sockets.connect(request, { channel: 'collab', inviteId: grant.inviteId, name: actor },
+        this.store.project(head.revision)!)
+    }
+    if (route === 'invite') {
+      if (!canInvite) return denied()
+      if (method === 'GET' && !child) return json(this.store.invitations())
+      if (method === 'POST' && !child) {
+        const access = body.access ?? 'edit'
+        if (!validAccess(access)) return invalid()
+        const inviteId = crypto.randomUUID()
+        this.store.issue({ inviteId, access }, issued!)
+        return json({ id, inviteId, access, key }, 201)
+      }
+      if (method === 'DELETE' && child) {
+        if (!this.store.revoke(child)) return missing()
+        this.sockets.revoke(child)
+        return json({ revoked: true })
+      }
+      return missing()
+    }
+    if(route==='history'&&method==='PATCH'&&child) {
+      const version=Number(child)
+      if(!/^[1-9]\d*$/.test(child)||version>head.revision)return missing()
+      const label=body.label===''?'':nameOf(body.label)
+      if(label===undefined||typeof body.expected!=='string')return invalid()
+      if(!this.store.renameVersion(version,body.expected,label))return conflict()
+      this.sockets.notify('history')
+      return json({revision:version,label})
+    }
+    if (route === 'history' && method === 'GET') {
+      if (!child) return json(this.store.history(head))
+      const version = /^\d+$/.test(child) && this.store.project(Number(child))
+      return version ? json(version) : missing()
+    }
+    if (method === 'POST' && route === 'unpublish') {
+      if (body.revision !== head.revision) return conflict()
+      this.store.publish(null)
+      this.sockets.withdraw()
+      this.sockets.notify('publish')
+      return json({ revision: head.revision })
+    }
+    if ((method === 'PUT' && !route) || (method === 'POST' && (route === 'publish' || route === 'restore'))) {
+      return this.update(head, route, body, actor || '协作者')
+    }
+    return missing()
+  }
+
+  private update(head: Head, route: string | undefined, body: Body, actor: string) {
+    const { revision, from } = body
+    if (typeof revision !== 'number' || !Number.isSafeInteger(revision)) return invalid()
+    const state = this.store.snapshot(head)
+    if (route === 'publish') {
+      const release = publish(state, revision)
+      if (!release) return conflict()
+      this.store.publish(release.revision)
+      this.sockets.notify('publish')
+      return json({ revision })
+    }
+    const restore = route === 'restore'
+    if (restore && (typeof from !== 'number' || !Number.isSafeInteger(from))) return invalid()
+    const selected = restore ? this.store.project(Number(from)) : projectOf(body.draft)
+    if (!selected) return restore ? missing() : invalid()
+    const draft = replaceNative(selected, restore ? undefined : state.draft)
+    if (!parseProject(draft)) return json({ error: 'limit_exceeded' }, 413)
+    const next = save(state, revision, draft)
+    if (!next) return conflict()
+    this.store.append(next.revision, draft, actor, restore ? Number(from) : null)
+    if (restore || draft !== selected || draft.kind !== state.draft.kind) this.sockets.reload()
+    this.sockets.notify(restore ? 'restore' : 'save')
+    return json(restore ? next : { revision: next.revision })
+  }
+
+  private discuss(method: string, id: string | undefined, body: Body, head: Head, actor?: string) {
+    let comment: RoomComment
+    if (method === 'POST' && !id) {
+      const { text, parentId = null, anchor } = body
+      if (typeof text !== 'string' || !text.trim() || text.trim().length > 2000 ||
+          (anchor !== undefined && (typeof anchor !== 'string' || anchor.length > 500)) ||
+          (body.author !== undefined && !nameOf(body.author))) return invalid()
+      if (parentId !== null) {
+        if (typeof parentId !== 'string') return invalid()
+        const thread = this.store.comment(parentId)
+        if (!thread) return missing()
+        if (thread.parentId) return invalid()
+        if (thread.resolved) return conflict()
+      }
+      const matches = text.matchAll(/(?:^|[^\p{L}\p{N}_-])@([\p{L}\p{N}_-]{1,60})(?![\p{L}\p{N}_-])/gu)
+      comment = {
+        id: crypto.randomUUID(), text: text.trim(), parentId, resolved: false, anchor,
+        author: nameOf(body.author) || actor || '协作者', createdAt: new Date().toISOString(),
+        mentions: [...new Set(Array.from(matches, match => match[1]))], revision: head.revision,
+      }
+    } else if (method === 'PATCH' && id) {
+      const thread = this.store.comment(id)
+      if (!thread) return missing()
+      if (thread.parentId || typeof body.resolved !== 'boolean') return invalid()
+      comment = { ...thread, resolved: body.resolved }
+    } else return missing()
+    this.store.writeComment(comment)
+    this.sockets.notify('comment', comment)
+    return json(comment)
+  }
+
+  webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    if(!this.sockets.message(socket,message)||this.indexing||!this.env.DB) return
+    const head=this.store.head()
+    if(!head||head.id===head.projectId) return
+    // Coalesce keystrokes. An alarm survives room hibernation, and never changes a publication.
+    this.indexing=true
+    return this.ctx.storage.setAlarm(Date.now()+1200).catch(error=>{
+      this.indexing=false
+      throw error
+    })
+  }
+
+  async alarm() {
+    this.indexing=false
+    const head=this.store.head()
+    if(!head||head.id===head.projectId) return
+    await this.env.DB.prepare('UPDATE artifacts SET revision=?, updated=? WHERE id=? AND revision<?')
+      .bind(head.revision,head.updatedAt,head.id,head.revision).run()
+  }
+
+  webSocketClose(socket: WebSocket, code: number, reason: string) {
+    if (code === 1000 || (code >= 3000 && code <= 4999)) socket.close(code, reason)
+    else if (code !== 1006) socket.close()
+    this.sockets.close(socket)
+  }
+
+  webSocketError(socket: WebSocket) {
+    this.sockets.close(socket)
+  }
+}
