@@ -5,7 +5,7 @@ import {
   ySyncPluginKey,
 } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
-import { registerAnchors } from '../shell/anchors'
+import { registerAnchors, selectionAnchor, type Marker } from '../shell/anchors'
 import { bounds, fromScreen, toScreen, type Point, type View } from './geometry'
 import type { BoardShape } from './model'
 
@@ -15,6 +15,32 @@ function reference(position: Y.RelativePosition) {
 
 function visible(box: DOMRect, point: Point) {
   return point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom
+}
+
+// Native DOM selections also work in a comment-only, non-editable ProseMirror view.
+export function selectedText(editor: Editor, epoch: string, range: Range) {
+  const binding = ySyncPluginKey.getState(editor.state)?.binding
+  if (!binding || editor.isDestroyed) return
+  const view = editor.view
+  if (!view.dom.contains(range.commonAncestorContainer)) return
+  const { doc } = editor.state
+  const from = view.posAtDOM(range.startContainer, range.startOffset, 1)
+  const to = view.posAtDOM(range.endContainer, range.endOffset, -1)
+  if (from < 0 || from >= to || to > doc.content.size) return
+  const text = doc.textBetween(from, to, ' ').trim()
+  if (!text) return
+  let first: number | undefined, last: number | undefined
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (node.isText) {
+      first ??= Math.max(from, pos)
+      last = Math.min(to, pos + node.nodeSize)
+    }
+  })
+  if (first === undefined || last === undefined) return
+  // These positions belong to the character immediately to their left. Anchor
+  // inside both ends of the quote, so edits just before it do not move its start.
+  const at = (pos: number) => reference(absolutePositionToRelativePosition(pos, binding.type, binding.mapping))
+  return selectionAnchor(epoch, at(first + 1), at(last), text)
 }
 
 export function documentAnchors(editor: Editor, epoch: string) {
@@ -64,19 +90,22 @@ export function documentAnchors(editor: Editor, epoch: string) {
       const binding = ySyncPluginKey.getState(editor.state)?.binding
       if (!binding || editor.isDestroyed) return
       try {
-        const relative = Y.decodeRelativePosition(Uint8Array.from(atob(anchor.position), (c) => c.charCodeAt(0)))
-        if (!relative.item && !relative.type) return null
-        const absolute = Y.createAbsolutePositionFromRelativePosition(relative, binding.doc)
-        if (!absolute) return null
-        // A deleted character otherwise resolves to the gap beside the surviving text.
-        if (
-          reference(Y.createRelativePositionFromTypeIndex(absolute.type, absolute.index, relative.assoc)) !==
-          anchor.position
-        )
-          return null
-        const pos = relativePositionToAbsolutePosition(binding.doc, binding.type, relative, binding.mapping)
-        if (pos == null || pos < 0 || pos > editor.state.doc.content.size) return null
-        let point: Point
+        const decode = (value: string) => {
+          const relative = Y.decodeRelativePosition(Uint8Array.from(atob(value), c => c.charCodeAt(0)))
+          if (!relative.item && !relative.type) return null
+          const absolute = Y.createAbsolutePositionFromRelativePosition(relative, binding.doc)
+          if (!absolute) return null
+          // A deleted character otherwise resolves to the gap beside the surviving text.
+          if (reference(Y.createRelativePositionFromTypeIndex(absolute.type, absolute.index, relative.assoc)) !== value)
+            return null
+          const pos = relativePositionToAbsolutePosition(binding.doc, binding.type, relative, binding.mapping)
+          return pos != null && pos >= 0 && pos <= editor.state.doc.content.size ? pos : null
+        }
+        const start = decode(anchor.position)
+        const end = anchor.kind === 'text' && anchor.end ? decode(anchor.end) : null
+        const pos = start ?? end
+        if (pos === null) return null
+        let point: Marker
         if (anchor.kind === 'embed') {
           const node = view.nodeDOM(pos)
           const frame = node instanceof Element && node.querySelector('iframe')
@@ -88,6 +117,14 @@ export function documentAnchors(editor: Editor, epoch: string) {
           point = {
             x: Math.max(16, Math.min(innerWidth - 16, rect.left + anchor.offset)),
             y: (rect.top + rect.bottom) / 2,
+          }
+          if (start && end && end >= start) {
+            const from = view.domAtPos(start - 1, 1)
+            const to = view.domAtPos(end, -1)
+            const range = document.createRange()
+            range.setStart(from.node, from.offset)
+            range.setEnd(to.node, to.offset)
+            point.range = range
           }
         }
         const box = page.getBoundingClientRect()

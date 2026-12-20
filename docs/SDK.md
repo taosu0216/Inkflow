@@ -7,7 +7,7 @@
 需要 Node.js 24。浏览器打开墨流，从「空间与项目 → Agent」复制说明，把访问凭证放进环境变量 `INKFLOW_CREATE_KEY`。生成凭证的人决定权限，凭证有效期为 30 天，可以撤销。`INKFLOW_PROJECT` 指定项目，省略时使用当前项目。
 
 ```sh
-export INKFLOW_ORIGIN=https://test.inkflow.page
+export INKFLOW_ORIGIN=https://inkflow.page
 curl -fsS "$INKFLOW_ORIGIN/sdk.js" -o inkflow.mjs
 ```
 
@@ -73,6 +73,9 @@ const versions = await client.history(target)
 | --- | --- | --- |
 | 列出作品 | `client.rooms(projectId)` | 返回该项目的作品列表 |
 | 识别站点能力 | `client.discover()` | 返回当前支持的接口及容量 |
+| 查看我的权限 | `client.readWithAccess(target)` | `access` 表示编辑、评论或阅读权限。只有 `canInvite` 为真时才能签发和撤销邀请 |
+| 邀请同伴编辑 | `client.inviteUrl(await client.grant(target, 'edit'))` | 得到同一份草稿的编辑邀请，也允许发布。仅交给共同创作者。省略权限时默认只允许评论 |
+| 收回邀请 | `client.invites(target)`、`client.revoke(target, inviteId)` | 按邀请编号收回该链接。其他邀请继续有效 |
 | 保存 | `client.save(target, draft, revision)` | 返回新的版本号，只改变草稿 |
 | 命名 | `client.renameVersion(target, n, name, oldName)` | 传旧名防止覆盖他人的命名。未命名传空字符串 |
 | 看旧稿与恢复 | `client.version(target, n)`、`client.restore(target, n, revision)` | 恢复创建新草稿，保留中间版本 |

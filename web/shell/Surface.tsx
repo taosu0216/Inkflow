@@ -1,12 +1,13 @@
 import { lazy, Suspense, type Ref } from 'react'
 import type { Room } from '../../sdk/client'
 import type { Project } from '../../src/domain'
+import type { NativeActions } from '../native/toolbar'
 import { Preview } from '../Preview'
 
 const NativeSurface = lazy(() => import('../native'))
 const Bundle = lazy(() => import('../Bundle'))
 
-export function Surface(props: {
+export function Surface(props: NativeActions & {
   project: Project
   room?: Room
   publishedId?: string

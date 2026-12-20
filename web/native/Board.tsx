@@ -57,7 +57,7 @@ function viewportOf(canvas: HTMLElement) {
     const zoom = canvas.parentElement!.querySelector<HTMLElement>('.ink-zoom')!
     top = (header?.offsetHeight ?? 0) + 12
     bottom = height - zoom.offsetTop + 20
-    if (header && width < 600) {
+    if (header && !header.classList.contains('ink-public') && width < 600) {
       // Dock starts at 64% on small screens. In portrait the palette needs its own row.
       const sideBySide = width >= 480 && height <= 480
       bottom = sideBySide ? Math.max(bottom, Math.ceil(height * 0.36) + 8) : bottom + 60

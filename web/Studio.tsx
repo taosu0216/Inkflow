@@ -65,7 +65,8 @@ function Rename({ session, close }: { session: StudioProps; close: () => void })
 
 export default function Studio(session: StudioProps) {
   const { room, draft, dirty, busy, pending, connected, error, conflict, revision, access, peers, commentsTick } = session
-  const [panel, open] = useState<Panel>()
+  const [panel, setPanel] = useState<Panel>()
+  const [selection, setSelection] = useState<{anchor: string; quote: string}>()
   const [editing, edit] = useState(false)
   const [phone, togglePhone] = useState(false)
   const [presenting, present] = useState(false)
@@ -94,6 +95,17 @@ export default function Studio(session: StudioProps) {
   useEffect(() => {
     if (panel === 'comments') markSeen(commentsTick)
   }, [panel, commentsTick])
+
+  function open(next?: Panel) {
+    if (next !== 'comments') setSelection(undefined)
+    setPanel(next)
+  }
+
+  function annotate(anchor: string, quote: string) {
+    if (!room || access === 'read' || presenting || picking) return
+    setSelection({ anchor, quote })
+    open('comments')
+  }
 
   function close() {
     open(undefined)
@@ -193,7 +205,7 @@ export default function Studio(session: StudioProps) {
       case 'members': return <Members session={session} />
       case 'share': return <Share session={session} publish={() => open('publish')} members={() => open('members')} />
       case 'publish': return editable && <Publish session={session} done={() => open('share')} />
-      case 'comments': return <Comments session={session} picking={picking} pick={pick} />
+      case 'comments': return <Comments session={session} picking={picking} pick={pick} selection={selection} />
       case 'versions': return editable && <Versions session={session} close={close} />
       case 'settings': return <div className="if-stack">
         {editable && <Rename session={session} close={() => open('menu')} />}
@@ -219,6 +231,17 @@ export default function Studio(session: StudioProps) {
   }
 
   const readOnly = !editable || presenting
+  const permissions = session.canInvite ? '邀请协作' : editable ? '可编辑' : access === 'comment' ? '可评论' : '仅查看'
+  const collaboration = native && room && !presenting && <>
+    <button className="ink-discuss" type="button" title="查看评论" aria-label="查看评论" disabled={picking}
+      aria-expanded={panel === 'comments'} onClick={() => panel === 'comments' ? close() : open('comments')}>
+      <Message size={17} trigger="parent" />{unread && <i />}
+    </button>
+    <button className="ink-collaborate" type="button" title={permissions} aria-label={permissions} disabled={picking}
+      aria-expanded={panel === 'members'} onClick={() => panel === 'members' ? close() : open('members')}>
+      <MembersIcon size={16} trigger="parent" /><span>{permissions}</span>
+    </button>
+  </>
   return <div className="if-stage">
     {editing && sourceAvailable && <div className="if-ui if-source-slot">
       <Suspense fallback={<p role="status">正在打开源码…</p>}><Source session={session} close={() => edit(false)} /></Suspense>
@@ -226,6 +249,7 @@ export default function Studio(session: StudioProps) {
     <main className={'if-surface' + (phone && !native && !presenting ? ' is-phone' : '')}>
       <Surface key={refresh} draftRef={nativeDraft}
         project={native || draft.kind !== preview.kind ? draft : preview} room={room} readOnly={readOnly} localPreview={!editable}
+        actions={collaboration} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
         onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} />
     </main>
     <div className="if-ui">

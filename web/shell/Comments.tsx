@@ -17,9 +17,10 @@ type Props = {
   session: StudioProps
   picking: boolean
   pick: (active: boolean) => void
+  selection?: { anchor: string; quote: string }
 }
 
-export default function Comments({ session, picking, pick }: Props) {
+export default function Comments({ session, picking, pick, selection }: Props) {
   const { room, commentsTick, reviewTick, author } = session
   const [comments, show] = useState<RoomComment[]>()
   const [error, report] = useState('')
@@ -41,6 +42,25 @@ export default function Comments({ session, picking, pick }: Props) {
   const target = locating && roots.find(item => item.id === active)
   const marker = points.get(active)
   const { top, bottom } = marker?.insets ?? { top: 18, bottom: 18 }
+  const quote = selection?.anchor === anchor ? selection.quote : undefined
+  const highlight = target && marker?.range
+
+  useLayoutEffect(() => {
+    if (!highlight || !CSS.highlights || typeof Highlight === 'undefined') return
+    CSS.highlights.set('ink-discussion', new Highlight(highlight))
+    return () => { CSS.highlights.delete('ink-discussion') }
+  }, [highlight])
+
+  useEffect(() => {
+    if (!selection) return
+    reply(undefined)
+    locate(selection.anchor)
+    filter(false)
+    setLocating(false)
+    suggest(false)
+    entry.current?.focus()
+    entry.current?.scrollIntoView({ block: 'nearest' })
+  }, [selection])
 
   useLayoutEffect(() => {
     const node = surface()
@@ -62,6 +82,26 @@ export default function Comments({ session, picking, pick }: Props) {
       thread?.scrollIntoView({ block: 'nearest' })
       thread?.querySelector('button')?.focus({ preventScroll: true })
     })
+  }
+
+  function threadAnchor({ anchor, id }: RoomComment, index: number) {
+    if (!anchor) return
+    const ref = parseAnchor(anchor)
+    if (!ref && !anchorPoint(anchor)) return <blockquote>{anchor}</blockquote>
+    const excerpt = ref?.kind === 'text' && ref.quote
+    return <>
+      {excerpt && <blockquote>{excerpt}</blockquote>}
+      {points.get(id) === null ? <small>原内容已删除或替换</small>
+        : <button className="if-quiet" onClick={() => {
+          const node = surface()
+          const point = node && resolveAnchor(node, anchor, true)
+          if (point) {
+            mark(current => new Map(current).set(id, point))
+            select(id)
+            setLocating(true)
+          }
+        }}><Pin trigger="auto" size={15} />{excerpt ? '查看原文' : '位置 ' + (index + 1)}</button>}
+    </>
   }
 
   useEffect(() => {
@@ -120,9 +160,9 @@ export default function Comments({ session, picking, pick }: Props) {
         <small>回复 {parent.author}</small>
         <button className="if-icon" aria-label="取消回复" onClick={() => reply(undefined)}><Close trigger="auto" size={15} /></button>
       </div>}
-      {anchor && <div className="if-inline">
-        <small>已标记画面位置</small>
-        <button className="if-icon" aria-label="移除位置" onClick={() => locate('')}><Close trigger="auto" size={15} /></button>
+      {anchor && <div className={quote ? 'if-quote' : 'if-inline'}>
+        {quote ? <blockquote>{quote}</blockquote> : <small>已标记画面位置</small>}
+        <button className="if-icon" aria-label={quote ? '移除引用' : '移除位置'} onClick={() => locate('')}><Close trigger="auto" size={15} /></button>
       </div>}
       <textarea ref={entry} aria-label="评论内容" placeholder="写下想法，用 @ 提及成员" value={text} maxLength={2000}
         disabled={pending} onChange={e => write(e.target.value)}
@@ -157,18 +197,7 @@ export default function Comments({ session, picking, pick }: Props) {
     {!error && !roots.length && <p role="status">{!comments ? '正在读取评论…' : resolved ? '还没有已解决的讨论。' : '还没有留言。'}</p>}
     {roots.map((root, i) => <article key={root.id} className={'if-thread' + (root.id === active ? ' is-active' : '')}
       ref={node => { if (node) threadRefs.current.set(root.id, node); else threadRefs.current.delete(root.id) }}>
-      {root.anchor && (points.get(root.id) === null ? <small>原内容已删除或替换</small>
-        : anchorPoint(root.anchor) || parseAnchor(root.anchor)
-        ? <button className="if-quiet" onClick={() => {
-          const node = surface()
-          const point = node && resolveAnchor(node, root.anchor!, true)
-          if (point) {
-            mark(current => new Map(current).set(root.id, point))
-            select(root.id)
-            setLocating(true)
-          }
-        }}><Pin trigger="auto" size={15} />位置 {i + 1}</button>
-        : <blockquote>{root.anchor}</blockquote>)}
+      {threadAnchor(root, i)}
       {[root, ...(comments || []).filter(item => item.parentId === root.id)].map(item =>
         <div key={item.id} className={item.parentId ? 'if-reply' : undefined}>
           <div className="if-inline"><strong>{item.author}</strong>

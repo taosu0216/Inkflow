@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Document from 'kubai-icons-react/icons/file-text'
 import Shapes from 'kubai-icons-react/icons/shapes'
 import Web from 'kubai-icons-react/icons/globe'
@@ -9,16 +9,16 @@ import Coffee from 'kubai-icons-react/icons/coffee'
 import Upload from 'kubai-icons-react/line/icons/upload'
 import Arrow from 'kubai-icons-react/line/icons/arrow-right'
 import Check from 'kubai-icons-react/line/icons/check'
-import { parseProject, type Project } from '../../src/domain'
+import { manifest, parseProject, type Project } from '../../src/domain'
 import { templates } from '../templates'
-import type { StudioProps } from '../session'
+import { client, messageFor, type StudioProps } from '../session'
 import { workspaceApi, type WorkspaceInfo } from '../workspace-api'
-import { destinationFor } from './api'
+import { createRoom, destinationFor } from './api'
 
 const blank: Project[] = [
   templates.find(item => item.title === '空白网页')!,
   { title: '我的应用', kind: 'react', files: {
-    'main.tsx': `import React, { useState } from 'react'
+    'main.tsx': `import React, { useState, type ReactNode } from 'react'
 
 export default function App() {
   const [count, setCount] = useState(0)
@@ -39,32 +39,10 @@ export default function NewWork({ session }: { session: StudioProps }) {
   const [error, setError] = useState('')
   const [importing, setImporting] = useState(false)
   const ticket = useRef(0)
-  const [title, setTitle] = useState('')
   const [loaded, setLoaded] = useState(false)
-  const [destinations, setDestinations] = useState<WorkspaceInfo>()
-  const [projectId, setProjectId] = useState('')
-  const [destinationError, setDestinationError] = useState(false)
-  const roomId = session.room?.id
-  const hasGrant = session.usingCreationGrant
-  const ready = hasGrant || !!projectId
-
-  useEffect(() => {
-    if (hasGrant || !project || destinations || destinationError) return
-    let active = true
-    workspaceApi<WorkspaceInfo>('session', 'POST', {}).then(info => {
-      if (!active) return
-      const current = destinationFor(roomId, info)
-      setDestinations(info)
-      if (info.workspaces.some(space => (space.role === 'edit' || space.role === 'owner') &&
-        space.projects.some(item => item.id === current))) setProjectId(current)
-    }).catch(() => { if (active) setDestinationError(true) })
-    return () => { active = false }
-  }, [project, roomId, destinations, destinationError, hasGrant])
-
   function select(candidate: Project, fromFile = false) {
     ticket.current++
     choose(candidate)
-    setTitle(candidate.title)
     setError('')
     setLoaded(fromFile)
     setImporting(false)
@@ -103,38 +81,10 @@ export default function NewWork({ session }: { session: StudioProps }) {
     }
   }
 
-  if (project) return <form className="if-stack" onSubmit={e => {
-    e.preventDefault()
-    if (title.trim() && ready) void session.create({ ...project, title: title.trim() }, projectId)
-  }}>
+  if (project) return <CreateForm initialTitle={project.title} session={session} busy={session.busy}
+    create={(title, projectId) => session.create({ ...project, title }, projectId)} cancel={() => choose(undefined)}>
     {loaded && <p>导入后会运行作品中的代码，请确认文件来源可信。</p>}
-    <label className="if-label">作品名称
-      <input className="if-input" autoFocus onFocus={e => e.target.select()} value={title}
-        onChange={e => setTitle(e.target.value)} maxLength={120} aria-label="作品名称" />
-    </label>
-    {!hasGrant && (destinationError ? <div className="if-actions">
-      <p role="alert">无法读取项目，已保留作品内容。</p>
-      <button type="button" className="if-secondary" onClick={() => setDestinationError(false)}>重新读取项目</button>
-    </div> : <label className="if-label">保存到项目
-      <select aria-label="保存到项目" className="if-input" value={projectId} disabled={!destinations || session.busy}
-        onChange={event => setProjectId(event.target.value)}>
-        {!projectId && <option value="" disabled>{destinations ? '请选择可编辑的项目' : '正在读取项目…'}</option>}
-        {destinations?.workspaces.map(space => <optgroup key={space.id} label={space.name}
-          disabled={space.role !== 'owner' && space.role !== 'edit'}>
-          {space.projects.map(item => <option key={item.id} value={item.id}>{space.name} / {item.name}</option>)}
-        </optgroup>)}
-      </select>
-    </label>)}
-    {(session.dirty || session.pending) && <p>请保存当前作品，再新建作品。</p>}
-    <div className="if-actions">
-      <button type="button" className="if-secondary" disabled={session.busy} onClick={() => choose(undefined)}>重新选择</button>
-      {session.dirty ? <button type="button" className="if-primary" onClick={() => void session.save()} disabled={session.busy || session.conflict}>
-        保存当前作品
-      </button> : <button className="if-primary" type="submit" disabled={!ready || !title.trim() || session.busy || session.pending}>
-        {session.busy ? '正在创建…' : '创建并打开'}<Arrow trigger="auto" size={17} />
-      </button>}
-    </div>
-  </form>
+  </CreateForm>
 
   return <div className="if-stack">
     <div className="if-kinds">
@@ -168,4 +118,111 @@ export default function NewWork({ session }: { session: StudioProps }) {
     </label>
     {error && <p role="alert">{error}</p>}
   </div>
+}
+
+export function CopyPublished({ project, close }: { project: Project; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [copying, setCopying] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const node = dialog.current!
+    node.showModal()
+    return () => node.close()
+  }, [])
+  async function copy(title: string, projectId: string) {
+    if (project.kind !== 'document' && project.kind !== 'board') return
+    setCopying(true)
+    setError('')
+    try {
+      // Embedded controls need their collection definitions, but records, external
+      // connections and server code belong to the original project.
+      const file = project.kind + '.json'
+      const { version, update } = JSON.parse(project.files[file])
+      const files: Project['files'] = {
+        [file]: JSON.stringify({ version, epoch: crypto.randomUUID(), update }),
+      }
+      const collections = Object.fromEntries(Object.entries(manifest(project).collections).filter(([, scope]) => scope !== 'server'))
+      if (Object.keys(collections).length) files['inkflow.json'] = JSON.stringify({ collections })
+      const room = await createRoom(client, { title, kind: project.kind, files }, '', projectId)
+      location.assign(client.inviteUrl(room))
+    } catch (error) {
+      setError(messageFor(error))
+      setCopying(false)
+    }
+  }
+
+  return <dialog className="if-ui if-copy" ref={dialog} aria-label="复制并编辑"
+    onCancel={event => {
+      if (copying) event.preventDefault()
+      else close()
+    }}>
+    <h2>复制并编辑</h2>
+    <CreateForm initialTitle={project.title.slice(0, 115) + ' · 副本'} busy={copying} create={copy} cancel={close}>
+      <p>你可以邀请同伴一起改副本。副本只保留公开内容，不带走原稿的评论、数据和外部授权。</p>
+      {error && <p role="alert">{error}</p>}
+    </CreateForm>
+  </dialog>
+}
+
+function CreateForm({ initialTitle, busy, create, cancel, session, children }: {
+  initialTitle: string
+  busy: boolean
+  create: (title: string, projectId: string) => Promise<void>
+  cancel: () => void
+  session?: StudioProps
+  children?: ReactNode
+}) {
+  const [title, setTitle] = useState(initialTitle)
+  const [destinations, setDestinations] = useState<WorkspaceInfo>()
+  const [projectId, setProjectId] = useState('')
+  const [destinationError, setDestinationError] = useState(false)
+  const roomId = session?.room?.id
+  const hasGrant = session?.usingCreationGrant
+  const ready = hasGrant || !!projectId
+
+  useEffect(() => {
+    if (hasGrant || destinations || destinationError) return
+    let active = true
+    workspaceApi<WorkspaceInfo>('session', 'POST', {}).then(info => {
+      if (!active) return
+      const current = destinationFor(roomId, info)
+      setDestinations(info)
+      if (info.workspaces.some(space => (space.role === 'edit' || space.role === 'owner') &&
+        space.projects.some(item => item.id === current))) setProjectId(current)
+    }).catch(() => { if (active) setDestinationError(true) })
+    return () => { active = false }
+  }, [roomId, destinations, destinationError, hasGrant])
+
+  return <form className="if-stack" aria-busy={busy} onSubmit={e => {
+    e.preventDefault()
+    if (title.trim() && ready && !busy) void create(title.trim(), projectId)
+  }}>
+    {children}
+    <label className="if-label">作品名称
+      <input className="if-input" disabled={busy} autoFocus onFocus={e => e.target.select()} value={title}
+        onChange={e => setTitle(e.target.value)} maxLength={120} aria-label="作品名称" />
+    </label>
+    {!hasGrant && (destinationError ? <div className="if-actions">
+      <p role="alert">无法读取项目，已保留作品内容。</p>
+      <button type="button" className="if-secondary" onClick={() => setDestinationError(false)}>重新读取项目</button>
+    </div> : <label className="if-label">保存到项目
+      <select aria-label="保存到项目" className="if-input" value={projectId} disabled={!destinations || busy}
+        onChange={event => setProjectId(event.target.value)}>
+        {!projectId && <option value="" disabled>{destinations ? '请选择可编辑的项目' : '正在读取项目…'}</option>}
+        {destinations?.workspaces.map(space => <optgroup key={space.id} label={space.name}
+          disabled={space.role !== 'owner' && space.role !== 'edit'}>
+          {space.projects.map(item => <option key={item.id} value={item.id}>{space.name} / {item.name}</option>)}
+        </optgroup>)}
+      </select>
+    </label>)}
+    {(session?.dirty || session?.pending) && <p>请保存当前作品，再新建作品。</p>}
+    <div className="if-actions">
+      <button type="button" className="if-secondary" disabled={busy} onClick={cancel}>{session ? '重新选择' : '取消'}</button>
+      {session?.dirty ? <button type="button" className="if-primary" onClick={() => void session.save()} disabled={busy || session.conflict}>
+        保存当前作品
+      </button> : <button className="if-primary" type="submit" disabled={!ready || !title.trim() || busy || session?.pending}>
+        {busy ? '正在创建…' : '创建并打开'}<Arrow trigger="auto" size={17} />
+      </button>}
+    </div>
+  </form>
 }

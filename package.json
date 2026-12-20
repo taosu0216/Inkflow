@@ -10,6 +10,7 @@
     "check": "npm run runtime && tsc --noEmit",
     "verify": "node scripts/verify.mjs",
     "deploy:test": "node scripts/deploy.mjs",
+    "deploy:prod": "node scripts/deploy.mjs --production",
     "inkflow": "node sdk/cli.ts",
     "e2e": "playwright test"
   },

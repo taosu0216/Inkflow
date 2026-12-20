@@ -52,6 +52,9 @@ export function Identity({ session }: { session: StudioProps }) {
 }
 
 export function Members({ session }: { session: StudioProps }) {
+  const { room, access, canInvite } = session
+  const sharedEdit = !canInvite && access === 'edit' && room?.key.startsWith('room_') &&
+    new URLSearchParams(location.hash.slice(1)).get('edit') === room.key
   return <div className="if-stack">
     <div>
       <h3>{session.room ? session.connected ? session.peers + ' 人在线' : '连接中…' : '我的昵称'}</h3>
@@ -61,9 +64,12 @@ export function Members({ session }: { session: StudioProps }) {
       <Identity session={session} />
     </div>
     <div className="if-stack if-divider">
-      <h3>邀请协作</h3>
-      {!session.room ? <SavePrompt session={session}>保存一份自己的作品，邀请朋友或助手一起编辑。</SavePrompt>
-        : session.canInvite ? <Invites room={session.room} /> : <p>请联系作品所有者生成邀请链接。</p>}
+      <h3>{canInvite ? '邀请协作' : '当前权限 · ' + roles[access]}</h3>
+      {!room ? <SavePrompt session={session}>保存一份自己的作品，邀请朋友或助手一起编辑。</SavePrompt>
+        : canInvite ? <Invites room={room} /> : sharedEdit ? <>
+          <p>这是你收到的编辑邀请。持有它的人能修改同一份草稿、发布作品。请只发给共同创作者。</p>
+          <LinkBox url={client.inviteUrl(room)} invite />
+        </> : <p>如需其他权限，请向作品所有者索取新的邀请链接。</p>}
     </div>
   </div>
 }
@@ -110,7 +116,7 @@ function Invites({ room }: { room: Room }) {
       {(['edit', 'comment', 'read'] as const).map(role => <button key={role}
         disabled={busy} aria-pressed={access === role} onClick={() => setAccess(role)}>{roles[role]}</button>)}
     </div>
-    <p>{access === 'edit' ? '拿到链接的人能修改草稿、发布作品。请只发给信任的人。'
+    <p>{access === 'edit' ? '拿到链接的人能一起修改同一份草稿、发布作品。请只发给共同创作者。'
       : access === 'comment' ? '拿到链接的人能看草稿，参与和解决讨论。' : '拿到链接的人能看草稿和评论。'}</p>
     {current?.access === access ?
       <LinkBox key={current.inviteId} url={client.inviteUrl(current)} invite />
@@ -134,9 +140,16 @@ function Invites({ room }: { room: Room }) {
 
 export function Share({ session, publish, members }: { session: StudioProps; publish: () => void; members: () => void }) {
   const [confirm, setConfirm] = useState(false)
+  const native = session.draft.kind === 'document' || session.draft.kind === 'board'
   return <div className="if-stack">
+    {native && session.canInvite && <div className="if-stack if-note">
+      <h3>一起编辑</h3>
+      <p>给同伴发可编辑的邀请。你们会看到彼此的修改。</p>
+      <button className="if-primary" onClick={members}><UserPlus trigger="auto" size={17} />邀请成员一起编辑</button>
+    </div>}
+    {native && <h3>公开阅读</h3>}
     {session.publishedUrl ? <>
-      <p>获得公开链接的人可以使用已发布的作品。草稿改动需要重新发布才会公开。</p>
+      <p>{native ? '公开链接供读者查看。读者不能改原稿。' : '获得公开链接的人可以使用已发布的作品。'}草稿改动需要重新发布才会公开。</p>
       <LinkBox url={session.publishedUrl} />
       {session.access === 'edit' && (confirm ? <div className="if-stack if-note">
         <p>撤下后，原公开链接将无法打开作品。草稿和版本记录保留。</p>
@@ -150,7 +163,7 @@ export function Share({ session, publish, members }: { session: StudioProps; pub
       <p>作品还未公开。发布后，读者可以打开链接使用作品。</p>
       <button className="if-primary" onClick={publish}>发布作品<Arrow trigger="auto" size={17} /></button>
     </>}
-    {session.canInvite && <button className="if-secondary" onClick={members}><UserPlus trigger="auto" size={17} />邀请成员一起编辑</button>}
+    {!native && session.canInvite && <button className="if-secondary" onClick={members}><UserPlus trigger="auto" size={17} />邀请成员一起编辑</button>}
   </div>
 }
 
@@ -184,6 +197,7 @@ export function Publish({ session, done }: { session: StudioProps; done: () => v
   return <div className="if-stack">
     <h3><Globe color="#256956" size={22} trigger="auto" />{session.draft.title}</h3>
     <p>{published ? '这次发布会更新原来的公开链接。' : '发布后，任何拿到链接的人都能使用作品。'}
+      {(session.draft.kind === 'document' || session.draft.kind === 'board') && '公开链接不能修改原稿。想一起编辑，请使用「邀请协作」。'}
       {session.draft.kind === 'bundle' ? '读者可以下载前端文件。' : '发布会保存草稿，公开全部作品文件。'}
       请移除密钥和私人信息。</p>
     <DataAccess project={session.draft} />

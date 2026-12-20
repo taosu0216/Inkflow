@@ -1,6 +1,6 @@
-# 在本机验证和发布测试站
+# 本机验证和正式发布
 
-**本机开发只需 Node.js 24 和 npm。** 测试站使用 Cloudflare Workers、D1、Durable Objects 和 R2。请给每个环境使用单独的域名、数据库、存储桶、Worker 名称和密钥，避免测试写入正式数据。
+**[墨流正式站](https://inkflow.page)使用 Cloudflare Workers、D1、Durable Objects 和 R2。** 正式站和测试站各有域名、数据库、存储桶、协作房间和密钥。一个站点的账号和邀请不能用于另一个站点。
 
 ## 本机起步
 
@@ -16,7 +16,7 @@ npm run dev
 | 本地类型和浏览器运行代码 | `npm run check` |
 | 无需服务的单元测试 | `npm test`，需要站点或外部服务的用例会跳过 |
 | 临时站点、真实数据库接口、浏览器操作 | `npm run verify` |
-| 与测试站相同的轻量脚本环境 | `npm run verify -- --portable` |
+| 与正式站相同的轻量脚本环境 | `npm run verify -- --portable` |
 | 用 WebKit 检查另一套浏览器行为 | `npm run verify -- --webkit` |
 | 加上外部服务读写和远程 MCP | `npm run verify -- --portable --external` |
 | 不启动浏览器 | `npm run verify -- --no-browser` |
@@ -39,26 +39,26 @@ ael check --strict
 
 动手前用 `ael contract <文件>` 查看约束。`ael check` 核对声明和引用，业务验证由上面的测试执行。先查清失败原因。修改规格、更新基线或提交代码，需要维护者授权。
 
-## 准备 Cloudflare 测试环境
+## 准备 Cloudflare 正式环境
 
-命令使用仓库锁定的 `cf` 版本。使用登录后的 Cloudflare 账户。需要可绑定的测试子域名、已开通的 R2 和 D1。如果资源已经存在，请复用测试资源并核对所属账号。
+**更新已有站点请跳到[检查并发布](#检查并发布)，沿用原来的资源和密钥。** 首次部署需要一个可绑定的域名，Cloudflare 账号须开通 R2 和 D1。以下命令使用仓库指定的 `cf` 版本。
 
 ```sh
 npx cf login
-npx cf d1 create --name inkflow-test
-npx cf r2 buckets create --name inkflow-test-bundles
+npx cf d1 create --name inkflow-prod
+npx cf r2 buckets create --name inkflow-prod-bundles
 ```
 
 保留 D1 返回的数据库编号。R2 的存储桶名须和下方配置相同。这里明确指定资源，发布脚本关闭了[自动创建存储桶](https://developers.cloudflare.com/r2/api/workers/workers-api-usage/)的选项。
 
-### 创建测试密钥
+### 创建站点密钥
 
 选择仓库外的目录。下列示例只为新环境创建密钥，文件已存在时会拒绝覆盖。
 
 ```sh
 umask 077
-mkdir -p "$HOME/.config/inkflow/staging"
-export INKFLOW_SECRETS_FILE="$HOME/.config/inkflow/staging/secrets.env"
+mkdir -p "$HOME/.config/inkflow/prod"
+export INKFLOW_SECRETS_FILE="$HOME/.config/inkflow/prod/secrets.env"
 node --input-type=module <<'JS'
 import {createLocalKeys} from './scripts/local.mjs'
 createLocalKeys(process.env.INKFLOW_SECRETS_FILE)
@@ -74,37 +74,46 @@ JS
 把示例域名和数据库编号换成该环境的值。密钥文件路径可放进私有启动脚本。不要把这些值加入仓库、作品包或浏览器设置。
 
 ```sh
-export INKFLOW_WORKER=inkflow-test
-export INKFLOW_DOMAIN=test.example.com
+export INKFLOW_WORKER=inkflow-prod
+export INKFLOW_DOMAIN=example.com
+export INKFLOW_WWW=on
 export INKFLOW_DB_ID='替换为数据库编号'
-export INKFLOW_BUCKET=inkflow-test-bundles
+export INKFLOW_BUCKET=inkflow-prod-bundles
+export INKFLOW_SECRETS_FILE="$HOME/.config/inkflow/prod/secrets.env"
 export INKFLOW_LOADER=off
-npm run deploy:test -- --dry-run
+npm run deploy:prod -- --dry-run
 ```
 
-试构建会检查类型、编译前后端、核对目标资源、排除意外的公开文件，并检查前端是否带入指定的私有配置。它不会执行数据库迁移或发布代码。确认计划中的测试域名没有其他站点使用后再执行下列命令。
+`INKFLOW_WWW=on` 将主域名和带 www 的域名指向同一个服务。两个地址共用作品和数据。浏览器分别保存登录状态，请用同一个地址创作和分享。只需要一个域名时，设为 `off`。
+
+试构建会编译前后端，检查类型、目标资源、公开文件和私有配置。它不会修改数据库或发布代码。确认域名属于目标站点后，执行下面的命令。
 
 ```sh
-npm run deploy:test
+npm run deploy:prod
 curl -fsS "https://$INKFLOW_DOMAIN/api/health"
 ```
 
-脚本按顺序执行 D1 迁移、上传构建结果与密钥、检查站点健康状态。新建自定义域名时，证书生效可能需要时间。发布操作返回异常时，先核对 Worker 和健康地址，避免重复创建资源。若有读者正在使用旧版，请用原来的密钥和存储资源。前端版本回退不会自动撤销数据库变更。
+脚本更新 D1 数据库，上传代码和密钥，检查站点能否访问。域名生效需要时间。脚本最多尝试访问 6 次，只上传 1 次。若 Cloudflare 已接收发布，但网页未打开，请核对域名解析和证书，重试上面的 `curl` 命令。前端版本回退不会自动撤销数据库变更。
+
+用浏览器打开正式域名，确认地址栏没有跳到其他站点。新建一份草稿，在另一个浏览器检查协作。发布后用隐私窗口打开公开链接，确认修改草稿不会改变读者看到的版本。
 
 `INKFLOW_LOADER=off` 使用 QuickJS 运行每份作品的服务端代码。只有账户具备 [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/pricing/) 使用条件且你决定启用时，才设置 `on`。选择运行方式不会自动升级套餐。
 
-## 公网复验
+## 在独立测试站运行整套验收
 
-**只在专用测试环境运行。** 下列命令会创建测试账户、作品、评论、授权和部分公开版本，并产生云端读写。测试保留的版本历史和数据会占用存储。现有测试没有自动清空整个数据库的步骤。
+**请另开终端，加载测试站自己的配置。** 按上面的步骤为测试站准备独立资源，使用 `inkflow-test`、测试子域名、另一套数据库、存储桶和密钥，运行 `npm run deploy:test`。下列命令会创建账户、作品、评论、授权和公开版本。运行结束后，数据会保留。
 
 ```sh
+(
+set -eu
+test "$INKFLOW_WORKER" = inkflow-test
 export ROOM_TEST_URL="https://$INKFLOW_DOMAIN"
 export ROOM_CREATE_KEY="$(node --input-type=module -e "import {parseEnv} from 'node:util'; import {readFileSync} from 'node:fs'; process.stdout.write(parseEnv(readFileSync(process.env.INKFLOW_SECRETS_FILE, 'utf8')).ROOM_CREATE_KEY)")"
 export INKFLOW_REMOTE_TEST=1
 npm test -- --maxWorkers=2 --testTimeout=60000
 npx playwright test --workers=2
 INKFLOW_ENGINE=webkit npx playwright test --workers=2
-unset ROOM_TEST_URL ROOM_CREATE_KEY INKFLOW_REMOTE_TEST
+)
 ```
 
 公网复验不能代替检查真实作品。再用两个独立浏览器打开同一件作品，分别操作草稿和公开版。检查未登录访问、成员身份、断线重连、撤销授权和更新后原链接的行为。查看[验收记录](ACCEPTANCE.md)了解已覆盖的场景。

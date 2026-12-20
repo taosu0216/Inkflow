@@ -8,6 +8,7 @@ import './style.css'
 const Studio = lazy(() => import('./Studio'))
 const Join = lazy(() => import('./Join'))
 const ReaderConnections = lazy(() => import('./ConnectionReader'))
+const CopyPublished = lazy(() => import('./shell/NewWork').then(m => ({ default: m.CopyPublished })))
 
 function Status({ error }: { error?: string }) {
   return (
@@ -22,6 +23,7 @@ function Status({ error }: { error?: string }) {
 function Published({ id }: { id: string }) {
   const [project, setProject] = useState<Project>()
   const [error, setError] = useState('')
+  const [copying, copy] = useState(false)
   useEffect(() => {
     loadPublished(id)
       .then((project) => {
@@ -32,7 +34,11 @@ function Published({ id }: { id: string }) {
   }, [id])
   return project ? (
     <main style={{ height: '100dvh' }}>
-      <Surface project={project} publishedId={id} readOnly />
+      <Surface project={project} publishedId={id} readOnly
+        actions={<button type="button" className="ink-collaborate" onClick={() => copy(true)}>复制并编辑</button>} />
+      {copying && <Suspense fallback={<div role="status">正在打开…</div>}>
+        <CopyPublished project={project} close={() => copy(false)} />
+      </Suspense>}
       {capabilities(project).connections.length>0&&<Suspense fallback={null}>
         <ReaderConnections id={id} project={project} />
       </Suspense>}

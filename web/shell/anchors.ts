@@ -2,11 +2,11 @@ import type { Point } from './geometry'
 import { anchorPoint } from './geometry'
 
 export type ContentAnchor = { epoch: string } & (
-  | { kind: 'text'; position: string; offset: number }
+  | { kind: 'text'; position: string; offset: number; end?: string; quote?: string }
   | ({ kind: 'embed'; position: string } & Point)
   | ({ kind: 'board'; id?: string } & Point)
 )
-export type Marker = Point & { insets?: { top: number; bottom: number } }
+export type Marker = Point & { insets?: { top: number; bottom: number }; range?: Range }
 export type AnchorHost = {
   capture(point: Point): ContentAnchor | undefined
   // Missing content is different from a marker that is simply scrolled out of view.
@@ -14,6 +14,7 @@ export type AnchorHost = {
 }
 
 const prefix = 'ink:1:'
+const position = (value: unknown) => typeof value === 'string' && /^[A-Za-z0-9+/]{1,120}={0,2}$/.test(value)
 const surfaces = new WeakMap<Element, AnchorHost>()
 const eventName = 'inkflow:marker-layout'
 
@@ -42,6 +43,8 @@ export function parseAnchor(value?: string): ContentAnchor | undefined {
     if (typeof a?.epoch !== 'string' || !/^[\w-]{0,64}$/.test(a.epoch)) return
     if (a.kind === 'text') {
       if (!Number.isFinite(a.offset) || Math.abs(a.offset) > 48) return
+      if (a.end !== undefined && !position(a.end)) return
+      if (a.quote !== undefined && typeof a.quote !== 'string') return
     } else if (!Number.isFinite(a.x) || !Number.isFinite(a.y)) return
     if (a.kind === 'board') {
       if (
@@ -51,10 +54,21 @@ export function parseAnchor(value?: string): ContentAnchor | undefined {
       )
         return a
     } else if (a.kind === 'text' || (a.kind === 'embed' && a.x >= 0 && a.x <= 1 && a.y >= 0 && a.y <= 1)) {
-      if (typeof a.position === 'string' && /^[A-Za-z0-9+/]{1,120}={0,2}$/.test(a.position)) return a
+      if (position(a.position)) return a
     }
   } catch {
     /* Plain text supplied by a client remains a quote. */
+  }
+}
+
+export function selectionAnchor(epoch: string, start: string, end: string, text: string) {
+  const excerptLength = 130
+  const chars = Array.from(text.slice(0, 2 * (excerptLength + 1)))
+  // The server accepts 500 UTF-16 units including escaped text and both Yjs references.
+  for (let length = Math.min(chars.length, excerptLength); length > 0; length = Math.floor(length / 2)) {
+    const quote = chars.slice(0, length).join('') + (chars.length > length ? '…' : '')
+    const anchor = prefix + JSON.stringify({ kind: 'text', epoch, position: start, end, offset: 0, quote })
+    if (parseAnchor(anchor)) return { anchor, quote }
   }
 }
 

@@ -19,11 +19,13 @@ import Chevron from 'kubai-icons-react/line/icons/chevron-down'
 import Pencil from 'kubai-icons-react/line/icons/pencil'
 import Trash from 'kubai-icons-react/line/icons/trash'
 import Grip from 'kubai-icons-react/line/icons/grip'
+import Message from 'kubai-icons-react/icons/message-circle'
 import type { Project } from '../../src/domain'
 import { Preview } from '../Preview'
 import { Embed, nativeData, writingExtensions } from './model'
-import { documentAnchors } from './anchors'
+import { documentAnchors, selectedText } from './anchors'
 import { HistoryTools, identity, Tool, TopBar, type Workspace } from './toolbar'
+import '../shell/anchors.css'
 
 // Typing is grouped by time. A toolbar or embedded-block action must be undoable on its own.
 function action(editor: Editor, run: () => void) {
@@ -190,6 +192,69 @@ function Formatting({ editor, open }: { editor: Editor; open: (name: 'link' | 'e
   </>
 }
 
+function SelectionComment({ editor, epoch, annotate }: {
+  editor: Editor
+  epoch: string
+  annotate: NonNullable<Workspace['onAnnotate']>
+}) {
+  const [button, show] = useState<{ left: number; top: number; range: Range }>()
+  const send = (range: Range) => {
+    const selection = selectedText(editor, epoch, range)
+    if (!selection) return
+    show(undefined)
+    document.getSelection()?.removeAllRanges()
+    annotate(selection.anchor, selection.quote)
+  }
+  useEffect(() => {
+    const dom = editor.view.dom
+    const page = dom.closest<HTMLElement>('.ink-page')!
+    const selection = () => {
+      const current = document.getSelection()
+      if (!current?.rangeCount || current.isCollapsed) return
+      const range = current.getRangeAt(0)
+      if (dom.contains(range.commonAncestorContainer)) return range
+    }
+    function update() {
+      const range = selection()
+      if (!range || !range.toString().trim()) return show(undefined)
+      const box = page.getBoundingClientRect()
+      const rects = Array.from(range.getClientRects()).filter(r => r.width && r.bottom > box.top && r.top < box.bottom)
+      if (!rects.length) return show(undefined)
+      const start = rects[0], end = rects[rects.length - 1]
+      const below = end.bottom + 53 < box.bottom && (start.top < box.top + 53 || box.width < 600)
+      const edge = below ? end : start
+      const left = Math.max(55, Math.min(box.width - 55, (edge.left + edge.right) / 2 - box.left))
+      const top = below ? end.bottom + 8 : Math.max(box.top + 4, start.top - 48)
+      show({ left, top, range: range.cloneRange() })
+    }
+    function key(event: KeyboardEvent) {
+      if (event.key === 'Escape') show(undefined)
+      if (event.isComposing || !event.altKey || !(event.metaKey || event.ctrlKey) || event.code !== 'KeyM') return
+      const range = selection()
+      if (!range) return
+      event.preventDefault()
+      send(range)
+    }
+    document.addEventListener('selectionchange', update)
+    page.addEventListener('scroll', update)
+    window.addEventListener('resize', update)
+    window.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('selectionchange', update)
+      page.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+      window.removeEventListener('keydown', key)
+    }
+  }, [editor, epoch, annotate])
+  if (!button) return null
+  return <button type="button" className="ink-comment-action" aria-label="评论选中文字"
+    title="评论选中文字 · ⌘ / Ctrl + Alt + M" aria-keyshortcuts="Meta+Alt+M Control+Alt+M"
+    style={{ left: button.left, top: button.top }}
+    onPointerDown={event => event.preventDefault()} onClick={() => send(button.range)}>
+    <Message trigger="auto" size={17} />评论
+  </button>
+}
+
 export default function Document(workspace: Workspace) {
   const { doc, readOnly, awareness, project, publishedId } = workspace
   const [dialog, setDialog] = useState<'link' | 'embed'>()
@@ -226,6 +291,7 @@ export default function Document(workspace: Workspace) {
     <div className="ink-page">
       <EditorContent className="ink-paper" editor={editor} />
     </div>
+    {workspace.onAnnotate && <SelectionComment editor={editor} epoch={epoch} annotate={workspace.onAnnotate} />}
     {dialog === 'link' && <LinkDialog editor={editor} close={close} />}
     {dialog === 'embed' && <EmbedDialog close={close} apply={attrs => {
       action(editor, () => editor.chain().focus().insertContent([{ type: 'embed', attrs }, { type: 'paragraph' }]).run())

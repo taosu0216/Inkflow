@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手捏陶杯课手机预览</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#253d34;font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer;touch-action:manipulation;background:none;color:inherit;border:0;padding:0}
+button:focus-visible{outline:3px solid #c57247;outline-offset:2px}
+button:active{transform:translateY(1px)}
+.stage{height:566px;overflow:hidden;border-radius:18px;background-color:#edeee7;background-image:radial-gradient(#bbbfaf70 .8px,transparent .9px);background-size:15px 15px;padding:10px 18px 16px}
+header{display:flex;align-items:center;justify-content:space-between;gap:5px;height:35px;font-size:12px;font-weight:550;color:#385246}
+#reset{display:inline-flex;align-items:center;gap:5px;height:34px}
+#reset:hover{text-decoration:underline}
+.phone{margin:6px auto 0;width:min(100%,318px);height:498px;display:flex;flex-direction:column;background:#fffcf6;overflow:hidden;border:5px solid #253e35;border-radius:32px;box-shadow:0 8px 15px #293f3626,0 2px 4px #323a3621}
+.top{display:flex;align-items:center;justify-content:space-between;padding:0 20px;height:36px;font-size:12px;font-weight:600;letter-spacing:.04em}
+.brand{display:flex;align-items:center;gap:5px}
+.top small{font-size:11px;color:#716f62;font-weight:500}
+.art{height:132px;background:#eddac3}
+.art svg{width:100%;height:100%;display:block}
+main{padding:17px 19px 3px;display:flex;flex-direction:column;flex:1}
+h1,h2,p{margin:0}
+h1{font-family:"Songti SC","STSong",serif;font-size:22px;letter-spacing:.05em;line-height:1.45;font-weight:700}
+h2{font-size:16px;line-height:1.45;color:#253d34;outline:none}
+.details{font-size:13px;color:#655d51;font-variant-numeric:tabular-nums;margin-top:2px}
+.course{border-bottom:1px solid #e8e4d9;padding-bottom:12px;margin-bottom:14px}
+.message{color:#615d52;margin-top:4px;line-height:1.6;font-size:13px}
+.actions{margin-top:auto;display:grid;gap:5px;padding-top:10px}
+.action{font-size:14px;font-weight:600;min-height:42px;width:100%;border-radius:11px;color:#245441}
+.primary{background:#245441;color:#fffdf7}
+.secondary{border:1px solid #acbbad}
+.split{grid-template-columns:1fr 1fr;gap:7px}
+@media(hover:hover){.action:hover{background:#ebf1e8}.primary:hover{background:#183f30}}
+.full{color:#9d4d2a}
+.badge{font-weight:600;display:inline-flex;align-items:center;gap:5px;color:#236947}
+.badge svg{height:18px;width:18px}
+.home{width:77px;height:4px;border-radius:3px;background:#2d4438;margin:9px auto 8px;flex-shrink:0}
+.schedule{display:grid;gap:7px;margin-top:11px}
+.slot{display:flex;align-items:center;justify-content:space-between;padding:9px 10px;min-height:44px;border:1px solid #cbcfc2;font-size:13px;border-radius:10px;font-variant-numeric:tabular-nums}
+.slot[aria-pressed=true]{background:#e1eee0;border-color:#245441;box-shadow:inset 0 0 0 .5px #245441;font-weight:600}
+.slot small{font-size:12px}
+.compact .art{height:79px}
+.compact h1{font-size:19px}
+.compact main{padding-top:12px}
+.compact .course{padding-bottom:9px;margin-bottom:11px}
+@media(max-width:350px){.stage{padding-inline:8px}.phone{border-radius:25px;border-width:4px}.top{padding:0 13px}main{padding-inline:14px}.art{height:118px}.slot{padding-inline:8px}}
+@media(max-width:280px){.stage{padding-inline:3px}.top{padding:0 9px}.art{height:102px}main{padding-inline:11px}h1{font-size:20px}.details,.slot{font-size:12px}.slot{padding-inline:6px}.compact .art{height:60px}.action{font-size:13px}header{font-size:11px}.top small{font-size:10px}}
+@media(max-width:220px){.top small,.slot small{display:none}.art{height:78px}.compact .art{height:38px}.message{font-size:12px}.compact .course{margin-bottom:8px}header{font-size:10px}}
+</style>
+<section class="stage" aria-label="手机试用区">
+<header><span id="summary" role="status">正在读取决定…</span><button type="button" id="reset"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.1 2v4h4M2.4 6a6 6 0 1 1-.1 3.6"/></svg>重新试用</button></header>
+<div class="phone">
+<div class="top"><span class="brand"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#a85832" stroke-width="1.8" stroke-linecap="round"><path d="M3 10q0 10 7 10t7-10ZM17 11q5-3 4 1t-5 4M7 7C5 5 9 5 7 3m5 4c-2-2 2-2 0-4"/></svg>周末陶房</span><small>课程预约</small></div>
+<div class="art">
+<svg viewBox="0 0 320 138" preserveAspectRatio="xMidYMid slice" role="img" aria-label="阳光下的陶杯、釉罐和一枝橄榄叶" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <linearGradient id="cup"><stop stop-color="#ba5835"/><stop offset=".37" stop-color="#d6744b"/><stop offset=".9" stop-color="#a0482b"/><stop offset="1" stop-color="#90391d"/></linearGradient>
+  <linearGradient id="bottle"><stop stop-color="#68816c"/><stop offset=".45" stop-color="#496653"/><stop offset="1" stop-color="#2d4838"/></linearGradient>
+  <pattern id="clay" width="17" height="13" patternUnits="userSpaceOnUse"><circle cx="2" cy="7" r=".7" fill="#502c18"/><circle cx="12" cy="11" r=".9" fill="#fff1cd"/><circle cx="9" cy="2" r=".55" fill="#502c18"/></pattern>
+  <filter id="grain"><feTurbulence baseFrequency=".85" numOctaves="3" stitchTiles="stitch"/></filter>
+</defs>
+<path fill="#eec9a3" d="M0 0h320v138H0z"/>
+<path fill="#fbe5be" d="M16 100V64A75 75 0 0 1 166 64v36z"/>
+<path fill="#ffeac8" opacity=".46" d="M184 0h52l-88 98h-52zM251 0h9l-88 98h-9z"/>
+<path fill="#d7a177" d="M0 94h320v44H0z"/>
+<path fill="#eabf97" d="M0 95h179l-62 43H0z"/>
+<ellipse cx="197" cy="111" rx="78" ry="7" fill="#864720" opacity=".28"/>
+<ellipse cx="102" cy="107" rx="57" ry="6" fill="#864720" opacity=".26"/>
+<path fill="#9c694d" d="M74 95Q62 55 60 20h5q4 43 15 75zm5-2L100 7l5 2-22 86z"/>
+<path fill="#4f664d" d="M65 59Q51 39 34 48q12 18 31 11zm-4-21Q43 28 46 12q16 6 15 26zm4 7q17-14 13-34-14 7-13 34zm26-6q15-20 35-13-12 17-35 13zm6-13Q80 13 86-4q14 10 11 30z"/>
+<path fill="url(#bottle)" d="M61 59q10-2 31 0l-1 10c24 15 21 36 3 38-9 1-27 1-37-1C40 103 39 82 62 69z"/>
+<path fill="#2e4938" d="M61 59q8-4 31 0-13 4-31 0"/>
+<path fill="#e7eed9" opacity=".29" d="M55 96q-5-11 8-20-8 12-8 20"/>
+<path fill="#f3daaa" d="M229 98q-7-34-2-53l37 1q2 23-3 53z"/>
+<ellipse cx="245" cy="46" rx="18" ry="3" fill="#9d6c4b"/>
+<path d="M241 45l-6-35m13 34 14-29m-11 30 27-26" stroke="#935b3a" stroke-width="4" stroke-linecap="round"/>
+<path fill="#485a42" d="M232 13l-3-12 7-2 1 14zm25 5 7-15 7-1-9 18z"/>
+<path d="M227 55q15 5 37 0m-37 5q15 5 37 0" fill="none" stroke="#b37346" stroke-width="2"/>
+<path d="M196 66c36-24 43 32-4 29" stroke="#a54d2f" fill="none" stroke-width="12"/>
+<path d="M198 62c26-16 35 15 11 25" stroke="#d58059" fill="none" stroke-width="3"/>
+<defs><path id="pot" d="M115 54c0 18 2 53 19 59q24 7 51-1c16-8 16-40 18-58z"/></defs>
+<use href="#pot" fill="url(#cup)"/><use href="#pot" fill="url(#clay)" opacity=".26"/>
+<path d="M116 63q18 7 39 6 25 0 47-7l-1 15c-11 5-16-4-26 1s-11 8-22 3-20-1-34-4z" fill="#fbdfb5"/>
+<path d="M116 54q-1-8 42-8t44 8q0 8-43 8t-43-8" fill="#914226" stroke="#f7ca93" stroke-width="3"/>
+<path d="M125 56q8-6 30-6t36 5" stroke="#6e331e" fill="none" stroke-width="3"/>
+<path d="M122 84q3 15 10 20" stroke="#eaa07d" fill="none" stroke-width="3" stroke-linecap="round" opacity=".73"/>
+<path fill="#8d5737" d="m223 118 63-5 11 4-9 2-65 2z"/>
+<path fill="#fff" filter="url(#grain)" opacity=".14" d="M0 0h320v138H0z"/>
+</svg></div>
+<main aria-live="polite"></main>
+<div class="home"></div>
+</div>
+</section>
+<script>
+/* shared */
+const screenBody = document.querySelector('main')
+const phone = document.querySelector('.phone')
+const summary = document.querySelector('#summary')
+const reset = document.querySelector('#reset')
+const names = {wait:'加入候补', switch:'改选场次'}
+const slots = ['10:00–12:00', '14:00–16:00']
+const original = '6 月 12 日 周六 · 14:00–16:00'
+const check = '<svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#dbeedc"/><path d="m5 10 3 3 7-7" stroke="currentColor" stroke-width="2"/></svg>'
+let choice = 'open', page = 'start', slot = 0
+function action(id, label, style = '') {
+  return '<button type="button" class="action '+style+'" data-go="'+id+'">'+label+'</button>'
+}
+function show(next, focus = true) {
+  page = next
+  const picking = page === 'switch'
+  phone.classList.toggle('compact', picking)
+  if (next === 'start') slot = 0
+  let title, message, extra = '', controls, titleClass = '', split = false
+  const schedule = picking ? '原场次 · 周六 14:00–16:00' : next === 'booked' ? '6 月 13 日 周日 · ' + slots[slot] : original
+  switch (next) {
+    case 'start': {
+      title = '本场已满'
+      titleClass = 'full'
+      message = '最后一个名额刚被订走。本次未扣款。'
+      const first = choice === 'switch' ? 'switch' : 'wait'
+      const other = first === 'switch' ? 'wait' : 'switch'
+      split = choice === 'open'
+      controls = action(first, names[first], split ? 'secondary' : 'primary') + action(other, names[other], split ? 'secondary' : '')
+      break
+    }
+    case 'wait':
+      title = '前面有 2 人候补'
+      message = '有空位时，我们会发站内信。收到通知后，请在 30 分钟内确认。'
+      controls = action('queued','确认候补','primary') + action('start','返回')
+      break
+    case 'queued':
+      title = check + '候补第 3 位'
+      titleClass = 'badge'
+      message = '你还没有订到座位。请留意站内信，收到通知后有 30 分钟确认。'
+      controls = action('start','退出候补','secondary')
+      break
+    case 'switch':
+      title = '选一场周日的课'
+      extra = '<div class="schedule" role="group" aria-label="6 月 13 日可选场次">' + slots.map((time,i) => '<button class="slot" type="button" data-slot="'+i+'" aria-pressed="'+(slot === i)+'"><span>6 月 13 日　'+time+'</span><small>余 '+(2-i)+' 位</small></button>').join('') + '</div>'
+      controls = action('booked','确认预约','primary') + action('start','返回')
+      break
+    case 'booked':
+      title = check + '预约成功'
+      titleClass = 'badge'
+      message = '周日 ' + slots[slot].slice(0,5) + ' 开课。请提前 10 分钟到陶房签到。'
+      controls = action('start','返回课程','secondary')
+      break
+  }
+  screenBody.innerHTML = '<div class="course"><h1>手捏陶杯体验课</h1><p class="details">'+schedule+'</p></div>' +
+    '<h2 tabindex="-1" class="'+titleClass+'">'+title+'</h2>' +
+    (message ? '<p class="message">'+message+'</p>' : '') + extra +
+    '<div class="actions '+(split ? 'split' : '')+'">'+controls+'</div>'
+  if (focus) screenBody.querySelector('h2').focus({preventScroll:true})
+}
+screenBody.addEventListener('click', event => {
+  const button = event.target.closest('button')
+  if (!button) return
+  if (button.hasAttribute('data-slot')) {
+    slot = Number(button.dataset.slot)
+    for (const candidate of screenBody.querySelectorAll('[data-slot]')) candidate.setAttribute('aria-pressed', String(candidate === button))
+  } else if (button.dataset.go) show(button.dataset.go)
+})
+reset.onclick = () => show('start')
+show('start',false)
+watchDecision(({value, phase}) => {
+  summary.textContent = phase === 'offline' ? '团队决定暂时不可用' : phase === 'loading' ? '正在读取决定…' :
+    value === 'open' ? '待决定 · 两项并列' : '主按钮 · ' + names[value]
+  if (choice !== value) {
+    choice = value
+    show('start',false)
+  }
+})
+</script>
+</html>

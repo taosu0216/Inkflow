@@ -8,11 +8,17 @@ import CloudSync from 'kubai-icons-react/icons/cloud-sync'
 import CloudOff from 'kubai-icons-react/icons/cloud-off'
 import Undo from 'kubai-icons-react/line/icons/undo'
 import Redo from 'kubai-icons-react/line/icons/redo'
+import Book from 'kubai-icons-react/line/icons/book-open'
 import type { Project } from '../../src/domain'
 import type { Connection } from './session'
 import type { Point } from './geometry'
 
-export type Workspace = {
+export type NativeActions = {
+  actions?: ReactNode
+  onAnnotate?: (anchor: string, quote: string) => void
+}
+
+export type Workspace = NativeActions & {
   doc: Doc
   project: Project
   readOnly: boolean
@@ -85,25 +91,37 @@ export function usePeers(awareness?: Awareness, includePointer = false) {
 }
 
 export function TopBar({ workspace, children }: { workspace: Workspace; children?: ReactNode }) {
-  const { project, awareness, connection, pending, readOnly } = workspace
+  const { project, awareness, connection, pending, readOnly, actions } = workspace
   const peers = usePeers(awareness)
-  if (readOnly) return null
+  if (readOnly && workspace.publishedId) return <header className="ink-top ink-public">
+    <details className="ink-read-status"
+      onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}>
+      <summary><Book size={15} trigger="parent" />公开阅读</summary>
+      <p>想一起改原稿，请让作者点「邀请协作」，发给你可编辑的链接。复制后，你和同伴改的是另一份。</p>
+    </details>
+    {actions}
+  </header>
+  if (readOnly && !actions) return null
   const Icon = project.kind === 'board' ? Board : File
   const online = connection === 'online'
   const Status = online ? (pending ? CloudSync : CloudCheck) : connection === 'connecting' ? CloudSync : CloudOff
   const status = online ? pending ? '保存中' : '已保存' : connection === 'connecting' ? '连接中' : '未同步'
-  return <header className="ink-top">
+  return <header className={'ink-top' + (readOnly ? ' ink-viewing' : '')}>
     <div className="ink-name"><Icon size={20} color="#156255" /><span>{project.title}</span></div>
-    <div className="ink-tools" role="toolbar" aria-label={project.kind === 'board' ? '白板工具' : '文档工具'}>{children}</div>
+    {!readOnly && <div className="ink-tools" role="toolbar" aria-label={project.kind === 'board' ? '白板工具' : '文档工具'}>{children}</div>}
     <div className="ink-presence">
-      {peers.length > 0 && <span className="ink-peers" title={peers.map(p => p.name).join('、')}>
+      {peers.length > 0 && <span className="ink-peers" title={peers.map(p => p.name).join('、')}
+        role="group" aria-label={`共 ${peers.length + 1} 人编辑`}>
         {peers.slice(0, 3).map(p => <span key={p.id} style={{ backgroundColor: p.color }}>{p.name[0]}</span>)}
         {peers.length > 3 && <span>+{peers.length - 3}</span>}
+        {peers.length > 1 && <small>{peers.length + 1} 人</small>}
       </span>}
-      {connection && <span className="ink-connection" title={status}>
+      {connection && !readOnly && <span className="ink-connection" title={status}>
         <Status size={17} color={online ? '#498175' : 'currentColor'} />
         <span>{status}</span>
       </span>}
+      {actions}
     </div>
   </header>
 }

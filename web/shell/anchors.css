@@ -1,6 +1,34 @@
+.ink-native .ink-comment-action {
+  display: flex;
+  position: absolute;
+  z-index: 5;
+  transform: translateX(-50%);
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 15px;
+  color: white;
+  font-weight: 550;
+  background: var(--accent);
+  box-shadow: 0 3px 12px #183d3033;
+}
+.ink-native .ink-comment-action:hover { background: #0e493f }
+.ink-native .ink-comment-action:focus-visible { outline-color: white }
+::highlight(ink-discussion) { background-color: #ffd984a8 }
+.if-quote { display: flex; align-items: flex-start; gap: 8px }
+.if-quote blockquote {
+  flex: 1;
+  margin: 4px 0 7px 4px;
+  padding: 2px 9px;
+  border-left: 2px solid #49917d;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--if-sub);
+}
 .if-stage:has(.if-stack[data-locating]) :is(.if-panel, .if-launch) { visibility: hidden }
 /* Leave the marked word or shape readable while the thread is collapsed. */
 .if-annotations:has(.if-anchor-back) .if-pin.is-active {
+  transition: none;
   color: transparent;
   background: #ff9a2d35;
   border: 1px solid #b54e2c99;

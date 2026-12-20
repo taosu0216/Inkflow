@@ -39,7 +39,7 @@
   position: relative;
   z-index: 3;
   flex: none;
-  grid-template-columns: minmax(0,1fr) minmax(0,auto) minmax(0,1fr);
+  grid-template-columns: minmax(0,1fr) minmax(0,auto) minmax(max-content,1fr);
   align-items: center;
   gap: 18px;
   padding: max(11px, env(safe-area-inset-top)) 20px 11px;
@@ -52,7 +52,7 @@
 }
 .ink-name { gap: 9px; font-weight: 550; min-width: 0 }
 .ink-name span { overflow: hidden; text-overflow: ellipsis }
-.ink-presence { justify-self: end; gap: 13px }
+.ink-presence { justify-self: end; gap: 8px }
 .ink-connection { gap: 5px; font-size: 12px; color: var(--muted) }
 .ink-peers span {
   display: grid;
@@ -65,6 +65,33 @@
   font-size: 11px;
   background: var(--accent);
   margin-left: -5px;
+}
+.ink-peers small { display: none; font-size: 12px; color: var(--muted); margin-left: 3px }
+.ink-top.ink-viewing { grid-template-columns: minmax(0,1fr) auto }
+.ink-native .ink-collaborate, .ink-native .ink-discuss, .ink-read-status summary {
+  display: inline-flex; justify-content: center; align-items: center; gap: 6px;
+  height: 32px; font-size: 13px; font-weight: 550; white-space: nowrap;
+}
+.ink-native .ink-collaborate { color: white; background: var(--accent); padding: 0 11px }
+.ink-native .ink-collaborate:is(:hover,[aria-expanded=true]) { background: #0b493d }
+.ink-native .ink-collaborate:focus-visible { outline: 2px solid #7ecbb7; outline-offset: 2px }
+.ink-native .ink-discuss { color: #3b534a; width: 32px; position: relative }
+.ink-native .ink-discuss:is(:hover,[aria-expanded=true]) { background: var(--soft); color: var(--accent) }
+.ink-discuss i { position: absolute; right: 4px; top: 4px; width: 7px; height: 7px; border-radius: 50%; background: #c14e31 }
+.ink-native .ink-top.ink-public {
+  display: flex; align-items: center; justify-content: flex-end;
+  gap: 8px; padding: max(9px, env(safe-area-inset-top)) 16px 9px;
+}
+.ink-read-status { color: #435c54; font-size: 13px }
+.ink-read-status summary {
+  padding: 0 11px; cursor: pointer; list-style: none; background: #ffffffed;
+  border: 1px solid var(--line); border-radius: 18px; font-weight: 500;
+}
+.ink-read-status summary::-webkit-details-marker { display: none }
+.ink-read-status summary:hover, .ink-read-status[open] summary { color: var(--accent); background: var(--soft) }
+.ink-read-status p {
+  position: absolute; top: 100%; right: 10px; width: min(270px, 86cqw); margin: 0; padding: 13px 15px;
+  border-radius: 12px; border: 1px solid var(--line); box-shadow: var(--lift); line-height: 1.7; background: white;
 }
 .ink-tools {
   gap: 2px;
@@ -253,6 +280,7 @@
   width: fit-content; max-width: 100%; padding: 9px 12px; background: #ffffffea; border-radius: 10px;
   border: 1px solid #e1e6e1cc;
 }
+.ink-board .ink-top .ink-presence:not(:empty) { padding: 4px 5px 4px 11px }
 .ink-board .ink-tools { box-shadow: var(--lift); border: 1px solid #dfe6e1 }
 .ink-board .ink-tools .ink-tool[aria-pressed="true"] { background: var(--accent); color: white }
 .ink-canvas {
@@ -421,6 +449,28 @@
 }
 @container (min-width: 480px) and (max-width: 599px) and (max-height: 480px) {
   .ink-board .ink-palette { right: 112px; max-width: calc(100% - 224px) }
+}
+@container ((min-width: 831px) and (max-width: 1230px)) or (max-width: 585px) {
+  .ink-connection span { display: none }
+  .ink-peers span:nth-child(n+2) { display: none }
+  .ink-peers small { display: inline }
+}
+@container (max-width: 585px) {
+  .ink-native .ink-top .ink-presence { gap: 4px }
+  .ink-name svg { display: none }
+  .ink-native .ink-collaborate { padding: 0 9px }
+  .ink-native .ink-collaborate svg { display: none }
+  .ink-native .ink-discuss, .ink-native .ink-collaborate { height: 35px }
+  .ink-native .ink-top.ink-public { padding-inline: 10px }
+  .ink-read-status summary { height: 35px; font-size: 12px }
+}
+@container (min-width: 480px) and (max-width: 960px) and (max-height: 480px) {
+  .ink-board .ink-top { grid-template-columns: minmax(0,1fr) auto minmax(max-content,1fr) }
+  .ink-board .ink-top.ink-viewing { grid-template-columns: minmax(0,1fr) auto }
+  .ink-board .ink-connection span, .ink-board .ink-collaborate span, .ink-board .ink-peers { display: none }
+  .ink-board .ink-collaborate svg { display: block }
+  .ink-board .ink-presence .ink-collaborate { width: 34px; padding: 0 }
+  .ink-board .ink-top .ink-presence:not(:empty) { gap: 2px; padding: 3px 4px }
 }
 @media (prefers-reduced-motion: reduce) {
   .ink-native *, .ink-native *::before, .ink-native *::after { transition: none !important; animation: none !important }

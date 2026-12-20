@@ -6,7 +6,7 @@ import type { Project } from '../../src/domain'
 import { encodeNative } from '../../src/native'
 import { nativeData, openNative, saveNative } from './model'
 import { connectRoom, type RoomEvents, type Connection } from './session'
-import { identity } from './toolbar'
+import { identity, type NativeActions } from './toolbar'
 import { downloadProject } from '../shell/api'
 import Whiteboard from './Board'
 import Document from './Document'
@@ -15,7 +15,7 @@ import './native.css'
 export { createBoard, createDocument, documentBlocks, openNative, readShapes, saveNative } from './model'
 export type { BoardShape } from './model'
 
-export type NativeSurfaceProps = RoomEvents & {
+export type NativeSurfaceProps = RoomEvents & NativeActions & {
   project: Project
   room?: { id: string; key: string }
   readOnly?: boolean
@@ -35,7 +35,13 @@ const warning = {
   error: '无法同步改动。请下载副本，重新打开作品。',
 }
 
-function Editor({ epoch, replaced, retry, ...props }: NativeSurfaceProps & { epoch: string; replaced: boolean; retry: () => void }) {
+function Editor({ epoch, replaced, retry, localCopy, ...props }: NativeSurfaceProps & {
+  epoch: string
+  replaced: boolean
+  retry: () => void
+  keepLocal: (draft: Project) => void
+  localCopy?: Project
+}) {
   const { project, readOnly = false, publishedId } = props
   const current = useRef(props)
   current.current = props
@@ -57,11 +63,11 @@ function Editor({ epoch, replaced, retry, ...props }: NativeSurfaceProps & { epo
       return
     }
     let awareness: Awareness | undefined
+    let unsent = false
     const rename = (event: Event) => awareness?.setLocalStateField('user', identity(doc.clientID, (event as CustomEvent<string>).detail))
     if (!readOnly && room) {
       setConnection('connecting')
       awareness = new Awareness(doc)
-      let unsent = false
       awareness.setLocalStateField('user', identity(doc.clientID))
       window.addEventListener('inkflow:author', rename)
       session.current = connectRoom({
@@ -87,6 +93,9 @@ function Editor({ epoch, replaced, retry, ...props }: NativeSurfaceProps & { epo
     return () => {
       window.removeEventListener('inkflow:author', rename)
       session.current?.disconnect()
+      // The permission stream may switch the room to read-only before the editor
+      // receives its revocation. Preserve the local document before tearing it down.
+      if (unsent) current.current.keepLocal(saveNative(current.current.project, doc))
       doc.destroy()
     }
   }, [epoch, readOnly])
@@ -111,7 +120,12 @@ function Editor({ epoch, replaced, retry, ...props }: NativeSurfaceProps & { epo
   const Surface = project.kind === 'board' ? Whiteboard : Document
   const download = () => downloadProject(draft())
   return <section className={'ink-native ink-' + project.kind} aria-label={project.title}>
-    <Surface {...data} project={project} room={props.room} publishedId={publishedId} connection={connection} pending={pending} readOnly={readOnly} />
+    <Surface {...data} project={project} room={props.room} publishedId={publishedId} connection={connection}
+      pending={pending} readOnly={readOnly} actions={props.actions} onAnnotate={props.onAnnotate} />
+    {readOnly && localCopy && <div className="ink-warning" role="status">
+      编辑权限已变更。未同步的内容只保存在本机，离开前请下载。
+      <button onClick={() => downloadProject(localCopy)}>下载副本</button>
+    </div>}
     {connection && connection !== 'online' && connection !== 'connecting' &&
       <div className="ink-warning" role="status">
         {warning[connection]}
@@ -134,6 +148,7 @@ export default function NativeSurface(props: NativeSurfaceProps) {
   // A live restore must not unmount an unsent local branch before the author can keep a copy.
   const [attempt, setAttempt] = useState(0)
   const [unsent, hold] = useState<{ id?: string; epoch: string; project: Project }>()
+  const [backup, keep] = useState<{ room: string; project: Project }>()
   let epoch: string
   try {
     epoch = nativeData(props.project).epoch ?? ''
@@ -145,9 +160,12 @@ export default function NativeSurface(props: NativeSurfaceProps) {
   const active = stale?.epoch ?? epoch
   const key = [props.room?.id, props.room?.key, props.readOnly, project.kind, active, attempt].join('/')
   return <Editor key={key} {...props} project={project} epoch={active} replaced={!!stale}
+    keepLocal={copy => { if (props.room) keep({ room: props.room.id, project: copy }) }}
+    localCopy={backup && backup.room === props.room?.id ? backup.project : undefined}
     retry={() => setAttempt(n => n + 1)}
     onPending={pending => {
       hold(pending ? { id: props.room?.id, epoch: active, project } : undefined)
+      if (!pending) keep(undefined)
       props.onPending?.(pending)
     }}
     onReload={() => {

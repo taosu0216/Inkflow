@@ -1,6 +1,7 @@
 import {execFileSync} from 'node:child_process'
 import {readFileSync,readdirSync,statSync} from 'node:fs'
 import {join,resolve} from 'node:path'
+import {setTimeout as delay} from 'node:timers/promises'
 import {parseEnv} from 'node:util'
 
 const env=process.env
@@ -9,15 +10,19 @@ function fail(message){ throw Error(message) }
 function run(command,args) {execFileSync(command,args,{stdio:'inherit'})}
 
 const domain=value('INKFLOW_DOMAIN'),database=value('INKFLOW_DB_ID'),bucket=value('INKFLOW_BUCKET')
-const name=env.INKFLOW_WORKER||'inkflow-test'
+const production=process.argv.includes('--production')
+const name=production ? value('INKFLOW_WORKER') : env.INKFLOW_WORKER||'inkflow-test'
+if(production && name==='inkflow-test' || !production && name==='inkflow-prod') {
+  fail('发布命令与目标环境不一致，请核对 INKFLOW_WORKER。')
+}
 const dryRun=process.argv.includes('--dry-run')
 const secretFile=resolve(value('INKFLOW_SECRETS_FILE'))
 const secrets=parseEnv(readFileSync(secretFile,'utf8'))
-if(!/^[a-z0-9.-]+\.[a-z]+$/i.test(domain)||!name||!/^[\da-f-]{36}$/i.test(database))fail('请核对测试域名和数据库编号。')
+if(!/^[a-z0-9.-]+\.[a-z]+$/i.test(domain)||!name||!/^[\da-f-]{36}$/i.test(database))fail('请核对域名和数据库编号。')
 if(!/^[\w-]{32,128}$/.test(secrets.ROOM_CREATE_KEY||'')||
   Buffer.from(secrets.CONNECTOR_CIPHER||'','base64').length!==32)fail('请准备创建密钥和 32 字节的连接器加密密钥。')
 if(Object.keys(secrets).some(key=>!['ROOM_CREATE_KEY','CONNECTOR_CIPHER','INKFLOW_OAUTH'].includes(key))) {
-  fail('请为测试站单独准备一份密钥文件，移除其他配置。')
+  fail('请为该站点单独准备一份密钥文件，移除其他配置。')
 }
 
 run('npm',['run','check'])
@@ -25,7 +30,8 @@ run('npm',['run','build'])
 run('cf',['build'])
 const root=resolve('.cloudflare/output/v1/workers/default')
 const config=JSON.parse(readFileSync(join(root,'worker.config.json'),'utf8'))
-if(config.name!==name||config.domains.length!==1||config.domains[0]!==domain||
+const domains=env.INKFLOW_WWW==='on' ? [domain,'www.'+domain] : [domain]
+if(config.name!==name||config.domains.length!==domains.length||!domains.every(d=>config.domains.includes(d))||
   config.env.DB.id!==database||config.env.BUNDLES.name!==bucket)fail('构建结果和目标站点不一致。')
 
 const publicDir=join(root,'assets'),privateValues=[database,...Object.values(secrets)].filter(Boolean)
@@ -41,7 +47,17 @@ if(dryRun) {
 } else {
   run('cf',['d1','migrations','apply',database,'--dir','migrations'])
   run('cf',['deploy','--prebuilt','--provision=false','--secrets-file',secretFile])
-  const health=await fetch('https://'+domain+'/api/health',{redirect:'error',signal:AbortSignal.timeout(20000)})
-  if(!health.ok||!(await health.json()).ok) fail('站点没有通过健康检查。')
-  console.log('测试站可以访问 https://'+domain)
+  // A newly bound domain may not resolve yet. Only retry the read, never the deployment.
+  const url='https://'+domain+'/api/health'
+  for(let attempt=1;attempt<=6;attempt++) {
+    try {
+      const health=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(10000)})
+      if(!health.ok||!(await health.json()).ok) fail('服务未就绪，HTTP '+health.status)
+      console.log('站点可以访问 https://'+domain)
+      break
+    } catch(error) {
+      if(attempt===6) throw new Error('Cloudflare 已接收发布。请检查域名、证书和 '+url+'，无需重复上传。',{cause:error})
+      await delay(5000)
+    }
+  }
 }
