@@ -5,6 +5,7 @@ import {
 } from '../../../../src/live'
 import { readReviewBlock, type Live } from '../../../../src/review'
 import { workspaceApi as api } from '../../../workspace-api'
+import { TextCell } from '../data/cells'
 import { forgetConnections, type Audience, type Catalog, type Operation } from './connections'
 
 type Values = Record<string, string | boolean>
@@ -75,8 +76,8 @@ function Columns({ legend, keys, chosen, most, change }: { legend: string; keys:
         : [...chosen, { key }].sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key)))
       return <div key={key}>
         <label><input type="checkbox" checked={!!field} disabled={field ? chosen.length === 1 : chosen.length >= most} onChange={toggle} />{key}</label>
-        {field && <input aria-label={key + ' 显示为'} placeholder="改个名字" maxLength={60} value={field.label ?? ''}
-          onChange={event => change(chosen.map(item => item.key === key ? { key, ...event.target.value && { label: event.target.value } } : item))} />}
+        {field && <TextCell label={key + ' 显示为'} placeholder="改个名字" max={60} value={field.label ?? ''}
+          commit={label => change(chosen.map(item => item.key === key ? { key, ...label.trim() && { label } } : item))} />}
       </div>
     })}
   </fieldset>
@@ -116,8 +117,8 @@ function Display({ data, look, change }: { data: unknown; look: Look; change: (l
           {values.map(leaf => <option key={leaf.path} value={leaf.path}>{leaf.label}：{String(leaf.value ?? '—')}</option>)}
         </select></label>
       <label>数字旁的说明
-        <input maxLength={60} placeholder="例如：待处理订单" value={look.fields?.[0]?.label ?? ''}
-          onChange={event => change({ view: 'value', path: look.path, ...event.target.value && { fields: [{ key: look.path || 'value', label: event.target.value }] } })} /></label>
+        <TextCell label="数字旁的说明" placeholder="例如：待处理订单" max={60} value={look.fields?.[0]?.label ?? ''}
+          commit={label => change({ view: 'value', path: look.path, ...label.trim() && { fields: [{ key: look.path || 'value', label }] } })} /></label>
     </>}
     {look.view === 'text' && values.length > 1 && <label>显示哪一段
       <select value={look.path ?? ''} onChange={event => change({ view: 'text', ...event.target.value && { path: event.target.value } })}>
