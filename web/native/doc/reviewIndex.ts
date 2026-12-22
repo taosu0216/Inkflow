@@ -2,6 +2,7 @@ import type { Node } from '@tiptap/pm/model'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { isReviewType, readReviewBlock, type Cell, type Column, type Gallery, type Records } from '../../../src/review.ts'
+import { blockOf } from './decide/convert.ts'
 
 /** What the editor's review blocks look up in the document and in their own data. */
 const galleries = new WeakMap<Node, Gallery[]>()
@@ -10,7 +11,8 @@ function galleriesIn(node: Node): Gallery[] {
   let found = galleries.get(node)
   if (found) return found
   found = []
-  if (node.type.name === 'gallery') {
+  if (node.type.name === 'compare') found.push(blockOf<Gallery>(node))
+  else if (node.type.name === 'gallery') {
     try { found.push(readReviewBlock({ type: 'gallery', ...JSON.parse(node.attrs.data) }) as Gallery) } catch { /* The block itself says it cannot be read. */ }
   } else if (!node.isTextblock) node.forEach(child => found!.push(...galleriesIn(child)))
   galleries.set(node, found)
@@ -18,8 +20,12 @@ function galleriesIn(node: Node): Gallery[] {
 }
 /** The approved design may be a choice made earlier in the same document. */
 export const findGallery = (doc: Node, id?: string) => id ? galleriesIn(doc).find(gallery => gallery.id === id) : undefined
+export const listGalleries = (doc: Node) => galleriesIn(doc)
 
+/** A comparison and a check written on the page carry their id as an attribute. */
+const written = (node: Node) => node.type.name === 'compare' || node.type.name === 'verify'
 function dataOf(node: Node): { id: string } | undefined {
+  if (written(node)) return { id: String(node.attrs.id ?? '') }
   if (!isReviewType(node.type.name)) return
   try {
     const data = JSON.parse(node.attrs.data)
@@ -50,10 +56,12 @@ export function renameCopies(transactions: readonly Transaction[], before: Edito
   })
   const change = after.tr
   for (const [pos, data] of added) {
-    if (!taken.has(data.id)) { taken.add(data.id); continue }
-    const id = data.id.slice(0, 33) + '-' + Math.random().toString(36).slice(2, 8)
+    if (data.id && !taken.has(data.id)) { taken.add(data.id); continue }
+    const node = after.doc.nodeAt(pos)!
+    const id = (data.id || node.type.name).slice(0, 33) + '-' + Math.random().toString(36).slice(2, 8)
     taken.add(id)
-    change.setNodeMarkup(pos, undefined, { data: JSON.stringify({ ...data, id }) })
+    if (written(node)) change.setNodeAttribute(pos, 'id', id)
+    else change.setNodeMarkup(pos, undefined, { data: JSON.stringify({ ...data, id }) })
   }
   return change.docChanged ? change : undefined
 }

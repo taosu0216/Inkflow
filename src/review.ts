@@ -57,6 +57,9 @@ function words(value: unknown, name: string, limit: number) {
   return value
 }
 const optional = (item: Fields, name: string, limit: number) => item[name] === undefined ? {} : { [name]: words(item[name], name, limit) }
+/** A field people fill in on the page may still be empty. Reading such a block and writing it back has to work. */
+const unfinished = (value: unknown, name: string, limit: number) => value === '' ? '' : words(value, name, limit)
+const started = (item: Fields, name: string, limit: number) => item[name] === undefined ? {} : { [name]: unfinished(item[name], name, limit) }
 const reference = /^[a-z0-9][a-z0-9_-]{0,39}$/i
 export const isReference = (value: unknown): value is string => typeof value === 'string' && reference.test(value) && !Object.hasOwn(Object.prototype, value)
 function name(value: unknown, field: string) {
@@ -87,9 +90,12 @@ function source(value: unknown, field: string) {
 function picture(value: unknown, field: string, required: boolean): Picture {
   const item = fields(value, field)
   only(item, 'label', 'image', 'html', 'text', ...(required ? ['id', 'note'] : []))
-  check(['image', 'html', 'text'].filter(key => item[key] !== undefined).length === 1, field + ' 请在 image、html、text 里选填一种。')
+  const filled = (key: string) => item[key] !== undefined
+  // An option of a comparison has a note for its words. In a check, words may stand beside the picture or page.
+  if (required) check(['image', 'html', 'text'].filter(filled).length === 1, field + ' 请在 image、html、text 里选填一种。')
+  else check(['image', 'html', 'text'].some(filled) && !(filled('image') && filled('html')), field + ' 请填写 image、html 或 text。image 和 html 只能选一种，text 可以和它们一起写。')
   return {
-    ...optional(item, 'label', 80), ...optional(item, 'text', 2000), ...optional(item, 'html', 60_000),
+    ...optional(item, 'label', 200), ...started(item, 'text', 2000), ...optional(item, 'html', 60_000),
     ...item.image === undefined ? {} : { image: source(item.image, field + '.image') },
   }
 }
@@ -136,13 +142,13 @@ export function readReviewBlock(input: Fields): ReviewBlock {
   const type = input.type as ReviewType
   if (type === 'gallery') {
     only(input, 'type', 'id', 'question', 'options', 'recommend', 'height')
-    const options = many(input.options, 'options', 2, 8).map((value, index) => {
+    const options = many(input.options, 'options', 1, 8).map((value, index) => {
       const field = 'options[' + index + ']', item = fields(value, field)
-      return { id: name(item.id, field + '.id'), ...picture(item, field, true), label: words(item.label, field + '.label', 80), ...optional(item, 'note', 400) }
+      return { id: name(item.id, field + '.id'), ...picture(item, field, true), label: unfinished(item.label, field + '.label', 200), ...optional(item, 'note', 2000) }
     })
     distinct(options.map(option => option.id), '方案的 id')
     check(input.recommend === undefined || options.some(option => option.id === input.recommend), 'recommend 请填写其中一个方案的 id。')
-    return { type, id: name(input.id, 'id'), question: words(input.question, 'question', 200), options,
+    return { type, id: name(input.id, 'id'), question: unfinished(input.question, 'question', 200), options,
       ...input.recommend === undefined ? {} : { recommend: String(input.recommend) }, ...height(input) }
   }
   if (type === 'check') {
@@ -152,11 +158,11 @@ export function readReviewBlock(input: Fields): ReviewBlock {
     check(by !== 'agent' || input.evidence !== undefined || input.after !== undefined, '助手已验证的项目要附上 evidence 或 after，让人能核对。')
     check(by !== 'gap' || input.reason !== undefined, '没有验证的项目请用 reason 说明原因。')
     check(input.design === undefined || input.before === undefined, 'design 和 before 请选填一种。')
-    return { type, id: name(input.id, 'id'), claim: words(input.claim, 'claim', 300), by,
+    return { type, id: name(input.id, 'id'), claim: unfinished(input.claim, 'claim', 300), by,
       ...input.design === undefined ? {} : { design: name(input.design, 'design') },
       ...input.before === undefined ? {} : { before: picture(input.before, 'before', false) },
       ...input.after === undefined ? {} : { after: picture(input.after, 'after', false) },
-      ...optional(input, 'evidence', 20_000), ...optional(input, 'reason', 400), ...height(input) }
+      ...started(input, 'evidence', 20_000), ...started(input, 'reason', 400), ...height(input) }
   }
   if (type === 'records') {
     only(input, 'type', 'id', 'title', 'columns', 'rows', 'source')
@@ -218,7 +224,7 @@ export function readReviewBlock(input: Fields): ReviewBlock {
       ...optional(input, 'path', 200), ...shown && { fields: shown }, ...input.every === undefined ? {} : { every: Number(input.every) } }
   }
   only(input, 'type', 'text')
-  return { type: 'notes', text: input.text === '' ? '' : words(input.text, 'text', 4000) }
+  return { type: 'notes', text: unfinished(input.text, 'text', 20_000) }
 }
 
 /** Every picture a work refers to. Publishing opens exactly these to readers. */
