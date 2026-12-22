@@ -46,6 +46,25 @@ async function join(db:Database,user:Identity,code:unknown) {
   return json({ok:true,workspace:invite.workspace})
 }
 
+/** The words around a match, so a result explains itself. */
+function around(body:string,query:string) {
+  const at=body.toLowerCase().indexOf(query.toLowerCase())
+  if(at<0) return
+  const start=Math.max(0,at-24)
+  return (start?'…':'')+body.slice(start,at+query.length+60).replace(/[\s#|*`>-]+/g,' ').trim()+(at+query.length+60<body.length?'…':'')
+}
+
+export async function searchRooms(db:Database,user:Identity,query:string,project?:string|null) {
+  const like='%'+query.replace(/[\\%_]/g,char=>'\\'+char)+'%'
+  const found=await db.all<RoomSummary&{body:string|null}>(
+    'SELECT a.id, a.project AS projectId,a.title,a.kind,a.updated AS updatedAt,a.revision,a.publication AS publishedRevision,t.body '+
+    'FROM artifacts a JOIN projects p ON p.id=a.project JOIN members m ON p.workspace=m.workspace LEFT JOIN work_text t ON t.id=a.id WHERE m.person=? '+
+    "AND (? IS NULL OR m.workspace=?) AND (? IS NULL OR a.project=?) AND (a.title LIKE ? ESCAPE '\\' OR t.body LIKE ? ESCAPE '\\') "+
+    "ORDER BY a.title LIKE ? ESCAPE '\\' DESC, a.updated DESC LIMIT 50",
+    user.id,user.scope,user.scope,project||null,project||null,like,like,like)
+  return found.map(({body,...room})=>({...room,...(body&&around(body,query)?{excerpt:around(body,query)}:{})}))
+}
+
 export async function listRooms(db:Database,user:Identity,project?:string|null) {
   return db.all<RoomSummary>(
     'SELECT a.id, a.project AS projectId,a.title,a.kind,a.updated AS updatedAt,a.revision,a.publication AS publishedRevision '+
@@ -75,7 +94,9 @@ export async function account(req:Request,{db,user,disconnect}:Options):Promise<
   if(!user) return forbidden()
   if(route==='session'&&!id&&(method==='GET'||method==='POST')) return json(await accountInfo(db,user))
   if(route==='rooms'&&method==='GET'&&!id) {
-    return json({rooms:await listRooms(db,user,url.searchParams.get('project'))})
+    const query=url.searchParams.get('q')?.trim(), project=url.searchParams.get('project')
+    if(query&&query.length>100) return invalid('搜索内容最多 100 个字。')
+    return json({rooms:query?await searchRooms(db,user,query,project):await listRooms(db,user,project)})
   }
   if(route==='projects'&&method==='POST'&&!id) {
     if(!name||typeof data.workspace!=='string') return invalid()

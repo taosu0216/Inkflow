@@ -9,6 +9,7 @@ import { prosemirrorJSONToYDoc, yDocToProsemirrorJSON } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
 import type { Project } from '../../src/domain.ts'
 
+import { reviewTypes } from '../../src/review.ts'
 import { boardIcons, boardItems, boardShapeTypes, boardStyles, encodeNative, openNative } from '../../src/native.ts'
 import type { BoardShape } from '../../src/native.ts'
 export { addShape, boardItems, createBoard, documentSettings, documentTheme, editLabel, nativeData, openNative, saveNative, type BoardShape } from '../../src/native.ts'
@@ -57,8 +58,15 @@ export const Choice = Node.create({
   renderText: ({ node }) => node.attrs.answer || '［待选择：' + node.attrs.options.split('\n').join(' / ') + '］',
 })
 
+/** One value per block keeps two editors from merging halves of a list. The words stay out of a rich-text copy, like an embed. */
+export const reviewNodes = reviewTypes.map(name => Node.create({
+  name, group: 'block', atom: true, draggable: true,
+  addAttributes: () => ({ data: { default: '{}', rendered: false } }),
+  renderHTML: () => ['div', { 'data-type': name }, '评审内容'],
+}))
+
 // The interactive editor replaces some nodes with a richer view of the same schema.
-const plainNodes = [CodeBlock, Callout, Choice, Embed]
+const plainNodes = [CodeBlock, Callout, Choice, Embed, ...reviewNodes]
 
 export const writingExtensions = (readOnly = false, nodes: AnyExtension[] = plainNodes) => [
   ...nodes,

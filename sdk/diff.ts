@@ -1,30 +1,11 @@
 import { isDeepStrictEqual } from 'node:util'
+import { blockRuns } from '../src/changes.ts'
 import { composeNative, describeNative } from './native.ts'
 
 type Fields = Record<string, any>
-// An author rarely writes choice IDs. A generated one must not make an untouched paragraph look edited.
-const plain = (value: unknown) => JSON.stringify(value, (key, item) => key === 'choice' ? { ...item, id: undefined } : item)
-
 function blockChanges(before: unknown[], after: unknown[]) {
-  const from = before.map(plain), to = after.map(plain)
-  const width = to.length + 1, common = new Uint32Array((from.length + 1) * width)
-  for (let i = from.length - 1; i >= 0; i--) for (let j = to.length - 1; j >= 0; j--) {
-    common[i * width + j] = from[i] === to[j] ? common[(i + 1) * width + j + 1] + 1
-      : Math.max(common[(i + 1) * width + j], common[i * width + j + 1])
-  }
-  const changes: Fields[] = []
-  for (let i = 0, j = 0; i < from.length || j < to.length;) {
-    if (i < from.length && j < to.length && from[i] === to[j]) { i++; j++; continue }
-    const index = i, start = j
-    while (i < from.length || j < to.length) {
-      if (i < from.length && j < to.length && from[i] === to[j]) break
-      if (j === to.length || i < from.length && common[(i + 1) * width + j] >= common[i * width + j + 1]) i++
-      else j++
-    }
-    changes.push({ op: 'splice', index, deleteCount: i - index, blocks: after.slice(start, j) })
-  }
   // Working from the end keeps every earlier index valid.
-  return changes.reverse()
+  return blockRuns(before, after).map((run): Fields => ({ op: 'splice', index: run.index, deleteCount: run.before.length, blocks: run.after })).reverse()
 }
 
 function shapeChanges(before: Fields[], after: Fields[]) {

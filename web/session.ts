@@ -68,6 +68,7 @@ type State = Revision & Access & {
   error: string
   reviewTick: number
   commentsTick: number
+  feedbackTick: number
 }
 
 const visits: Record<string, string> = { save: ' 更新了作品', publish: ' 更新了公开版', restore: ' 恢复了旧版本' }
@@ -93,7 +94,7 @@ export function useSession(id?: string): StudioProps {
     room: id ? { id, key: fragment('edit') } : undefined,
     draft: templates[0], dirty: false, busy: false, connected: false,
     peers: 0, names: [], conflict: false, publishedUrl: null, error: '', revision: 0,
-    reviewTick: 0, commentsTick: 0, access: 'edit', canInvite: !id,
+    reviewTick: 0, commentsTick: 0, feedbackTick: 0, access: 'edit', canInvite: !id,
   }))
   const [author, identify] = useState(() => {
     const saved = readPreference('author').slice(0, 60)
@@ -218,6 +219,7 @@ export function useSession(id?: string): StudioProps {
           peers: info.peers, names: info.names || [],
           publishedUrl: info.published ? client.publicUrl(room.id) : null,
           ...(info.event === 'comment' ? { commentsTick: now.commentsTick + 1 } : {}),
+          ...(info.event === 'feedback' ? { feedbackTick: now.feedbackTick + 1 } : {}),
           ...(info.event === 'publish'||info.event === 'history' ? { reviewTick: now.reviewTick + 1 } : {}),
         })
         if (info.revision <= now.revision || info.revision === incremental) return

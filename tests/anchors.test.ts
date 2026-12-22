@@ -3,10 +3,10 @@ import { captureAnchor, parseAnchor, registerAnchors, resolveAnchor } from '../w
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('keeps old screen marks proportional on resize and leaves plain-text quotes alone', () => {
+it('keeps old screen marks proportional on resize and leaves plain-text quotes alone', async () => {
   vi.stubGlobal('innerWidth', 1376)
   vi.stubGlobal('innerHeight', 890)
-  const value = captureAnchor(null, { x: 344, y: 445 })
+  const value = await captureAnchor(null, { x: 344, y: 445 })
   vi.stubGlobal('innerWidth', 375)
   vi.stubGlobal('innerHeight', 812)
   const surface = new EventTarget() as Element
@@ -14,7 +14,7 @@ it('keeps old screen marks proportional on resize and leaves plain-text quotes a
   expect(resolveAnchor(surface, '集合地点')).toBeUndefined()
 })
 
-it('keeps invalid coordinates, oversized IDs and unrelated text out of the renderer', () => {
+it('keeps invalid coordinates, oversized IDs and unrelated text out of the renderer', async () => {
   const surface = Object.assign(new EventTarget(), { closest: () => surface }) as unknown as Element
   const resolve = vi.fn()
   const { dispose } = registerAnchors(surface, { capture: () => undefined, resolve })
@@ -31,13 +31,13 @@ it('keeps invalid coordinates, oversized IDs and unrelated text out of the rende
   dispose()
 })
 
-it('a replaced editor cannot unregister its successor or resolve comments from another surface', () => {
+it('a replaced editor cannot unregister its successor or resolve comments from another surface', async () => {
   const surface = Object.assign(new EventTarget(), { closest: () => surface }) as unknown as Element
   const other = new EventTarget() as Element
   const content = { kind: 'board', epoch: 'session-1', x: -80, y: -55 } as const
   const point = { x: 300, y: 350 }
   const old = registerAnchors(surface, { capture: () => content, resolve: () => null })
-  const value = captureAnchor(surface, point)
+  const value = await captureAnchor(surface, point)
   expect(parseAnchor(value)).toEqual(content)
   const current = registerAnchors(surface, { capture: () => content, resolve: () => point })
   old.dispose()

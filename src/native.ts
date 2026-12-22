@@ -1,6 +1,7 @@
 import * as Y from 'yjs'
 import { ContentError } from './errors.ts'
 import { parseProject, validateProject, type Project } from './domain.ts'
+import { assetsIn, isReviewType, readReviewBlock, reviewTypes, uniqueReviewIds } from './review.ts'
 
 export const boardShapeTypes = ['note', 'text', 'rect', 'ellipse', 'diamond', 'triangle', 'hexagon', 'star', 'cloud',
   'frame', 'icon', 'arrow', 'line', 'pen'] as const
@@ -370,8 +371,11 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
       only(block, 'type', 'text', 'language')
       const attrs: Record<string, string> = block.language === undefined ? {} : { language: string(block.language) }
       blocks.push(element('codeBlock', inline(string(block.text)), attrs))
+    } else if (isReviewType(type)) {
+      const { type: _, ...data } = readReviewBlock(block)
+      blocks.push(element(type, [], { data: JSON.stringify(data) }))
     } else {
-      check(type === 'divider', 'type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、embed、divider，' + received(type) + '。')
+      check(type === 'divider', 'type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、embed、divider、' + reviewTypes.join('、') + '，' + received(type) + '。')
       only(block, 'type')
       blocks.push(element('horizontalRule'))
     }
@@ -470,6 +474,10 @@ function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 0): Fie
       check(!node.length)
       only(attrs, ...(type === 'embed' ? ['html', 'height'] : []))
       blocks.push({ type: type === 'embed' ? type : 'divider', ...attrs })
+    } else if (isReviewType(type)) {
+      check(!node.length)
+      only(attrs, 'data')
+      blocks.push(readReviewBlock({ type, ...fields(JSON.parse(string(attrs.data))) }) as unknown as Fields)
     } else if (type === 'blockquote') {
       only(attrs)
       blocks.push({ type: 'quote', blocks: readBlocks(node.toArray(), depth + 1) })
@@ -627,6 +635,7 @@ export function composeNative(input: unknown): Project {
     draft = createBoard(normalizedShapes(data.shapes), title)
   } else {
     const doc = new Y.Doc()
+    uniqueReviewIds(data.blocks)
     const blocks = writeBlocks(data.blocks)
     doc.getXmlFragment('default').insert(0, blocks.length ? blocks : [element('paragraph')])
     if (data.theme !== undefined) {
@@ -668,6 +677,11 @@ export function describeNative(project: Project) {
   }
   const shapes = normalizedShapes(rawShapes(doc)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id))
   return { ...common, kind, shapes }
+}
+
+/** Pictures a draft or a publication may show. */
+export function nativeAssets(project: Project) {
+  return project.kind === 'document' ? assetsIn((describeNative(project) as Fields).blocks) : new Set<string>()
 }
 
 function rawShapes(doc: Y.Doc) {
@@ -715,6 +729,7 @@ function patchBlocks(doc: Y.Doc, edits: Fields[]) {
     writeBlocks(inserted)
     parts.splice(index, count, ...inserted.map(value => ({ block: fields(value) })))
   }))
+  uniqueReviewIds(parts.map(part => part.block))
   if (!parts.length) parts.push({ block: { type: 'paragraph', text: '' } })
 
   const groups: Group[] = []
@@ -820,6 +835,7 @@ export function commentPlace(project: Project, anchor?: string): Fields | undefi
   if (!anchor.startsWith('ink:1:')) return { quote: anchor }
   try {
     const place = JSON.parse(anchor.slice(6)) as Fields
+    if (place.kind === 'element') return { ...(place.page !== undefined && { page: place.page }), ...(place.source !== undefined && { source: place.source }), element: place.selector, text: place.text }
     const quote = typeof place.quote === 'string' ? { quote: place.quote } : {}
     if (project.kind !== 'document' && project.kind !== 'board' || place.epoch !== nativeData(project).epoch) return { ...quote, removed: true }
     const doc = openNative(project)
@@ -841,6 +857,10 @@ export function commentPlace(project: Project, anchor?: string): Fields | undefi
     const isList = (item: unknown) => item instanceof Y.XmlElement && Object.values(listNames).some(name => name === item.nodeName)
     const size = (item: typeof nodes[number]) => isList(item) ? (item as Y.XmlElement).length : 1
     const element = nodes[top] as Y.XmlElement
+    if (isReviewType(element.nodeName)) {
+      const { id, question, claim, title, alt } = JSON.parse(String(element.getAttribute('data'))) as Fields
+      return { block: nodes.slice(0, top).reduce((sum, item) => sum + size(item), 0), type: element.nodeName, id, text: question ?? claim ?? title ?? alt }
+    }
     const row = isList(element) ? Math.max(0, element.toArray().findIndex(item => item === child)) : 0
     return { block: nodes.slice(0, top).reduce((sum, item) => sum + size(item), 0) + row, ...quote,
       text: excerpt([isList(element) ? element.get(row) : element]) }

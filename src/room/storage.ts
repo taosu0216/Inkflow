@@ -1,5 +1,6 @@
 import type { Manifest, Project, Snapshot } from '../domain'
 import { batch, execute, type RecordStore, type StoredRow } from '../records'
+import type { Feedback, FeedbackEntry, FeedbackRound } from '../feedback'
 import type { HistoryEntry, RoomComment } from './types'
 import {encode} from '../http'
 import {replayNative} from './native'
@@ -30,6 +31,9 @@ export class RoomStore {
         actor TEXT NOT NULL, restoredFrom INTEGER, body TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS comments (id TEXT PRIMARY KEY, body TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS assets (hash TEXT PRIMARY KEY, bytes INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS feedback (target TEXT PRIMARY KEY, body TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS feedback_rounds (number INTEGER PRIMARY KEY, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS revision_labels(revision INTEGER PRIMARY KEY, label TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS records (bucket TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL,
         PRIMARY KEY(bucket, id));
@@ -135,6 +139,53 @@ export class RoomStore {
   writeComment(comment: RoomComment) {
     this.sql.exec('INSERT INTO comments VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body',
       comment.id, JSON.stringify(comment))
+  }
+
+  /** False when one more picture would pass the limit for a work. */
+  keepAsset(hash: string, bytes: number, limits: { files: number; total: number }) {
+    if (this.sql.exec('SELECT 1 FROM assets WHERE hash = ?', hash).toArray().length) return true
+    const { files, total } = this.sql.exec<{ files: number; total: number }>('SELECT COUNT(*) AS files, COALESCE(SUM(bytes), 0) AS total FROM assets').one()
+    if (files >= limits.files || total + bytes > limits.total) return false
+    this.sql.exec('INSERT INTO assets VALUES (?, ?)', hash, bytes)
+    return true
+  }
+
+  feedback(): Feedback {
+    const read = <T>(query: string) => this.sql.exec<{ body: string }>(query).toArray().map(row => JSON.parse(row.body) as T)
+    return { entries: read<FeedbackEntry>('SELECT body FROM feedback ORDER BY rowid'),
+      rounds: read<FeedbackRound>('SELECT body FROM feedback_rounds ORDER BY number') }
+  }
+
+  decide(entry: FeedbackEntry) {
+    // A cleared value stays until a round has told the agent about it.
+    this.sql.exec('INSERT INTO feedback VALUES (?, ?) ON CONFLICT(target) DO UPDATE SET body = excluded.body', entry.target, JSON.stringify(entry))
+  }
+
+  forget(target: string) {
+    this.sql.exec('DELETE FROM feedback WHERE target = ?', target)
+  }
+
+  submit(round: FeedbackRound) {
+    this.storage.transactionSync(() => {
+      this.sql.exec('INSERT INTO feedback_rounds VALUES (?, ?)', round.number, JSON.stringify(round))
+      for (const entry of round.entries) {
+        if (entry.value === null) this.forget(entry.target)
+        else this.decide({ ...entry, round: round.number })
+      }
+    })
+  }
+
+  updateRound(round: FeedbackRound) {
+    this.storage.transactionSync(() => {
+      this.sql.exec('UPDATE feedback_rounds SET body = ? WHERE number = ?', JSON.stringify(round), round.number)
+      if (!round.withdrawnAt) return
+      const current = new Map(this.feedback().entries.map(entry => [entry.target, entry]))
+      for (const entry of round.entries) {
+        const now = current.get(entry.target)
+        // A newer decision stands. Everything else becomes a draft again.
+        if (!now || now.round === round.number) this.decide(entry)
+      }
+    })
   }
 
   records(channel: 'preview' | 'published', spec: Manifest, viewer: string, command: unknown, server=false) {

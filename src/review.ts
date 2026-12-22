@@ -1,0 +1,213 @@
+import { ContentError } from './errors.ts'
+
+/** Blocks a person decides on, and the evidence beside them. Each is one element holding one JSON value,
+ * so two editors never see half of a replaced list. Decisions live in the room's feedback, not here. */
+export type Picture = { label?: string; image?: string; html?: string; text?: string }
+export type Option = Picture & { id: string; label: string; note?: string }
+export type Gallery = { type: 'gallery'; id: string; question: string; options: Option[]; recommend?: string; height?: number }
+export type Check = {
+  type: 'check'; id: string; claim: string; by: 'person' | 'agent' | 'gap'
+  /** A gallery whose chosen option is the approved design. */
+  design?: string
+  before?: Picture; after?: Picture; evidence?: string; reason?: string; height?: number
+}
+export type Cell = string | number | boolean | null
+export type Column = {
+  id: string; label: string; type: 'text' | 'number' | 'select' | 'date' | 'check' | 'link'
+  options?: string[]; editable?: boolean; total?: 'sum' | 'average' | 'min' | 'max' | 'count'
+}
+export type Records = { type: 'records'; id: string; title?: string; columns: Column[]; rows: ({ id: string } & Record<string, Cell>)[]; source?: string }
+export type Chart = {
+  type: 'chart'; id: string; title?: string; form: 'line' | 'bar'; x: string[]
+  series: { name: string; values: (number | null)[] }[]; unit?: string; note?: string; source?: string
+}
+export type Image = { type: 'image'; src: string; alt: string; caption?: string; width?: number }
+export type Notes = { type: 'notes'; text: string }
+export type ReviewBlock = Gallery | Check | Records | Chart | Image | Notes
+export const reviewTypes = ['gallery', 'check', 'records', 'chart', 'image', 'notes'] as const
+export type ReviewType = typeof reviewTypes[number]
+export const isReviewType = (type: unknown): type is ReviewType => reviewTypes.some(name => name === type)
+
+type Fields = Record<string, unknown>
+const shown = (value: unknown) => value === undefined ? '现在没有填写' : '收到 ' + String(JSON.stringify(value)).slice(0, 60)
+function check(value: unknown, message: string): asserts value { if (!value) throw new ContentError(message) }
+function fields(value: unknown, name: string): Fields {
+  check(value && typeof value === 'object' && !Array.isArray(value), name + ' 请填写 JSON 对象，' + shown(value) + '。')
+  return value as Fields
+}
+function only(item: Fields, ...allowed: string[]) {
+  const extra = Object.keys(item).find(key => !allowed.includes(key))
+  check(extra === undefined, '无法识别字段 ' + extra + '。可用字段有 ' + allowed.join('、') + '。')
+}
+function words(value: unknown, name: string, limit: number) {
+  check(typeof value === 'string' && value.trim() && value.length <= limit, name + ' 请填写 1 至 ' + limit + ' 个字，' + shown(value) + '。')
+  return value
+}
+const optional = (item: Fields, name: string, limit: number) => item[name] === undefined ? {} : { [name]: words(item[name], name, limit) }
+const reference = /^[a-z0-9][a-z0-9_-]{0,39}$/i
+export const isReference = (value: unknown): value is string => typeof value === 'string' && reference.test(value) && !Object.hasOwn(Object.prototype, value)
+function name(value: unknown, field: string) {
+  check(isReference(value), field + ' 请用 1 至 40 个字母、数字、横线或下划线，以字母或数字开头，' + shown(value) + '。它用来记住别人的选择，改内容时不要换。')
+  return value
+}
+function many(value: unknown, field: string, min: number, max: number) {
+  check(Array.isArray(value) && value.length >= min && value.length <= max, field + ' 请填写 ' + min + ' 至 ' + max + ' 项。')
+  return value as unknown[]
+}
+function distinct(values: string[], field: string) { check(new Set(values).size === values.length, field + ' 不能重复。') }
+const height = (item: Fields) => {
+  if (item.height === undefined) return {}
+  check(Number.isInteger(item.height) && Number(item.height) >= 80 && Number(item.height) <= 1600, 'height 请填写 80 至 1600 之间的整数。')
+  return { height: Number(item.height) }
+}
+
+export const assetPattern = /^asset:([a-f0-9]{64})\.(png|jpg|webp|gif)$/
+/** A picture is stored with the work, or is small enough to travel inside it. Remote addresses would report readers to a third party. */
+function source(value: unknown, field: string) {
+  check(typeof value === 'string' && (assetPattern.test(value) || /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(value) && value.length <= 200_000),
+    field + ' 请填写图片。用命令行上传时可以写本地路径，用接口时先上传图片，再填返回的 asset 地址。')
+  return value
+}
+
+function picture(value: unknown, field: string, required: boolean): Picture {
+  const item = fields(value, field)
+  only(item, 'label', 'image', 'html', 'text', ...(required ? ['id', 'note'] : []))
+  check(['image', 'html', 'text'].filter(key => item[key] !== undefined).length === 1, field + ' 请在 image、html、text 里选填一种。')
+  return {
+    ...optional(item, 'label', 80), ...optional(item, 'text', 2000), ...optional(item, 'html', 60_000),
+    ...item.image === undefined ? {} : { image: source(item.image, field + '.image') },
+  }
+}
+
+const cellTypes = ['text', 'number', 'select', 'date', 'check', 'link'], totals = ['sum', 'average', 'min', 'max', 'count']
+/** Why a value does not fit its column. The editor, the import and the room share this rule. */
+export function cellProblem(column: Column, value: unknown): string | undefined {
+  if (value === null) return
+  switch (column.type) {
+    case 'number': return typeof value === 'number' && Number.isFinite(value) ? undefined : '请填写数字'
+    case 'check': return typeof value === 'boolean' ? undefined : '请填写 true 或 false'
+    case 'select': return typeof value === 'string' && column.options!.includes(value) ? undefined : '可用 ' + column.options!.join('、')
+    case 'date': return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(value + 'T00:00:00Z').toISOString().startsWith(value) ? undefined : '请写成 2026-01-31'
+    case 'link': return typeof value === 'string' && value.length <= 500 && /^https?:\/\/[^\s]+$/.test(value) ? undefined : '请填写 http 或 https 网址'
+    default: return typeof value === 'string' && value.length <= 500 ? undefined : '请填写不超过 500 个字的文字'
+  }
+}
+
+function readColumn(value: unknown, index: number): Column {
+  const field = 'columns[' + index + ']', item = fields(value, field)
+  only(item, 'id', 'label', 'type', 'options', 'editable', 'total')
+  const type = item.type ?? 'text'
+  check(cellTypes.includes(String(type)), field + '.type 可用 ' + cellTypes.join('、') + '。')
+  check(item.id !== 'id', field + '.id 不能叫 id，这个名字留给行编号。')
+  check(item.editable === undefined || typeof item.editable === 'boolean', field + '.editable 请填写 true 或 false。')
+  check(item.total === undefined || totals.includes(String(item.total)), field + '.total 可用 ' + totals.join('、') + '。')
+  check(item.total === undefined || item.total === 'count' || type === 'number', field + ' 只有数字列可以用 ' + item.total + '。')
+  check((type === 'select') === (item.options !== undefined), field + ' 单选列要填写 options，其他列不用填。')
+  const options = item.options === undefined ? undefined : many(item.options, field + '.options', 1, 30).map(option => words(option, field + '.options', 60))
+  if (options) distinct(options, field + '.options')
+  return {
+    id: name(item.id, field + '.id'), label: words(item.label ?? item.id, field + '.label', 60), type: type as Column['type'],
+    ...options && { options }, ...item.editable === true && { editable: true }, ...item.total !== undefined && { total: item.total as Column['total'] },
+  }
+}
+
+const sourceName = (item: Fields) => item.source === undefined ? {} : { source: name(item.source, 'source') }
+
+export function readReviewBlock(input: Fields): ReviewBlock {
+  const type = input.type as ReviewType
+  if (type === 'gallery') {
+    only(input, 'type', 'id', 'question', 'options', 'recommend', 'height')
+    const options = many(input.options, 'options', 2, 8).map((value, index) => {
+      const field = 'options[' + index + ']', item = fields(value, field)
+      return { id: name(item.id, field + '.id'), ...picture(item, field, true), label: words(item.label, field + '.label', 80), ...optional(item, 'note', 400) }
+    })
+    distinct(options.map(option => option.id), '方案的 id')
+    check(input.recommend === undefined || options.some(option => option.id === input.recommend), 'recommend 请填写其中一个方案的 id。')
+    return { type, id: name(input.id, 'id'), question: words(input.question, 'question', 200), options,
+      ...input.recommend === undefined ? {} : { recommend: String(input.recommend) }, ...height(input) }
+  }
+  if (type === 'check') {
+    only(input, 'type', 'id', 'claim', 'by', 'design', 'before', 'after', 'evidence', 'reason', 'height')
+    const by = input.by ?? 'person'
+    check(by === 'person' || by === 'agent' || by === 'gap', 'by 可用 person（请人判断）、agent（助手已验证）、gap（没有验证）。')
+    check(by !== 'agent' || input.evidence !== undefined || input.after !== undefined, '助手已验证的项目要附上 evidence 或 after，让人能核对。')
+    check(by !== 'gap' || input.reason !== undefined, '没有验证的项目请用 reason 说明原因。')
+    check(input.design === undefined || input.before === undefined, 'design 和 before 请选填一种。')
+    return { type, id: name(input.id, 'id'), claim: words(input.claim, 'claim', 300), by,
+      ...input.design === undefined ? {} : { design: name(input.design, 'design') },
+      ...input.before === undefined ? {} : { before: picture(input.before, 'before', false) },
+      ...input.after === undefined ? {} : { after: picture(input.after, 'after', false) },
+      ...optional(input, 'evidence', 20_000), ...optional(input, 'reason', 400), ...height(input) }
+  }
+  if (type === 'records') {
+    only(input, 'type', 'id', 'title', 'columns', 'rows', 'source')
+    const columns = many(input.columns, 'columns', 1, 20).map(readColumn)
+    distinct(columns.map(column => column.id), '列的 id')
+    const rows = many(input.rows ?? [], 'rows', 0, 500).map((value, index) => {
+      const field = 'rows[' + index + ']', item = fields(value, field), row: Records['rows'][number] = { id: name(item.id, field + '.id') }
+      only(item, 'id', ...columns.map(column => column.id))
+      for (const column of columns) {
+        if (item[column.id] === undefined || item[column.id] === null) continue
+        const problem = cellProblem(column, item[column.id])
+        check(!problem, field + '.' + column.id + ' ' + problem + '，' + shown(item[column.id]) + '。')
+        row[column.id] = item[column.id] as Cell
+      }
+      return row
+    })
+    distinct(rows.map(row => row.id), '行的 id')
+    return { type, id: name(input.id, 'id'), ...optional(input, 'title', 120), columns, rows, ...sourceName(input) }
+  }
+  if (type === 'chart') {
+    only(input, 'type', 'id', 'title', 'form', 'x', 'series', 'unit', 'note', 'source')
+    const form = input.form ?? 'line'
+    check(form === 'line' || form === 'bar', 'form 可用 line（随时间变化）、bar（比较大小）。')
+    const x = many(input.x, 'x', 1, 400).map(value => words(typeof value === 'number' ? String(value) : value, 'x', 60))
+    const series = many(input.series, 'series', 1, 6).map((value, index) => {
+      const field = 'series[' + index + ']', item = fields(value, field)
+      only(item, 'name', 'values')
+      const values = many(item.values, field + '.values', x.length, x.length)
+      check(values.every(number => number === null || typeof number === 'number' && Number.isFinite(number)), field + '.values 请填写数字，缺数据的位置写 null。')
+      return { name: words(item.name, field + '.name', 60), values: values as (number | null)[] }
+    })
+    distinct(series.map(item => item.name), '系列名称')
+    return { type, id: name(input.id, 'id'), ...optional(input, 'title', 120), form, x, series, ...optional(input, 'unit', 20), ...optional(input, 'note', 400), ...sourceName(input) }
+  }
+  if (type === 'image') {
+    only(input, 'type', 'src', 'alt', 'caption', 'width')
+    check(input.width === undefined || Number.isInteger(input.width) && Number(input.width) >= 80 && Number(input.width) <= 2400, 'width 请填写 80 至 2400 之间的整数。')
+    return { type, src: source(input.src, 'src'), alt: words(input.alt, 'alt', 300), ...optional(input, 'caption', 300), ...input.width === undefined ? {} : { width: Number(input.width) } }
+  }
+  only(input, 'type', 'text')
+  return { type: 'notes', text: words(input.text, 'text', 4000) }
+}
+
+/** Every picture a work refers to. Publishing opens exactly these to readers. */
+export function assetsIn(blocks: unknown): Set<string> {
+  const found = new Set<string>()
+  JSON.stringify(blocks, (_, value) => {
+    if (typeof value === 'string' && assetPattern.test(value)) found.add(value.slice(6))
+    return value
+  })
+  return found
+}
+
+/** Nested blocks count too: a callout can hold a check. */
+export function reviewBlocks(blocks: unknown): ReviewBlock[] {
+  if (!Array.isArray(blocks)) return []
+  return blocks.flatMap((block: Fields) => isReviewType(block?.type) ? [block as unknown as ReviewBlock]
+    : [...reviewBlocks(block?.blocks), ...reviewBlocks(block?.children)])
+}
+
+export function uniqueReviewIds(blocks: unknown) {
+  const ids = reviewBlocks(blocks).flatMap(block => 'id' in block ? [block.id] : [])
+  const repeated = ids.find((id, index) => ids.indexOf(id) !== index)
+  check(repeated === undefined, '内容块的 id ' + JSON.stringify(repeated) + ' 重复了。每个方案组、验收项、表格和图表要用不同的 id。')
+}
+
+/** A verdict belongs to the evidence a person saw. New evidence makes it ask again. */
+export function fingerprint(block: Check) {
+  const { claim, by, design, before, after, evidence, reason } = block
+  let hash = 0x811c9dc5
+  for (const char of JSON.stringify([claim, by, design, before, after, evidence, reason])) hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193) >>> 0
+  return hash.toString(36)
+}

@@ -21,6 +21,10 @@ import { Folding, unfoldAll } from './doc/folding'
 import { openSection } from './doc/section'
 import { ModeMenu } from './doc/ModeMenu'
 import { looksLikeMarkdown, markdownToHtml } from './doc/markdown'
+import { DataDialog, richReviewNodes, samples } from './doc/review'
+import { Deck, Slides } from './doc/Slides'
+import { client, messageFor } from '../session'
+import { isReviewType } from '../../src/review'
 import { Outline } from './doc/Outline'
 import { SelectionBar } from './doc/SelectionBar'
 import { slashCommands, SlashMenu, type SlashBridge } from './doc/SlashMenu'
@@ -29,6 +33,7 @@ import { HistoryTools, identity, Tool, TopBar, type Workspace } from './toolbar'
 import { agentLogo } from './logos'
 import '../shell/anchors.css'
 import './doc/document.css'
+import './doc/review.css'
 
 function LinkDialog({ editor, close }: { editor: Editor; close: () => void }) {
   const current = editor.getAttributes('link').href ?? ''
@@ -113,6 +118,16 @@ function Formatting({ editor, open }: { editor: Editor; open: (name: 'link' | In
   </>
 }
 
+/** A block needs a line of its own. It never splits the sentence at the caret. */
+function insertBlock(editor: Editor, block: { type: string; attrs: object }) {
+  const { $from } = editor.state.selection
+  const blank = $from.depth === 1 && $from.parent.type.name === 'paragraph' && !$from.parent.content.size
+  const end = $from.depth ? $from.after(1) : editor.state.doc.content.size
+  const chain = editor.chain().focus()
+  if (blank) chain.insertContentAt({ from: $from.before(1), to: end }, [block, { type: 'paragraph' }]).run()
+  else chain.insertContentAt(end, [block, { type: 'paragraph' }]).run()
+}
+
 function useTheme(doc: Y.Doc) {
   const [theme, show] = useState(() => documentTheme(doc))
   useEffect(() => {
@@ -139,6 +154,19 @@ function caret({ name, color, id, agent }: Record<string, unknown>) {
   return node
 }
 
+const pictures = (data?: DataTransfer | null) => [...data?.files ?? []].filter(file => /^image\/(?:png|jpeg|webp|gif)$/.test(file.type))
+
+function ImageDialog({ insert, close }: { insert: (files: File[]) => void; close: () => void }) {
+  return <Dialog label="插入图片" close={close}>
+    <label className="ink-file">选择图片，PNG、JPEG、WebP 或 GIF，每张最大 4 MiB
+      <input type="file" autoFocus accept="image/png,image/jpeg,image/webp,image/gif" multiple onChange={event => {
+        const files = [...event.target.files ?? []]
+        if (files.length) { insert(files); close() }
+      }} /></label>
+    <footer><button type="button" onClick={close}>取消</button></footer>
+  </Dialog>
+}
+
 export default function Document(workspace: Workspace) {
   const { doc, readOnly, awareness, project, publishedId, onAnnotate } = workspace
   const [dialog, setDialog] = useState<'link' | Insert>()
@@ -146,6 +174,8 @@ export default function Document(workspace: Workspace) {
   const [theme, setTheme] = useTheme(doc)
   const slash = useRef<SlashBridge | null>(null)
   const editing = !readOnly && !previewing
+  const [upload, report] = useState('')
+  const place = useRef<((files: File[]) => void) | null>(null)
   const syncTasks = ({ editor }: { editor: Editor }) => {
     editor.view.dom.querySelectorAll<HTMLInputElement>('li input[type="checkbox"]').forEach(box => {
       if (box.disabled === editor.isEditable) box.disabled = !editor.isEditable
@@ -154,7 +184,7 @@ export default function Document(workspace: Workspace) {
   const editor = useEditor({
     editable: editing,
     extensions: [
-      ...writingExtensions(readOnly, richNodes),
+      ...writingExtensions(readOnly, [...richNodes, ...richReviewNodes]), Slides,
       ...(readOnly ? [] : [
         slashCommands(slash), Folding,
         Placeholder.configure({
@@ -177,8 +207,18 @@ export default function Document(workspace: Workspace) {
         setDialog('link')
         return true
       },
+      handleDrop: (view, event) => {
+        const files = pictures(event.dataTransfer)
+        if (!files.length || !view.editable) return false
+        event.preventDefault()
+        const at = view.posAtCoords({ left: event.clientX, top: event.clientY })
+        if (at) editor?.commands.setTextSelection(at.pos)
+        place.current?.(files)
+        return true
+      },
       handlePaste: (view, event) => {
         const data = event.clipboardData
+        if (pictures(data).length && !data?.getData('text/html')) { place.current?.(pictures(data)); return true }
         const text = data?.getData('text/plain') ?? ''
         // Rich content already carries its structure. Code stays exactly as copied.
         if (!text || data?.getData('text/html') || view.state.selection.$from.parent.type.spec.code || !looksLikeMarkdown(text)) return false
@@ -224,6 +264,23 @@ export default function Document(workspace: Workspace) {
     return () => { awareness.off('change', moved); timers.forEach(clearTimeout) }
   }, [editor, awareness])
 
+  place.current = editing ? files => void addImages(files) : null
+  async function addImages(files: File[]) {
+    const { room } = workspace
+    if (!room || !editor) { report('请先保存作品，再插入图片。'); return }
+    report('正在上传图片…')
+    try {
+      for (const file of files) {
+        if (file.size > 4 * 1024 * 1024) throw Error(file.name + ' 超过 4 MiB，请压缩后再传。')
+        const { src } = await client.uploadImage(room, new Uint8Array(await file.arrayBuffer()))
+        if (editor.isDestroyed) return
+        const data = JSON.stringify({ src, alt: file.name.replace(/\.\w+$/, '').slice(0, 300) || '图片' })
+        action(editor, () => insertBlock(editor, { type: 'image', attrs: { data } }))
+      }
+      report('')
+    } catch (error) { report(error instanceof Error && !('status' in error) ? error.message : messageFor(error)) }
+  }
+
   if (!editor) return null
   const close = () => setDialog(undefined)
 
@@ -248,11 +305,12 @@ export default function Document(workspace: Workspace) {
           if (value) unfoldAll(editor.view)
           preview(value)
         }} />} />
-    <div className="ink-page" data-theme={theme} data-margin={!!workspace.margin || undefined}>
+    <div className="ink-page" data-theme={theme} data-margin={!!workspace.margin || undefined} data-presenting={workspace.presenting || undefined}>
       <EditorContent className="ink-paper" editor={editor} />
       {!previewing && workspace.margin}
     </div>
-    <Outline editor={editor} />
+    {workspace.presenting ? <Deck editor={editor} /> : <Outline editor={editor} />}
+    {upload && <p className="ink-upload" role="status">{upload}{!upload.endsWith('…') && <button type="button" onClick={() => report('')}>知道了</button>}</p>}
     {editing && <>
       <div className="ink-tools ink-float" role="toolbar" aria-label="文档工具"><Formatting editor={editor} open={setDialog} /></div>
       <BlockHandle editor={editor} />
@@ -267,6 +325,9 @@ export default function Document(workspace: Workspace) {
         { type: 'choice', attrs: { ...question, id: crypto.randomUUID() } }, { type: 'text', text: ' ' },
       ]).run())
     }} />}
+    {dialog === 'image' && <ImageDialog close={close} insert={files => place.current?.(files)} />}
+    {dialog && dialog !== 'image' && isReviewType(dialog) && <DataDialog type={dialog} initial={samples[dialog]()} close={close}
+      apply={data => action(editor, () => insertBlock(editor, { type: dialog, attrs: { data } }))} />}
     {dialog === 'embed' && <EmbedDialog close={close} apply={attrs => {
       action(editor, () => editor.chain().focus().insertContent([{ type: 'embed', attrs }, { type: 'paragraph' }]).run())
     }} />}

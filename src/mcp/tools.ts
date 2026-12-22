@@ -1,8 +1,12 @@
 import { object } from '../http'
 import { Api, Failure, filePath, identifier, invalid, stale, type Params } from './api'
 import { topics } from './guide'
-import { boardWarnings } from '../native'
-import { comments, located, readFile } from './resources'
+import { boardWarnings, describeNative } from '../native'
+import { blocksOf, comments, located, readFile } from './resources'
+import { describeChanges } from '../changes'
+import { describeDecisions, describeRound, pendingRounds } from '../decisions'
+import type { Project } from '../domain'
+import type { Feedback } from '../feedback'
 
 const text = { type: 'string' }
 const revision = { type: 'integer', minimum: 1, description: '读取草稿时收到的版本号' }
@@ -46,10 +50,10 @@ const project = { type: 'string', description: '项目编号，省略时放进�
 
 const definitions: Definition[] = [
   { name: 'guide', description: '查创作说明。新建某类作品前先读对应主题，省略 topic 会列出全部主题。', properties: { topic: { type: 'string', enum: Object.keys(topics) } }, open: true, readOnly: true },
-  { name: 'list_rooms', description: '列出可访问的作品，最近更新的在前。query 按名称筛选。', properties: { query: text }, readOnly: true },
+  { name: 'list_rooms', description: '列出可访问的作品，最近更新的在前。query 在标题和正文里搜索，返回的 excerpt 是匹配的那一段。', properties: { query: text }, readOnly: true },
   { name: 'list_projects', description: '列出工作区和项目编号。', properties: {}, workspace: true, readOnly: true },
   { name: 'create_document', description: '新建多人文档，适合方案、报告、会议记录和要人确认的事项。第一次写请先调用 guide，topic 填 document。',
-    properties: { title, blocks: { type: 'array', items: { type: 'object' }, description: '段落列表。type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、embed、divider' },
+    properties: { title, blocks: { type: 'array', items: { type: 'object' }, description: '段落列表。type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、embed、divider，请人评审用 gallery、check、records、chart、image、notes' },
       theme: { type: 'string', enum: ['ink', 'paper', 'pine', 'night'] }, project }, required: ['title', 'blocks'], workspace: true },
   { name: 'create_board', description: '新建多人白板，适合流程、结构图和便签讨论。第一次画请先调用 guide，topic 填 board。',
     properties: { title, shapes: { type: 'array', items: { type: 'object' }, description: '图形列表。箭头用 from 和 to 填图形 id，会跟着图形移动' }, project }, required: ['title', 'shapes'], workspace: true },
@@ -64,6 +68,10 @@ const definitions: Definition[] = [
   { name: 'write_room', description: '替换整个草稿，没有列出的文件会被删除。改单个文件请用 edit_file 或 write_file。', properties: { draft, revision }, required: ['draft', 'revision'], destructive: true },
   { name: 'list_comments', description: '读取评论和回复。open 为 true 时只看未解决的讨论。after 填上次读到的评论编号，只取之后的。', properties: { after: text, open: { type: 'boolean' } }, readOnly: true },
   { name: 'wait_comments', description: '等待新评论，有人留言就立即返回，最长等 50 秒。没有新评论时返回空列表，可以接着再等。', properties: { after: { type: 'string', description: '上次读到的最后一条评论编号。省略时从现在开始等' }, seconds: { type: 'integer', minimum: 1, maximum: 50 } }, readOnly: true },
+  { name: 'read_feedback', description: '读取用户提交的评审：选了哪个方案、哪些验收项通过或驳回、改了表格的哪些格子、调好的参数。返回还没处理的几轮，并告诉用户你已收到，之后不能再撤回。peek 为 true 时只看，不标记收到。', properties: { peek: { type: 'boolean' } } },
+  { name: 'wait_feedback', description: '等用户提交评审，最长等 50 秒，提交后立即返回并标记收到。返回 submitted:false 时可以接着再等。', properties: { seconds: { type: 'integer', minimum: 1, maximum: 50 } } },
+  { name: 'list_changes', description: '列出从某个版本到现在，文档段落或白板图形有哪些变化。接着改之前先看用户自己改了什么。', properties: { since: { type: 'integer', minimum: 1, description: '你上次保存后得到的版本号' } }, required: ['since'], readOnly: true },
+  { name: 'upload_image', description: '上传一张图片，返回 src，填进 image、gallery 或 check。data 是 PNG、JPEG、WebP 或 GIF 的 base64，最大约 700 KiB。', properties: { data: text }, required: ['data'] },
   { name: 'list_mentions', description: '读取提到某人的评论。name 填名字，after 填上次读到的评论编号。', properties: { name: text, after: text }, readOnly: true },
   { name: 'add_comment', description: '发表评论，或用 parentId 回复一条讨论。改完后请回复说明改了什么。可用 @名字 提及成员。',
     properties: { text, author: { type: 'string', description: '显示的名字，省略时用登录时的名字' }, anchor: { type: 'string', description: '讨论位置，只能沿用读取评论时得到的值' }, parentId: { type: 'string', description: '要回复的首条评论编号' } }, required: ['text'] },
@@ -113,6 +121,15 @@ function replaceText(source: string, edits: unknown[]) {
   return source
 }
 
+async function feedback(api: Api, room: string, peek: boolean) {
+  const base = '/api/rooms/' + room + '/feedback', { entries, rounds } = await api.read<Feedback>(base), blocks = await blocksOf(api, room)
+  const waiting = pendingRounds(rounds), unsent = entries.filter(entry => entry.round === undefined)
+  // Receiving a round receives the earlier ones too.
+  if (waiting.length && !peek) await api.read(base + '/' + waiting[waiting.length - 1].number, 'PATCH', { received: true })
+  return { rounds: waiting.map(round => describeRound(blocks, round)), decided: describeDecisions(blocks, entries.filter(entry => entry.round !== undefined)),
+    ...(unsent.length && { undecided: unsent.length + ' 项选择还没提交，先不要照着做。' }) }
+}
+
 async function run(api: Api, name: string, args: Params): Promise<unknown> {
   if (name === 'guide') {
     if (args.topic === undefined) return { topics, next: '用 topic 读取其中一项。' }
@@ -121,6 +138,7 @@ async function run(api: Api, name: string, args: Params): Promise<unknown> {
   }
   if (name === 'list_rooms') {
     const query = String(args.query ?? '').trim().toLowerCase()
+    if (query && !api.bound) return api.read('/api/rooms?q=' + encodeURIComponent(query))
     return { rooms: (await api.rooms()).filter(room => room.title.toLowerCase().includes(query)) }
   }
   if (name === 'create_document' || name === 'create_board') {
@@ -191,6 +209,25 @@ async function run(api: Api, name: string, args: Params): Promise<unknown> {
         if (items.length || Date.now() >= until) return { items: await located(api, room, items), after: items.at(-1)?.id ?? after ?? null }
         await new Promise(resolve => setTimeout(resolve, 2000))
       }
+    }
+    case 'read_feedback': return feedback(api, room, args.peek === true)
+    case 'wait_feedback': {
+      const until = Date.now() + (typeof args.seconds === 'number' ? Math.min(args.seconds, 50) : 25) * 1000
+      while (!pendingRounds((await api.read<Feedback>(base + '/feedback')).rounds).length) {
+        if (Date.now() >= until) return { submitted: false }
+        await new Promise(resolve => setTimeout(resolve, 2000))
+      }
+      return { submitted: true, ...await feedback(api, room, false) }
+    }
+    case 'list_changes': {
+      const [before, now] = await Promise.all([api.read<Project>(base + '/history/' + args.since), api.snapshot(room)])
+      if (now.draft.kind !== 'document' && now.draft.kind !== 'board' || before.kind !== now.draft.kind) invalid('只有文档和白板能列出变化。网页请用 read_file 比较。')
+      return { since: args.since, revision: now.revision, changes: describeChanges(describeNative(before), describeNative(now.draft)) }
+    }
+    case 'upload_image': {
+      let bytes
+      try { bytes = Uint8Array.from(atob(String(args.data).replace(/^data:[^,]*,/, '').replace(/\s/g, '')), char => char.charCodeAt(0)) } catch { invalid('data 需要是图片的 base64。') }
+      return api.read(base + '/assets', 'POST', bytes)
     }
     case 'list_mentions': return located(api, room, await comments(api, room, String(args.name ?? '').replace(/^@/, ''), args.after))
     case 'add_comment': return api.read(base + '/comments', 'POST', {

@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
+import { assetLimits } from './assets'
 import type { Env } from './env'
 import { manifest, parseProject, projectProblem, publish, save, validateProject, type Project } from './domain'
 import { ContentError } from './errors'
@@ -6,10 +7,12 @@ import { CommandError } from './records'
 import { conflict, forbidden as denied, invalid, json, label as nameOf, missing, randomCode as newKey } from './http'
 import { nativeState, nativeUpdate, replaceNative } from './room/native'
 import { patchNative } from './native'
+import { readable } from './mcp/readable'
 import { RoomSockets } from './room/sockets'
 import { RoomStore, type Grant, type Head } from './room/storage'
 import { sessionKey, Subscriptions } from './room/subscriptions'
 import type { RoomComment } from './room/types'
+import { feedbackLimits, feedbackProblem, type FeedbackEntry, type FeedbackKind, type FeedbackRound } from './feedback'
 
 type Body = Record<string, unknown>
 const hash = (value: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
@@ -88,6 +91,7 @@ export class ArtifactRoom extends DurableObject<Env> {
       const draft = projectOf(body)
       if (!draft) return invalid(projectProblem(body))
       this.store.create(room, headers.get('x-inkflow-project') || room, issued!, draft, actor || '协作者')
+      await this.index()
       return json({ id: room, key, revision: 1 }, 201)
     }
     if (!head || id !== head.id) return missing()
@@ -110,8 +114,13 @@ export class ArtifactRoom extends DurableObject<Env> {
       this.sockets.disconnect(body.userId)
       return json({ disconnected: true })
     }
+    if (!reader && route === 'asset' && !child && method === 'POST' && headers.get('x-inkflow-internal') === '1') {
+      if (!canEdit) return denied()
+      return this.store.keepAsset(String(body.hash), Number(body.bytes), assetLimits) ? json({ kept: true })
+        : json({ error: 'limit_exceeded', message: '每件作品最多 300 张图片，合计 100 MiB。' }, 413)
+    }
     if (!reader && !grant) return denied()
-    if (child && route !== 'history' && route !== 'comments' && route !== 'invite') return missing()
+    if (child && route !== 'history' && route !== 'comments' && route !== 'invite' && route !== 'feedback') return missing()
     if (reader && !head.publishedRevision) return missing()
     if (reader && !route && method === 'GET') return json(this.store.project(head.publishedRevision))
 
@@ -153,6 +162,14 @@ export class ArtifactRoom extends DurableObject<Env> {
       if (grant.access === 'read') return denied()
       return this.discuss(method, child, body, head, actor, agent)
     }
+    if (route === 'feedback') {
+      if (method === 'GET' && !child) {
+        if (agent) this.sockets.visit(agent, 'read')
+        return json(this.store.feedback())
+      }
+      if (grant.access === 'read') return denied()
+      return this.decide(method, child, body, head, actor || '协作者', canEdit, agent)
+    }
     if (!canEdit) return denied()
     if (route === 'composition' && method === 'PATCH') {
       if (!Number.isSafeInteger(body.revision)) return invalid()
@@ -169,6 +186,7 @@ export class ArtifactRoom extends DurableObject<Env> {
       const revision = head.revision + 1
       this.store.append(revision, patch.draft, actor || '协作者', null, patch.delta)
       this.sockets.nativeSaved(nativeUpdate(patch.delta), revision, undefined, agent)
+      await this.index()
       return json({ revision })
     }
     if (route === 'collab' && method === 'GET') {
@@ -214,7 +232,9 @@ export class ArtifactRoom extends DurableObject<Env> {
       return json({ revision: head.revision })
     }
     if ((method === 'PUT' && !route) || (method === 'POST' && (route === 'publish' || route === 'restore'))) {
-      return this.update(head, route, body, actor || '协作者', agent)
+      const response = this.update(head, route, body, actor || '协作者', agent)
+      if (response.ok && route !== 'publish') await this.index()
+      return response
     }
     return missing()
   }
@@ -259,9 +279,11 @@ export class ArtifactRoom extends DurableObject<Env> {
         if (thread.resolved) return conflict()
       }
       const matches = text.matchAll(/(?:^|[^\p{L}\p{N}_-])@([\p{L}\p{N}_-]{1,60})(?![\p{L}\p{N}_-])/gu)
+      // A local tool may carry a person's own words with the agent's credential.
+      const written = agent && body.person !== true
       comment = {
         id: crypto.randomUUID(), text: text.trim(), parentId, resolved: false, anchor,
-        author: nameOf(body.author) || agent || actor || '协作者', ...(agent && { agent: true }), createdAt: new Date().toISOString(),
+        author: nameOf(body.author) || (written ? agent : actor) || '协作者', ...(written && { agent: true }), createdAt: new Date().toISOString(),
         mentions: [...new Set(Array.from(matches, match => match[1]))], revision: head.revision,
       }
     } else if (method === 'PATCH' && id) {
@@ -275,11 +297,71 @@ export class ArtifactRoom extends DurableObject<Env> {
     return json(comment)
   }
 
+  /** Anyone who may comment may decide. A decision never changes the document or what readers see. */
+  private decide(method: string, id: string | undefined, body: Body, head: Head, actor: string, canEdit: boolean, agent?: string) {
+    const { entries, rounds } = this.store.feedback()
+    const author = nameOf(body.author) || actor, at = new Date().toISOString(), revision = head.revision
+    const done = (result: unknown) => {
+      this.sockets.notify('feedback', undefined, undefined, agent)
+      return json(result)
+    }
+    if (method === 'PUT' && !id) {
+      const { target, kind, value, note } = body
+      const problem = feedbackProblem(target, kind, value, note)
+      if (problem) return invalid(problem)
+      const prior = entries.find(entry => entry.target === target)
+      if (!prior && entries.length >= feedbackLimits.entries) return json({ error: 'limit_exceeded', message: '这件作品的反馈太多了，请新建一件作品继续。' }, 413)
+      if (value === null && prior?.round === undefined) {
+        this.store.forget(target as string)
+        return done({ target, value: null })
+      }
+      const entry: FeedbackEntry = { target: target as string, kind: kind as FeedbackKind, value,
+        ...(typeof note === 'string' && note.trim() && { note: note.trim() }), author, at, revision }
+      this.store.decide(entry)
+      return done(entry)
+    }
+    if (method === 'POST' && !id) {
+      const note = typeof body.note === 'string' ? body.note.trim() : ''
+      if (note.length > feedbackLimits.note) return invalid('说明最多 ' + feedbackLimits.note + ' 个字。')
+      const waiting = entries.filter(entry => entry.round === undefined)
+      const last = rounds.findLast(round => !round.withdrawnAt)
+      const talked = this.store.comments().some(comment => !comment.agent && comment.createdAt > (last?.at ?? ''))
+      if (!waiting.length && !note && !talked) return invalid('还没有新的选择或评论，不用提交。')
+      const round: FeedbackRound = { number: (rounds.at(-1)?.number ?? 0) + 1, author, at, revision, ...(note && { note }), entries: waiting }
+      this.store.submit(round)
+      return done(round)
+    }
+    const round = rounds.find(item => String(item.number) === id)
+    if (!round) return missing()
+    if (round.withdrawnAt) return conflict()
+    if (method === 'DELETE') {
+      if (round.receivedAt || round !== rounds.at(-1)) return conflict()
+      const next = { ...round, withdrawnAt: at }
+      this.store.updateRound(next)
+      return done(next)
+    }
+    if (method === 'PATCH' && canEdit) {
+      if (round.receivedAt) return json(round)
+      // An agent reads every waiting round together.
+      const received = rounds.filter(item => item.number <= round.number && !item.receivedAt && !item.withdrawnAt)
+        .map(item => ({ ...item, receivedAt: at, receivedBy: agent || author }))
+      received.forEach(item => this.store.updateRound(item))
+      return done(received[received.length - 1])
+    }
+    return method === 'PATCH' ? denied() : missing()
+  }
+
   webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
     if(!this.sockets.message(socket,message)||this.indexing||!this.env.DB) return
     const head=this.store.head()
     if(!head||head.id===head.projectId) return
     // Coalesce keystrokes. An alarm survives room hibernation, and never changes a publication.
+    return this.index()
+  }
+
+  /** Requests that save update the listing themselves. The words follow a moment later, once for many edits. */
+  private index() {
+    if(this.indexing||!this.env.DB) return
     this.indexing=true
     return this.ctx.storage.setAlarm(Date.now()+1200).catch(error=>{
       this.indexing=false
@@ -293,6 +375,13 @@ export class ArtifactRoom extends DurableObject<Env> {
     if(!head||head.id===head.projectId) return
     await this.env.DB.prepare('UPDATE artifacts SET revision=?, updated=? WHERE id=? AND revision<?')
       .bind(head.revision,head.updatedAt,head.id,head.revision).run()
+    try {
+      const body=readable(this.store.project(head.revision)!).markdown.slice(0,60_000)
+      await this.env.DB.prepare('INSERT INTO work_text(id,body) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body').bind(head.id,body).run()
+    } catch(error) {
+      // Search is a convenience. A work this version cannot read must stay usable, and an alarm must not repeat for ever.
+      console.error('Search text was not updated',(error as Error).name)
+    }
   }
 
   webSocketClose(socket: WebSocket, code: number, reason: string) {

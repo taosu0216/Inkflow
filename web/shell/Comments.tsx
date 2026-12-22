@@ -86,7 +86,7 @@ export default function Comments({ session, picking, pick, selection }: Props) {
     if (!anchor) return
     const ref = parseAnchor(anchor)
     if (!ref && !anchorPoint(anchor)) return <blockquote>{anchor}</blockquote>
-    const excerpt = ref?.kind === 'text' && ref.quote
+    const excerpt = ref?.kind === 'text' ? ref.quote : ref?.kind === 'element' ? ref.text : undefined
     return <>
       {excerpt && <blockquote>{excerpt}</blockquote>}
       {points.get(id) === null ? <small>原内容已删除或替换</small>
@@ -209,9 +209,11 @@ export default function Comments({ session, picking, pick, selection }: Props) {
       {picking && <div className="if-pick" onClick={e => {
         // Let the native renderer hit-test the content underneath this click layer.
         e.currentTarget.style.pointerEvents = 'none'
-        locate(captureAnchor(surface(), { x: e.clientX, y: e.clientY }))
-        pick(false)
-        requestAnimationFrame(() => entry.current?.focus())
+        void captureAnchor(surface(), { x: e.clientX, y: e.clientY }).then(place => {
+          locate(place)
+          pick(false)
+          requestAnimationFrame(() => entry.current?.focus())
+        })
       }}>
         <div className="if-inline" onClick={e => e.stopPropagation()}>
           点选当前画面的位置

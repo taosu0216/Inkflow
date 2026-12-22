@@ -1,5 +1,6 @@
 import type { Manifest, Room } from '../../src/domain'
 import { createMemoryStore, type Row } from '../../src/records'
+import { isReference } from '../../src/review'
 
 function viewerFor(id: string) {
   const key = 'inkflow:viewer:' + id
@@ -48,7 +49,10 @@ async function request<T = unknown>(path: string, data: unknown, session?: Room 
   return response.json() as Promise<T>
 }
 
-type Host = {room?:Room; onPage?:(path:string)=>void; review?:(request:URL|File)=>void}
+/** Values a reviewer settles on inside a page. Absent on a published page, where controls still work but record nothing. */
+export type Settled={get(name:string):Promise<unknown>;set(name:string,value:unknown):Promise<unknown>}
+export type Place={selector:string;text:string;x:number;y:number}
+type Host = {room?:Room; onPage?:(path:string)=>void; review?:(request:URL|File)=>void; values?:()=>Settled|undefined}
 
 function exportFile(name:string, content:unknown) {
   if(!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._()-]{0,100}\.(?:csv|tsv|json|txt|md|ics|png|jpe?g|webp|pdf)$/iu.test(name))
@@ -131,6 +135,11 @@ export function createBridge(access: Manifest, publishedId: string | undefined, 
       return rows
     }
     if (typeof args[0] !== 'string') throw failure('invalid_command')
+    if (method==='value'||method==='settle') {
+      const values=host?.values?.()
+      if(!isReference(args[0])) throw failure('invalid_command')
+      return method==='value'?await values?.get(args[0])??null:await values?.set(args[0],args[1]??null)??null
+    }
     if((method==='link'||method==='download')&&host?.review) {
       if(!navigator.userActivation?.isActive)throw failure('forbidden')
       if(method==='download')return host.review(exportFile(args[0],args[1]))
@@ -175,11 +184,15 @@ export function createBridge(access: Manifest, publishedId: string | undefined, 
 }
 
 // Transfer one private port directly to this frame. No global message listener.
-export function attachBridge(target: Window, access: Manifest, publishedId: string|undefined, host:Host) {
+export function attachBridge(target: Window, access: Manifest, publishedId: string|undefined, host:Host,
+  onPlaces?:(places:[string,{x:number;y:number;hidden:boolean}|null][])=>void) {
   const { port1, port2 } = new MessageChannel()
   const bridge = createBridge(access, publishedId, collection => port1.postMessage({ collection }),host)
-  let pending = 0
+  let pending = 0, questions = 0
+  const captures = new Map<number,(place:Place|null)=>void>()
   port1.onmessage = async ({ data }) => {
+    if (Array.isArray(data?.places)) { onPlaces?.(data.places); return }
+    if (data?.captured !== undefined) { captures.get(data.captured)?.(data.value); captures.delete(data.captured); return }
     if (!Number.isSafeInteger(data?.id)) return
     const { id, method, args } = data
     pending++
@@ -194,5 +207,18 @@ export function attachBridge(target: Window, access: Manifest, publishedId: stri
     } finally { pending-- }
   }
   target.postMessage('inkflow:ready', '*', [port2])
-  return () => { port1.close(); bridge.close() }
+  return {
+    close() { port1.close(); bridge.close(); captures.forEach(done => done(null)) },
+    capture(x:number,y:number) {
+      const id=++questions
+      return new Promise<Place|null>(resolve=>{
+        captures.set(id,resolve)
+        // A page that never answers must not block the comment.
+        setTimeout(()=>{ if(captures.delete(id)) resolve(null) },800)
+        port1.postMessage({place:{capture:{id,x,y}}})
+      })
+    },
+    watch(items:({key:string}&Place)[]) { port1.postMessage({place:{watch:items}}) },
+    reveal(item:Place) { port1.postMessage({place:{reveal:item}}) },
+  }
 }

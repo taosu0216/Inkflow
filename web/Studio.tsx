@@ -20,6 +20,8 @@ import Pencil from 'kubai-icons-react/line/icons/pencil'
 import { MessageSquare, UserPlus } from 'lucide-react'
 import type { StudioProps } from './session'
 import type { Project } from '../src/domain'
+import { ReviewContext, useReview } from './review'
+import { ReviewBar } from './shell/ReviewBar'
 import { Surface } from './shell/Surface'
 import Dock from './shell/Dock'
 import { downloadProject } from './shell/api'
@@ -78,6 +80,7 @@ export default function Studio(session: StudioProps) {
   const [picking, pick] = useState(false)
   const [wide, widen] = useState(() => innerWidth >= 1180)
   const editable = access === 'edit'
+  const review = useReview(session, presenting)
   const native = draft.kind === 'document' || draft.kind === 'board'
   const nativeDraft = useRef<(() => Project) | null>(null)
   const download = () => downloadProject(nativeDraft.current?.() ?? draft)
@@ -253,7 +256,7 @@ export default function Studio(session: StudioProps) {
       <UserPlus size={15} strokeWidth={2} /><span>{permissions}</span>
     </button>
   </>
-  return <div className="if-stage">
+  return <ReviewContext.Provider value={review.context}><div className="if-stage">
     {editing && sourceAvailable && <div className="if-ui if-source-slot">
       <Suspense fallback={<p role="status">正在打开源码…</p>}><Source session={session} close={() => edit(false)} /></Suspense>
     </div>}
@@ -263,7 +266,7 @@ export default function Studio(session: StudioProps) {
         margin={beside && <Suspense fallback={null}>
           {/* The space stays when the cards hide, so the text never moves sideways under the pointer. */}
           {panel !== 'comments' && !picking && <Margin session={session} selection={selection} clear={() => setSelection(undefined)} />}</Suspense>}
-        actions={collaboration} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
+        actions={collaboration} presenting={presenting} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
         onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} />
     </main>
     <div className="if-ui">
@@ -275,11 +278,12 @@ export default function Studio(session: StudioProps) {
           back={panel !== 'menu' ? () => open('menu') : undefined}>
           <Suspense fallback={<p role="status">正在打开…</p>}>{content()}</Suspense>
         </Dock>
+        {!picking && <ReviewBar review={review} />}
         {session.visit && !conflict && !error && <div className="if-visit" role="status"><i aria-hidden="true" />{session.visit}</div>}
         {(conflict || error) && panel !== 'reload' && <div className="if-alert" role="alert">
           {conflict ? <>其他人保存了新版本。<button className="if-secondary" onClick={() => open('reload')}>读取最新版本</button></> : error}
         </div>}
       </>}
     </div>
-  </div>
+  </div></ReviewContext.Provider>
 }

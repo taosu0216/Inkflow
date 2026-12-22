@@ -20,6 +20,8 @@ export default function WorkspacePanel(props:Props){
   const [info,setInfo]=useState<WorkspaceInfo>()
   const [tab,select]=useState<keyof typeof modes>('works')
   const [rooms,setRooms]=useState<RoomSummary[]>()
+  const [query,search]=useState('')
+  const [found,setFound]=useState<(RoomSummary&{excerpt?:string})[]>()
   const [adding,showForm]=useState<'workspaces'|'projects'>()
   const [error,report]=useState('')
   const [busy,setBusy]=useState(false)
@@ -49,6 +51,13 @@ export default function WorkspacePanel(props:Props){
     }
     return ()=>{active=false}
   },[current])
+  useEffect(()=>{
+    setFound(undefined)
+    if(!query.trim()) return
+    let active=true
+    const timer=setTimeout(()=>api<{rooms:RoomSummary[]}>('rooms?q='+encodeURIComponent(query.trim())).then(r=>{if(active)setFound(r.rooms)}).catch(err=>{if(active)report(err.message)}),250)
+    return ()=>{active=false;clearTimeout(timer)}
+  },[query])
   function create(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
     const name=new FormData(event.currentTarget).get('name')
@@ -92,7 +101,12 @@ export default function WorkspacePanel(props:Props){
     {error&&<p role="alert">{error}</p>}
     {notice&&<p role="status">{notice}</p>}
     {switching?<p role="status">正在切换项目…</p>:tab==='works'?<>
-      {rooms===undefined||rooms.some(item=>item.projectId!==current)?<p>读取中…</p>:rooms.length===0?<div className="ink-empty">
+      <input type="search" className="ink-find" aria-label="搜索作品" placeholder="搜索全部作品的标题和正文" maxLength={100} value={query} onChange={e=>search(e.target.value)}/>
+      {query.trim()?!found?<p role="status">正在搜索…</p>:!found.length?<p role="status">没有找到「{query.trim()}」。</p>:<div className="ink-list">
+        {found.map(item=><a key={item.id} href={'/room/'+item.id}>
+          <span>{item.title}<small>{item.excerpt??kinds[item.kind]}</small></span><Chevron size={16} trigger="auto"/>
+        </a>)}
+      </div>:rooms===undefined||rooms.some(item=>item.projectId!==current)?<p>读取中…</p>:rooms.length===0?<div className="ink-empty">
         <strong>这个项目还没有作品</strong>
         <p>{canEdit?'保存草稿后，你可以从这里找到它。':'团队新增作品后，你可以从这里打开。'}</p>
       </div>:<div className="ink-list">

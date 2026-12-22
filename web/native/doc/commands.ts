@@ -1,11 +1,12 @@
 import type { ChainedCommands, Editor } from '@tiptap/core'
 import {
   Blocks, CalendarDays, CircleHelp, Code, Heading1, Heading2, Heading3, Info, Lightbulb, List, ListChecks, ListOrdered,
-  Minus, Pilcrow, Quote, Table2, TriangleAlert, Workflow, type LucideIcon,
+  ChartLine, ClipboardCheck, GalleryHorizontal, ImageIcon, MicVocal, Minus, Pilcrow, Quote, Sheet, Table2, TriangleAlert, Workflow, type LucideIcon,
 } from 'lucide-react'
+import type { ReviewType } from '../../../src/review'
 import type { Tone } from '../model'
 
-export type Insert = 'choice' | 'embed'
+export type Insert = 'choice' | 'embed' | ReviewType
 export type BlockCommand = {
   id: string
   title: string
@@ -13,7 +14,7 @@ export type BlockCommand = {
   icon: LucideIcon
   /** Latin names and pinyin, for people who search without switching keyboards. */
   keys: string
-  group: '文字' | '列表' | '内容'
+  group: '文字' | '列表' | '内容' | '评审'
   /** Commands that only change the current block can also convert an existing one. */
   convert?: boolean
   active?: (editor: Editor) => boolean
@@ -58,9 +59,15 @@ export const blockCommands: BlockCommand[] = [
   { id: 'mermaid', title: '流程图', hint: '用文字画图', icon: Workflow, keys: 'mermaid diagram flow liuchengtu lct', group: '内容',
     run: chain => chain.insertContent({ type: 'codeBlock', attrs: { language: 'mermaid' }, content: [{ type: 'text', text: diagram }] }) },
   { id: 'embed', title: '交互块', hint: '能操作的网页片段', icon: Blocks, keys: 'embed html jiaohu jh', group: '内容', open: 'embed' },
+  { id: 'image', title: '图片', hint: '上传，也可以直接粘贴', icon: ImageIcon, keys: 'image picture photo tupian tp', group: '内容', open: 'image' },
   { id: 'today', title: '今天的日期', hint: '写入当天日期', icon: CalendarDays, keys: 'today date riqi jintian rq', group: '内容',
     run: chain => chain.insertContent(new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }) + ' ') },
   { id: 'divider', title: '分隔线', hint: '隔开两部分', icon: Minus, keys: 'divider hr fenge fg', group: '内容', run: chain => chain.setHorizontalRule() },
+  { id: 'gallery', title: '方案组', hint: '并排比较，点选一个', icon: GalleryHorizontal, keys: 'gallery options compare fanganzu fa bijiao', group: '评审', open: 'gallery' },
+  { id: 'check', title: '验收项', hint: '通过或驳回', icon: ClipboardCheck, keys: 'check verify review yanshou ys', group: '评审', open: 'check' },
+  { id: 'records', title: '数据表', hint: '有类型和合计，可逐行改', icon: Sheet, keys: 'records data csv shujubiao sjb', group: '评审', open: 'records' },
+  { id: 'chart', title: '图表', hint: '折线或柱状', icon: ChartLine, keys: 'chart graph line bar tubiao tb', group: '评审', open: 'chart' },
+  { id: 'notes', title: '演讲者备注', hint: '放映时只有你看得到', icon: MicVocal, keys: 'notes speaker beizhu bz yanjiang', group: '评审', open: 'notes' },
 ]
 
 export function findCommands(query: string) {

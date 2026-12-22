@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { account } from './account'
+import { assets } from './assets'
 import { actorEndpoint } from './actor'
 import { compose, composition } from './compose'
 import { upload, download, runBundle, copyBundle } from './bundle'
@@ -16,7 +17,7 @@ import { parseProject } from './domain'
 import { recordLimits } from './records'
 import type { Services } from './services'
 
-const allowed=new Set(['','publish','unpublish','history','restore','comments','invite','live','collab','data','changes','mcp'])
+const allowed=new Set(['','publish','unpublish','history','restore','comments','feedback','invite','live','collab','data','changes','mcp'])
 const shell=/^\/(?:room\/[\w-]+|p\/[\w-]+|index\.html|new)?$/
 const contentSecurity=[
   "default-src 'self'", "frame-src data: blob:", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'none'",
@@ -113,12 +114,13 @@ async function handle(input:Request,services:Services):Promise<Response> {
   const callback=input.method==='GET'&&/^\/api\/connections\/oauth\/[a-z][a-z0-9-]{0,39}\/callback$/.test(path)
   if(input.headers.get('Sec-Fetch-Site')==='cross-site'&&!callback&&!consent) return forbidden()
   const isZip=path==='/api/bundles'||/^\/api\/rooms\/[\w-]+\/bundle$/.test(path)
-  const limit=isZip?4*1024*1024:1024*1024
+  const isPicture=/^\/api\/rooms\/[\w-]+\/assets$/.test(path)
+  const limit=isZip||isPicture?4*1024*1024:1024*1024
   if(Number(input.headers.get('Content-Length'))>limit) return tooLarge()
   const bytes=await readBytes(input.body,limit)
   // A change to a document or board carries no kind. Its address already says what it is.
   const isChange=/^\/api\/rooms\/[\w-]+\/composition$/.test(path)
-  if(!bytes||(!isZip&&!isChange&&path!=='/mcp'&&bytes.length>128*1024&&!isNative(bytes))) return tooLarge()
+  if(!bytes||(!isZip&&!isPicture&&!isChange&&path!=='/mcp'&&bytes.length>128*1024&&!isNative(bytes))) return tooLarge()
   const req=input.body?new Request(input.url,{method:input.method,headers:input.headers,body:bytes}):input
   const method=req.method
   if(path.startsWith('/oauth/')) return services.db?oauthServer(req,services.db,path):missing()
@@ -156,7 +158,7 @@ async function handle(input:Request,services:Services):Promise<Response> {
   const [,group,id,route='',child]=match
   const reader=group==='p'
   if(!route&&method!=='GET'&&(reader||method!=='PUT')) return missing()
-  if(reader&&!['','data','changes','invoke','bundle','run','links','actor'].includes(route)) return missing()
+  if(reader&&!['','data','changes','invoke','bundle','run','links','actor','assets'].includes(route)) return missing()
   const scope=await scopeFor(req,services,user,id,reader)
   if(route==='actor'&&!child&&method==='POST') return actorEndpoint(scope)
   if(route==='browser'&&!reader&&!child&&method==='POST'&&services.db) return preparePreview(services.db,user,req,id)
@@ -168,6 +170,7 @@ async function handle(input:Request,services:Services):Promise<Response> {
     if(!reader&&method==='PUT') return upload(req,services,user,bytes,scope)
     return missing()
   }
+  if(route==='assets') return assets(scope,child,bytes)
   if(route==='links') return links(scope,child)
   const invoke=(state:Metadata,name:string,input:unknown)=>callConnection(scope,state,name,input)
   if(route==='run'&&!child&&method==='POST') return runBundle(scope,(state,name,input)=>callConnection(scope,state,name,input,undefined,true))

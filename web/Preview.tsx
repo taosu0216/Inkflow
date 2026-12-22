@@ -1,8 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {createPortal} from 'react-dom'
 import { manifest, type Project, type Room } from '../src/domain'
 import { compileHtml, prelude } from './preview/prelude'
-import { attachBridge } from './preview/bridge'
+import { attachBridge, type Settled } from './preview/bridge'
+import { pageAnchors } from './preview/places'
+import { ReviewContext } from './review'
+import { client } from './session'
 
 export type PreviewProps={project:Project;publishedId?:string;room?:Room}
 type FrameProps=PreviewProps & {html:string; scripts?:boolean; onPage?:(path:string)=>void}
@@ -20,7 +23,7 @@ function saveFile(file:File) {
 
 export function Frame({html,scripts=true,project,publishedId,room,onPage}:FrameProps) {
   const [destination,show]=useState<URL|File>()
-  const review=useCallback((next:URL|File)=>show(current=>current??next),[])
+  const ask=useCallback((next:URL|File)=>show(current=>current??next),[])
   // A data URL has no editor base URI. srcdoc can inherit the editor's location.
   const url=useMemo(()=>{
     const doc=(project.kind==='bundle'?prelude(scripts,!publishedId,true)+html:html).toWellFormed()
@@ -29,19 +32,32 @@ export function Frame({html,scripts=true,project,publishedId,room,onPage}:FrameP
   },[html,project.kind,publishedId,scripts])
   useEffect(()=>()=>{if(url.startsWith('blob:'))URL.revokeObjectURL(url)},[url])
   const access=manifest(project)
-  const disconnect=useRef<(() => void)|undefined>(undefined)
-  const cleanup=useCallback((frame:HTMLIFrameElement|null)=>{
+  const connection=useRef<ReturnType<typeof attachBridge>|undefined>(undefined)
+  const anchors=useRef<ReturnType<typeof pageAnchors>|undefined>(undefined)
+  const mount=useCallback((frame:HTMLIFrameElement|null)=>{
     if(!frame) {
-      disconnect.current?.()
-      disconnect.current=undefined
-    }
-  },[])
+      connection.current?.close()
+      connection.current=undefined
+      anchors.current?.dispose()
+      anchors.current=undefined
+    // A page inside a document is part of that document's own places.
+    } else if(room&&!publishedId&&!frame.closest('.ink-native')) anchors.current=pageAnchors(frame)
+  },[room,publishedId])
+  const review=useContext(ReviewContext)
+  const latest=useRef(review)
+  latest.current=review
+  const values=useCallback(():Settled|undefined=>room&&!publishedId?{
+    get:async name=>(await client.feedback(room)).entries.find(item=>item.target==='page/'+name)?.value??null,
+    set:(name,value)=>latest.current.canDecide?latest.current.decide('page/'+name,'values',value):Promise.resolve(false),
+  }:undefined,[room,publishedId])
   return <><iframe key={JSON.stringify([publishedId,room?.id,access])+url}
-    ref={cleanup} title="作品预览" sandbox={scripts?'allow-scripts allow-forms':''}
+    ref={mount} title="作品预览" sandbox={scripts?'allow-scripts allow-forms':''}
     referrerPolicy="no-referrer" src={url}
     onLoad={event=>{
       const frame=event.currentTarget.contentWindow
-      if(frame&&scripts&&!disconnect.current) disconnect.current=attachBridge(frame,access,publishedId,{room,onPage,review})
+      if(!frame||!scripts||connection.current) return
+      connection.current=attachBridge(frame,access,publishedId,{room,onPage,review:ask,values},places=>anchors.current?.update(places))
+      anchors.current?.connect(connection.current)
     }}
     style={{display:'block',width:'100%',height:'100%',border:0,background:'white'}}/>
     {destination&&createPortal(<dialog className="if-ui if-external" aria-label={destination instanceof File?'下载作品生成的文件':'打开外部链接'}

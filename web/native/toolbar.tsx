@@ -10,6 +10,8 @@ import type { Point } from './geometry'
 export type NativeActions = {
   actions?: ReactNode
   onAnnotate?: (anchor: string, quote: string) => void
+  /** Show the work to an audience, one slide at a time. */
+  presenting?: boolean
   /** Discussion beside the text. The document decides where the column sits. */
   margin?: ReactNode
 }

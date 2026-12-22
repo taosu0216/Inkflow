@@ -3,6 +3,7 @@ export { RequestError }
 import type { Project, Snapshot, Room } from '../src/domain.ts'
 import type { NativeEdit } from '../src/native.ts'
 import type { RoomComment, HistoryEntry } from '../src/room/types.ts'
+import type { Feedback, FeedbackEntry, FeedbackKind, FeedbackRound } from '../src/feedback.ts'
 import type { RoomSummary, Access } from '../src/platform.ts'
 export type { Room }
 export type ConnectionInfo={
@@ -115,6 +116,10 @@ export class InkflowClient {
   create(project:Project, creationKey?:string,projectId?:string) {
     return this.request<Room & {revision:number}>('/api/rooms'+(projectId?'?project='+validId(projectId):''),creationKey,'POST',project)
   }
+  /** Titles and the words of drafts. `excerpt` shows the match. */
+  search(query:string,projectId?:string) {
+    return this.request<{rooms:(RoomSummary&{excerpt?:string})[]}>('/api/rooms?q='+encodeURIComponent(query)+(projectId?'&project='+validId(projectId):''))
+  }
   rooms(projectId?:string) {
     return this.request<{rooms:RoomSummary[]}>('/api/rooms'+(projectId?'?project='+validId(projectId):''))
   }
@@ -166,11 +171,48 @@ export class InkflowClient {
   comments(room:Room){
     return this.request<RoomComment[]>('/api/rooms/'+validId(room.id)+'/comments',room.key)
   }
-  comment(room:Room,text:string,details:{parentId?:string;author?:string;anchor?:string}={}){
+  comment(room:Room,text:string,details:{parentId?:string;author?:string;anchor?:string;person?:boolean}={}){
     return this.request<RoomComment>('/api/rooms/'+validId(room.id)+'/comments',room.key,'POST',{...details,text})
   }
   resolve(room:Room,id:string,resolved=true){
     return this.request<RoomComment>('/api/rooms/'+validId(room.id)+'/comments/'+validId(id),room.key,'PATCH',{resolved})
+  }
+  /** Choices, verdicts and cell values, with every round people have submitted. */
+  feedback(room:Room){return this.request<Feedback>('/api/rooms/'+validId(room.id)+'/feedback',room.key)}
+  /** Needs comment access. A null value clears the decision. */
+  decide(room:Room,target:string,kind:FeedbackKind,value:unknown,details:{note?:string;author?:string}={}){
+    return this.request<FeedbackEntry>('/api/rooms/'+validId(room.id)+'/feedback',room.key,'PUT',{...details,target,kind,value})
+  }
+  submitFeedback(room:Room,details:{note?:string;author?:string}={}){
+    return this.request<FeedbackRound>('/api/rooms/'+validId(room.id)+'/feedback',room.key,'POST',details)
+  }
+  withdrawFeedback(room:Room,round:number){
+    return this.request<FeedbackRound>('/api/rooms/'+validId(room.id)+'/feedback/'+Number(round),room.key,'DELETE')
+  }
+  /** Tell people that an agent has the round. They can no longer withdraw it. */
+  receiveFeedback(room:Room,round:number){
+    return this.request<FeedbackRound>('/api/rooms/'+validId(room.id)+'/feedback/'+Number(round),room.key,'PATCH',{received:true})
+  }
+  /** PNG, JPEG, WebP or GIF up to 4 MiB. Put the returned src in an image block or an option. */
+  async uploadImage(room:Room,data:Uint8Array){
+    const headers=new Headers({'Content-Type':'application/octet-stream'}), token=room.key||this.#workspace
+    if(token) headers.set('Authorization','Bearer '+token)
+    const response=await fetch(this.origin+'/api/rooms/'+validId(room.id)+'/assets',{method:'POST',headers,body:data as Uint8Array<ArrayBuffer>,
+      cache:'no-store',credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(45000)})
+    const result=await response.json().catch(()=>({})) as {src?:string;bytes?:number;message?:string}
+    if(!response.ok||!result.src) throw result.message?new RequestError(response.status,result.message):apiError(response.status,false)
+    return {src:result.src,bytes:Number(result.bytes)}
+  }
+  /** The picture behind an asset address. Published pictures are fetched without credentials. */
+  async image(room:Room,src:string,published=false){
+    const [,hash,type]=/^asset:([a-f0-9]{64})\.(png|jpg|webp|gif)$/.exec(src)??[]
+    if(!hash) throw new RequestError(400,'图片地址无效。')
+    const headers=new Headers(), token=room.key||this.#workspace
+    if(token&&!published) headers.set('Authorization','Bearer '+token)
+    const response=await fetch(this.origin+'/api/'+(published?'p/':'rooms/')+validId(room.id)+'/assets/'+hash+'-'+type,
+      {headers,credentials:published?'omit':'same-origin',redirect:'error',signal:AbortSignal.timeout(20000)})
+    if(!response.ok) throw apiError(response.status,false)
+    return response.blob()
   }
   grant(room:Room,access:Access='comment'){
     return this.request<Room & {access:Access;inviteId:string}>('/api/rooms/'+validId(room.id)+'/invite',room.key,'POST',{access})
