@@ -234,7 +234,7 @@ export function formatNeeded(doc: Y.Doc) {
     needed = Math.max(needed, shapeFormats[String(item.get('type'))] ?? 1)
   }
   // A page that does not know a poll is anonymous would drop that as it edits, and later votes would carry names.
-  for (const node of elements(doc)) needed = Math.max(needed, node.nodeName === 'poll' && node.getAttribute('anonymous') ? 4 : node.getAttribute('alt') !== undefined || node.getAttribute('width') !== undefined || node.getAttribute('name') !== undefined ? 5 : nodeFormats[node.nodeName] ?? 1)
+  for (const node of elements(doc)) needed = Math.max(needed, node.nodeName === 'poll' && node.getAttribute('anonymous') ? 4 : blockFields[node.nodeName]?.some(key => node.getAttribute(key) !== undefined) ? 5 : nodeFormats[node.nodeName] ?? 1)
   return needed
 }
 
