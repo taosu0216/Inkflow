@@ -71,7 +71,7 @@ export function read(code) {
   }
 }
 const DESK = { photo: '#050607', print: '#f7f2e7', poster: '#ec4a26' }
-export function createAde(host, G, clock) {
+export function createAde(host, G, clock, brief) {
   const $ = s => host.querySelector(s),
     $$ = s => [...host.querySelectorAll(s)],
     log = $('.ade-log'),
@@ -87,7 +87,9 @@ export function createAde(host, G, clock) {
     picked = $('.picked'),
     clockText = $('.s-clock span'),
     thumbs = $$('.ade-thumbs button')
-  const code = { ...CODE },
+  // a phone shows the whole file at once, so it is one without the list of colors
+  const files = brief ? Object.fromEntries(Object.entries(CODE).map(([id, text]) => [id, text.replace(/  colors: \{[^}]*\},\n/, '').trimEnd()])) : CODE,
+    code = { ...files },
     views = {},
     now = {}
   let tree = 'photo',
@@ -231,9 +233,9 @@ export function createAde(host, G, clock) {
     if (note) b.querySelector('em').textContent = note
   }
   function reset() {
-    for (const id in CODE) {
-      code[id] = CODE[id]
-      now[id] = read(CODE[id])
+    for (const id in files) {
+      code[id] = files[id]
+      now[id] = read(files[id])
       views[id].lights = 0
     }
     $$('.nums .ai').forEach(i => i.classList.remove('ai'))

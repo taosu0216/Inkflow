@@ -43,7 +43,7 @@ put(wellKnown+'index.json',JSON.stringify({$schema:'https://schemas.agentskills.
 
 const escape=text=>text.replace(/[&<>"]/g,char=>'&#'+char.charCodeAt(0)+';')
 const site=name=>'docs/site/'+name+'.md', guide=name=>'public/guide/'+name+'.md'
-const order=[['开始',['start','agents','pricing'],site],['写法和接口',['document','board','page','bundle','data','comments','release','sdk'],guide]]
+const order=[['开始',['start','agents','pricing','privacy'],site],['写法和接口',['document','board','page','bundle','data','comments','release','sdk'],guide]]
 const docs=order.flatMap(([group,names,path])=>names.map(name=>{
   const source=readFileSync(path(name),'utf8').replace(/\]\(\/guide\/([a-z]+)\.md\)/g,'](/docs/$1)').replace(/(?<![\w(\[])\/guide\/([a-z]+)\.md/g,'[/docs/$1](/docs/$1)')
   const [,title]=/^# (.+)$/m.exec(source), description=source.split('\n').slice(1).find(line=>line.trim()&&!/^[#|`>-]/.test(line)).replace(/[*`]|\[([^\]]+)\]\([^)]*\)/g,'$1')
@@ -94,7 +94,7 @@ const html=(doc,number)=>{
 <section class="help" aria-labelledby="help"><div><h2 id="help">还没解决？</h2><p>写下你做了什么、看到了什么。也可以把这一页交给你的 agent。</p></div><span><a href="https://github.com/taosu0216/Inkflow/issues/new">到 GitHub 提问</a><a href="/docs/${name}.md">给 agent 看的版本</a></span></section>
 <nav class="turn" aria-label="前后页面"><a rel="prev" href="${before.href}"><small>上一页</small>${escape(before.title)}</a>${next?`<a rel="next" href="${address(next)}"><small>下一页</small>${escape(next.title)}</a>`:''}</nav></main>
 ${outline.length?`<div class="side outline"><nav aria-label="本页内容"><b>本页内容</b>${outline.map(({level,id,text})=>`<a href="#${id}"${level==='3'?' class="sub"':''}>${text}</a>`).join('')}</nav></div>`:''}</div>
-<footer><a href="/llms.txt">llms.txt</a><a href="/openapi.json">OpenAPI</a><a href="/.well-known/ai-catalog.json">AI 入口清单</a><a href="/docs/agents">MCP 与命令行</a><a href="/docs/pricing">费用与限制</a></footer>
+<footer><a href="/llms.txt">llms.txt</a><a href="/openapi.json">OpenAPI</a><a href="/.well-known/ai-catalog.json">AI 入口清单</a><a href="/docs/agents">MCP 与命令行</a><a href="/docs/pricing">费用与限制</a><a href="/docs/privacy">隐私政策</a></footer>
 </body></html>
 `
 }

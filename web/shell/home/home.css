@@ -172,7 +172,10 @@
 }
 /* Only the first button takes the free space, so the two stay together on the right. */
 .ink-home .nav .btn + .btn {
-  margin-left: -16px;
+  margin-left: 0;
+}
+.ink-home .nav:has(.signin) {
+  gap: 12px;
 }
 .ink-home .btn.small {
   height: 38px;
@@ -761,65 +764,6 @@
 .ink-home .work-tag .av {
   width: 28px;
   height: 28px;
-}
-.ink-home .legend {
-  position: absolute;
-  right: 44px;
-  bottom: 2px;
-  display: flex;
-  gap: 6px;
-  z-index: 3;
-}
-.ink-home .legend li:first-child {
-  align-self: center;
-}
-.ink-home .legend p {
-  margin-right: 8px;
-  font-size: 13.5px;
-  color: var(--dim);
-  white-space: nowrap;
-}
-.ink-home .legend p b {
-  margin-left: 6px;
-  color: var(--ink);
-}
-.ink-home .legend button {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 11px;
-  border-radius: 11px;
-  background: rgb(255 255 255 / 0.94);
-  box-shadow:
-    0 0 0 1px rgb(18 21 26 / 0.09),
-    0 4px 12px -6px rgb(18 21 26 / 0.2);
-  font-size: 13.5px;
-  font-weight: 550;
-  white-space: nowrap;
-  opacity: 0;
-  translate: 0 10px;
-  scale: 0.86;
-  transition:
-    opacity 0.2s,
-    translate 0.5s var(--spring),
-    scale 0.5s var(--spring);
-}
-.ink-home .legend button.on {
-  opacity: 1;
-  translate: 0;
-  scale: 1;
-}
-.ink-home .legend i {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--c);
-}
-.ink-home .legend b {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--dim);
 }
 .ink-home .lead {
   position: absolute;
@@ -2576,7 +2520,7 @@
 .ink-home:not(.is-canvas) .f-hero {
   padding-top: 96px;
 }
-.ink-home:not(.is-canvas) :is(.hero-copy, .win, .ag-left, .term, .posters, .poster, .pick-foot, .margin, .thread, .pick-thread, .legend, .earth, .paper) {
+.ink-home:not(.is-canvas) :is(.hero-copy, .win, .ag-left, .term, .posters, .poster, .pick-foot, .margin, .thread, .pick-thread, .earth, .paper) {
   position: relative;
   inset: auto;
   width: auto;
@@ -2611,10 +2555,6 @@
     top: 0;
     right: 0;
   }
-}
-.ink-home:not(.is-canvas) .legend {
-  flex-wrap: wrap;
-  margin-top: 4px;
 }
 .ink-home:not(.is-canvas) .work-tag {
   top: 84px;
@@ -2774,7 +2714,7 @@
   .ink-home:not(.is-canvas) .f-hero h1 {
     font-size: min(6.2vw, 54px);
   }
-  .ink-home:not(.is-canvas) :is(.legend, .work-tag) {
+  .ink-home:not(.is-canvas) .work-tag {
     display: none;
   }
   .ink-home:not(.is-canvas) .earth {
