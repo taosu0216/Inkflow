@@ -9,10 +9,11 @@ export const changed = () => window.dispatchEvent(new Event('inkflow:space'))
 
 export async function restore(id: string) {
   await api('trash/' + id, 'POST', {})
+  settled(id)
   changed()
 }
 
-type Note = { title: string; undo: () => Promise<unknown>; failed?: string }
+type Note = { id: string; title: string; undo: () => Promise<unknown>; failed?: string }
 let note: Note | undefined
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
@@ -20,7 +21,10 @@ function say(next: Note | undefined) {
   note = next
   listeners.forEach(listener => listener())
 }
-export const offerUndo = (title: string, undo: Note['undo']) => say({ title, undo })
+export const offerUndo = (id: string, title: string, undo: Note['undo']) => say({ id, title, undo })
+
+/** Restored or cleared away from the window, there is nothing left to undo. */
+const settled = (id: string) => { if (note?.id === id) say(undefined) }
 
 /** It stands outside the list, so that it is still there when deleting took the person somewhere else. */
 export function Undo() {
@@ -60,7 +64,7 @@ export function Trash({ workspace, close }: { workspace: string; close: () => vo
         <span><strong>{title}</strong><small>{work.project} · {work.deletedBy ?? '已注销的账户'} 删除 · 还剩 {work.days} 天</small></span>
         <button type="button" className="if-secondary" aria-label={'恢复「' + title + '」'} onClick={() => act(() => restore(work.id))}>恢复</button>
         <button type="button" className="if-secondary if-danger" onBlur={() => ask(undefined)}
-          onClick={() => { if (sure !== work.id) return ask(work.id); ask(undefined); act(() => api('trash/' + work.id, 'DELETE')) }}>
+          onClick={() => { if (sure !== work.id) return ask(work.id); ask(undefined); act(() => api('trash/' + work.id, 'DELETE').then(() => settled(work.id))) }}>
           {sure === work.id ? '确认，无法恢复' : '彻底删除'}</button>
       </li> })}</ul>}
   </Sheet></div>

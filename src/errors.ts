@@ -11,3 +11,4 @@ export class RequestError extends Error {
 
 /** The work was deleted. Whatever was being done with it stops here. */
 export class Gone extends Error {}
+export const deletedWork = '这件作品已被删除。'

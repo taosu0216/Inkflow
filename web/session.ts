@@ -1,3 +1,4 @@
+import { deletedWork } from '../src/errors'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Project } from '../src/domain'
 import type { LiveEvent } from '../src/room/types'
@@ -299,7 +300,7 @@ export function useSession(id?: string, from?: { key: string; opened?: Opened })
           stopped = true
           // The editor of a document or board says it itself, along with what becomes of the words.
           const { draft, access } = current.current
-          if (access !== 'edit' || draft.kind !== 'document' && draft.kind !== 'board') update({ error: '这件作品已被删除。' })
+          if (access !== 'edit' || draft.kind !== 'document' && draft.kind !== 'board') update({ error: deletedWork })
           window.dispatchEvent(new Event('inkflow:space'))
           return
         }

@@ -344,7 +344,7 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
     if (current && await leaveWork() === 'stuck') return tell({ text: '还有改动没有存上，先不删除。', failed: true })
     const next = inside(room.projectId).filter(other => other.id !== room.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
     const done = await tree.remove(room.id, current ? () => go(next ? '/room/' + next.id : '/new') : undefined)
-    if (done) offerUndo(room.title || '未命名', async () => { await restore(room.id); if (current) void go('/room/' + room.id) })
+    if (done) offerUndo(room.id, room.title || '未命名', async () => { await restore(room.id); if (current) void go('/room/' + room.id) })
   }
   const drag = useDrag(body, (item, at) => {
     if (item.kind === 'project') return reorderProject(item.id, at.before ?? null)
