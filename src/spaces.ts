@@ -46,7 +46,8 @@ export async function moveSpaces(db: Database, from: string, to: string, disconn
     ['UPDATE OR IGNORE members SET person=? WHERE person=?', to, from],
     ['DELETE FROM members WHERE person=?', from],
     ['UPDATE OR IGNORE oauth_grants SET owner=? WHERE owner=?', to, from],
-    ['UPDATE OR IGNORE connections SET owner=? WHERE owner=?', to, from],
+    // A connector follows only if the authorization it uses came along.
+    ['UPDATE OR IGNORE connections SET owner=? WHERE owner=? AND (oauth IS NULL OR oauth IN (SELECT id FROM oauth_grants WHERE owner=?))', to, from, to],
     ['UPDATE OR IGNORE personal_links SET person=? WHERE person=?', to, from],
     ['UPDATE OR IGNORE mentions SET person=? WHERE person=?', to, from],
     ['DELETE FROM agent_logins WHERE person=?', from],
@@ -74,13 +75,15 @@ export async function spaceInvitations(req: Request, services: Services, user: I
     return await db.run('DELETE FROM invitations WHERE id=? AND workspace=?', target, workspace) ? json({ revoked: true }) : missing()
   }
   if (req.method !== 'POST' || target) return missing()
+  // Anyone can get a temporary account, and a letter carries names its sender typed.
+  if (!user.email) return invalid('绑定邮箱后才能按邮箱邀请。')
   const mailer = services.auth && mailerFor(services.auth, req)
   // The link in the letter must be one of this site's own addresses.
   const site = services.auth && (listedOrigin(services.auth, req) ?? (development(services.auth, req) ? new URL(req.url).origin : undefined))
   if (!mailer || !site) return invalid('这个站点没有配置发信，请改用邀请链接。')
   const email = emailAddress(data.email)
   if (!email || !invitable(data.role)) return invalid('请填写邮箱并选择权限。')
-  const slow = await throttle(services, req, 'invite-mail', [[user.id, 20, 3600], [user.id, 60, 86400], ['mail:' + email, 3, 3600]])
+  const slow = await throttle(services, req, 'invite-mail', [['ip', 30, 3600], [user.id, 20, 3600], [user.id, 60, 86400], ['mail:' + email, 3, 3600]])
   if (slow) return slow
   const space = await db.one<{ name: string }>('SELECT name FROM workspaces WHERE id=?', workspace)
   if (!space) return missing()

@@ -28,7 +28,8 @@ function resend({ key, from }: NonNullable<AuthSettings['mail']>): Mailer {
 /** Undefined when nothing can be delivered. The pages then offer no way that depends on a letter. */
 export function mailerFor(settings: AuthSettings, request: Request): Mailer | undefined {
   if (settings.mail) return resend(settings.mail)
-  if (development(settings, request)) return async letter => { console.log('[本机邮件，未发出] 收件人 ' + letter.to + '\n' + letter.subject + '\n' + plain(letter)) }
+  // Not a fault: error is the one level a development server shows however its log level is set.
+  if (development(settings, request)) return async letter => { console.error('[本机邮件，未发出] 收件人 ' + letter.to + '\n' + letter.subject + '\n' + plain(letter)) }
 }
 
 export async function deliver(mailer: Mailer, letter: Letter) {

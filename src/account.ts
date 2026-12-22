@@ -21,13 +21,15 @@ async function newSession(services:Services, req:Request, name:string) {
   return withCookies(json(await accountInfo(db,me),201),opened.cookies)
 }
 
-async function transfer(services:Services, req:Request, code:unknown) {
+async function transfer(services:Services, req:Request, code:unknown, current:Identity|null) {
   if(typeof code!=='string' || code.length!==43) return invalid()
   if(!services.auth) return unconfigured()
   const slow=await throttle(services,req,'transfer',[['ip',20,600]])
   if(slow) return slow
   const owner=await services.db!.one<{person:string}>("DELETE FROM passes WHERE purpose='transfer' AND digest=? AND expires>unixepoch() RETURNING person",await digest(code))
   if(!owner) return forbidden()
+  // The browser moves to the new session, so the one it leaves ends.
+  if(current&&!current.scope) await endSession(services.db!,current.id,current.pass)
   return withCookies(json({ok:true}),(await openSession(services,req,owner.person)).cookies)
 }
 
@@ -90,7 +92,7 @@ export async function account(req:Request,{services,user,disconnect}:Options):Pr
   if(route==='session'&&method==='POST'&&!id&&!user&&!req.headers.has('Authorization')) {
     return newSession(services,req,name || '创作者')
   }
-  if(route==='session'&&id==='transfer'&&method==='POST'&&data.code!==undefined) return transfer(services,req,data.code)
+  if(route==='session'&&id==='transfer'&&method==='POST'&&data.code!==undefined) return transfer(services,req,data.code,user)
   if(!user) return forbidden()
   if(route==='session'&&!id&&(method==='GET'||method==='POST')) {
     let info=await accountInfo(db,user)

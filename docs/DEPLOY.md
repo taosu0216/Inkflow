@@ -55,7 +55,33 @@ JS
 
 - `ROOM_CREATE_KEY` 用于独立测试工具直接创建作品。个人助手应该用工作空间签发的限时凭证。
 - `CONNECTOR_CIPHER` 是 32 字节随机密钥，用来加密外部服务凭证。请备份。直接替换会导致旧账户无法使用。
+- `BETTER_AUTH_SECRET` 必填，至少 32 个字符，用来签登录 Cookie 和给验证码做摘要。更换它会让所有人退出登录。早先创建的密钥文件里没有这一项时，用 `openssl rand -base64 48 | tr -d '\n'` 生成一个追加进去。本机的 `.dev.vars` 由 `npm run dev` 自动补上。
+- `RESEND_API_KEY` 和 `MAIL_FROM` 可选，成对填写。见下面的[邮件验证码](#邮件验证码)。
+- `GOOGLE_CLIENT_ID` 和 `GOOGLE_CLIENT_SECRET` 可选，成对填写。见下面的[Google 登录](#google-登录)。
 - `INKFLOW_OAUTH` 可选。若要让用户通过外部服务页面授权，需要注册外部应用，填写与域名匹配的回调地址，把压成单行的 JSON 数组放入同一份密钥文件。见[配置说明](CONNECTORS.md)。
+
+### 邮件验证码
+
+登录和邮件邀请用 [Resend](https://resend.com) 发信。Cloudflare 自己的发信服务仍标为测试版，所以没有用它。
+
+1. 在 Resend 添加发信域名，按它给出的记录配置 DNS，等验证通过。
+2. 创建一个只能发信的 API 密钥，填到 `RESEND_API_KEY`。
+3. `MAIL_FROM` 填该域名下的发件地址，例如 `inkFlow <login@example.com>`。
+
+两项都不填时，正式站不显示邮箱登录和邮件邀请。本机没有配置时，邮件内容打印在服务日志里，页面会标明是本机模式。
+
+### Google 登录
+
+在 [Google Cloud 控制台](https://console.cloud.google.com/apis/credentials)创建「Web 应用」类型的 OAuth 客户端。授权范围只用 `openid`、`email`、`profile`。已获授权的重定向网址按站点实际使用的地址填写，一个不能少：
+
+```text
+https://example.com/api/auth/callback/google
+https://www.example.com/api/auth/callback/google
+http://127.0.0.1:8787/api/auth/callback/google
+http://localhost:8787/api/auth/callback/google
+```
+
+回调地址只认这份名单：正式部署认 `INKFLOW_DOMAIN`（开启 `INKFLOW_WWW` 时加上 www），本机认两个 8787 地址。其他端口或域名上不显示 Google 按钮。两项都不填时，页面同样不显示。
 
 ### 检查并发布
 
@@ -87,7 +113,21 @@ curl -fsS "https://$INKFLOW_DOMAIN/api/health"
 
 `INKFLOW_LOADER=off` 使用 QuickJS 运行每份作品的服务端代码。只有账户具备 [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/pricing/) 使用条件且你决定启用时，才设置 `on`。选择运行方式不会自动升级套餐。
 
-### 这一版的数据库变更
+### 账号版本的数据库变更
+
+`migrations/0009_accounts.sql` 给 `people` 加邮箱等列，新建会话、登录方式、验证码、限流计数和邮件邀请几张表。原有的人员编号、空间、作品和权限都不改。部署脚本会自动应用。
+
+已经打开站点的浏览器不用重新登录：第一次访问时，旧的 `ink_session` 换成新会话。
+
+需要退回上一版代码时，旧代码能在新表结构上运行。退回后执行下面这句，让换过会话的浏览器继续认得原账户：
+
+```sh
+npx cf d1 execute "$INKFLOW_DB_ID" --command "UPDATE passes SET purpose='session' WHERE purpose='upgraded' AND id IN (SELECT legacy FROM sessions WHERE legacy IS NOT NULL)"
+```
+
+新版本上线后才创建的临时账户、绑定后在别的设备上的登录，旧代码认不出。邮箱账户在旧版本上无法登录。重新升级后照常可用。
+
+### 搜索、点名和文件的数据库变更
 
 这一版新增 `migrations/0006_work_text.sql`，建一张保存作品正文的表，供搜索使用。`0007_mentions.sql` 建一张记录谁被点名的表，供「提到我的」使用。`0008_work_files.sql` 随文件上传功能合入，记录每件作品有哪些上传文件，用来算空间总量。新代码上线前必须先应用它们，否则搜索、点名和上传会报错。
 

@@ -37,6 +37,10 @@ async function drop(services: Services, id: string, subject = id, except?: strin
   for (const { workspace } of spaces) await disconnect(services, workspace, subject, except)
 }
 
+/** Gives a temporary account its address, unless it has one or another account holds this one. */
+const bind = (services: Services, id: string, email: string) =>
+  services.db!.run('UPDATE OR IGNORE people SET email=?,emailVerified=1,updatedAt=? WHERE id=? AND email IS NULL', email, new Date().toISOString(), id)
+
 /** What follows a proven sign-in, whichever way it was proven. */
 async function signedIn(services: Services, me: Identity | null, opened: { userId: string; token: string }, move: boolean) {
   const db = services.db!
@@ -73,8 +77,8 @@ async function verify(req: Request, services: Services, me: Identity | null, dat
       taken = false
     }
     if (taken && data.choice !== 'switch' && data.choice !== 'move') return json({ taken: true, works: await countWorks(db, me.id) })
-    // The code proved the address, so the account may take it. It never takes one another account holds.
-    if (!taken) await db.run('UPDATE OR IGNORE people SET email=?,emailVerified=1,updatedAt=? WHERE id=? AND email IS NULL', email, new Date().toISOString(), me.id)
+    // The code proved the address, so the account may take it. Nothing changes if that stopped being possible meanwhile.
+    if (!taken && !await bind(services, me.id, email)) return json({ error: 'conflict', message: '账户状态刚刚变了，请刷新后再试。' }, 409)
   }
   let result
   try {
@@ -115,19 +119,20 @@ function judge(services: Services, me: Identity | null, flow: Flow): GoogleHooks
     opened: session => { flow.opened = session },
     async accept(profile) {
       const asked = await getOAuthState() as { intent?: string; move?: boolean; from?: string } | null
-      flow.move = asked?.move === true
       const email = profile.email?.trim().toLowerCase()
       if (!email || profile.email_verified !== true && profile.email_verified !== 'true') return refuse('unverified')
       if (!asked || asked.from && asked.from !== me?.id) return refuse('expired')
+      // Leaving an account for another one has to have been confirmed by that account.
+      const confirmed = !!me && asked.from === me.id && asked.intent === 'switch'
+      flow.move = confirmed && asked.move === true
       const linked = await db.one<{ person: string }>("SELECT userId AS person FROM accounts WHERE providerId='google' AND accountId=?", profile.sub)
       const owner = linked?.person ?? (await db.one<{ person: string }>('SELECT id AS person FROM people WHERE email=?', email))?.person
       // Adding Google to this account, which a temporary account means by signing in with it too.
-      if (!me || !asked.from || asked.intent === 'switch' || asked.intent !== 'link' && me.email) return true
+      if (!me || confirmed || me.email && asked.intent !== 'link') return true
       if (owner && owner !== me.id) return refuse('taken')
-      if (!me.email) await db.run('UPDATE OR IGNORE people SET email=?,emailVerified=1,updatedAt=? WHERE id=? AND email IS NULL', email, new Date().toISOString(), me.id)
+      if (!me.email) return await bind(services, me.id, email) ? true : refuse('expired')
       // A signed-in account only takes the Google account of its own address.
-      else if (!linked && email !== me.email.toLowerCase()) return refuse('other')
-      return true
+      return linked || email === me.email.toLowerCase() ? true : refuse('other')
     },
   }
 }
