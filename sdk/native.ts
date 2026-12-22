@@ -1,1 +1,1 @@
-export { boardIcons, composeNative, describeNative, type BoardShape, type NativeEdit } from '../src/native.ts'
+export { boardIcons, boardWarnings, commentPlace, composeNative, describeNative, type BoardShape, type NativeEdit } from '../src/native.ts'

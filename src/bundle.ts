@@ -22,15 +22,16 @@ export async function upload(req:Request,services:Services,user:Identity|null,ar
   if(update) {
     const state=await update.meta()
     if(!state?.canEdit) return forbidden()
-    if(!Number.isSafeInteger(revision)||revision<=0) return invalid()
-    if(state.revision!==revision) return conflict()
+    if(!Number.isSafeInteger(revision)||revision<=0) return invalid('更新作品包请在网址里填写 revision，用上次的版本号。')
+    if(state.revision!==revision) return conflict(state.revision)
   } else if(!permit) return forbidden()
   const title=label(copyTitle??params.get('title'),120)
-  if(!title||!archive.byteLength) return invalid()
+  if(!title||!archive.byteLength) return invalid('请在网址里填写 title（1 至 120 个字），并把 ZIP 放在请求内容里。')
   const id=update?.id||crypto.randomUUID(), version=crypto.randomUUID(), path=prefix(id,version)
   let files
   try {files=readArchive(archive)}
-  catch(error){return error instanceof RequestError&&error.status===413?tooLarge():invalid()}
+  catch(error){return error instanceof RequestError&&error.status===413?json({error:'limit_exceeded',message:error.message},413)
+    :invalid(error instanceof RequestError?error.message:undefined)}
   const server=files['server.js']
   const metadata={id:version,files:Object.keys(files).length,bytes:archive.byteLength,server:!!server}
   const project:Project={title,kind:'bundle',files:{'inkflow.bundle.json':JSON.stringify(metadata)}}

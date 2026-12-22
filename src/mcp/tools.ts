@@ -1,6 +1,8 @@
 import { object } from '../http'
 import { Api, Failure, filePath, identifier, invalid, stale, type Params } from './api'
-import { comments, readFile } from './resources'
+import { topics } from './guide'
+import { boardWarnings } from '../native'
+import { comments, located, readFile } from './resources'
 
 const text = { type: 'string' }
 const revision = { type: 'integer', minimum: 1, description: '读取草稿时收到的版本号' }
@@ -30,36 +32,54 @@ const draft = {
 }
 type Definition = {
   name: string; description: string; properties: Record<string, object>
-  required?: string[]; readOnly?: boolean; workspace?: boolean; destructive?: boolean
+  required?: string[]; readOnly?: boolean; workspace?: boolean; destructive?: boolean; open?: boolean
 }
 
+const textEdits = {
+  type: 'array', minItems: 1, maxItems: 64, description: '按顺序替换。每段 old_text 在文件里必须只出现一次，重复时多带几行上下文。',
+  items: { type: 'object', additionalProperties: false, required: ['old_text', 'new_text'], properties: {
+    old_text: { type: 'string', minLength: 1 }, new_text: { type: 'string', description: '留空表示删除这段' },
+  } },
+}
+const title = { type: 'string', description: '作品名称，1 至 120 个字' }
+const project = { type: 'string', description: '项目编号，省略时放进当前项目' }
+
 const definitions: Definition[] = [
-  { name: 'list_rooms', description: '列出可访问的作品。', properties: {}, readOnly: true },
-  { name: 'list_projects', description: '列出工作区和项目。', properties: {}, workspace: true, readOnly: true },
-  { name: 'create_room', description: '创建草稿。可指定所属项目。', properties: { draft, project: text }, required: ['draft'], workspace: true },
-  { name: 'read_room', description: '读取草稿、版本号和发布内容。', properties: {}, readOnly: true },
-  { name: 'read_composition', description: '按段落读取文档，或按图形读取白板。返回结构化内容和版本号。', properties: {}, readOnly: true },
-  { name: 'patch_composition', description: '修改文档段落或白板图形。所有修改一起保存。发生版本冲突时请重新读取并核对位置。', properties: { changes, revision }, required: ['changes','revision'], destructive: true },
-  { name: 'write_room', description: '替换整个草稿。保存前请检查版本号和文件清单。', properties: { draft, revision }, required: ['draft', 'revision'], destructive: true },
-  { name: 'read_file', description: '读取单个源文件及其版本号。', properties: { path }, required: ['path'], readOnly: true },
-  { name: 'write_file', description: '新增或替换单个源文件，保留其他文件。', properties: { path, content: text, revision }, required: ['path', 'content', 'revision'], destructive: true },
+  { name: 'guide', description: '查创作说明。新建某类作品前先读对应主题，省略 topic 会列出全部主题。', properties: { topic: { type: 'string', enum: Object.keys(topics) } }, open: true, readOnly: true },
+  { name: 'list_rooms', description: '列出可访问的作品，最近更新的在前。query 按名称筛选。', properties: { query: text }, readOnly: true },
+  { name: 'list_projects', description: '列出工作区和项目编号。', properties: {}, workspace: true, readOnly: true },
+  { name: 'create_document', description: '新建多人文档，适合方案、报告、会议记录和要人确认的事项。第一次写请先调用 guide，topic 填 document。',
+    properties: { title, blocks: { type: 'array', items: { type: 'object' }, description: '段落列表。type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、embed、divider' },
+      theme: { type: 'string', enum: ['ink', 'paper', 'pine', 'night'] }, project }, required: ['title', 'blocks'], workspace: true },
+  { name: 'create_board', description: '新建多人白板，适合流程、结构图和便签讨论。第一次画请先调用 guide，topic 填 board。',
+    properties: { title, shapes: { type: 'array', items: { type: 'object' }, description: '图形列表。箭头用 from 和 to 填图形 id，会跟着图形移动' }, project }, required: ['title', 'shapes'], workspace: true },
+  { name: 'create_room', description: '新建网页（html）、React 组件（react）或 Markdown 作品。入口文件分别是 index.html、main.tsx、index.md。第一次写请先调用 guide，topic 填 page。', properties: { draft, project }, required: ['draft'], workspace: true },
+  { name: 'read_room', description: '读取草稿的全部文件、版本号和公开内容。文档和白板请用 read_composition。', properties: {}, readOnly: true },
+  { name: 'read_composition', description: '读取文档段落或白板图形，返回 composition 和 revision。修改前先读一次。', properties: {}, readOnly: true },
+  { name: 'patch_composition', description: '修改文档段落或白板图形，其他人可以继续编辑。整批一起保存，任何一项出错都不保存。', properties: { changes, revision }, required: ['changes','revision'], destructive: true },
+  { name: 'read_file', description: '读取一个源文件和版本号。', properties: { path }, required: ['path'], readOnly: true },
+  { name: 'edit_file', description: '替换文件里的几段文字，其余内容不变。小改动优先用它，不必重发整个文件。', properties: { path, edits: textEdits, revision }, required: ['path', 'edits', 'revision'], destructive: true },
+  { name: 'write_file', description: '新增或整个替换一个源文件，保留其他文件。', properties: { path, content: text, revision }, required: ['path', 'content', 'revision'], destructive: true },
   { name: 'remove_file', description: '从草稿中删除一个文件。', properties: { path, revision }, required: ['path', 'revision'], destructive: true },
-  { name: 'list_history', description: '读取版本记录及当前发布版本。', properties: {}, readOnly: true },
-  { name: 'label_version', description: '给版本命名。expected 填原名，没有名称时填空串。label 为空时移除名称。', properties: { revision, label: text, expected: text }, required: ['revision','label','expected'] },
-  { name: 'read_version', description: '读取指定版本的全部文件。', properties: { revision }, required: ['revision'], readOnly: true },
-  { name: 'restore_version', description: '把指定旧版保存为新草稿。公开内容保持原样。', properties: { revision, from: { type: 'integer', minimum: 1, description: '要恢复的旧版本号' } }, required: ['revision', 'from'], destructive: true },
-  { name: 'publish', description: '公开指定版本，更新读者链接。请先取得发布授权。', properties: { revision }, required: ['revision'], destructive: true },
+  { name: 'write_room', description: '替换整个草稿，没有列出的文件会被删除。改单个文件请用 edit_file 或 write_file。', properties: { draft, revision }, required: ['draft', 'revision'], destructive: true },
+  { name: 'list_comments', description: '读取评论和回复。open 为 true 时只看未解决的讨论。after 填上次读到的评论编号，只取之后的。', properties: { after: text, open: { type: 'boolean' } }, readOnly: true },
+  { name: 'wait_comments', description: '等待新评论，有人留言就立即返回，最长等 50 秒。没有新评论时返回空列表，可以接着再等。', properties: { after: { type: 'string', description: '上次读到的最后一条评论编号。省略时从现在开始等' }, seconds: { type: 'integer', minimum: 1, maximum: 50 } }, readOnly: true },
+  { name: 'list_mentions', description: '读取提到某人的评论。name 填名字，after 填上次读到的评论编号。', properties: { name: text, after: text }, readOnly: true },
+  { name: 'add_comment', description: '发表评论，或用 parentId 回复一条讨论。改完后请回复说明改了什么。可用 @名字 提及成员。',
+    properties: { text, author: { type: 'string', description: '显示的名字，省略时为 AI 助手' }, anchor: { type: 'string', description: '讨论位置，只能沿用读取评论时得到的值' }, parentId: { type: 'string', description: '要回复的首条评论编号' } }, required: ['text'] },
+  { name: 'resolve_comment', description: '解决或重新打开一条讨论。用户的问题已经处理并回复后再解决，拿不准就留给用户。', properties: { id: text, resolved: { type: 'boolean' } }, required: ['id', 'resolved'] },
+  { name: 'publish', description: '把指定版本公开给所有有链接的人。只有用户明确要求公开时才调用。', properties: { revision }, required: ['revision'], destructive: true },
   { name: 'unpublish', description: '撤下公开内容。草稿和记录保留。', properties: { revision }, required: ['revision'], destructive: true },
-  { name: 'list_comments', description: '读取评论和回复。after 填上次读到的评论编号。', properties: { after: text }, readOnly: true },
-  { name: 'list_mentions', description: '读取提到某人的评论和回复。可按姓名和上次读到的评论编号筛选。', properties: { name: text, after: text }, readOnly: true },
-  { name: 'add_comment', description: '发布评论。可用 @名字 提及成员，或填 parentId 回复讨论。', properties: { text, author: text, anchor: text, parentId: text }, required: ['text'] },
-  { name: 'resolve_comment', description: '解决或重新打开一条讨论。', properties: { id: text, resolved: { type: 'boolean' } }, required: ['id', 'resolved'] },
+  { name: 'list_history', description: '读取版本记录及当前公开的版本。', properties: {}, readOnly: true },
+  { name: 'read_version', description: '读取指定版本的全部文件。', properties: { revision }, required: ['revision'], readOnly: true },
+  { name: 'restore_version', description: '把旧版保存为新草稿，公开内容不变。', properties: { revision, from: { type: 'integer', minimum: 1, description: '要恢复的旧版本号' } }, required: ['revision', 'from'], destructive: true },
+  { name: 'label_version', description: '给版本命名。expected 填原来的名称，没有就填空串。label 填空串会移除名称。', properties: { revision, label: text, expected: text }, required: ['revision','label','expected'] },
 ]
 
 export function tools(api: Api) {
   return definitions.filter(tool => !tool.workspace || !api.bound).map(tool => {
-    const includeRoom = !api.bound && !tool.workspace && tool.name !== 'list_rooms'
-    const properties = includeRoom ? { room: text, ...tool.properties } : tool.properties
+    const includeRoom = !api.bound && !tool.workspace && !tool.open && tool.name !== 'list_rooms'
+    const properties = includeRoom ? { room: { type: 'string', description: '作品编号，即 /room/ 或 /p/ 后面那一段' }, ...tool.properties } : tool.properties
     const required = [...(tool.required || []), ...(includeRoom ? ['room'] : [])]
     return {
       name: tool.name, description: tool.description,
@@ -69,8 +89,46 @@ export function tools(api: Api) {
   })
 }
 
+function layout(composition: unknown) {
+  const warnings = boardWarnings(composition)
+  return warnings.length ? { warnings } : {}
+}
+
+function absent(file: string, files: Record<string, string>): never {
+  throw new Failure(-32002, '没有文件 ' + file + '。现有 ' + Object.keys(files).join('、') + '。')
+}
+
+/** Apply every replacement or none. An ambiguous match would change a place the author did not intend. */
+function replaceText(source: string, edits: unknown[]) {
+  edits.forEach((value, index) => {
+    const edit = object(value) ? value : {}
+    if (typeof edit.old_text !== 'string' || !edit.old_text || typeof edit.new_text !== 'string') {
+      invalid('edits[' + index + '] 请填写 old_text 和 new_text。')
+    }
+    const parts = source.split(edit.old_text)
+    if (parts.length === 1) invalid('edits[' + index + '] 找不到这段原文。请重新读取文件，按原样复制，包括空格和换行。')
+    if (parts.length > 2) invalid('edits[' + index + '] 这段原文出现了 ' + (parts.length - 1) + ' 次。请多带几行上下文，让它只出现一次。')
+    source = parts.join(edit.new_text)
+  })
+  return source
+}
+
 async function run(api: Api, name: string, args: Params): Promise<unknown> {
-  if (name === 'list_rooms') return { rooms: await api.rooms() }
+  if (name === 'guide') {
+    if (args.topic === undefined) return { topics, next: '用 topic 读取其中一项。' }
+    const page = await api.send('/guide/' + args.topic + '.md')
+    return { topic: args.topic, text: await page.text() }
+  }
+  if (name === 'list_rooms') {
+    const query = String(args.query ?? '').trim().toLowerCase()
+    return { rooms: (await api.rooms()).filter(room => room.title.toLowerCase().includes(query)) }
+  }
+  if (name === 'create_document' || name === 'create_board') {
+    const { project, ...content } = args
+    const made = await api.read<{ id: string; revision: number }>('/api/compose' + (project === undefined ? '' : '?project=' + identifier(project)),
+      'POST', { ...content, kind: name === 'create_board' ? 'board' : 'document' })
+    return { id: made.id, revision: made.revision, url: api.origin + '/room/' + made.id, ...name === 'create_board' && layout({ ...content, kind: 'board' }) }
+  }
   if (name === 'list_projects') return api.read('/api/session')
   if (name === 'create_room') {
     const query = args.project === undefined ? '' : '?project=' + identifier(args.project)
@@ -83,23 +141,31 @@ async function run(api: Api, name: string, args: Params): Promise<unknown> {
   switch (name) {
     case 'read_room': return api.snapshot(room)
     case 'read_composition': return api.read(base + '/composition')
-    case 'patch_composition': return api.read(base + '/composition', 'PATCH', {revision, changes:args.changes})
+    case 'patch_composition': {
+      const saved = await api.read<object>(base + '/composition', 'PATCH', { revision, changes: args.changes })
+      const { composition } = await api.read<{ composition: unknown }>(base + '/composition')
+      return { ...saved, url: api.origin + '/room/' + room, ...layout(composition) }
+    }
     case 'write_room': return api.read(base, 'PUT', { revision, draft: args.draft })
     case 'read_file': return readFile(api, room, path)
+    case 'edit_file':
     case 'write_file':
     case 'remove_file': {
       const file = filePath(path)
       const snapshot = await api.snapshot(room)
-      if (snapshot.revision !== revision) stale()
+      if (snapshot.revision !== revision) stale(snapshot.revision)
       const draft = snapshot.draft
       if (name === 'remove_file') {
-        if (!Object.hasOwn(draft.files, file)) throw new Failure(-32002, '文件不存在。')
+        if (!Object.hasOwn(draft.files, file)) absent(file, draft.files)
         delete draft.files[file]
+      } else if (name === 'edit_file') {
+        if (!Object.hasOwn(draft.files, file)) absent(file, draft.files)
+        draft.files[file] = replaceText(draft.files[file], args.edits as unknown[])
       } else {
-        if (typeof args.content !== 'string') invalid()
+        if (typeof args.content !== 'string') invalid('content 需要填写文字。')
         draft.files[file] = args.content
       }
-      return api.read(base, 'PUT', { revision, draft })
+      return { ...await api.read<object>(base, 'PUT', { revision, draft }), url: api.origin + '/room/' + room }
     }
     case 'list_history': return api.read(base + '/history')
     case 'label_version': return api.read(base+'/history/'+revision,'PATCH',{label:args.label,expected:args.expected})
@@ -109,8 +175,24 @@ async function run(api: Api, name: string, args: Params): Promise<unknown> {
       await api.read(base + '/publish', 'POST', { revision })
       return { revision, url: api.origin + '/p/' + room }
     case 'unpublish': return api.read(base + '/unpublish', 'POST', { revision })
-    case 'list_comments': return comments(api, room, undefined, args.after)
-    case 'list_mentions': return comments(api, room, String(args.name ?? '').replace(/^@/, ''), args.after)
+    case 'list_comments': {
+      const found = await comments(api, room, undefined, args.after)
+      if (!args.open) return located(api, room, found)
+      // A reply says nothing about its thread. Keep every message of a thread which is still open.
+      const settled = new Set((await comments(api, room)).filter(item => !item.parentId && item.resolved).map(item => item.id))
+      return located(api, room, found.filter(item => !settled.has(item.parentId ?? item.id)))
+    }
+    case 'wait_comments': {
+      const until = Date.now() + (typeof args.seconds === 'number' ? Math.min(args.seconds, 50) : 25) * 1000
+      let after = args.after
+      if (after === undefined) after = (await comments(api, room)).at(-1)?.id
+      for (;;) {
+        const items = await comments(api, room, undefined, after)
+        if (items.length || Date.now() >= until) return { items: await located(api, room, items), after: items.at(-1)?.id ?? after ?? null }
+        await new Promise(resolve => setTimeout(resolve, 2000))
+      }
+    }
+    case 'list_mentions': return located(api, room, await comments(api, room, String(args.name ?? '').replace(/^@/, ''), args.after))
     case 'add_comment': return api.read(base + '/comments', 'POST', {
       text: args.text, author: args.author ?? 'AI 助手', anchor: args.anchor, parentId: args.parentId,
     })
@@ -120,23 +202,28 @@ async function run(api: Api, name: string, args: Params): Promise<unknown> {
   }
 }
 
+function checked(tool: ReturnType<typeof tools>[number], args: unknown) {
+  const { properties, required } = tool.inputSchema
+  if (!object(args)) invalid('参数请写成 JSON 对象。')
+  const missing = required.filter(key => !Object.hasOwn(args, key))
+  if (missing.length) invalid(tool.name + ' 缺少参数 ' + missing.join('、') + '。')
+  for (const [key, value] of Object.entries(args)) {
+    if (!Object.hasOwn(properties, key)) invalid(tool.name + ' 没有参数 ' + key + '。可用参数有 ' + Object.keys(properties).join('、') + '。')
+    const { type, enum: choices } = (properties as Record<string, { type: string; enum?: string[] }>)[key]
+    const valid = type === 'integer' ? Number.isSafeInteger(value) && Number(value) >= 1
+      : type === 'array' ? Array.isArray(value) : type === 'object' ? object(value) : typeof value === type
+    if (!valid) invalid(key + ' 需要填写 ' + ({ integer: '不小于 1 的整数', array: '数组', object: 'JSON 对象', boolean: 'true 或 false' }[type] ?? '文字') + '。')
+    if (choices && !choices.includes(String(value))) invalid(key + ' 可用 ' + choices.join('、') + '。')
+  }
+  return args
+}
+
+/** Mistakes come back as tool results, so the model can read them and correct its next call. */
 export async function callTool(api: Api, params: Params) {
   const tool = tools(api).find(t => t.name === params.name)
-  if (!tool) invalid('找不到这项工具。')
-  const args = params.arguments ?? {}
-  const { properties, required } = tool.inputSchema
-  if (!object(args) || required.some(key => !Object.hasOwn(args, key))) invalid()
-  for (const [key, value] of Object.entries(args)) {
-    if (!Object.hasOwn(properties, key)) invalid()
-    const prop = (properties as Record<string, {type: string}>)[key]
-    if (prop.type === 'integer') {
-      if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) invalid()
-    } else if (prop.type === 'array') {
-      if (!Array.isArray(value)) invalid()
-    } else if (prop.type === 'object' ? !object(value) : typeof value !== prop.type) invalid()
-  }
+  if (!tool) invalid('找不到这项工具。请先用 tools/list 查看可用工具。')
   try {
-    const result = await run(api, tool.name, args)
+    const result = await run(api, tool.name, checked(tool, params.arguments ?? {}))
     return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: object(result) ? result : { items: result } }
   } catch (error) {
     if (!(error instanceof Failure)) throw error

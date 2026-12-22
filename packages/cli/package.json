@@ -1,0 +1,16 @@
+{
+  "name": "@taosu0216/inkflow",
+  "version": "1.0.0",
+  "description": "Create, edit, preview and discuss Inkflow web pages, documents and whiteboards from a shell or an AI agent. 墨流命令行工具。",
+  "type": "module",
+  "bin": { "inkflow": "inkflow.mjs" },
+  "exports": { ".": "./sdk.js" },
+  "files": ["inkflow.mjs", "sdk.js", "skills"],
+  "engines": { "node": ">=22" },
+  "keywords": ["inkflow", "ai-agent", "mcp", "cli", "whiteboard", "document", "artifact", "agent-skills"],
+  "homepage": "https://inkflow.page/docs/agents",
+  "repository": { "type": "git", "url": "git+https://github.com/taosu0216/Inkflow.git", "directory": "packages/cli" },
+  "bugs": "https://github.com/taosu0216/Inkflow/issues",
+  "license": "MIT",
+  "scripts": { "prepack": "cd ../.. && npm run runtime" }
+}

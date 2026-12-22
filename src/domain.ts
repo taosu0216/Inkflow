@@ -44,6 +44,28 @@ export function parseProject(input: unknown): Project | null {
   return new TextEncoder().encode(JSON.stringify(project)).length <= maxKiB * 1024 ? project : null
 }
 
+/** Explain why parseProject or its permission declaration refused the input. */
+export function projectProblem(input: unknown): string | undefined {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return '请提供 {title, kind, files}。'
+  const { title, kind, files } = input as Partial<Project>
+  if (typeof title !== 'string' || !title.trim() || title.length > 120) return 'title 需为 1 至 120 个字。'
+  if (typeof kind !== 'string' || !Object.hasOwn(entry, kind)) return 'kind 可用 ' + Object.keys(entry).join('、') + '。'
+  if (!files || typeof files !== 'object' || Array.isArray(files)) return 'files 请写成 {"文件名":"内容"}。'
+  const names = Object.keys(files)
+  if (!names.includes(entry[kind])) return kind === 'document' || kind === 'board'
+    ? '新建文档和白板请用 compose 接口，提交 blocks 或 shapes。' : kind + ' 作品的入口文件是 ' + entry[kind] + '，请加入 files。'
+  if (names.length > 32) return '最多 32 个文件，现在有 ' + names.length + ' 个。文件较多时请上传 ZIP 项目包。'
+  for (const [name, value] of Object.entries(files)) {
+    const issue = sourcePathIssue(name)
+    if (issue) return '文件名 ' + JSON.stringify(name.slice(0, 80)) + (issue === 'private' ? ' 像是密钥或隐藏文件，请移除。' : ' 无效。请用字母、数字、点、下划线、横线和 / 。')
+    if (typeof value !== 'string') return '文件 ' + name + ' 的内容需要是文字。图片请写成 data 地址，或上传 ZIP 项目包。'
+  }
+  if (parseProject(input)) return parseManifest(input as Project) ? undefined
+    : 'inkflow.json 无效。格式为 {"collections":{"名称":"private|public|shared|server"},"connections":["名称"]}，名称以小写字母开头。'
+  const size = new TextEncoder().encode(JSON.stringify({ title, kind, files })).length
+  return '内容共 ' + Math.ceil(size / 1024) + ' KiB，上限 ' + (kind === 'document' || kind === 'board' ? 768 : 96) + ' KiB。文件较大时请上传 ZIP 项目包。'
+}
+
 export function save(state: Snapshot, revision: number, draft: Project): Snapshot | null {
   return state.revision === revision ? { ...state, revision: revision + 1, draft } : null
 }

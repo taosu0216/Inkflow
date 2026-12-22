@@ -2,12 +2,10 @@ import { json, object, readBytes } from './http'
 import { Api, Failure, invalid, type Call, type Params } from './mcp/api'
 import { listResources, readResource, resource } from './mcp/resources'
 import { stream } from './mcp/stream'
+import { instructions, legacyVersions, modernVersion, serverInfo } from './mcp/guide'
 import { callTool, tools } from './mcp/tools'
 
-const modernVersion = '2026-07-28'
-const legacyVersions = ['2025-11-25', '2025-06-18', '2025-03-26']
 const versions = [modernVersion, ...legacyVersions]
-const serverInfo = { name: 'inkflow', version: '1.0.0' }
 const versionKey = 'io.modelcontextprotocol/protocolVersion'
 type Id = string | number | null
 
@@ -45,15 +43,22 @@ function checkHeaders(headers: Headers, method: string, params: Params, id: Id) 
   }
 }
 
+/** A 401 with this header lets MCP clients open the browser sign-in by themselves. */
+function signIn(request: Request) {
+  const response = error(null, -32001, '请先登录。支持登录的客户端会打开浏览器，也可以填写空间凭证。', 401)
+  response.headers.set('WWW-Authenticate', `Bearer resource_metadata="${new URL(request.url).origin}/.well-known/oauth-protected-resource"`)
+  return response
+}
+
 async function rpc(api: Api, method: string, params: Params, modern: boolean) {
   const capabilities = { tools: {}, resources: { subscribe: modern || !!api.bound } }
   switch (method) {
     case 'server/discover':
-      return { supportedVersions: versions, capabilities, _meta: { 'io.modelcontextprotocol/serverInfo': serverInfo } }
+      return { supportedVersions: versions, capabilities, instructions, _meta: { 'io.modelcontextprotocol/serverInfo': serverInfo } }
     case 'initialize': {
       const version = params.protocolVersion
       const protocolVersion = typeof version === 'string' && legacyVersions.includes(version) ? version : legacyVersions[0]
-      return { protocolVersion, serverInfo, capabilities }
+      return { protocolVersion, serverInfo, capabilities, instructions }
     }
     case 'ping': return {}
     case 'tools/list': return { tools: tools(api) }
@@ -80,7 +85,7 @@ export async function handleMcp(request: Request, call: Call): Promise<Response>
   if (origin !== null && origin !== new URL(request.url).origin) return error(null, -32001, '请求来源无效。', 403)
   if (!/^Bearer [\w-]+$/i.test(headers.get('Authorization') || '') &&
       !/(?:^|;\s*)ink_session=[\w-]+(?:;|$)/.test(headers.get('Cookie') || '')) {
-    return error(null, -32001, '请提供作品或工作区访问凭证。', 401)
+    return signIn(request)
   }
   let id: Id = null
   try {
@@ -130,7 +135,14 @@ export async function handleMcp(request: Request, call: Call): Promise<Response>
       jsonrpc: '2.0', id, result: modern ? { ...result, resultType: 'complete' } : result,
     }, 200, session ? { 'Mcp-Session-Id': session } : undefined)
   } catch (exception) {
-    if (exception instanceof Failure) return error(id, exception.code, exception.message, exception.status)
+    if (exception instanceof Failure) {
+      // A revoked or expired space token needs a new sign-in. A valid one that lacks access does not.
+      if (exception.status === 403 && /^Bearer ink_/i.test(headers.get('Authorization') || '')) {
+        const session = await call(new Request(new URL('/api/session', request.url), { headers: { Authorization: headers.get('Authorization')! } }))
+        if (session.status === 403) return signIn(request)
+      }
+      return error(id, exception.code, exception.message, exception.status)
+    }
     return error(id, -32603, '服务暂时不可用。', 500)
   }
 }

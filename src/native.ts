@@ -1,4 +1,5 @@
 import * as Y from 'yjs'
+import { ContentError } from './errors.ts'
 import { parseProject, validateProject, type Project } from './domain.ts'
 
 export const boardShapeTypes = ['note', 'text', 'rect', 'ellipse', 'diamond', 'triangle', 'hexagon', 'star', 'cloud',
@@ -122,32 +123,42 @@ export function addShape(items: ReturnType<typeof boardItems>, shape: BoardShape
 type Fields = Record<string, unknown>
 
 function check(value: unknown, message = '无法识别这部分内容，请保留原稿并用编辑器打开。'): asserts value {
-  if (!value) throw new Error(message)
+  if (!value) throw new ContentError(message)
 }
 
+/** Point at the failing item with the same zero-based path the author wrote. */
+function locate<T>(place: string, work: () => T): T {
+  try { return work() } catch (error) {
+    if (!(error instanceof ContentError)) throw error
+    throw new ContentError(place + (/^(?:blocks|rows|shapes|changes)\[/.test(error.message) ? '.' : '：') + error.message)
+  }
+}
+const shown = (value: unknown) => String(JSON.stringify(value)).slice(0, 60)
+const received = (value: unknown) => value === undefined ? '现在没有填写' : '收到 ' + shown(value)
+
 function fields(value: unknown): Fields {
-  check(value && typeof value === 'object' && !Array.isArray(value), '请填写 JSON 对象。')
+  check(value && typeof value === 'object' && !Array.isArray(value), '请填写 JSON 对象，' + received(value) + '。')
   return value as Fields
 }
 
 function only(item: Fields, ...allowed: string[]) {
   const extra = Object.keys(item).find(key => !allowed.includes(key))
-  check(extra === undefined, '无法识别字段 ' + extra + '。')
+  check(extra === undefined, '无法识别字段 ' + extra + '。可用字段有 ' + allowed.join('、') + '。')
 }
 
 function list(value: unknown): unknown[] {
-  check(Array.isArray(value), '请填写数组。')
+  check(Array.isArray(value), '请填写数组，' + received(value) + '。')
   return value
 }
 
 function string(value: unknown, nonempty = false): string {
-  check(typeof value === 'string' && (!nonempty || value.trim()), '请检查文字内容。')
+  check(typeof value === 'string' && (!nonempty || value.trim()), (nonempty ? '请填写不为空的文字，' : '请填写文字，') + received(value) + '。')
   return value
 }
 
 function number(value: unknown, fallback?: number) {
   if (value === undefined && fallback !== undefined) return fallback
-  check(typeof value === 'number' && Number.isFinite(value), '请填写有效数字。')
+  check(typeof value === 'number' && Number.isFinite(value), '请填写有效数字，' + received(value) + '。')
   return value
 }
 
@@ -188,7 +199,7 @@ const linkDefaults = { target: '_blank', rel: 'noopener noreferrer nofollow', cl
 function href(value: unknown) {
   const address = string(value, true)
   const url = URL.parse(address)
-  check(url && ['http:', 'https:', 'mailto:'].includes(url.protocol), '请使用网页或邮件地址。')
+  check(url && ['http:', 'https:', 'mailto:'].includes(url.protocol), 'href 请使用完整的 https 或 mailto 地址，' + received(address) + '。')
   return address
 }
 
@@ -221,7 +232,7 @@ function inline(input: unknown): Inline[] {
     const attributes: Fields = {}
     if (run.href !== undefined) attributes.link = { href: href(run.href), ...linkDefaults }
     for (const mark of run.marks === undefined ? [] : list(run.marks)) {
-      check(typeof mark === 'string' && marks.includes(mark) && !(mark in attributes), '请检查文字样式。')
+      check(typeof mark === 'string' && marks.includes(mark) && !(mark in attributes), '文字样式可用 ' + marks.join('、') + '，每种写一次。' + received(mark) + '。')
       attributes[mark] = {}
     }
     check(!attributes.code || Object.keys(attributes).length === 1, '行内代码不能搭配其他样式。')
@@ -287,7 +298,7 @@ function table(block: Fields, depth: number) {
   const reserved: number[] = rows.map(() => 0)
   let width: number | undefined
   const nodes = rows.map((row, index) => {
-    const cells = list(row).map(cell => tableCell(cell, index === 0 && (block.header ?? true) === true, depth))
+    const cells = locate('rows[' + index + ']', () => list(row).map(cell => tableCell(cell, index === 0 && (block.header ?? true) === true, depth)))
     for (const cell of cells) {
       check(index + cell.rowspan <= rows.length, '合并的行超出了表格。')
       for (let below = 0; below < cell.rowspan; below++) reserved[index + below] += cell.colspan
@@ -321,7 +332,7 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
     blocks.push(element(listNames[type], items, type === 'number' ? { start } : {}))
     current = undefined
   }
-  for (const value of list(input)) {
+  const write = (value: unknown) => {
     const block = fields(value)
     const type = block.type
     if (type === 'bullet' || type === 'number' || type === 'task') {
@@ -330,7 +341,7 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
         current = { type, items: [], start: integer(block.start, 1, Number.MAX_SAFE_INTEGER, 1) }
       }
       current.items.push(listItem(block, type, depth))
-      continue
+      return
     }
     flush()
     if (type === 'paragraph' || type === 'heading') {
@@ -343,7 +354,7 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
     } else if (type === 'callout') {
       only(block, 'type', 'tone', 'blocks')
       const tone = block.tone === undefined ? 'note' : string(block.tone)
-      check(tones.includes(tone), '提示框可用 note、tip 或 warning。')
+      check(tones.includes(tone), 'tone 可用 note、tip 或 warning，' + received(tone) + '。')
       const content = writeBlocks(block.blocks, depth + 1)
       check(content.length, '请填写提示内容。')
       blocks.push(element('callout', content, { tone }))
@@ -360,11 +371,12 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
       const attrs: Record<string, string> = block.language === undefined ? {} : { language: string(block.language) }
       blocks.push(element('codeBlock', inline(string(block.text)), attrs))
     } else {
-      check(type === 'divider', '无法识别文档内容类型。')
+      check(type === 'divider', 'type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、embed、divider，' + received(type) + '。')
       only(block, 'type')
       blocks.push(element('horizontalRule'))
     }
   }
+  list(input).forEach((value, index) => locate('blocks[' + index + ']', () => write(value)))
   flush()
   return blocks
 }
@@ -517,23 +529,25 @@ function shapeStyle(raw: Fields) {
 function normalizedShapes(input: unknown, deferLinks = false): BoardShape[] {
   const ids = new Map<string, BoardShape>()
   const values = list(input)
-  const shapes = values.map((value, index) => {
+  const shapes = values.map((value, index) => locate(values.length > 1 ? 'shapes[' + index + ']' : 'shape', () => {
     const raw = fields(value)
     const { type } = raw
     const known = boardShapeTypes.find(name => name === type)
-    check(known, '无法识别白板图形。')
+    check(known, 'type 可用 ' + boardShapeTypes.join('、') + '，' + received(type) + '。')
     only(raw, 'type', 'id', 'x', 'y', 'w', 'h', 'order', 'color', 'text', ...boardFields(known))
     const id = raw.id === undefined ? crypto.randomUUID() : string(raw.id, true)
     check(!ids.has(id), '白板图形编号重复。')
     const color = raw.color === undefined ? (known === 'note' ? '#ca871c' : '#1d1c1a') : string(raw.color)
-    check(/^#[a-f0-9]{6}$/i.test(color), '请填写六位十六进制颜色值。')
+    check(/^#[a-f0-9]{6}$/i.test(color), 'color 请写成 #2f6db3 这样的六位颜色值，' + received(color) + '。')
     const text = raw.text === undefined ? '' : string(raw.text)
     check(!text || (known !== 'pen' && known !== 'icon'), '请用文字图形标注画笔或图标。')
     const shape: BoardShape = { type: known, id, text, color, order: number(raw.order, index), x: 0, y: 0, w: 0, h: 0 }
     Object.assign(shape, shapeStyle(raw))
     ids.set(id, shape)
     if (known === 'icon') {
-      check(boardIcons.includes(string(raw.icon)), '请从图标列表中选择图标。')
+      const wanted = string(raw.icon)
+      const close = boardIcons.filter(name => name.split('-').some(part => wanted.includes(part))).slice(0, 6)
+      check(boardIcons.includes(wanted), '没有图标 ' + shown(wanted) + '。' + (close.length ? '相近的有 ' + close.join('、') + '。' : '完整名单见 /guide/board.md。'))
       shape.icon = string(raw.icon)
     }
     if (isConnector(shape)) {
@@ -544,8 +558,8 @@ function normalizedShapes(input: unknown, deferLinks = false): BoardShape[] {
       if (raw.bend !== undefined) shape.bend = number(raw.bend)
       return shape
     }
-    shape.x = number(raw.x)
-    shape.y = number(raw.y)
+    shape.x = locate('x', () => number(raw.x))
+    shape.y = locate('y', () => number(raw.y))
     if (known === 'pen') {
       let right = 0, bottom = 0
       shape.points = list(raw.points).map(value => {
@@ -568,23 +582,27 @@ function normalizedShapes(input: unknown, deferLinks = false): BoardShape[] {
     shape.h = number(raw.h, h)
     check(shape.w > 0 && shape.h > 0, '图形宽高必须大于零。')
     return shape
-  })
+  }))
   if (deferLinks) return shapes
   // Resolve after indexing every item. An arrow can precede either endpoint in drawing order.
   function endpoint(id?: string) {
     if (!id) return
     const target = ids.get(id)
-    check(target && !isConnector(target) && target.type !== 'pen', '箭头端点需要指向便签、文字或图形。')
+    check(target && !isConnector(target) && target.type !== 'pen', '箭头端点 ' + shown(id) + (target ? ' 是线条，请指向便签、文字或图形。' : ' 不存在，请填写图形的 id。'))
     return { x: target.x + target.w / 2, y: target.y + target.h / 2 }
   }
   shapes.forEach((shape, i) => {
     if (!isConnector(shape)) return
-    const raw = fields(values[i])
-    const from = endpoint(shape.from), to = endpoint(shape.to)
-    shape.x = number(raw.x, from?.x)
-    shape.y = number(raw.y, from?.y)
-    shape.w = number(raw.w, to && to.x - shape.x)
-    shape.h = number(raw.h, to && to.y - shape.y)
+    locate('shapes[' + i + ']', () => {
+      const raw = fields(values[i])
+      const from = endpoint(shape.from), to = endpoint(shape.to)
+      check(from || raw.x !== undefined && raw.y !== undefined, '箭头请填写 from，或填写起点 x 和 y。')
+      check(to || raw.w !== undefined && raw.h !== undefined, '箭头请填写 to，或填写宽高 w 和 h。')
+      shape.x = number(raw.x, from?.x)
+      shape.y = number(raw.y, from?.y)
+      shape.w = number(raw.w, to && to.x - shape.x)
+      shape.h = number(raw.h, to && to.y - shape.y)
+    })
   })
   return shapes
 }
@@ -599,11 +617,12 @@ function validateNative(project: Project): asserts project is Project & {kind: '
 export function composeNative(input: unknown): Project {
   const data = fields(input)
   const { kind } = data
-  check(kind === 'board' || kind === 'document', '请选择文档或白板。')
+  check(kind === 'board' || kind === 'document', 'kind 可用 document 或 board，' + received(kind) + '。')
   only(data, 'title', 'kind', 'manifest', 'files', ...(kind === 'document' ? ['blocks', 'theme'] : ['shapes']))
   const title = string(data.title, true)
   const entry = kind + '.json'
   let draft: Project
+  locate(kind === 'board' ? 'shapes' : 'blocks', () => list(kind === 'board' ? data.shapes : data.blocks))
   if (kind === 'board') {
     draft = createBoard(normalizedShapes(data.shapes), title)
   } else {
@@ -687,15 +706,15 @@ function patchBlocks(doc: Y.Doc, edits: Fields[]) {
   // Public indices count each list item, whereas the editor stores a list as one parent.
   const parts: Part[] = nodes.flatMap((node, parent) =>
     readBlocks([node]).map((block, child) => ({ block, parent, child })))
-  for (const edit of edits) {
-    check(edit.op === 'splice', '请用 splice 修改文档。')
+  edits.forEach((edit, step) => locate('changes[' + step + ']', () => {
+    check(edit.op === 'splice', '修改文档请用 {"op":"splice","index":0,"deleteCount":0,"blocks":[]}，收到 op ' + shown(edit.op) + '。')
     only(edit, 'op', 'index', 'deleteCount', 'blocks')
-    const index = integer(edit.index, 0, parts.length)
-    const count = integer(edit.deleteCount, 0, parts.length - index)
+    const index = locate('index', () => integer(edit.index, 0, parts.length))
+    const count = locate('deleteCount', () => integer(edit.deleteCount, 0, parts.length - index))
     const inserted = list(edit.blocks)
     writeBlocks(inserted)
     parts.splice(index, count, ...inserted.map(value => ({ block: fields(value) })))
-  }
+  }))
   if (!parts.length) parts.push({ block: { type: 'paragraph', text: '' } })
 
   const groups: Group[] = []
@@ -738,6 +757,96 @@ function patchBlocks(doc: Y.Doc, edits: Fields[]) {
   reconcileChildren(fragment, slots)
 }
 
+const labelPixels = { s: 14, m: 18, l: 26, xl: 38 }
+/** Room for words, matching the padding of each shape in the editor. */
+function labelRoom({ type, w, h }: BoardShape) {
+  const sides: { [type: string]: number } = { diamond: .22, star: .22, triangle: .2, hexagon: .13, cloud: .13, ellipse: .13 }
+  const edge = type === 'note' ? 17 : type === 'text' ? 4 : 11
+  return { width: w - 2 * (sides[type] ? w * sides[type] : edge), height: type === 'triangle' ? h - w * .34 - 6 : h - 2 * edge }
+}
+
+/** Layout mistakes an author cannot see in JSON. Sizes are estimates, so these are hints and never block a save. */
+export function boardWarnings(composition: unknown): string[] {
+  const { kind, shapes } = describeNative(composeNative(composition)) as { kind: string; shapes: BoardShape[] }
+  if (kind !== 'board') return []
+  const found: string[] = [], name = (shape: BoardShape) => JSON.stringify(shape.id)
+  const boxes = shapes.filter(shape => !isConnector(shape) && shape.type !== 'frame' && shape.type !== 'pen' && !shape.rotation)
+  for (const shape of boxes) {
+    if (!shape.text || shape.type === 'icon') continue
+    const size = labelPixels[shape.size ?? 'm'] * (shape.type === 'text' ? 1.25 : 1), room = labelRoom(shape)
+    const lines = shape.text.split('\n').reduce((sum, line) => {
+      const width = Array.from(line).reduce((total, char) => total + (/[\u2e80-\uffff]/.test(char) ? 1 : .56), 0) * size
+      return sum + Math.max(1, Math.ceil(width / Math.max(size, room.width)))
+    }, 0)
+    if (lines * size * 1.4 > room.height + size * .4) {
+      found.push(name(shape) + ' 的文字约需 ' + lines + ' 行，放不下。请加宽、加高或缩短文字。')
+    }
+  }
+  const solid = boxes.filter(shape => shape.type !== 'text' && shape.type !== 'icon')
+  solid.forEach((a, index) => solid.slice(index + 1).forEach(b => {
+    const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)
+    const [inner, outer] = a.w * a.h < b.w * b.h ? [a, b] : [b, a], small = inner.w * inner.h
+    // A shape wholly inside a much larger, empty one is deliberate. Words in the middle would be covered.
+    if (w <= 0 || h <= 0 || w * h < small * .04 || w * h > small * .98 && outer.w * outer.h > small * 3 && !outer.text) return
+    found.push(name(a) + ' 和 ' + name(b) + ' 重叠。')
+  }))
+  for (const line of shapes) {
+    if (!isConnector(line) || line.bend || !line.from || !line.to) continue
+    const crossed = solid.find(box => {
+      if (box.id === line.from || box.id === line.to) return false
+      // Clip the segment against the box, ignoring a graze along its border.
+      let enter = 0, leave = 1
+      for (const [start, delta, low, high] of [[line.x, line.w, box.x + 8, box.x + box.w - 8], [line.y, line.h, box.y + 8, box.y + box.h - 8]]) {
+        if (!delta) { if (start <= low || start >= high) return false; continue }
+        const a = (low - start) / delta, b = (high - start) / delta
+        enter = Math.max(enter, Math.min(a, b))
+        leave = Math.min(leave, Math.max(a, b))
+      }
+      return enter < leave
+    })
+    if (crossed) found.push('连线 ' + name(line) + ' 穿过 ' + name(crossed) + '。请移动图形或填写 bend。')
+  }
+  return found.slice(0, 12)
+}
+
+const excerpt = (nodes: { toString(): string }[]) =>
+  nodes.map(String).join(' ').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
+
+/** Browsers store comment positions as opaque references. Name the same block or shape an author can edit. */
+export function commentPlace(project: Project, anchor?: string): Fields | undefined {
+  if (!anchor) return
+  const view = /^view:([\d.]+),([\d.]+)$/.exec(anchor)
+  if (view) return { screen: '可见区域从左 ' + Math.round(+view[1]) + '%、从上 ' + Math.round(+view[2]) + '%' }
+  if (!anchor.startsWith('ink:1:')) return { quote: anchor }
+  try {
+    const place = JSON.parse(anchor.slice(6)) as Fields
+    const quote = typeof place.quote === 'string' ? { quote: place.quote } : {}
+    if (project.kind !== 'document' && project.kind !== 'board' || place.epoch !== nativeData(project).epoch) return { ...quote, removed: true }
+    const doc = openNative(project)
+    if (project.kind === 'board') {
+      if (!place.id) return { x: Math.round(Number(place.x)), y: Math.round(Number(place.y)) }
+      const shape = rawShapes(doc).find(item => item.id === place.id)
+      return shape ? { shape: shape.id, type: shape.type, text: shape.text } : { shape: place.id, removed: true }
+    }
+    const fragment = doc.getXmlFragment('default')
+    const relative = Y.decodeRelativePosition(Uint8Array.from(atob(String(place.position)), c => c.charCodeAt(0)))
+    const absolute = Y.createAbsolutePositionFromRelativePosition(relative, doc)
+    if (!absolute) return { ...quote, removed: true }
+    // Climb to the top-level node, remembering the list item on the way.
+    let node: Y.AbstractType<any> | null = absolute.type, child: unknown
+    if (node === fragment) node = fragment.get(absolute.index) as Y.XmlElement
+    while (node && node.parent !== fragment) { child = node; node = node.parent as Y.AbstractType<any> | null }
+    const nodes = fragment.toArray(), top = nodes.findIndex(item => item === node)
+    if (top < 0) return { ...quote, removed: true }
+    const isList = (item: unknown) => item instanceof Y.XmlElement && Object.values(listNames).some(name => name === item.nodeName)
+    const size = (item: typeof nodes[number]) => isList(item) ? (item as Y.XmlElement).length : 1
+    const element = nodes[top] as Y.XmlElement
+    const row = isList(element) ? Math.max(0, element.toArray().findIndex(item => item === child)) : 0
+    return { block: nodes.slice(0, top).reduce((sum, item) => sum + size(item), 0) + row, ...quote,
+      text: excerpt([isList(element) ? element.get(row) : element]) }
+  } catch { return { removed: true } }
+}
+
 // Replace only the edited range so another author's insertions can survive a disconnected edit.
 export function editLabel(item: Y.Map<unknown>, value: string) {
   const text = item.get('text')
@@ -761,7 +870,7 @@ function patchShapes(doc: Y.Doc, edits: Fields[]) {
   const items = boardItems(doc)
   const values = new Map<string, Fields>(rawShapes(doc).map(shape => [shape.id, shape]))
   const dirty = new Set<string>()
-  for (const edit of edits) {
+  edits.forEach((edit, step) => locate('changes[' + step + ']', () => {
     if (edit.op === 'add') {
       only(edit, 'op', 'shape')
       const shape = fields(edit.shape)
@@ -770,12 +879,12 @@ function patchShapes(doc: Y.Doc, edits: Fields[]) {
       normalizedShapes([shape], true)
       values.set(id, shape)
       dirty.add(id)
-      continue
+      return
     }
-    check(edit.op === 'update' || edit.op === 'remove', '请用 add、update 或 remove 修改白板。')
+    check(edit.op === 'update' || edit.op === 'remove', '修改白板的 op 可用 add、update、remove，' + received(edit.op) + '。')
     const id = string(edit.id, true)
     const current = values.get(id)
-    check(current, '请检查图形编号。')
+    check(current, '没有编号为 ' + shown(id) + ' 的图形。')
     if (edit.op === 'remove') {
       only(edit, 'op', 'id')
       values.delete(id)
@@ -789,7 +898,7 @@ function patchShapes(doc: Y.Doc, edits: Fields[]) {
       values.set(id, next)
       dirty.add(id)
     }
-  }
+  }))
   for (const shape of normalizedShapes([...values.values()])) {
     if (!dirty.has(shape.id)) continue
     const item = items.get(shape.id)

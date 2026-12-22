@@ -18,7 +18,9 @@ export function validateFiles(files: Unzipped) {
   if (entries.length > packageLimits.files || entries.reduce((n, [, data]) => n + data.byteLength, 0) > packageLimits.bytes)
     throw new RequestError(413, '解压后最多 12 MiB、256 个文件。')
   if (files['server.js']?.byteLength > 1024 * 1024) throw new RequestError(413, 'server.js 最大 1 MiB。')
-  if (entries.some(([name]) => !validFile(name))) throw new RequestError(400, '请移除隐藏文件、密钥和不支持的文件。')
+  const refused = entries.filter(([name]) => !validFile(name)).map(([name]) => name)
+  if (refused.length) throw new RequestError(400, '请移除这些文件：' + refused.slice(0, 5).join('、') +
+    '。前端放 dist/，源码放 src/，根目录只收 package.json、README.md、index.html、tsconfig.json、vite.config、inkflow.json 和 server.js。')
   const decoder = new TextDecoder('utf-8', { fatal: true })
   let declaration: string | undefined
   try {

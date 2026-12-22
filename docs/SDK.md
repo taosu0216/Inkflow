@@ -1,5 +1,7 @@
 # 从空目录写一件作品
 
+做单件作品可以用[命令行工具](MCP.md)，不用写脚本。
+
 **助手写项目，作品按声明使用平台提供的能力。** 写代码的助手负责建草稿、测试、发布。读者打开作品后，网页只能调用作品获准使用的数据和外部操作。访问凭证留在助手运行环境中。
 
 ## 先创建一份可试用的草稿
@@ -8,13 +10,13 @@
 
 ```sh
 export INKFLOW_ORIGIN=https://inkflow.page
-curl -fsS "$INKFLOW_ORIGIN/sdk.js" -o inkflow.mjs
+curl -fsS "$INKFLOW_ORIGIN/sdk.js" -o inkflow-sdk.mjs
 ```
 
 把下面的脚本保存为 `create.mjs`，用 `node create.mjs` 运行。示例会创建一张可修改、刷新后能保留进度的阅读卡。它不发布作品。
 
 ```js
-import { InkflowClient } from './inkflow.mjs'
+import { InkflowClient } from './inkflow-sdk.mjs'
 
 const { INKFLOW_ORIGIN, INKFLOW_CREATE_KEY, INKFLOW_PROJECT } = process.env
 if (!INKFLOW_CREATE_KEY) throw Error('请先设置空间访问凭证')

@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './env'
-import { manifest, parseProject, publish, save, validateProject, type Project } from './domain'
+import { manifest, parseProject, projectProblem, publish, save, validateProject, type Project } from './domain'
+import { ContentError } from './errors'
 import { CommandError } from './records'
 import { conflict, forbidden as denied, invalid, json, label as nameOf, missing, randomCode as newKey } from './http'
 import { nativeState, nativeUpdate, replaceNative } from './room/native'
@@ -85,7 +86,7 @@ export class ArtifactRoom extends DurableObject<Env> {
       if (!room) return denied()
       if (head) return conflict()
       const draft = projectOf(body)
-      if (!draft) return invalid()
+      if (!draft) return invalid(projectProblem(body))
       this.store.create(room, headers.get('x-inkflow-project') || room, issued!, draft, actor || '协作者')
       return json({ id: room, key, revision: 1 }, 201)
     }
@@ -153,14 +154,14 @@ export class ArtifactRoom extends DurableObject<Env> {
     if (!canEdit) return denied()
     if (route === 'composition' && method === 'PATCH') {
       if (!Number.isSafeInteger(body.revision)) return invalid()
-      if (body.revision !== head.revision) return conflict()
+      if (body.revision !== head.revision) return conflict(head.revision)
       const project = this.store.project(head.revision)!
       let patch
       try {
         patch = patchNative(project, body.changes)
       } catch (error) {
-        if (error instanceof RangeError) return json({ error: 'limit_exceeded' }, 413)
-        return invalid()
+        if (error instanceof RangeError) return json({ error: 'limit_exceeded', message: error.message }, 413)
+        return invalid(error instanceof ContentError ? error.message : undefined)
       }
       if (!patch.delta) return json({ revision: head.revision })
       const revision = head.revision + 1
@@ -204,7 +205,7 @@ export class ArtifactRoom extends DurableObject<Env> {
       return version ? json(version) : missing()
     }
     if (method === 'POST' && route === 'unpublish') {
-      if (body.revision !== head.revision) return conflict()
+      if (body.revision !== head.revision) return conflict(head.revision)
       this.store.publish(null)
       this.sockets.withdraw()
       this.sockets.notify('publish')
@@ -218,11 +219,11 @@ export class ArtifactRoom extends DurableObject<Env> {
 
   private update(head: Head, route: string | undefined, body: Body, actor: string) {
     const { revision, from } = body
-    if (typeof revision !== 'number' || !Number.isSafeInteger(revision)) return invalid()
+    if (typeof revision !== 'number' || !Number.isSafeInteger(revision)) return invalid('请填写 revision，用上次读取或保存时返回的版本号。')
     const state = this.store.snapshot(head)
     if (route === 'publish') {
       const release = publish(state, revision)
-      if (!release) return conflict()
+      if (!release) return conflict(head.revision)
       this.store.publish(release.revision)
       this.sockets.notify('publish')
       return json({ revision })
@@ -230,11 +231,11 @@ export class ArtifactRoom extends DurableObject<Env> {
     const restore = route === 'restore'
     if (restore && (typeof from !== 'number' || !Number.isSafeInteger(from))) return invalid()
     const selected = restore ? this.store.project(Number(from)) : projectOf(body.draft)
-    if (!selected) return restore ? missing() : invalid()
+    if (!selected) return restore ? missing() : invalid(projectProblem(body.draft))
     const draft = replaceNative(selected, restore ? undefined : state.draft)
     if (!parseProject(draft)) return json({ error: 'limit_exceeded' }, 413)
     const next = save(state, revision, draft)
-    if (!next) return conflict()
+    if (!next) return conflict(head.revision)
     this.store.append(next.revision, draft, actor, restore ? Number(from) : null)
     if (restore || draft !== selected || draft.kind !== state.draft.kind) this.sockets.reload()
     this.sockets.notify(restore ? 'restore' : 'save')
@@ -247,12 +248,12 @@ export class ArtifactRoom extends DurableObject<Env> {
       const { text, parentId = null, anchor } = body
       if (typeof text !== 'string' || !text.trim() || text.trim().length > 2000 ||
           (anchor !== undefined && (typeof anchor !== 'string' || anchor.length > 500)) ||
-          (body.author !== undefined && !nameOf(body.author))) return invalid()
+          (body.author !== undefined && !nameOf(body.author))) return invalid('评论 1 至 2000 个字，anchor 最多 500 个字。')
       if (parentId !== null) {
         if (typeof parentId !== 'string') return invalid()
         const thread = this.store.comment(parentId)
         if (!thread) return missing()
-        if (thread.parentId) return invalid()
+        if (thread.parentId) return invalid('parentId 请填讨论的首条评论编号。')
         if (thread.resolved) return conflict()
       }
       const matches = text.matchAll(/(?:^|[^\p{L}\p{N}_-])@([\p{L}\p{N}_-]{1,60})(?![\p{L}\p{N}_-])/gu)

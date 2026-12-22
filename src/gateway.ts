@@ -8,7 +8,11 @@ import { packageLimits } from './archive'
 import type { Metadata } from './platform'
 import { forbidden, invalid, json, missing, payload, readBytes, tooLarge, unavailable } from './http'
 import { identify, preparePreview } from './identity'
+import { agentLogin, oauthMetadata, oauthServer } from './oauth-agent'
 import { creation, disconnect, forward, makeRoom, scopeFor, clone } from './meta'
+import { discovery, draftPage, fill, homePage, pageLinks } from './mcp/discovery'
+import { readable } from './mcp/readable'
+import { parseProject } from './domain'
 import { recordLimits } from './records'
 import type { Services } from './services'
 
@@ -20,15 +24,68 @@ const contentSecurity=[
   "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self'", "media-src data: blob:",
 ].join('; ')
 
-async function serve(req:Request,services:Services) {
+const markdownPage=(text:string,canonical:string,index=true)=>new Response(text,{headers:{
+  'Content-Type':'text/markdown; charset=utf-8','Cache-Control':'no-cache','Vary':'Accept','X-Content-Type-Options':'nosniff',
+  'Link':'<'+canonical+'>; rel="canonical"',...(index?{}:{'X-Robots-Tag':'noindex, nofollow'}),
+}})
+
+async function docs(req:Request,services:Services,name:string) {
+  const file=(path:string)=>services.assets(new Request(new URL(path,req.url),{method:req.method}))
+  if(name.endsWith('.md')||/\btext\/markdown\b/.test(req.headers.get('Accept')??'')) {
+    const page=name.replace(/\.md$/,'')||'index'
+    const result=await file('/docs/'+page+'.md')
+    return result.ok?markdownPage(await result.text(),new URL('/docs'+(page==='index'?'':'/'+page),req.url).href):missing()
+  }
+  const result=await file('/docs/'+(name||'index')+'.html')
+  if(!result.ok) return missing()
+  const response=new Response(result.body,result)
+  response.headers.set('Content-Type','text/html; charset=utf-8')
+  response.headers.set('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+  response.headers.set('X-Content-Type-Options','nosniff')
+  response.headers.set('Vary','Accept')
+  response.headers.set('Link',pageLinks)
+  return response
+}
+
+/** The page an agent sees must hold the work itself, and a withdrawn work must not look like a live one. */
+async function shellPage(req:Request,call:(req:Request)=>Promise<Response>):Promise<{status:number;page:ReturnType<typeof homePage>;markdown?:string}> {
+  const {origin,pathname}=new URL(req.url), [,group,id='']=pathname.split('/')
+  if(group==='room') return {status:200,page:draftPage(origin,id)}
+  if(group!=='p') return {status:200,page:homePage(origin)}
+  const result=await call(new Request(origin+'/api/p/'+id.replace(/\.md$/,'')))
+  const project=result.ok?parseProject(await result.json().catch(()=>null)):null
+  if(project) {
+    try {
+      const {markdown,...page}=readable(project)
+      return {status:200,markdown,page:{...page,head:'<link rel="alternate" type="text/markdown" href="/p/'+id.replace(/\.md$/,'')+'.md">'}}
+    } catch { /* The application can still open formats this version cannot describe. */ }
+  }
+  const status=project||result.ok?200:result.status===404||result.status===403?404:503
+  return {status,page:status===200?{title:'Inkflow 墨流',description:'墨流作品',html:'<p>请用浏览器打开这件作品。</p>'}
+    :{title:'找不到作品 · Inkflow 墨流',description:'作品不存在或已撤下。',html:'<h1>找不到这件作品</h1><p>链接有误，或作者已经撤下。</p>'}}
+}
+
+async function serve(req:Request,services:Services,call:(req:Request)=>Promise<Response>) {
   const url=new URL(req.url)
   if(req.method!=='GET'&&req.method!=='HEAD') return missing()
-  if(!shell.test(url.pathname)) return services.assets(req)
-  const result=await services.assets(new Request(new URL('/index.html',url),{method:req.method}))
-  const response=new Response(result.body,result)
+  const found=discovery(url.origin,url.pathname)
+  if(found) return found
+  const doc=/^\/docs(?:\/([a-z]*(?:\.md)?))?$/.exec(url.pathname)
+  if(doc) return docs(req,services,doc[1]??'')
+  const mirror=/^\/p\/[\w-]+\.md$/.test(url.pathname)
+  if(!mirror&&!shell.test(url.pathname)) return services.assets(req)
+  const {status,page,markdown}=await shellPage(req,call)
+  if(mirror||markdown&&/\btext\/markdown\b/.test(req.headers.get('Accept')??'')) {
+    return markdown?markdownPage(markdown,url.origin+url.pathname.replace(/\.md$/,''),false):missing()
+  }
+  const result=await services.assets(new Request(new URL('/index.html',url)))
+  const response=new Response(fill(await result.text(),page),{status:result.ok?status:result.status,headers:result.headers})
+  for(const name of ['ETag','Content-Length','Last-Modified']) response.headers.delete(name)
+  response.headers.set('Content-Type','text/html; charset=utf-8')
   response.headers.set('Content-Security-Policy',contentSecurity)
   response.headers.set('Referrer-Policy','no-referrer')
-  response.headers.set('Link','</llms.txt>; rel="alternate"; type="text/plain"')
+  response.headers.set('Vary','Accept')
+  response.headers.set('Link',pageLinks)
   if(url.pathname!=='/') response.headers.set('X-Robots-Tag','noindex, nofollow')
   response.headers.set('X-Content-Type-Options','nosniff')
   response.headers.set('Cache-Control','no-cache, no-transform')
@@ -46,11 +103,14 @@ function isNative(bytes:Uint8Array) {
 
 async function handle(input:Request,services:Services):Promise<Response> {
   const url=new URL(input.url), path=url.pathname
-  if(!path.startsWith('/api/')&&path!=='/mcp') return serve(input,services)
+  if(path.startsWith('/.well-known/oauth-')) return services.db&&services.mcp&&input.method==='GET'&&oauthMetadata(url.origin,path)||missing()
+  // A client opens the consent address from another site. Its other two calls come from outside a browser page.
+  const consent=path==='/oauth/authorize'
+  if(!path.startsWith('/api/')&&path!=='/mcp'&&!/^\/oauth\/(?:authorize|token|register)$/.test(path)) return serve(input,services,r=>handle(r,services))
   const origin=input.headers.get('Origin')
   if(origin&&origin!==url.origin) return forbidden()
   const callback=input.method==='GET'&&/^\/api\/connections\/oauth\/[a-z][a-z0-9-]{0,39}\/callback$/.test(path)
-  if(input.headers.get('Sec-Fetch-Site')==='cross-site'&&!callback) return forbidden()
+  if(input.headers.get('Sec-Fetch-Site')==='cross-site'&&!callback&&!consent) return forbidden()
   const isZip=path==='/api/bundles'||/^\/api\/rooms\/[\w-]+\/bundle$/.test(path)
   const limit=isZip?4*1024*1024:1024*1024
   if(Number(input.headers.get('Content-Length'))>limit) return tooLarge()
@@ -58,9 +118,10 @@ async function handle(input:Request,services:Services):Promise<Response> {
   if(!bytes||(!isZip&&path!=='/mcp'&&bytes.length>128*1024&&!isNative(bytes))) return tooLarge()
   const req=input.body?new Request(input.url,{method:input.method,headers:input.headers,body:bytes}):input
   const method=req.method
+  if(path.startsWith('/oauth/')) return services.db?oauthServer(req,services.db,path):missing()
   if(path==='/mcp'&&services.mcp) return services.mcp(req,r=>handle(r,services))
   if(path==='/api/sdk'&&method==='GET') {
-    return json({version:1,guide:'/llms.txt',module:'/sdk.js',declarations:'/inkflow.d.ts',schema:'/inkflow.schema.json',
+    return json({version:1,guide:'/llms.txt',module:'/sdk.js',cli:'/inkflow.mjs',skill:'/.well-known/agent-skills/index.json',openapi:'/openapi.json',docs:'/docs',declarations:'/inkflow.d.ts',schema:'/inkflow.schema.json',
       limits:{files:32,bytes:96*1024,nativeBytes:768*1024,...recordLimits},
       connections:services.registry.describe(),mcp:services.mcp?'/mcp':null,
       bundles:services.storage?packageLimits:null,server:!!services.runtime})
@@ -72,6 +133,8 @@ async function handle(input:Request,services:Services):Promise<Response> {
   }
   const user=services.db?await identify(services.db,req):null
   if(/^\/api\/connections\/oauth(?:\/[a-z][a-z0-9-]{0,39}(?:\/callback)?)?$/.test(path)) return connectors(req,services,user)
+  const login=/^\/api\/agent-login(?:\/(token|approve|refuse))?$/.exec(path)
+  if(login) return services.db?agentLogin(req,services.db,user,login[1]):missing()
   if(path==='/api/compose'&&method==='POST') return compose(req,services,user)
   if(/^\/api\/connections(?:\/[\w-]+(?:\/(?:activity|invoke))?)?$/.test(path)) return connectors(req,services,user)
   if(path==='/api/bundles'&&method==='POST') return upload(req,services,user,bytes)
@@ -79,7 +142,7 @@ async function handle(input:Request,services:Services):Promise<Response> {
     const permit=await creation(req,services,user)
     if(!permit) return forbidden()
     const data=await payload(req)
-    if(data.kind==='bundle') return invalid()
+    if(data.kind==='bundle') return invalid('项目包请上传 ZIP，地址是 POST /api/bundles。')
     return makeRoom(req,services,permit,crypto.randomUUID(),data)
   }
   if(services.db&&(/^\/api\/(session|workspaces|projects)(?:\/|$)/.test(path)||path==='/api/rooms'&&method==='GET')) {

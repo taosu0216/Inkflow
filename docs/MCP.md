@@ -1,41 +1,81 @@
 # 让 AI 助手读写作品、接收评论
 
+| 助手的条件 | 用什么 | 怎么开始 |
+| --- | --- | --- |
+| 能执行命令 | 命令行工具 | 把 `https://你的域名/llms.txt` 发给助手 |
+| 支持 MCP | MCP 连接 | 在「空间与项目 → Agent」复制对应助手的设置 |
+| 要写脚本 | [SDK](SDK.md) | 生成凭证，放进环境变量 |
+
+## 命令行工具
+
+```sh
+npm install -g https://github.com/taosu0216/Inkflow/releases/latest/download/inkflow.tgz
+inkflow login
+inkflow push plan.json
+inkflow comments plan.json --open
+```
+
+站点也提供同一个工具的单文件版本，地址是 `/inkflow.mjs`。
+
+需要 Node.js 22 或更高版本。`login` 给出网址和短码，你在浏览器里批准后，凭证保存在 `~/.config/inkflow/agent.json`，只有当前系统用户能读。`push` 会在当前目录的 `.inkflow/works.json` 记下本地文件对应哪件作品，再次 `push` 会更新同一件作品。文档和白板只提交有变化的段落或图形。
+
+`shot` 用本机的 Chrome 打开草稿并截图，同时列出页面里的脚本报错，助手可以先看效果再交给你。它使用独立的临时浏览器窗口，只能打开这一件作品。
+
+技能是助手在合适时自动读取的说明文件。用 `npx skills add taosu0216/Inkflow --skill inkflow` 安装后，直接说「用墨流做一份方案」就可以。`inkflow help` 列出全部命令。
+
+退出码 0 表示完成，1 表示出错，2 表示需要你操作，3 表示有人先改过。
+
+## 登录和撤销
+
+命令行和 MCP 使用同一个批准页面。页面显示助手自己填写的名称、短码或返回地址，由你选择允许使用的空间。请核对短码，不是自己发起的请求要拒绝。短码 10 分钟内有效，只能用一次。
+
+批准后助手得到一个空间凭证，权限和你在该空间的成员权限相同，30 天后失效。在「空间与项目 → Agent」可以随时撤销。助手不能批准其他助手，也不能邀请成员。
+
+## MCP 连接
+
 助手能读写草稿、回复评论、恢复旧版和发布作品。保存草稿只会改变编辑页。调用 `publish` 才会更新读者看到的内容。
 
-MCP 是助手调用工具、读取文件和接收变化通知的协议。客户端选择 **Streamable HTTP**，也就是通过一个网址发送请求和接收通知。
+MCP 是助手调用工具、读取文件和接收变化通知的协议。客户端选择 **Streamable HTTP** 类型。
 
 ## 选连接范围
 
 | 用途 | 服务地址 | 访问凭证 |
 | --- | --- | --- |
 | 操作一件作品 | `https://你的域名/mcp?room=作品编号` | 作品邀请凭证或该工作区的访问令牌 |
-| 创建作品或操作多个项目 | `https://你的域名/mcp` | 工作区访问令牌 |
+| 创建作品或操作多个项目 | `https://你的域名/mcp` | 在浏览器里批准，或填写工作区访问令牌 |
 
 作品编号是编辑链接中 `/room/` 后的那一段。邀请链接中 `#edit=` 后面的内容就是邀请凭证。把凭证填入客户端的密钥设置，客户端会发送 `Authorization: Bearer <凭证>`。网址、作品文件和对话都不要包含凭证。读者链接不授予编辑权限。
 
 工作区连接需要在作品工具参数中填写 `room`。单件作品连接会使用网址指定的编号。读者和评论者持有的邀请凭证保持原有权限。工作区令牌不能签发新的邀请。
 
+支持登录的客户端会打开批准页面，不用填写凭证。连接时，服务会告诉助手使用步骤和规则。助手调用 `guide` 可以按主题读取写法。
+
 ## 改文件并发布
 
 1. 调用 `read_file`，传入 `{"path":"index.html"}`。返回内容和版本号。
-2. 调用 `write_file`，例如 `{"path":"index.html","revision":3,"content":"<h1>城市散步</h1>"}`。版本号用上一步的结果。其他文件保持原样。
+2. 调用 `edit_file`，例如 `{"path":"index.html","revision":3,"edits":[{"old_text":"<h1>散步</h1>","new_text":"<h1>城市散步</h1>"}]}`。版本号用上一步的结果。`old_text` 必须只出现一次。其他内容保持原样。
 3. 用户确认发布后，调用 `publish`，例如 `{"revision":4}`。版本号用保存结果。返回值含读者链接。
 
 有人抢先保存时，写入和发布会失败。读取最新草稿并合并差异，核对结果后再提交。用旧内容套用最新版本号会覆盖别人的改动。
 
 | 操作 | 工具与参数 |
 | --- | --- |
-| 查找项目和作品 | `list_projects`、`list_rooms` |
-| 创建草稿 | `create_room` 接收 `draft`，可用 `project` 指定项目 |
+| 查写法和限制 | `guide`，`topic` 填主题 |
+| 查找项目和作品 | `list_projects`、`list_rooms`，后者可用 `query` 按名称筛选 |
+| 创建草稿 | `create_document` 和 `create_board` 创建文档、白板，`create_room` 创建网页。可用 `project` 指定项目 |
+| 新增或替换文件 | `write_file` 接收 `path`、`content` 和 `revision` |
 | 读写完整作品 | `read_room` 返回草稿、版本号和已发布内容。`write_room` 接收 `draft` 和 `revision`，替换全部文件 |
 | 修改文档或白板 | `read_composition` 返回可读内容和版本号。`patch_composition` 接收 `revision` 和 `changes`，只提交[指定段落或图形](NATIVE.md)，保留其他人的编辑连接 |
 | 删除草稿文件 | `remove_file` 接收 `path` 和 `revision` |
 | 查询或恢复版本 | `list_history` 列出版本，`read_version` 接收旧版号 `revision`。`restore_version` 接收旧版号 `from` 和当前版号 `revision`，生成新草稿，保留发布内容和数据 |
 | 撤下公开页面 | `unpublish` 接收当前版号 `revision` |
-| 读评论和提及 | `list_comments`、`list_mentions` 可填 `after`，取上次读到的评论编号之后的新消息。`list_mentions` 可填 `name` 按提及对象筛选 |
+| 等新评论 | `wait_comments` 最长等 50 秒，有新评论就返回 |
+| 读评论和提及 | 返回值里的 `place` 说明评论指向哪个段落、图形或屏幕位置。`list_comments` 可填 `open` 只看未解决的讨论。`list_comments`、`list_mentions` 可填 `after`，取上次读到的评论编号之后的新消息。`list_mentions` 可填 `name` 按提及对象筛选 |
 | 给版本命名 | `label_version` 传入 `revision`、`label` 和 `expected`。先读版本列表，把原名填到 `expected`，无名称时用空字符串。`label` 为空会移除名称，其他人的修改会触发冲突。 |
 | 评论和回复 | `add_comment` 接收 `text`，可用 `@名字` 提及成员。`anchor` 表示讨论位置，`parentId` 表示要回复的首条评论 |
 | 处理讨论 | `resolve_comment` 接收首条评论的 `id`。`resolved` 取 `true` 表示解决，取 `false` 表示重新打开 |
+
+参数有误时，工具返回出错的位置和可用的写法，助手可以改正后重试。
 
 `draft` 包含 `title`、`kind`、`files`。文件读写仅覆盖草稿列出的文件。独立上传的压缩包在草稿中只含描述文件。编辑文档和白板需要保留协作数据格式。
 

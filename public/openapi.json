@@ -1,0 +1,1792 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Inkflow 墨流",
+  "version": "1.0.0",
+  "summary": "新建、修改、评论和发布网页、文档与白板",
+  "description": "凭证用 startLogin 请用户在浏览器批准，或由用户在「空间与项目 → Agent」生成。每次修改都要带读取时的 revision，不是最新版会返回 409。说明见 /docs。",
+  "license": {
+   "name": "MIT",
+   "identifier": "MIT"
+  }
+ },
+ "servers": [
+  {
+   "url": "/"
+  }
+ ],
+ "externalDocs": {
+  "url": "/docs"
+ },
+ "security": [
+  {
+   "spaceToken": []
+  }
+ ],
+ "paths": {
+  "/api/agent-login": {
+   "post": {
+    "operationId": "startLogin",
+    "summary": "开始登录，返回给用户看的网址和短码",
+    "responses": {
+     "201": {
+      "description": "等待批准",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "device",
+          "code",
+          "url",
+          "seconds",
+          "interval"
+         ],
+         "properties": {
+          "device": {
+           "type": "string",
+           "description": "领取凭证用，不要展示"
+          },
+          "code": {
+           "type": "string"
+          },
+          "url": {
+           "type": "string"
+          },
+          "seconds": {
+           "type": "integer",
+           "minimum": 1
+          },
+          "interval": {
+           "type": "integer",
+           "minimum": 1
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "security": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+         "name": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "显示给用户的助手名称"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/agent-login/token": {
+   "post": {
+    "operationId": "collectToken",
+    "summary": "领取凭证。用户还没批准时返回 202",
+    "responses": {
+     "200": {
+      "description": "已批准，凭证只返回一次",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "token",
+          "seconds",
+          "workspace"
+         ],
+         "properties": {
+          "token": {
+           "type": "string"
+          },
+          "seconds": {
+           "type": "integer",
+           "minimum": 1
+          },
+          "workspace": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "202": {
+      "description": "还在等待批准"
+     },
+     "404": {
+      "description": "已拒绝、过期或已领取"
+     }
+    },
+    "security": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "device"
+        ],
+        "properties": {
+         "device": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/session": {
+   "get": {
+    "operationId": "getSession",
+    "summary": "读取当前身份、空间和项目",
+    "responses": {
+     "200": {
+      "description": "当前身份",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Session"
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    }
+   }
+  },
+  "/api/rooms": {
+   "get": {
+    "operationId": "listWorks",
+    "summary": "列出最近更新的作品，最多 250 件",
+    "responses": {
+     "200": {
+      "description": "作品列表",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "rooms"
+         ],
+         "properties": {
+          "rooms": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/WorkSummary"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "parameters": [
+     {
+      "name": "project",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "项目编号，省略时放进当前项目"
+     }
+    ]
+   },
+   "post": {
+    "operationId": "createWork",
+    "summary": "新建网页、React 或 Markdown 作品的草稿",
+    "responses": {
+     "201": {
+      "description": "已保存",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Created"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     }
+    },
+    "parameters": [
+     {
+      "name": "project",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "项目编号，省略时放进当前项目"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Project"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/compose": {
+   "post": {
+    "operationId": "createComposition",
+    "summary": "新建文档或白板的草稿",
+    "responses": {
+     "201": {
+      "description": "已保存",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Created"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     }
+    },
+    "parameters": [
+     {
+      "name": "project",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "项目编号，省略时放进当前项目"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "oneOf": [
+         {
+          "$ref": "#/components/schemas/Document"
+         },
+         {
+          "$ref": "#/components/schemas/Board"
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/bundles": {
+   "post": {
+    "operationId": "uploadBundle",
+    "summary": "用构建好的 ZIP 新建作品",
+    "responses": {
+     "201": {
+      "description": "已保存",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Created"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     }
+    },
+    "parameters": [
+     {
+      "name": "title",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 120
+      }
+     },
+     {
+      "name": "project",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "项目编号，省略时放进当前项目"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/zip": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/rooms/{id}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    }
+   ],
+   "get": {
+    "operationId": "readDraft",
+    "summary": "读取草稿文件、版本号和公开内容",
+    "responses": {
+     "200": {
+      "description": "草稿",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "draft",
+          "revision",
+          "published"
+         ],
+         "properties": {
+          "draft": {
+           "$ref": "#/components/schemas/Project"
+          },
+          "revision": {
+           "type": "integer",
+           "minimum": 1
+          },
+          "published": {
+           "oneOf": [
+            {
+             "$ref": "#/components/schemas/Project"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    }
+   },
+   "put": {
+    "operationId": "saveDraft",
+    "summary": "替换整个草稿",
+    "responses": {
+     "200": {
+      "description": "新版本号",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "revision"
+         ],
+         "properties": {
+          "revision": {
+           "type": "integer",
+           "minimum": 1
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "revision",
+         "draft"
+        ],
+        "properties": {
+         "revision": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "draft": {
+          "$ref": "#/components/schemas/Project"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/rooms/{id}/composition": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    }
+   ],
+   "get": {
+    "operationId": "readComposition",
+    "summary": "读取文档段落或白板图形",
+    "responses": {
+     "200": {
+      "description": "内容和版本号",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "revision",
+          "composition"
+         ],
+         "properties": {
+          "revision": {
+           "type": "integer",
+           "minimum": 1
+          },
+          "composition": {
+           "oneOf": [
+            {
+             "$ref": "#/components/schemas/Document"
+            },
+            {
+             "$ref": "#/components/schemas/Board"
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    }
+   },
+   "patch": {
+    "operationId": "patchComposition",
+    "summary": "修改几个段落或图形，不打断其他编辑者",
+    "responses": {
+     "200": {
+      "description": "新版本号",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "revision"
+         ],
+         "properties": {
+          "revision": {
+           "type": "integer",
+           "minimum": 1
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "revision",
+         "changes"
+        ],
+        "properties": {
+         "revision": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+           "$ref": "#/components/schemas/Change"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "operationId": "replaceComposition",
+    "summary": "替换整篇文档或整张白板",
+    "responses": {
+     "200": {
+      "description": "新版本号",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "revision"
+         ],
+         "properties": {
+          "revision": {
+           "type": "integer",
+           "minimum": 1
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "revision",
+         "composition"
+        ],
+        "properties": {
+         "revision": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "composition": {
+          "oneOf": [
+           {
+            "$ref": "#/components/schemas/Document"
+           },
+           {
+            "$ref": "#/components/schemas/Board"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/rooms/{id}/bundle": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    }
+   ],
+   "put": {
+    "operationId": "updateBundle",
+    "summary": "上传新的 ZIP 更新草稿",
+    "responses": {
+     "200": {
+      "description": "新版本号",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "revision"
+         ],
+         "properties": {
+          "revision": {
+           "type": "integer",
+           "minimum": 1
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     }
+    },
+    "parameters": [
+     {
+      "name": "title",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "revision",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 1
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/zip": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/rooms/{id}/comments": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    }
+   ],
+   "get": {
+    "operationId": "listComments",
+    "summary": "读取评论和回复",
+    "responses": {
+     "200": {
+      "description": "按时间排列",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Comment"
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    }
+   },
+   "post": {
+    "operationId": "addComment",
+    "summary": "发表评论或回复",
+    "responses": {
+     "200": {
+      "description": "已保存",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Comment"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "text"
+        ],
+        "properties": {
+         "text": {
+          "type": "string",
+          "maxLength": 2000
+         },
+         "parentId": {
+          "type": "string",
+          "description": "要回复的首条评论编号"
+         },
+         "author": {
+          "type": "string",
+          "maxLength": 60
+         },
+         "anchor": {
+          "type": "string",
+          "description": "沿用读取评论时得到的位置"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/rooms/{id}/comments/{comment}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    },
+    {
+     "name": "comment",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "patch": {
+    "operationId": "resolveComment",
+    "summary": "解决或重新打开讨论",
+    "responses": {
+     "200": {
+      "description": "已保存",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Comment"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "resolved"
+        ],
+        "properties": {
+         "resolved": {
+          "type": "boolean"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/rooms/{id}/history": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    }
+   ],
+   "get": {
+    "operationId": "listVersions",
+    "summary": "读取版本记录",
+    "responses": {
+     "200": {
+      "description": "版本列表",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Version"
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    }
+   }
+  },
+  "/api/rooms/{id}/history/{version}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    },
+    {
+     "name": "version",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "integer",
+      "minimum": 1
+     }
+    }
+   ],
+   "get": {
+    "operationId": "readVersion",
+    "summary": "读取一个版本的文件",
+    "responses": {
+     "200": {
+      "description": "当时的文件",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Project"
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    }
+   }
+  },
+  "/api/rooms/{id}/restore": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    }
+   ],
+   "post": {
+    "operationId": "restoreVersion",
+    "summary": "把旧版存成新草稿，公开内容不变",
+    "responses": {
+     "200": {
+      "description": "新草稿",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "revision",
+         "from"
+        ],
+        "properties": {
+         "revision": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "from": {
+          "type": "integer",
+          "minimum": 1
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/rooms/{id}/publish": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    }
+   ],
+   "post": {
+    "operationId": "publish",
+    "summary": "公开指定版本。只在用户明确要求时调用",
+    "responses": {
+     "200": {
+      "description": "已公开",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "revision"
+         ],
+         "properties": {
+          "revision": {
+           "type": "integer",
+           "minimum": 1
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "revision"
+        ],
+        "properties": {
+         "revision": {
+          "type": "integer",
+          "minimum": 1
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/rooms/{id}/unpublish": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    }
+   ],
+   "post": {
+    "operationId": "unpublish",
+    "summary": "撤下公开内容",
+    "responses": {
+     "200": {
+      "description": "已撤下",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "revision"
+         ],
+         "properties": {
+          "revision": {
+           "type": "integer",
+           "minimum": 1
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "revision"
+        ],
+        "properties": {
+         "revision": {
+          "type": "integer",
+          "minimum": 1
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/p/{id}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    }
+   ],
+   "get": {
+    "operationId": "readPublished",
+    "summary": "读取公开作品",
+    "responses": {
+     "200": {
+      "description": "公开的文件",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Project"
+        }
+       }
+      }
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    },
+    "security": []
+   }
+  },
+  "/p/{id}.md": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    }
+   ],
+   "get": {
+    "operationId": "readPublishedText",
+    "summary": "以 Markdown 读取公开作品的文字",
+    "responses": {
+     "200": {
+      "description": "文字内容",
+      "content": {
+       "text/markdown": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    },
+    "security": []
+   }
+  },
+  "/api/sdk": {
+   "get": {
+    "operationId": "getCapabilities",
+    "summary": "读取站点支持的功能和容量",
+    "responses": {
+     "200": {
+      "description": "功能和容量",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "spaceToken": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "ink_ 开头的空间凭证，30 天内有效"
+   }
+  },
+  "schemas": {
+   "Project": {
+    "type": "object",
+    "required": [
+     "title",
+     "kind",
+     "files"
+    ],
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "html",
+       "markdown",
+       "react",
+       "document",
+       "board",
+       "bundle"
+      ]
+     },
+     "files": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "文件名到文字内容。入口是 index.html、index.md 或 main.tsx。最多 32 个文件，合计 96 KiB"
+     }
+    }
+   },
+   "Document": {
+    "type": "object",
+    "required": [
+     "title",
+     "kind",
+     "blocks"
+    ],
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "kind": {
+      "const": "document"
+     },
+     "theme": {
+      "type": "string",
+      "enum": [
+       "ink",
+       "paper",
+       "pine",
+       "night"
+      ]
+     },
+     "blocks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "type"
+       ],
+       "properties": {
+        "type": {
+         "type": "string",
+         "enum": [
+          "heading",
+          "paragraph",
+          "bullet",
+          "number",
+          "task",
+          "quote",
+          "code",
+          "table",
+          "callout",
+          "embed",
+          "divider"
+         ]
+        }
+       }
+      },
+      "description": "字段见 /docs/document"
+     }
+    }
+   },
+   "Board": {
+    "type": "object",
+    "required": [
+     "title",
+     "kind",
+     "shapes"
+    ],
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "kind": {
+      "const": "board"
+     },
+     "shapes": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "type"
+       ],
+       "properties": {
+        "type": {
+         "type": "string",
+         "enum": [
+          "note",
+          "text",
+          "rect",
+          "ellipse",
+          "diamond",
+          "triangle",
+          "hexagon",
+          "star",
+          "cloud",
+          "frame",
+          "icon",
+          "arrow",
+          "line",
+          "pen"
+         ]
+        },
+        "id": {
+         "type": "string"
+        },
+        "x": {
+         "type": "number"
+        },
+        "y": {
+         "type": "number"
+        },
+        "w": {
+         "type": "number"
+        },
+        "h": {
+         "type": "number"
+        },
+        "text": {
+         "type": "string"
+        },
+        "color": {
+         "type": "string"
+        },
+        "from": {
+         "type": "string"
+        },
+        "to": {
+         "type": "string"
+        }
+       }
+      },
+      "description": "字段见 /docs/board"
+     }
+    }
+   },
+   "Change": {
+    "type": "object",
+    "required": [
+     "op"
+    ],
+    "properties": {
+     "op": {
+      "type": "string",
+      "enum": [
+       "splice",
+       "add",
+       "update",
+       "remove"
+      ],
+      "description": "文档用 splice，白板用 add、update、remove"
+     },
+     "index": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "deleteCount": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "blocks": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     },
+     "id": {
+      "type": "string"
+     },
+     "shape": {
+      "type": "object"
+     },
+     "changes": {
+      "type": "object"
+     }
+    }
+   },
+   "Created": {
+    "type": "object",
+    "required": [
+     "id",
+     "revision"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "草稿网址是 /room/ 加上编号"
+     },
+     "key": {
+      "type": "string",
+      "description": "空间作品为空文字"
+     },
+     "revision": {
+      "type": "integer",
+      "minimum": 1
+     }
+    }
+   },
+   "WorkSummary": {
+    "type": "object",
+    "required": [
+     "id",
+     "title",
+     "kind",
+     "revision"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "html",
+       "markdown",
+       "react",
+       "document",
+       "board",
+       "bundle"
+      ]
+     },
+     "revision": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "publishedRevision": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "Comment": {
+    "type": "object",
+    "required": [
+     "id",
+     "author",
+     "text",
+     "resolved"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "author": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     },
+     "anchor": {
+      "type": "string"
+     },
+     "parentId": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "resolved": {
+      "type": "boolean"
+     },
+     "mentions": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "revision": {
+      "type": "integer",
+      "minimum": 1
+     }
+    }
+   },
+   "Version": {
+    "type": "object",
+    "required": [
+     "revision",
+     "title",
+     "createdAt"
+    ],
+    "properties": {
+     "revision": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "label": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "actor": {
+      "type": "string"
+     },
+     "published": {
+      "type": "boolean"
+     },
+     "restoredFrom": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    }
+   },
+   "Session": {
+    "type": "object",
+    "required": [
+     "user",
+     "workspaces"
+    ],
+    "properties": {
+     "user": {
+      "type": "object",
+      "required": [
+       "id",
+       "name"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       }
+      }
+     },
+     "activeProject": {
+      "type": "string"
+     },
+     "workspaces": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     }
+    }
+   },
+   "Error": {
+    "type": "object",
+    "required": [
+     "error"
+    ],
+    "properties": {
+     "error": {
+      "type": "string",
+      "enum": [
+       "invalid_command",
+       "forbidden",
+       "not_found",
+       "conflict",
+       "limit_exceeded",
+       "unsupported_content",
+       "unavailable"
+      ]
+     },
+     "message": {
+      "type": "string",
+      "description": "哪里需要修改"
+     },
+     "revision": {
+      "type": "integer",
+      "description": "冲突时的最新版本号"
+     }
+    }
+   }
+  },
+  "responses": {
+   "Invalid": {
+    "description": "内容有误，message 说明位置和写法",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   },
+   "Forbidden": {
+    "description": "没有登录，或没有这项权限",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   },
+   "NotFound": {
+    "description": "找不到",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   },
+   "Conflict": {
+    "description": "有人先保存了新版本。重新读取并合并后再提交",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   },
+   "TooLarge": {
+    "description": "超出容量",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   }
+  }
+ }
+}

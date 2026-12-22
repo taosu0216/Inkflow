@@ -19,8 +19,10 @@ function roomPath(id: string, published = false) {
   return (published ? '/api/p/' : '/api/rooms/') + id + '/bundle'
 }
 
-function check(response:Response) {
+async function check(response:Response) {
   if (response.ok) return response
+  const detail = await response.json().catch(() => ({})) as { message?: string }
+  if (typeof detail.message === 'string') throw new RequestError(response.status, detail.message)
   const { status } = response
   throw new RequestError(status,
     status === 401 || status === 403 ? '没有访问权限，请检查登录状态或邀请链接。'
@@ -38,7 +40,7 @@ export async function uploadBundle(client: InkflowClient, data: Uint8Array, targ
   url.searchParams.set('title', title)
   if (updating) url.searchParams.set('revision', String(target.revision))
   else if (target.project) url.searchParams.set('project', target.project)
-  const response = check(await client.transferBundle(url.href, updating ? target.room.key : target.grant,data))
+  const response = await check(await client.transferBundle(url.href, updating ? target.room.key : target.grant,data))
   const saved=await response.json() as {id:string;revision:number;key?:string}
   return {...saved,key:saved.key||(updating?target.room.key:'')}
 }
@@ -49,6 +51,6 @@ export async function downloadBundle(client: InkflowClient, version: string,
   const url = new URL(roomPath(published ? target.publishedId : target.room.id, published), client.origin)
   url.searchParams.set('version', version)
   if (!published && target.source) url.searchParams.set('source', '1')
-  const response = check(await client.transferBundle(url.href,published?undefined:target.room.key))
+  const response = await check(await client.transferBundle(url.href,published?undefined:target.room.key))
   return new Uint8Array(await response.arrayBuffer())
 }

@@ -1,3 +1,4 @@
+import { commentPlace } from '../native'
 import type { RoomComment } from '../room/types'
 import { Api, Failure, filePath, invalid } from './api'
 
@@ -52,6 +53,13 @@ export async function comments(api: Api, room: string, mention?: string, after?:
   if (after !== undefined && cursor < 0) invalid('请提供上次读取的评论编号。')
   return all.slice(cursor + 1).filter(comment =>
     mention === undefined || (mention ? comment.mentions.includes(mention) : comment.mentions.length > 0))
+}
+
+/** Add a readable place beside each opaque anchor. */
+export async function located(api: Api, room: string, items: RoomComment[]) {
+  if (!items.some(item => item.anchor)) return items
+  const { draft } = await api.snapshot(room)
+  return items.map(item => item.anchor ? { ...item, place: commentPlace(draft, item.anchor) } : item)
 }
 
 export async function readResource(api: Api, address: unknown) {

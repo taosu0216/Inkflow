@@ -117,3 +117,29 @@ INKFLOW_ENGINE=webkit npx playwright test --workers=2
 ```
 
 公网复验不能代替检查真实作品。再用两个独立浏览器打开同一件作品，分别操作草稿和公开版。检查未登录访问、成员身份、断线重连、撤销授权和更新后原链接的行为。查看[验收记录](ACCEPTANCE.md)了解已覆盖的场景。
+
+## 发布命令行工具
+
+命令行工具在 `packages/cli`，安装包放在 GitHub 的版本发布页。说明里的安装网址固定指向最新一次发布，附件名必须是 `inkflow.tgz`。
+
+先改 `packages/cli/package.json` 里的 `version`，提交并推送，再执行：
+
+```sh
+npm pack ./packages/cli --pack-destination /tmp
+mv /tmp/taosu0216-inkflow-*.tgz /tmp/inkflow.tgz
+gh release create cli-v1.0.0 /tmp/inkflow.tgz --title "命令行工具 1.0.0"
+```
+
+`server.json` 用于登记到 MCP 官方目录，名称 `page.inkflow/inkflow` 需要用域名验证所有权。
+
+## 助手能否读懂站点
+
+站点按 [AgentReady 2.0.1](https://agentready.org) 设计，`tests/agent-ready.test.ts` 按标准编号检查。部署后用下面的命令核对正文、状态码和入口。
+
+```sh
+curl -A Claude-User/1.0 https://inkflow.page/
+curl -I https://inkflow.page/p/不存在
+curl https://inkflow.page/.well-known/ai-catalog.json
+```
+
+域名的防火墙和机器人拦截规则在 Cloudflare 后台，不在仓库里。启用 AI 爬虫拦截会让助手读不到站点。

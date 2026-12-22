@@ -2,8 +2,9 @@ export const json = (value: unknown, status = 200, headers?: HeadersInit) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'no-store', ...headers } })
 export const forbidden = () => json({ error: 'forbidden' }, 403)
 export const missing = () => json({ error: 'not_found' }, 404)
-export const invalid = () => json({ error: 'invalid_command' }, 400)
-export const conflict = () => json({ error: 'conflict' }, 409)
+/** Say what to change. Pass only text written for authors, never an unexpected exception. */
+export const invalid = (message?: string) => json({ error: 'invalid_command', message }, 400)
+export const conflict = (revision?: number) => json({ error: 'conflict', revision }, 409)
 export const tooLarge = () => json({ error: 'limit_exceeded' }, 413)
 export const unavailable = () => json({ error: 'unavailable' }, 503)
 export const identifier = (value: unknown): value is string =>

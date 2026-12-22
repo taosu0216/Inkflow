@@ -2,12 +2,14 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {capabilities,type Project} from '../src/domain'
 import { Surface } from './shell/Surface'
+import { ReaderTools, WorkTools } from './WorkspaceTools'
 import { loadPublished, messageFor, useSession } from './session'
 import '@fontsource-variable/hanken-grotesk/wght.css'
 import './style.css'
 
 const Studio = lazy(() => import('./Studio'))
 const Join = lazy(() => import('./Join'))
+const AgentApproval = lazy(() => import('./WorkspaceApproval'))
 const ReaderConnections = lazy(() => import('./ConnectionReader'))
 const CopyPublished = lazy(() => import('./shell/NewWork').then(m => ({ default: m.CopyPublished })))
 
@@ -35,6 +37,7 @@ function Published({ id }: { id: string }) {
   }, [id])
   return project ? (
     <main style={{ height: '100dvh' }}>
+      <ReaderTools id={id} />
       <Surface project={project} publishedId={id} readOnly
         actions={<button type="button" className="ink-collaborate" onClick={() => copy(true)}>复制并编辑</button>} />
       {copying && <Suspense fallback={<div role="status">正在打开…</div>}>
@@ -58,6 +61,7 @@ function Editor({ id }: { id?: string }) {
     <Status error={workspace.error} />
   ) : (
     <Suspense fallback={<Status />}>
+      {workspace.room && workspace.revision > 0 && <WorkTools room={workspace.room} access={workspace.access} />}
       <Studio {...workspace} />
     </Suspense>
   )
@@ -70,11 +74,13 @@ window.addEventListener('hashchange', event => {
   const before = new URLSearchParams(new URL(event.oldURL).hash.slice(1))
   const after = new URLSearchParams(new URL(event.newURL).hash.slice(1))
   if ((location.pathname.startsWith('/room/') && before.get('edit') !== after.get('edit')) ||
-      (location.pathname === '/' && (after.has('join') || after.has('transfer')))) location.reload()
+      (location.pathname === '/' && (after.has('join') || after.has('transfer') || after.has('agent')))) location.reload()
 })
 
 createRoot(document.getElementById('root')!).render(
-  location.pathname === '/' && /^#(join|transfer)=/.test(location.hash) ? (
+  location.pathname === '/' && location.hash.startsWith('#agent=') ? (
+    <Suspense fallback={<Status />}><AgentApproval /></Suspense>
+  ) : location.pathname === '/' && /^#(join|transfer)=/.test(location.hash) ? (
     <Suspense fallback={<Status />}><Join /></Suspense>
   ) : location.pathname === '/' ? (
     <Editor />

@@ -32,6 +32,9 @@
 .ink-join section { border-radius: 22px; padding: 30px; box-shadow: 0 16px 55px #1a1b1e12; width: min(100%,370px); background: var(--if-paper) }
 .ink-join .ink-space h1 { margin: 0; font-size: 23px }
 .ink-join a { text-align: center }
+.ink-approval { display: grid; gap: 6px; padding: 16px; text-align: center; background: var(--if-wash); border-radius: 12px; overflow-wrap: anywhere }
+.ink-approval output { font: 600 25px/1.3 ui-monospace, monospace; letter-spacing: .08em; user-select: all }
+.ink-copy pre { margin: 0; padding: 0; font: 12px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all }
 .ink-connection-form, .ink-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0 }
 .ink-connection-form label { display: grid; gap: 5px; font-size: 13px }
 .ink-connection-form .ink-line:first-child { justify-content: space-between }

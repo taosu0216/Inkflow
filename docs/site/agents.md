@@ -1,0 +1,86 @@
+# 连接 AI 助手
+
+助手能新建和修改作品，读评论并回复，给草稿截图，在你要求时发布。
+
+| 助手的条件 | 用什么 |
+| --- | --- |
+| 能执行命令，例如 Claude Code、Codex、Gemini CLI | 命令行工具，或安装技能 |
+| 支持 MCP，例如 Claude、Cursor | MCP 连接 |
+| 你在写自己的程序 | HTTP 接口或 JavaScript SDK |
+
+## 命令行工具
+
+需要 Node.js 22 或更高版本。
+
+```sh
+npm install -g https://github.com/taosu0216/Inkflow/releases/latest/download/inkflow.tgz
+inkflow login
+inkflow push plan.md
+```
+
+安装包放在 [GitHub](https://github.com/taosu0216/Inkflow/releases)，重新执行第一条命令就会更新到最新版。不能全局安装时，下载 [单文件版本](/inkflow.mjs)，用 `node inkflow.mjs` 代替 `inkflow`。
+
+| 命令 | 用途 |
+| --- | --- |
+| `inkflow login` | 给出网址和短码，你在浏览器里批准 |
+| `inkflow guide document` | 读写法说明 |
+| `inkflow push 路径` | 保存草稿并返回网址，同一路径再次执行会更新同一件作品 |
+| `inkflow shot 作品 out.png` | 用本机 Chrome 给草稿截图 |
+| `inkflow comments 作品 --open` | 读未解决的评论 |
+| `inkflow reply 作品 编号 文字` | 回复评论 |
+| `inkflow publish 作品 --revision 版本` | 公开指定版本 |
+| `inkflow help` | 全部命令 |
+
+## 技能
+
+技能是助手在合适时自动读取的说明文件。装好后直接说「用墨流做一份方案」就行。
+
+```sh
+npx skills add taosu0216/Inkflow --skill inkflow
+```
+
+## MCP
+
+地址是 `https://inkflow.page/mcp`，类型是 Streamable HTTP。支持登录的客户端会打开浏览器请你批准。
+
+Claude Code：
+
+```sh
+claude mcp add --transport http inkflow https://inkflow.page/mcp
+```
+
+执行后在 Claude Code 里输入 `/mcp`，选择 inkflow 登录。
+
+Codex：
+
+```sh
+codex mcp add inkflow --url https://inkflow.page/mcp
+codex mcp login inkflow
+```
+
+Cursor，加进 `~/.cursor/mcp.json`：
+
+```json
+{"mcpServers": {"inkflow": {"url": "https://inkflow.page/mcp"}}}
+```
+
+## HTTP 接口
+
+接口描述在 [/openapi.json](/openapi.json)。凭证在「空间与项目 → Agent」里生成，放进请求头。
+
+```sh
+curl https://inkflow.page/api/compose \
+  -H "Authorization: Bearer $INKFLOW_CREATE_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"清单","kind":"document","blocks":[{"type":"task","text":"检查设备"}]}'
+```
+
+返回作品编号 `id`，草稿网址是 `https://inkflow.page/room/` 加上编号。[SDK 用法](/docs/sdk)
+
+## 权限和撤销
+
+批准后，助手得到你选中的那个空间的凭证，权限和你在该空间的权限相同，30 天后失效。它不能邀请成员，也不能批准其他助手。在「空间与项目 → Agent」可以随时撤销。
+
+## 读取公开作品
+
+公开作品的网页里直接带有文字内容，不用运行脚本。网址后面加 `.md` 得到 Markdown。交互网页里由脚本画出来的内容读不到。

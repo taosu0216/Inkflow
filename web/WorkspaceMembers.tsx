@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Role } from '../src/platform'
+import AgentSetup from './WorkspaceAgents'
 import {roleName,workspaceApi as api,type WorkspaceInfo,type Space,type RunTask} from './workspace-api'
 
 type Props={info:WorkspaceInfo;space:Space;run:RunTask;agents:boolean;busy:boolean;refresh:()=>Promise<WorkspaceInfo>;roomId?:string}
@@ -20,33 +21,6 @@ export function CopyValue({label,value}:{label:string;value:string}){
       }}>{copied?'已复制':'复制'}</button>
     </div>
   </div>
-}
-
-function AgentInstructions({project,roomId}:{project:string;roomId?:string}) {
-  const [status,report]=useState<'copied'|'manual'>()
-  const origin=location.origin
-  const mcp=origin+'/mcp'+(roomId?'?room='+roomId:'')
-  const note=[
-    '请阅读 '+origin+'/llms.txt，用该站点提供的工具完成任务。',
-    'INKFLOW_ORIGIN='+origin,
-    'INKFLOW_PROJECT='+project,
-    roomId?'请先读取现有作品 '+roomId+' 的最新草稿和评论。修改同一件作品，保留其他人的改动。':'新建作品请使用上面的项目。',
-    'MCP 地址 '+mcp,
-    '访问凭证由环境变量 INKFLOW_CREATE_KEY 提供。不要输出凭证或放进作品、源码和日志。',
-    '请用独立浏览器检查草稿和手机布局。只有我明确要求时才发布。',
-  ].join('\n')
-  return <>
-    <div className="ink-copy">
-      <p>说明含{roomId?'当前作品、':''}项目和站点地址，不含访问凭证。请把凭证存入助手的环境变量 <code>INKFLOW_CREATE_KEY</code>。</p>
-      <button onClick={async()=>{
-        try {await navigator.clipboard.writeText(note);report('copied')}
-        catch {report('manual')}
-      }}>{status==='copied'?'说明已复制':'复制给 Agent 的说明'}</button>
-      {status==='manual'&&<textarea aria-label="给 Agent 的说明" value={note} readOnly onFocus={e=>e.target.select()}/>}
-    </div>
-    <p><a href="/llms.txt" target="_blank" rel="noreferrer">阅读创作说明 ↗</a></p>
-    <p>MCP 连接地址 <code>{mcp}</code></p>
-  </>
 }
 
 export default function WorkspaceMembers({info,space,run,busy,agents,refresh,roomId}:Props){
@@ -73,7 +47,8 @@ export default function WorkspaceMembers({info,space,run,busy,agents,refresh,roo
     run(async()=>{await api(path,'DELETE');setShare(undefined);setConfirm('');await load()})
   }
   return <>
-    {agents?<><p>授权 Agent 访问此空间的项目。它使用你的成员权限，凭证有效期 30 天。</p>
+    {agents?<><AgentSetup project={info.activeProject} roomId={roomId}/>
+      <p>助手不能打开浏览器登录时，生成凭证填进它的密钥设置。凭证使用你的成员权限，30 天内有效。</p>
       <div className="ink-line">
         <input value={name} maxLength={40} aria-label="Agent 名称" placeholder="Agent 名称" onChange={e=>setName(e.target.value)}/>
         <button disabled={busy} className="ink-accent" onClick={()=>run(async()=>{
@@ -115,7 +90,6 @@ export default function WorkspaceMembers({info,space,run,busy,agents,refresh,roo
       </>}
     </>}
     {share&&<CopyValue key={share.value} {...share}/>}
-    {agents&&<AgentInstructions key={roomId} project={info.activeProject} roomId={roomId}/>}
     {grants.length>0&&<div className="ink-list">{grants.map(item=><div className="ink-line" key={item.id}>
       <span>{item.label||(item.role&&roleName[item.role])}<small>{new Date(item.expires*1000).toLocaleString()} 失效</small></span>
       <button disabled={busy} onClick={()=>remove(endpoint+'/'+item.id,item.id)}>{confirm===item.id?'确认撤销':'撤销'}</button>
