@@ -217,7 +217,7 @@ export function useGrid(editor: Editor, pos: () => number | undefined, grid: Gri
 /* ---- who else is here ---- */
 
 export type Peer = { name: string; color: string }
-const awarenessOf = (editor: Editor): Awareness | undefined =>
+export const awarenessOf = (editor: Editor): Awareness | undefined =>
   editor.extensionManager.extensions.find(extension => extension.name === 'collaborationCaret')?.options.provider?.awareness
 
 /** Where the others are typing, by place. Says where this person is too. */

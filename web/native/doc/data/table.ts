@@ -1,9 +1,10 @@
 import { Extension, type Editor } from '@tiptap/core'
-import type { Node } from '@tiptap/pm/model'
+import type { Node, NodeType } from '@tiptap/pm/model'
 import { Plugin, TextSelection, type EditorState } from '@tiptap/pm/state'
-import { CellSelection, TableMap, addRowAfter, deleteRow, deleteTable, isInTable, selectedRect } from '@tiptap/pm/tables'
+import { CellSelection, TableMap, addRowAfter, deleteRow, deleteTable, fixTablesKey, isInTable, selectedRect } from '@tiptap/pm/tables'
 import { action } from '../action'
 import { parseTable } from '../forms/model'
+import { awarenessOf } from './cells'
 
 /** The cell the caret is in, when it is in an ordinary paragraph there. Lists and quotes keep their own keys. */
 function cellAt(state: EditorState) {
@@ -38,6 +39,50 @@ const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '
 /** Copied cells that arrive as plain text are handed on as a table, which the editor knows how to lay over cells. */
 const asTable = (lines: string[][]) => '<table>' + lines.map(line => '<tr>' + Array.from({ length: Math.max(...lines.map(other => other.length)) },
   (_, column) => '<td><p>' + escape(line[column]?.trim() ?? '') + '</p></td>').join('') + '</tr>').join('') + '</table>'
+
+/** Rows with fewer cells than their table is wide, and whether anything else is wrong with a table. */
+function uneven(doc: Node) {
+  const rows: { end: number; missing: number; cell: NodeType }[] = []
+  let other = false
+  doc.descendants((table, pos) => {
+    if (table.type.spec.tableRole !== 'table') return
+    for (const problem of TableMap.get(table).problems ?? []) {
+      if (problem.type !== 'missing') { other = true; continue }
+      let end = pos + 1
+      for (let row = 0; row <= problem.row; row++) end += table.child(row).nodeSize
+      rows.push({ end: end - 1, missing: problem.n, cell: table.child(problem.row).lastChild?.type ?? doc.type.schema.nodes.tableCell })
+    }
+  })
+  return { rows, other }
+}
+
+/** Two people may add a row and a column at the same moment, which leaves a row short. The table's own repair would
+ * run for both of them and push words into other columns. Cells are added at the ends of short rows instead, by the
+ * first person who can edit. The others only step in if it is still not done. */
+function evenRows(editor: Editor) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return new Plugin({
+    filterTransaction: (tr, state) => !tr.getMeta(fixTablesKey) || uneven(state.doc).other,
+    view: view => {
+      const awareness = awarenessOf(editor)
+      const repair = () => {
+        timer = undefined
+        const tr = view.state.tr.setMeta('addToHistory', false)
+        for (const row of uneven(view.state.doc).rows.reverse()) tr.insert(row.end, Array.from({ length: row.missing }, () => row.cell.createAndFill()!))
+        if (view.editable && tr.docChanged) view.dispatch(tr)
+      }
+      return {
+        update: () => {
+          if (awareness && awareness.getLocalState()?.editing !== view.editable) awareness.setLocalStateField('editing', view.editable)
+          if (timer !== undefined || !view.editable || !uneven(view.state.doc).rows.length) return
+          const ahead = awareness ? [...awareness.getStates()].filter(([id, state]) => id < awareness.clientID && state.editing).length : 0
+          timer = setTimeout(repair, 100 + ahead * 1200)
+        },
+        destroy: () => clearTimeout(timer),
+      }
+    },
+  })
+}
 
 export const TableKeys = Extension.create({
   name: 'tableKeys',
@@ -80,7 +125,7 @@ export const TableKeys = Extension.create({
   },
   addProseMirrorPlugins() {
     const { editor } = this
-    return [new Plugin({ props: { handlePaste: (view, event) => {
+    return [evenRows(editor), new Plugin({ props: { handlePaste: (view, event) => {
       const data = event.clipboardData, text = data?.getData('text/plain') ?? ''
       if (!view.editable || data?.getData('text/html') || !text.includes('\t') || view.state.selection.$from.parent.type.spec.code) return false
       const lines = parseTable(text)
