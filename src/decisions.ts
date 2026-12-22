@@ -21,8 +21,8 @@ export function decisionProblem(blocks: unknown, target: string, kind: string, v
   if (kind === 'answer') return choices(blocks).has(target) ? undefined : '文档里没有这道选择题。'
   const [id, row, column] = target.split('/'), block = blockOf(blocks, id)
   if (kind === 'pick') {
-    if (block?.type !== 'gallery') return '文档里没有这个方案组。'
-    return value === null || block.options.some(option => option.id === value) ? undefined : '这个方案组里没有这个方案。'
+    if (block?.type !== 'gallery') return '文档里没有这个方案对比。'
+    return value === null || block.options.some(option => option.id === value) ? undefined : '这个方案对比里没有这个方案。'
   }
   if (kind === 'verdict') return block?.type === 'check' ? undefined : '文档里没有这个验收项。'
   const field = block?.type === 'records' && block.rows.some(item => item.id === row) ? block.columns.find(item => item.id === column) : undefined

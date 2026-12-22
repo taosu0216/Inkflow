@@ -1,7 +1,8 @@
 import * as Y from 'yjs'
 import { ContentError } from './errors.ts'
 import { parseProject, validateProject, type Project } from './domain.ts'
-import { assetsIn, isDay, isReviewType, readReviewBlock, reviewTypes, uniqueReviewIds } from './review.ts'
+import { voteLimits } from './votes.ts'
+import { assetsIn, isDay, isReference, isReviewType, readReviewBlock, reviewTypes, uniqueReviewIds } from './review.ts'
 
 export { isDay }
 
@@ -185,7 +186,7 @@ function element(name: string, children: Inline[] = [], attrs: Record<string, st
 
 /** The format version that first had each kind of node. Released pages are version 1 and need no entry.
  * An editor deletes a node it does not know, for everyone, so the room turns that page away instead. */
-export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, ...Object.fromEntries(reviewTypes.map(name => [name, 2])) }
+export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, ...Object.fromEntries(reviewTypes.map(name => [name, 2])) }
 export const documentFormat = Math.max(1, ...Object.values(nodeFormats))
 
 const elements = (doc: Y.Doc) => doc.getXmlFragment('default').createTreeWalker(node => node instanceof Y.XmlElement) as Iterable<Y.XmlElement>
@@ -202,6 +203,7 @@ export function decisionBlocks(project: Project): unknown[] {
   if (project.kind !== 'document') return []
   return Array.from(elements(openNative(project))).flatMap((node): unknown[] => {
     const type = node.nodeName
+    if (type === 'poll') return readBlocks([node])
     if (type === 'choice') return [{ choice: { id: node.getAttribute('id'), options: String(node.getAttribute('options') ?? '').split('\n') } }]
     if (!isReviewType(type)) return []
     try { return [readReviewBlock({ type, ...JSON.parse(String(node.getAttribute('data'))) })] } catch { return [] }
@@ -409,6 +411,31 @@ function listItem(block: Fields, type: ListKind, depth: number) {
   return element('taskItem', children, { checked: block.checked ?? false })
 }
 
+/** A question with options under it. Each option is ordinary text that people write together, with pictures if they help. */
+function poll(block: Fields, depth: number) {
+  only(block, 'type', 'id', 'question', 'options', 'multiple', 'closed')
+  for (const name of ['multiple', 'closed']) check(block[name] === undefined || typeof block[name] === 'boolean', name + ' 请填写 true 或 false。')
+  const options = list(block.options)
+  check(options.length > 0 && options.length <= voteLimits.options, '投票需要 1 至 ' + voteLimits.options + ' 个选项。')
+  const id = (value: unknown, field: string) => {
+    if (value === undefined) return crypto.randomUUID().slice(0, 8)
+    check(isReference(value), field + ' 用 1 至 40 个字母、数字、横线或下划线。')
+    return value as string
+  }
+  const seen = new Set<string>()
+  const nodes = options.map((value, index) => locate('options[' + index + ']', () => {
+    const option = fields(typeof value === 'string' ? { text: value } : value)
+    only(option, 'id', 'text', 'blocks')
+    const key = id(option.id, 'id')
+    check(!seen.has(key), '选项的 id 不能重复。')
+    seen.add(key)
+    const more = option.blocks === undefined ? [] : writeBlocks(option.blocks, depth + 1)
+    check(more.every(node => node.nodeName === 'paragraph' || node.nodeName === 'image'), '选项里只能放 paragraph 和 image。')
+    return element('pollOption', [element('paragraph', inline(option.text ?? '')), ...more], { id: key })
+  }))
+  return element('poll', [element('pollTitle', inline(block.question ?? '')), ...nodes], { id: id(block.id, 'id'), multiple: block.multiple === true, closed: block.closed === true })
+}
+
 function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
   check(depth < 32, '请减少列表或引用的嵌套层数。')
   const blocks: Y.XmlElement[] = []
@@ -445,6 +472,8 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
       const content = writeBlocks(block.blocks, depth + 1)
       check(content.length, '请填写提示内容。')
       blocks.push(element('callout', content, { tone }))
+    } else if (type === 'poll') {
+      blocks.push(poll(block, depth))
     } else if (type === 'embed') {
       only(block, 'type', 'html', 'height')
       blocks.push(element('embed', [], { html: string(block.html, true), height: integer(block.height, 80, 1600, 220) }))
@@ -461,7 +490,7 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
       const { type: _, ...data } = readReviewBlock(block)
       blocks.push(element(type, [], { data: JSON.stringify(data) }))
     } else {
-      check(type === 'divider', 'type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、embed、divider、' + reviewTypes.join('、') + '，' + received(type) + '。')
+      check(type === 'divider', 'type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、poll、embed、divider、' + reviewTypes.join('、') + '，' + received(type) + '。')
       only(block, 'type')
       blocks.push(element('horizontalRule'))
     }
@@ -572,6 +601,17 @@ function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 0): Fie
     } else if (type === 'callout') {
       only(attrs, 'tone')
       blocks.push({ type, tone: attrs.tone ?? 'note', blocks: readBlocks(node.toArray(), depth + 1) })
+    } else if (type === 'poll') {
+      only(attrs, 'id', 'multiple', 'closed')
+      const [title, ...options] = node.toArray()
+      check(title instanceof Y.XmlElement && title.nodeName === 'pollTitle' && options.length)
+      blocks.push({ type, id: string(attrs.id ?? ''), question: readInline(title), ...(attrs.multiple ? { multiple: true } : {}), ...(attrs.closed ? { closed: true } : {}),
+        options: options.map(option => {
+          check(option instanceof Y.XmlElement && option.nodeName === 'pollOption')
+          const [first, ...more] = option.toArray()
+          check(first instanceof Y.XmlElement && first.nodeName === 'paragraph')
+          return { id: string(option.getAttribute('id') ?? ''), text: readInline(first), ...more.length && { blocks: readBlocks(more, depth + 1) } }
+        }) })
     } else if (type === 'embed' || type === 'horizontalRule') {
       check(!node.length)
       only(attrs, ...(type === 'embed' ? ['html', 'height'] : []))

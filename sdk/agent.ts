@@ -12,6 +12,7 @@ import { boardWarnings, commentPlace, composeNative, describeNative } from './na
 import { pack } from './public.ts'
 import { annotate, runSource } from './annotate.ts'
 import { askedIn, blockLine, describeChanges } from '../src/changes.ts'
+import { tally } from '../src/votes.ts'
 import { chartFromCsv, recordsFromCsv } from '../src/csv.ts'
 import { describeDecisions, describeRound, pendingRounds } from '../src/decisions.ts'
 import { isReference, reviewBlocks, type Column, type Records } from '../src/review.ts'
@@ -459,7 +460,7 @@ async function review(id: string) {
   const api = await client(), room = { id, key: '' }, until = deadline(), seen = position(id)
   let calls: string[] = [], earlier: string[] | undefined
   for (let look = 0; ; look++) {
-    const [{ entries, rounds }, all, asked] = await Promise.all([api.feedback(room), api.comments(room), look % 3 ? calls : api.read(room).then(({ draft }) => askedIn(compositionOf(draft)))])
+    const [{ entries, rounds, votes }, all, asked] = await Promise.all([api.feedback(room), api.comments(room), look % 3 ? calls : api.read(room).then(({ draft }) => askedIn(compositionOf(draft)))])
     // A line someone is still writing changes between two looks. A finished one stays the same.
     if (look % 3 === 0) { earlier = look ? calls : undefined; calls = asked }
     const fresh = calls.filter(line => !seen.asked?.includes(line)), called = fresh.length > 0 && !!earlier && fresh.every(line => earlier!.includes(line))
@@ -472,6 +473,7 @@ async function review(id: string) {
       const closed = new Set(all.filter(item => !item.parentId && item.resolved).map(item => item.id))
       const latest = waiting.at(-1)?.number
       let unmarked = false
+      const polls = tally(blocks, votes ?? [])
       if (!flags.peek) {
         // Marking a round received needs edit access. Someone who may only comment still gets the answer.
         if (latest) unmarked = await api.receiveFeedback(room, latest).then(() => false, error => {
@@ -486,6 +488,7 @@ async function review(id: string) {
         comments: all.filter(item => !closed.has(item.parentId ?? item.id)).map(({ id, parentId, author, text, anchor }) => ({ id, ...(parentId && { parentId }), author, text, ...(anchor && { place: commentPlace(draft, anchor) }) })),
         decided: describeDecisions(blocks, entries.filter(entry => entry.round !== undefined && !waiting.some(round => round.number === entry.round)), entries),
         ...(fresh.length && { asked: fresh }),
+        ...(polls.length && { polls }),
         ...(unsent.length && { undecided: unsent.length + ' 项选择还没提交，先不要照着做。' }),
         ...(unmarked && { notMarked: '你对这件作品没有编辑权限，页面上不会显示已收到。本机记下了这几轮，下次不再返回。' }),
         next: unmarked ? '这些是用户的决定和意见。你改不了正文，需要回应时用 reply。' : waiting.length || spoken.length || fresh.length ? '这些是用户的决定和意见。照着修改后 push，再用 reply 逐条说明，然后继续等下一轮。改之前可以用 changes 看用户自己改了什么。' : '没有新的提交或评论。要继续等，执行 review --wait 3600。',

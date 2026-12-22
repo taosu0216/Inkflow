@@ -81,7 +81,7 @@ const words = (value: unknown): string => typeof value === 'string' ? value : Ar
 /** One line that names a block, short enough to scan. */
 export function blockLine(block: Fields): string {
   const rows = block.type === 'table' ? (block.rows as unknown[][]).slice(0, 3).map(row => row.map(cell => words((cell as Fields)?.text ?? cell)).join(' | ')).join(' / ') : ''
-  const text = words(block.text) || block.question || block.claim || block.title || block.alt || block.name || rows || (block.blocks as Fields[] | undefined)?.map(blockLine).join(' ') || ''
+  const text = words(block.text) || words(block.question) || block.claim || block.title || block.alt || block.name || rows || (block.blocks as Fields[] | undefined)?.map(blockLine).join(' ') || ''
   const mark = block.type === 'task' ? (block.checked ? '[x] ' : '[ ] ') : ''
   return (mark + String(text)).replace(/\s+/g, ' ').trim().slice(0, 200) || '（' + block.type + '）'
 }

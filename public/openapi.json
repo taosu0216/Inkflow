@@ -2440,6 +2440,7 @@
           "code",
           "table",
           "callout",
+          "poll",
           "embed",
           "divider",
           "gallery",

@@ -173,7 +173,7 @@
   box-shadow: 0 18px 80px #1a1b1e30;
   overscroll-behavior: contain;
 }
-.ink-dialog::backdrop { background: #1a1b1e52; backdrop-filter: blur(2px) }
+.ink-dialog::backdrop { background: #1a1b1e29 }
 .ink-dialog > div { padding: 23px }
 .ink-native .ink-dialog h2 { font: 640 18px/1.4 var(--ui); margin: 0 0 18px; letter-spacing: 0 }
 .ink-dialog label, .ink-preview-label { color: var(--body); font-size: 13px }
@@ -185,9 +185,11 @@
   padding: 10px 12px;
   border-radius: 9px;
   border: 1px solid var(--edge);
-  outline-color: var(--accent);
+  outline: 0;
   color: var(--ink);
+  transition: border-color .15s, box-shadow .15s;
 }
+.ink-dialog :is(input:not([type="checkbox"],[type="radio"]),textarea,select):focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash) }
 .ink-dialog textarea { min-height: 130px; height: 23dvh; resize: vertical; font: 13px/1.6 ui-monospace, monospace }
 .ink-dialog input[type="number"] { display: inline-block; width: 78px; padding: 5px }
 .ink-preview-label { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 3px }

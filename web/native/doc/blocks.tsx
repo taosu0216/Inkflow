@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type P
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight'
 import { common, createLowlight } from 'lowlight'
-import { Check, ChevronDown, CircleHelp, Copy, GripVertical, Info, Lightbulb, Pencil, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, ChevronDown, CircleHelp, Copy, GripVertical, Info, Lightbulb, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import type { Project } from '../../../src/domain'
 import { Preview } from '../../Preview'
 import { Callout, Choice, Embed, type Tone } from '../model'
@@ -11,7 +11,9 @@ import { ReviewContext } from '../../review'
 import { stands } from '../../../src/feedback'
 import { action } from './action'
 
-type Surroundings = { manifest?: string; publishedId?: string; room?: Workspace['room']; editing: boolean; dark: boolean }
+type Surroundings = { manifest?: string; publishedId?: string; room?: Workspace['room']; editing: boolean; dark: boolean
+  /** Uploads files and puts them where the caret is, or at a position. */
+  place?: (files: File[], at?: number) => void }
 export const DocumentContext = createContext<Surroundings>({ editing: false, dark: false })
 
 const example = `<style>
@@ -60,7 +62,7 @@ export function EmbedDialog({ initial, apply, close }: { initial?: Block; apply:
     const timeout = setTimeout(() => setPreview(html), 300)
     return () => clearTimeout(timeout)
   }, [html])
-  return <Dialog label={initial ? '编辑交互块' : '插入交互块'} close={close}>
+  return <Dialog label={initial ? '编辑网页片段' : '插入网页片段'} close={close}>
     <form onSubmit={e => {
       e.preventDefault()
       apply({ html, height: Number(height) })
@@ -105,9 +107,9 @@ function EmbedNode({ node, editor, updateAttributes, deleteNode }: ReactNodeView
   }
   return <NodeViewWrapper contentEditable={false} className="ink-embed" data-resizing={dragged !== undefined || undefined}>
     {editing && <div className="ink-embed-actions">
-      <span data-drag-handle="" title="拖动交互块"><GripVertical size={15} />交互块</span>
-      <Tool icon={Pencil} label="编辑交互块" onClick={() => setOpen(true)} />
-      <Tool icon={Trash2} label="删除交互块" onClick={() => action(editor, deleteNode)} />
+      <span data-drag-handle="" title="拖动网页片段"><GripVertical size={15} />网页片段</span>
+      <Tool icon={Pencil} label="编辑网页片段" onClick={() => setOpen(true)} />
+      <Tool icon={Trash2} label="删除网页片段" onClick={() => action(editor, deleteNode)} />
     </div>}
     <EmbedPreview html={html} height={dragged ?? height} />
     {editing && <div className="ink-embed-size" role="separator" aria-orientation="horizontal" aria-label="拖动改变大小"
@@ -140,32 +142,41 @@ function CalloutNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
   </NodeViewWrapper>
 }
 
-export type Question = { options: string; recommend: string | null }
+type Question = { options: string; recommend: string | null }
 
-export function ChoiceDialog({ initial, apply, close }: { initial?: Question; apply: (question: Question) => void; close: () => void }) {
-  const [text, write] = useState(initial?.options ?? '')
-  const [recommend, prefer] = useState(initial?.recommend ?? '')
-  const options = [...new Set(text.split('\n').map(line => line.trim()).filter(Boolean))]
-  const problem = options.length > 12 ? '最多 12 个选项。' : options.some(option => option.length > 80) ? '每个选项最多 80 个字。' : ''
-  return <Dialog label={initial ? '编辑选择题' : '插入选择题'} close={close}>
+function ChoiceDialog({ initial, apply, close }: { initial: Question; apply: (question: Question) => void; close: () => void }) {
+  const [rows, write] = useState(() => initial.options.split('\n').map((text, key) => ({ text, key })))
+  const [recommend, prefer] = useState(() => rows.find(row => row.text === initial.recommend)?.key)
+  const next = useRef(rows.length), list = useRef<HTMLOListElement>(null)
+  const focus = (index: number) => requestAnimationFrame(() => list.current?.querySelectorAll('input')[index]?.focus())
+  const options = rows.map(row => row.text.trim()).filter(Boolean), problem = new Set(options).size !== options.length ? '有两个选项一样。' : ''
+  const add = (index: number, texts = ['']) => { write(old => [...old.slice(0, index), ...texts.map(text => ({ text, key: next.current++ })), ...old.slice(index)].slice(0, 12)); focus(index + texts.length - 1) }
+  return <Dialog label="编辑选项" close={close}>
     <form onSubmit={event => {
       event.preventDefault()
-      apply({ options: options.join('\n'), recommend: options.includes(recommend) ? recommend : null })
+      apply({ options: options.join('\n'), recommend: rows.find(row => row.key === recommend)?.text.trim() || null })
       close()
     }}>
-      <label>选项，每行一个
-        <textarea aria-label="选项" required autoFocus value={text} placeholder={'每天汇总一次\n每周汇总一次'} onChange={event => write(event.target.value)} />
-      </label>
-      <label>推荐项
-        <select aria-label="推荐项" value={options.includes(recommend) ? recommend : ''} onChange={event => prefer(event.target.value)}>
-          <option value="">不推荐</option>
-          {options.map(option => <option key={option}>{option}</option>)}
-        </select>
-      </label>
+      <ol ref={list} className="ink-rows">{rows.map((row, index) => <li key={row.key}>
+        <input aria-label={'第 ' + (index + 1) + ' 个选项'} autoFocus={!index} maxLength={80} value={row.text} placeholder="选项" onChange={event => write(old => old.map(item => item.key === row.key ? { ...item, text: event.target.value } : item))}
+          onPaste={event => {
+            const lines = event.clipboardData.getData('text').split(/\r?\n/).map(line => line.trim().slice(0, 80)).filter(Boolean)
+            if (lines.length < 2) return
+            event.preventDefault()
+            write(old => old.map(item => item.key === row.key ? { ...item, text: item.text || lines.shift()! } : item))
+            add(index + 1, lines)
+          }}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey) { event.preventDefault(); if (row.text.trim() && rows.length < 12) add(index + 1) }
+            if (event.key === 'Backspace' && !row.text && rows.length > 2) { event.preventDefault(); write(old => old.filter(item => item.key !== row.key)); focus(Math.max(0, index - 1)) }
+          }} />
+        <button type="button" aria-pressed={recommend === row.key} onClick={() => prefer(recommend === row.key ? undefined : row.key)}>推荐</button>
+        <button type="button" aria-label={'删除第 ' + (index + 1) + ' 个选项'} disabled={rows.length <= 2} onClick={() => write(old => old.filter(item => item.key !== row.key))}><Trash2 size={15} /></button>
+      </li>)}</ol>
+      {rows.length < 12 && <button type="button" className="ink-add" onClick={() => add(rows.length)}><Plus size={15} />添加选项</button>}
       {problem && <p role="alert">{problem}</p>}
-      <footer><button type="button" onClick={close}>取消</button>
-        <button type="submit" disabled={options.length < 2 || !!problem}>{initial ? '应用' : '插入'}</button>
-      </footer>
+      <footer><button type="button" onClick={close}>取消</button><button type="submit" disabled={options.length < 2 || !!problem}>应用</button></footer>
     </form>
   </Dialog>
 }

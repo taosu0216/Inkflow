@@ -22,7 +22,7 @@ export function GalleryForm({ draft, update }: { draft: GalleryDraft; update: Up
     hover('')
   }
   return <>
-    <Field label="问题" at="question" hint="看的人要在几个方案里选一个。">{control => <input {...control} data-autofocus value={draft.question}
+    <Field label="问题" at="question">{control => <input {...control} data-autofocus value={draft.question}
       placeholder="例如：设置页用哪种布局？" onChange={event => { const question = event.target.value; update(old => ({ ...old, question })) }} />}</Field>
     <ol className="ink-cards">
       {draft.options.map((option, index) => {
@@ -49,7 +49,7 @@ export function GalleryForm({ draft, update }: { draft: GalleryDraft; update: Up
             <div>
               <Field label="名称" at={'options.' + index + '.label'}>{control => <input {...control} value={option.label} placeholder={['例如：左侧导航', '例如：顶部标签'][index] ?? '方案名称'}
                 onChange={event => { const label = event.target.value; change(option.key, old => ({ ...old, label })) }} />}</Field>
-              <Field label="说明（可不填）" at={'options.' + index + '.note'}>{control => <textarea {...control} rows={2} value={option.note}
+              <Field label="说明" at={'options.' + index + '.note'}>{control => <textarea {...control} rows={2} value={option.note}
                 placeholder="好处和代价" onChange={event => { const note = event.target.value; change(option.key, old => ({ ...old, note })) }} />}</Field>
             </div>
             <PictureField name="内容" hint="写下这个方案的做法" at={'options.' + index + '.content'} draft={option.picture}

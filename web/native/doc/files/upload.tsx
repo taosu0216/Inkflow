@@ -5,6 +5,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
 import type { Workspace } from '../../toolbar'
 import { action } from '../action'
+import { optionAt } from '../Poll'
 
 const largest = 25 * 1024 * 1024
 
@@ -56,6 +57,20 @@ function insert(editor: Editor, place: Y.RelativePosition, block: { type: string
   return mark(editor, index + 1, false)
 }
 
+/** The option the caret or the position is in, by name. It may move while the picture is on its way. */
+function optionHere(editor: Editor, at?: number) {
+  const { state } = editor
+  const found = optionAt(at === undefined ? state : state.apply(state.tr.setSelection(TextSelection.near(state.doc.resolve(at)))))
+  return found && String(found.option.attrs.id)
+}
+function insertIntoOption(editor: Editor, id: string, data: string) {
+  let end: number | undefined
+  editor.state.doc.descendants((node, pos) => { if (node.type.name === 'pollOption' && node.attrs.id === id) end = pos + node.nodeSize - 1; return end === undefined })
+  if (end === undefined) return false
+  action(editor, () => editor.view.dispatch(editor.state.tr.insert(end!, editor.schema.nodes.image.create({ data }))))
+  return true
+}
+
 /** fetch cannot report how much has been sent, so this uses the older interface. */
 function send(room: NonNullable<Workspace['room']>, file: File, progress: (part: number) => void) {
   return new Promise<string>((resolve, reject) => {
@@ -96,6 +111,7 @@ export function useUploads(room: Workspace['room']) {
   async function add(editor: Editor, files: File[], at?: number) {
     if (!room) { report(['这件作品还没有保存。请先把它保存到你的空间，再插入一次。']); return }
     let place = here(editor, at)
+    const option = optionHere(editor, at)
     const queue = files.map(file => ({ file, id: crypto.randomUUID(), name: file.name || '文件', part: 0 }))
     report([])
     show(list => [...list, ...queue])
@@ -106,7 +122,8 @@ export function useUploads(room: Workspace['room']) {
         if (!file.size) throw Error('这是空文件或文件夹。')
         const src = await send(room, file, part => show(list => list.map(item => item.id === id ? { ...item, part } : item)))
         if (editor.isDestroyed || !editor.isEditable) throw Error('作品已经重新读取或不能编辑了，请重新插入。')
-        place = insert(editor, place, blockFor(src, file))
+        const block = blockFor(src, file)
+        if (!(option && block.type === 'image' && insertIntoOption(editor, option, block.data))) place = insert(editor, place, block)
       } catch (error) {
         report(list => [...list, '没能插入「' + name + '」：' + (error as Error).message])
       }

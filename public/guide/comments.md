@@ -47,7 +47,7 @@ decisions 和 decided 里的每一项：
 
 | 来自 | 字段 | 说明 |
 | --- | --- | --- |
-| 方案组 | question、picked、label | picked 是方案 id，null 表示取消了选择。removed 表示这个方案组已经不在文档里 |
+| 方案对比 | question、picked、label | picked 是方案 id，null 表示取消了选择。removed 表示这个方案对比已经不在文档里 |
 | 句子里的选项 | question、answer | answer 可能是用户自己写的 |
 | 验收项 | claim、verdict | verdict 是通过、驳回、接受不验证或收回了结论 |
 | 数据表的格子 | table、row、name、column、before、after | before 是正文里的原值，after 是用户改成的值。reverted 表示用户改回了原值，之前按那一轮做的改动要撤掉 |

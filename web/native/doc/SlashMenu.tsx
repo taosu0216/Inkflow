@@ -66,7 +66,7 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
   const naming = session?.char === '@', query = session?.query ?? ''
   const operations = useConnections(session && !naming ? workspace.room : undefined)
   const connectors = useMemo(() => operations.map(({ id, name, description, service }): BlockCommand => ({
-    id: 'live-' + id, title: name, hint: description || '从 ' + service + ' 取数据', icon: Plug, keys: 'live ' + service + ' ' + description, group: '外部数据', open: 'live', preset: id,
+    id: 'live-' + id, title: name, hint: description || '从 ' + service + ' 取数据', icon: Plug, keys: 'live ' + service + ' ' + description, group: '数据', open: 'live', preset: id,
   })), [operations])
   const people = usePeople(workspace.room, workspace.awareness, naming)
   const works = useWorks(naming ? query : undefined, workspace.room?.id)

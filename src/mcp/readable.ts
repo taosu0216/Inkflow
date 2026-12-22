@@ -39,6 +39,8 @@ function blocks(input: Fields[], depth = 0): Part[] {
       case 'callout': case 'quote': return [{ type: 'quote', text: blocks(block.blocks).map(part => 'text' in part ? part.text : '').join('\n') }]
       case 'embed': return markup(block.html)
       case 'divider': case 'notes': return []
+      case 'poll': return [{ type: 'heading', level: 4, text: inline(block.question) || '投票' },
+        ...block.options.flatMap((option: Fields): Part[] => [{ type: 'item', depth: 0, mark: '-', text: inline(option.text) }, ...blocks(option.blocks ?? [], depth + 1)])]
       case 'gallery': return [{ type: 'heading', level: 4, text: block.question },
         ...block.options.map((option: Fields): Part => ({ type: 'item', depth: 0, mark: '-', text: option.label + (block.recommend === option.id ? '（推荐）' : '') + [option.note, option.text].filter(Boolean).map(text => '。' + text).join('') }))]
       case 'check': return [{ type: 'item', depth: 0, mark: '-', text: block.claim + '（' + ({ person: '请人判断', agent: '助手已验证', gap: '没有验证' } as Fields)[block.by] + '）' + (block.reason ? '。' + block.reason : '') },

@@ -100,8 +100,32 @@ export const reviewNodes = reviewTypes.map(name => Node.create({
   renderHTML: () => ['div', { 'data-type': name }, '评审内容'],
 }))
 
+/** A poll is written like a list: a question, then one line for each option. Votes live in the room, not in the text. */
+export const PollTitle = Node.create({
+  name: 'pollTitle', content: 'inline*', defining: true,
+  parseHTML: () => [{ tag: 'p[data-type="poll-title"]', priority: 60 }],
+  renderHTML: () => ['p', { 'data-type': 'poll-title', class: 'ink-poll-title' }, 0],
+})
+export const PollOption = Node.create({
+  name: 'pollOption', content: 'paragraph (paragraph | image)*', defining: true,
+  // A copy is another option, so it gets a name of its own.
+  addAttributes: () => ({ id: { default: null, rendered: false, keepOnSplit: false } }),
+  parseHTML: () => [{ tag: 'div[data-type="poll-option"]' }],
+  renderHTML: () => ['div', { 'data-type': 'poll-option' }, 0],
+})
+export const Poll = Node.create({
+  name: 'poll', group: 'block', content: 'pollTitle pollOption+', defining: true, isolating: true, draggable: true,
+  addAttributes: () => ({
+    id: { default: null, rendered: false },
+    multiple: { default: false, parseHTML: node => node.hasAttribute('data-multiple'), renderHTML: a => a.multiple ? { 'data-multiple': '' } : {} },
+    closed: { default: false, rendered: false },
+  }),
+  parseHTML: () => [{ tag: 'section[data-type="poll"]' }],
+  renderHTML: ({ HTMLAttributes }) => ['section', { ...HTMLAttributes, 'data-type': 'poll' }, 0],
+})
+
 // The interactive editor replaces some nodes with a richer view of the same schema.
-const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Embed, ...reviewNodes]
+const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Embed, PollTitle, PollOption, Poll, ...reviewNodes]
 
 export const writingExtensions = (readOnly = false, nodes: AnyExtension[] = plainNodes) => [
   ...nodes,

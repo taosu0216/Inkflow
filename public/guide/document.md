@@ -66,6 +66,21 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 
 不要把决定藏在长段落里。一件事一个 choice，放在说明它的那句话里。
 
+### 投票
+
+```json
+{"type": "poll", "id": "trip", "question": "下次团建去哪？", "options": [
+  {"id": "hill", "text": "爬山", "blocks": [{"type": "image", "src": "asset:…", "alt": "路线图"}]},
+  {"id": "sea", "text": "海边，两天一夜"}
+]}
+```
+
+- 每个能评论的人各投一票，大家当场看到票数和投票人。票不写进正文，也不用提交。
+- 1 至 20 个选项。question 和 text 的写法同段落的 text，blocks 只能放 paragraph 和 image。
+- 默认单选。"multiple": true 可以选多项，"closed": true 结束投票。
+- 票按 id 记录，改内容时保留 poll 和选项的 id。删掉的选项不再计票。
+- 用 inkflow review、read_feedback 或 wait_feedback 读，polls 里有每项的票数和投票人。只有 closed 才算定下来，没结束时先问用户。
+
 ## 修改
 
 读取会返回 blocks 和 revision。段落从 0 编号，每个列表项算一段。一次可以提交 1 至 64 项，按顺序执行，编号以前面几项执行后的结果为准。
@@ -88,8 +103,9 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 
 | 要做什么 | 用什么 |
 | --- | --- |
-| 一句话里定时间、人选 | choice，见上文 |
-| 几个设计或做法并排看，选一个 | gallery（方案组） |
+| 一句话里定时间、人选，由一个人定 | choice，见上文 |
+| 让每个人各投一票 | poll（投票），见下文 |
+| 几个设计或做法并排看，选一个 | gallery（方案对比） |
 | 逐条确认有没有做到 | check（验收项） |
 | 几十行数据，让人筛选、排序、逐格改 | records（数据表）。几行固定的对照用 table |
 | 看变化趋势、比大小 | chart（图表） |
@@ -116,7 +132,7 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 
 命令行只在这几处读本机路径：图片块的 src、方案和验收的 image、文件块的 src、数据表的 csv。文件要在 JSON 文件所在目录里，链接按实际指向算。目录外的文件要加 --allow-outside，只在用户同意后加。隐藏文件、.env 和密钥一类的文件一律不上传。文件块只写 src 时，name 和 size 自动填好，单个文件最大 25 MiB。
 
-### gallery 方案组
+### gallery 方案对比
 
 | 字段 | 写法 |
 | --- | --- |

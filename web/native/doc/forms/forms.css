@@ -24,7 +24,7 @@
 .ink-native .ink-dialog.ink-form-dialog .ink-form-body textarea.ink-code-input { font: 12.5px/1.65 var(--mono) }
 .ink-native .ink-dialog.ink-form-dialog .ink-form-body textarea.ink-notes-input { min-height: min(300px, 40dvh) }
 .ink-form-dialog input.ink-short { max-width: 150px }
-.ink-field small, .ink-hint, .ink-judges small, .ink-row-actions small { color: var(--muted); font-size: 12px }
+.ink-field small, .ink-hint, .ink-row-actions small { color: var(--muted); font-size: 12px }
 .ink-hint { margin: 8px 0 12px }
 .ink-native .ink-form-dialog [aria-invalid="true"]:is(input,textarea,select) { border-color: var(--seal) }
 .ink-native .ink-form-dialog .ink-form-error { margin: 2px 0 0; padding: 0; list-style: none; color: var(--seal); font-size: 12.5px }
@@ -53,7 +53,7 @@
 .ink-segments input:checked + span { background: var(--raised); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--edge) }
 .ink-segments input:focus-visible + span { outline: 2px solid var(--accent) }
 .ink-tick { display: inline-flex; align-items: center; gap: 6px; cursor: pointer }
-.ink-form-dialog :is(.ink-tick, .ink-judges) input { flex: none; width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--solid) }
+.ink-form-dialog .ink-tick input { flex: none; width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--solid) }
 
 .ink-form-dialog .ink-picture { margin-bottom: 12px }
 .ink-picture > :is(textarea, .ink-thumb, .ink-embed-preview) { margin-top: 7px }
@@ -73,12 +73,6 @@
 .ink-grip { display: grid; place-items: center; width: 22px; height: 30px; color: var(--muted); cursor: grab }
 .ink-card-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 0 16px }
 
-.ink-form-dialog .ink-judges { display: grid; gap: 6px; margin-bottom: 12px }
-.ink-judges label { display: flex; align-items: flex-start; gap: 9px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer }
-.ink-judges label[data-on] { border-color: var(--accent); background: var(--accent-wash) }
-.ink-judges input { margin-top: 2px !important }
-.ink-judges span { display: grid }
-.ink-judges b { color: var(--ink); font-size: 13.5px }
 
 .ink-sheet { max-height: min(46dvh, 420px); overflow: auto; border: 1px solid var(--line); border-radius: 10px; scrollbar-width: thin }
 .ink-sheet [role="grid"] { min-width: var(--least) }

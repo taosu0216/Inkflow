@@ -7,6 +7,7 @@ import { askedIn, describeChanges } from '../changes'
 import { describeDecisions, describeRound, pendingRounds } from '../decisions'
 import type { Project } from '../domain'
 import type { Feedback } from '../feedback'
+import { tally } from '../votes'
 import { readiness } from '../live'
 import { reviewBlocks, type Live } from '../review'
 
@@ -70,7 +71,7 @@ const definitions: Definition[] = [
   { name: 'write_room', description: '替换整个草稿，没有列出的文件会被删除。改单个文件请用 edit_file 或 write_file。', properties: { draft, revision }, required: ['draft', 'revision'], destructive: true },
   { name: 'list_comments', description: '读取评论和回复。open 为 true 时只看未解决的讨论。after 填上次读到的评论编号，只取之后的。', properties: { after: text, open: { type: 'boolean' } }, readOnly: true },
   { name: 'wait_comments', description: '等待新评论，有人留言就立即返回，最长等 50 秒。没有新评论时返回空列表，可以接着再等。', properties: { after: { type: 'string', description: '上次读到的最后一条评论编号。省略时从现在开始等' }, seconds: { type: 'integer', minimum: 1, maximum: 50 } }, readOnly: true },
-  { name: 'read_feedback', description: '读取用户提交的评审：选了哪个方案、哪些验收项通过或驳回、改了表格的哪些格子、调好的参数。asked 是正文里 @AI 助手 的几行，处理完请把那个 @ 从正文里去掉。返回还没处理的几轮，并告诉用户你已收到，之后不能再撤回。peek 为 true 时只看，不标记收到。', properties: { peek: { type: 'boolean' } } },
+  { name: 'read_feedback', description: '读取用户提交的评审：选了哪个方案、哪些验收项通过或驳回、改了表格的哪些格子、调好的参数。asked 是正文里 @AI 助手 的几行，处理完请把那个 @ 从正文里去掉。polls 是每个投票现在的票数和投票人。返回还没处理的几轮，并告诉用户你已收到，之后不能再撤回。peek 为 true 时只看，不标记收到。', properties: { peek: { type: 'boolean' } } },
   { name: 'wait_feedback', description: '等用户提交评审，最长等 50 秒，提交后立即返回并标记收到。返回 submitted:false 时可以接着再等。asked 是正文里 @AI 助手 的几行，有就先处理。', properties: { seconds: { type: 'integer', minimum: 1, maximum: 50 } } },
   { name: 'list_changes', description: '列出从某个版本到现在，文档段落或白板图形有哪些变化。接着改之前先看用户自己改了什么。', properties: { since: { type: 'integer', minimum: 1, description: '你上次保存后得到的版本号' } }, required: ['since'], readOnly: true },
   { name: 'upload_image', description: '上传一张图片，返回 src，填进 image、gallery 或 check。data 是 PNG、JPEG、WebP 或 GIF 的 base64，最大约 700 KiB。', properties: { data: text }, required: ['data'] },
@@ -126,13 +127,14 @@ function replaceText(source: string, edits: unknown[]) {
 }
 
 async function feedback(api: Api, room: string, peek: boolean) {
-  const base = '/api/rooms/' + room + '/feedback', { entries, rounds } = await api.read<Feedback>(base), blocks = await blocksOf(api, room), asked = askedIn({ blocks })
+  const base = '/api/rooms/' + room + '/feedback', { entries, rounds, votes } = await api.read<Feedback>(base), blocks = await blocksOf(api, room), asked = askedIn({ blocks }), polls = tally(blocks, votes ?? [])
   const waiting = pendingRounds(rounds), unsent = entries.filter(entry => entry.round === undefined)
   // Receiving a round receives the earlier ones too.
   if (waiting.length && !peek) await api.read(base + '/' + waiting[waiting.length - 1].number, 'PATCH', { received: true })
   return { rounds: waiting.map(round => describeRound(blocks, round, entries)),
     decided: describeDecisions(blocks, entries.filter(entry => entry.round !== undefined && !waiting.some(round => round.number === entry.round)), entries),
     ...(asked.length && { asked }),
+    ...(polls.length && { polls }),
     ...(unsent.length && { undecided: unsent.length + ' 项选择还没提交，先不要照着做。' }) }
 }
 

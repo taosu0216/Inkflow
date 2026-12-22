@@ -218,7 +218,7 @@ export function readReviewBlock(input: Fields): ReviewBlock {
       ...optional(input, 'path', 200), ...shown && { fields: shown }, ...input.every === undefined ? {} : { every: Number(input.every) } }
   }
   only(input, 'type', 'text')
-  return { type: 'notes', text: words(input.text, 'text', 4000) }
+  return { type: 'notes', text: input.text === '' ? '' : words(input.text, 'text', 4000) }
 }
 
 /** Every picture a work refers to. Publishing opens exactly these to readers. */
@@ -245,7 +245,7 @@ export function uniqueReviewIds(blocks: unknown, before: unknown = []) {
   const count = (ids: string[]) => ids.reduce((found, id) => found.set(id, (found.get(id) ?? 0) + 1), new Map<string, number>())
   const had = count(reviewIds(before))
   const repeated = [...count(reviewIds(blocks))].find(([id, times]) => times > Math.max(1, had.get(id) ?? 0))?.[0]
-  check(repeated === undefined, '内容块的 id ' + JSON.stringify(repeated) + ' 重复了。每个方案组、验收项、表格和图表要用不同的 id。')
+  check(repeated === undefined, '内容块的 id ' + JSON.stringify(repeated) + ' 重复了。每个方案对比、验收项、表格和图表要用不同的 id。')
 }
 
 /** A verdict belongs to the evidence a person saw. New evidence makes it ask again. */
