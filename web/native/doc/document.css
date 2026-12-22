@@ -345,6 +345,7 @@
 }
 @media (max-width: 599px), (pointer: coarse) {
   .ink-native .ink-switch { min-width: 40px; height: 40px; justify-content: center }
+  .ink-native :is(.ink-embed-actions, .ink-bar) .ink-tool { min-width: 40px; height: 40px }
   .ink-native .ink-item, .ink-native .ink-slash .ink-item { min-height: 40px }
   .ink-calendar { width: min(300px, calc(100vw - 24px)) }
   .ink-native .ink-day > button { position: relative } .ink-native .ink-day > button::after { content: ''; position: absolute; inset: -8px 0 }

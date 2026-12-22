@@ -87,3 +87,7 @@
 @media print {
   .ink-attach-bar button, .ink-attach-tools, .ink-uploads { display: none !important }
 }
+@media (max-width: 599px), (pointer: coarse) {
+  .ink-native .ink-attach-bar button, .ink-native .ink-attach-tools button, .ink-native .ink-uploads button { min-width: 40px; height: 40px }
+  .ink-attach-tools input { height: 36px; font-size: 16px }
+}

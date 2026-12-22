@@ -83,16 +83,16 @@
 .if-top > strong { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; font-weight: 550; color: var(--if-sub) } .if-top > strong span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .if-top > small { white-space: nowrap }
 .if-main { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column } .if-main > .if-surface { min-height: 0; width: 100% }
-.if-stage .if-open { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-left: -6px; padding: 0; border: 0; border-radius: 10px; background: none; color: inherit; cursor: pointer; position: relative } .if-stage .if-open svg { display: block } .if-open i { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border: 2px solid #fff; border-radius: 50%; background: #c23b22 }
+.if-stage .if-open { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-left: -6px; padding: 0; border: 0; border-radius: 10px; background: none; color: inherit; cursor: pointer; position: relative } .if-stage button.if-open svg { display: block } .if-open i { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border: 2px solid #fff; border-radius: 50%; background: #c23b22 }
 .if-stage .is-share { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 9px; font: 550 13px 'Hanken Grotesk Variable', -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif; white-space: nowrap; cursor: pointer }
 .if-stage .is-share.is-line { background: none; color: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent) } .if-stage .is-share.is-line:is(:hover,[aria-expanded="true"]) { background: color-mix(in srgb, currentColor 7%, transparent) }
 .if-stage .is-share.is-solid { background: var(--solid, #1a1b1e); color: var(--on-solid, #fff) } .if-stage .is-share.is-solid:is(:hover,[aria-expanded="true"]) { background: var(--solid-hover, #3a3c41) } .if-stage .is-share:disabled { opacity: .5; cursor: default }
 .if-stage .is-talk { display: grid; place-items: center; position: relative; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px; background: none; color: inherit; cursor: pointer } .if-stage .is-talk:is(:hover,[aria-expanded="true"]) { background: color-mix(in srgb, currentColor 8%, transparent) } .if-stage .is-talk i { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #c23b22 }
-@media (max-width: 599px) { .if-stage .is-share.is-line:has(svg) span { display: none } .if-stage .is-share.is-line:has(svg) { width: 34px; padding: 0 } .if-top > small { display: none } .if-top { padding-inline: 12px 10px; gap: 7px } }
+@media (max-width: 599px) { .if-stage .is-share.is-line:has(svg) span { display: none } .if-stage .is-share.is-line:has(svg) { width: 34px; padding: 0 } .if-top > small, .if-top > strong svg { display: none } .if-top { padding-inline: 12px 10px; gap: 7px } }
 
 @media (max-width: 599px), (pointer: coarse) {
-  .if-stage :is(.if-open, .is-talk, .is-share.is-line:has(svg)) { width: 40px; height: 40px }
-  .if-stage .is-share { height: 40px }
+  .if-stage :is(.if-open, .is-talk) { width: 40px; height: 40px }
+  .if-stage .is-share { height: 40px; min-width: 40px }
   .if-side[data-drawer] :is(.if-icon, .is-row, .is-more, .is-spaces button, .is-find, header a) { min-height: 40px }
   .if-side[data-drawer] .if-icon { width: 40px; height: 40px }
   .if-side[data-drawer] > header { height: 42px } .if-side[data-drawer] header a { align-items: center }

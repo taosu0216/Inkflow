@@ -11,8 +11,8 @@ export function Sheet({ title, right, hidden, close, children }: { title: string
   }, [title])
   useLayoutEffect(() => () => {
     const from = origin.current as HTMLElement | null
-    // A row in the drawer is gone by now. The button that opens the drawer stands in for it.
-    const back = from?.isConnected && from !== document.body ? from : document.querySelector<HTMLElement>('.if-open')
+    // The row may be gone by now, with the drawer or with the public link. What holds the rows stands in for it.
+    const back = from?.isConnected && from !== document.body ? from : document.querySelector<HTMLElement>('.if-open') ?? document.querySelector<HTMLElement>('.if-side')
     back?.focus({ preventScroll: true })
   }, [])
   return <section className="if-sheet" data-right={right || undefined} role="dialog" aria-labelledby="if-title" style={{ visibility: hidden ? 'hidden' : undefined }}>
