@@ -11,7 +11,7 @@ import { tint } from '../mark'
 import { Poll, PollOption, PollTitle } from '../model'
 import { action } from './action'
 import { DocumentContext } from './blocks'
-import { around, insertBlockNode, leave as leaveBlock, step } from './decide/edit'
+import { around, insertBlockNode, leave as leaveBlock, step, takesFiles } from './decide/edit'
 import { Menu } from './decide/Menu'
 
 const name = () => crypto.randomUUID().slice(0, 8)
@@ -215,7 +215,7 @@ function OptionView({ node, editor, getPos }: ReactNodeViewProps) {
     const next = on ? kept : now.attrs.multiple ? [...kept, id] : [id]
     void review.vote(now.attrs.id, next.length ? next : null, now.attrs.anonymous)
   }
-  return <NodeViewWrapper className="ink-option" data-on={on || undefined} style={{ '--share': votes?.length ? chosen.length / votes.length : 0 }}
+  return <NodeViewWrapper {...takesFiles(place, () => getPos()! + 2)} className="ink-option" data-on={on || undefined} style={{ '--share': votes?.length ? chosen.length / votes.length : 0 }}
     // Someone who only votes may press anywhere on the line. A writer presses the text to change it.
     onClick={(event: MouseEvent) => { if (!editing && open && !(event.target as Element).closest('a, button, .ink-tally')) cast() }}>
     <button type="button" contentEditable={false} className="ink-vote" role={poll?.attrs.multiple ? 'checkbox' : 'radio'} aria-checked={on} aria-label={'投给 ' + label} disabled={!open} onMouseDown={event => event.preventDefault()} onClick={cast}>{on && <Check size={12} strokeWidth={3} />}</button>
