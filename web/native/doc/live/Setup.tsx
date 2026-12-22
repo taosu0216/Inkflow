@@ -4,6 +4,7 @@ import {
   at, columnsOf, labelColumn, leaves, lists, numericColumns, pathName, shape, suggest, suggestColumns, unwrap, type Look,
 } from '../../../../src/live'
 import { readReviewBlock, type Live } from '../../../../src/review'
+import { Pick } from '../../../shell/Pick'
 import { workspaceApi as api } from '../../../workspace-api'
 import { TextCell } from '../data/cells'
 import { forgetConnections, type Audience, type Catalog, type Operation } from './connections'
@@ -12,6 +13,7 @@ type Values = Record<string, string | boolean>
 type Fields = NonNullable<Live['fields']>
 const views: [Live['view'], string][] = [['table', '表格'], ['value', '单个数字'], ['bar', '柱状图'], ['line', '折线图'], ['text', '文字']]
 const intervals: [number, string][] = [[0, '不自动刷新'], [30, '每 30 秒'], [60, '每分钟'], [300, '每 5 分钟'], [3600, '每小时']]
+const worded = (words: string[]) => words.map(word => ({ value: word, label: word }))
 const hints: Record<string, string> = { number: '数字', boolean: '开或关', json: 'JSON', string: '文字' }
 
 function start(operation: Operation, initial?: Live): Values {
@@ -96,35 +98,29 @@ function Display({ data, look, change }: { data: unknown; look: Look; change: (l
       {views.map(([view, name]) => <button key={view} type="button" role="radio" aria-checked={look.view === view} disabled={!can[view]}
         onClick={() => change(arrange(view, look.path))}>{name}</button>)}
     </div>
-    {(look.view === 'table' || chart) && offered.length > 1 && <label>用哪一组数据
-      <select value={look.path ?? ''} onChange={event => change(arrange(look.view, event.target.value))}>
-        {offered.map(list => <option key={list.path} value={list.path}>{pathName(list.path)}（{list.length} 条）</option>)}
-      </select></label>}
+    {(look.view === 'table' || chart) && offered.length > 1 && <div className="ink-live-field">用哪一组数据
+      <Pick label="用哪一组数据" value={look.path ?? ''} change={path => change(arrange(look.view, path))}
+        choices={offered.map(list => ({ value: list.path, label: pathName(list.path) + '（' + list.length + ' 条）' }))} /></div>}
     {look.view === 'table' && columns.length > 0 && <Columns legend="显示哪些列" keys={columns} most={20}
       chosen={look.fields ?? columns.slice(0, 12).map(key => ({ key }))} change={fields => change({ ...look, fields })} />}
     {chart && <>
-      <label>横轴
-        <select value={x.key} onChange={event => change({ ...look, fields: [{ key: event.target.value },
-          ...(look.fields ?? []).slice(1).filter(field => field.key !== event.target.value)] })}>
-          {columns.map(key => <option key={key}>{key}</option>)}
-        </select></label>
+      <div className="ink-live-field">横轴
+        <Pick label="横轴" value={x.key} choices={worded(columns)}
+          change={key => change({ ...look, fields: [{ key }, ...(look.fields ?? []).slice(1).filter(field => field.key !== key)] })} /></div>
       <Columns legend="画哪些数字" keys={numericColumns(rows).filter(key => key !== x.key)} most={6}
         chosen={(look.fields ?? []).slice(1)} change={series => change({ ...look, fields: [x, ...series] })} />
     </>}
     {look.view === 'value' && <>
-      <label>哪一个值
-        <select value={look.path ?? ''} onChange={event => change({ ...arrange('value', event.target.value), ...look.fields && { fields: look.fields } })}>
-          {values.map(leaf => <option key={leaf.path} value={leaf.path}>{leaf.label}：{String(leaf.value ?? '—')}</option>)}
-        </select></label>
+      <div className="ink-live-field">哪一个值
+        <Pick label="哪一个值" value={look.path ?? ''} change={path => change({ ...arrange('value', path), ...look.fields && { fields: look.fields } })}
+          choices={values.map(leaf => ({ value: leaf.path, label: leaf.label + '：' + String(leaf.value ?? '—') }))} /></div>
       <label>数字旁的说明
         <TextCell label="数字旁的说明" placeholder="例如：待处理订单" max={60} value={look.fields?.[0]?.label ?? ''}
           commit={label => change({ view: 'value', path: look.path, ...label.trim() && { fields: [{ key: look.path || 'value', label }] } })} /></label>
     </>}
-    {look.view === 'text' && values.length > 1 && <label>显示哪一段
-      <select value={look.path ?? ''} onChange={event => change({ view: 'text', ...event.target.value && { path: event.target.value } })}>
-        <option value="">整个结果</option>
-        {values.filter(leaf => leaf.path && typeof at(data, leaf.path) === 'string').map(leaf => <option key={leaf.path} value={leaf.path}>{leaf.label}</option>)}
-      </select></label>}
+    {look.view === 'text' && values.length > 1 && <div className="ink-live-field">显示哪一段
+      <Pick label="显示哪一段" value={look.path ?? ''} change={path => change({ view: 'text', ...path && { path } })}
+        choices={[{ value: '', label: '整个结果' }, ...values.filter(leaf => leaf.path && typeof at(data, leaf.path) === 'string').map(leaf => ({ value: leaf.path, label: leaf.label }))]} /></div>}
   </>
 }
 
@@ -169,9 +165,10 @@ async function allow(room: Room, operation: string, audience: Audience) {
 function Inputs({ operation, values, fill }: { operation: Operation; values: Values; fill: (values: Values) => void }) {
   return <>{Object.entries(operation.inputs).map(([key, rule]) => rule === 'boolean'
     ? <label key={key} className="ink-live-switch"><input type="checkbox" checked={values[key] === true} onChange={event => fill({ ...values, [key]: event.target.checked })} />{key}</label>
-    : <label key={key}><span>{key}{!Array.isArray(rule) && rule !== 'string' && <em>{hints[rule]}</em>}</span>
-      {Array.isArray(rule) ? <select value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })}>{rule.map(option => <option key={option}>{option}</option>)}</select>
-        : rule === 'json' ? <textarea spellCheck={false} value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })} />
+    : Array.isArray(rule) ? <div key={key} className="ink-live-field"><span>{key}</span>
+      <Pick label={key} value={String(values[key])} choices={worded(rule)} change={value => fill({ ...values, [key]: value })} /></div>
+    : <label key={key}><span>{key}{rule !== 'string' && <em>{hints[rule]}</em>}</span>
+      {rule === 'json' ? <textarea spellCheck={false} value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })} />
         : <input inputMode={rule === 'number' ? 'decimal' : undefined} value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })} />}
     </label>)}</>
 }
@@ -271,10 +268,9 @@ export function Settings({ room, catalog, operation, block, reload, change, repl
       <Inputs operation={operation} values={values} fill={fill} />
       <button type="submit" className="ink-live-fetch" disabled={!runs}>重新取数据</button>
     </form>}
-    <label>自动刷新
-      <select value={block.every ?? 0} onChange={event => change({ every: Number(event.target.value) || undefined })}>
-        {intervals.concat(intervals.some(([seconds]) => seconds === (block.every ?? 0)) ? [] : [[block.every!, '每 ' + block.every + ' 秒']]).map(([seconds, text]) => <option key={seconds} value={seconds}>{text}</option>)}
-      </select></label>
+    <div className="ink-live-field">自动刷新
+      <Pick label="自动刷新" value={String(block.every ?? 0)} change={seconds => change({ every: Number(seconds) || undefined })}
+        choices={intervals.concat(intervals.some(([seconds]) => seconds === (block.every ?? 0)) ? [] : [[block.every!, '每 ' + block.every + ' 秒']]).map(([seconds, label]) => ({ value: String(seconds), label }))} /></div>
     <Who operation={operation} catalog={catalog} value={widening ? 'public' : operation.linked ?? (operation.workspace ? 'team' : 'personal')}
       change={audience => { if (audience === 'public' && operation.linked !== 'public') widen(true); else grant(audience) }} />
     {widening && <div className="ink-live-warning">
