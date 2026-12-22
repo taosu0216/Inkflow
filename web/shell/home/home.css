@@ -1585,7 +1585,7 @@
   background: #050607;
   box-shadow: 0 30px 60px -34px rgb(18 21 26 / 0.7);
   clip-path: inset(0 0 100% 0 round 22px);
-  transition: clip-path 1.15s var(--move);
+  transition: clip-path 0.55s var(--move);
 }
 .ink-home .ready .face,
 .ink-home:not(.is-canvas) .face {
@@ -2790,4 +2790,8 @@
 .ink-home .frame:not([data-live]) *,
 .ink-home .frame:not([data-live]) *::before {
   animation-play-state: paused !important;
+}
+/* On the canvas a stroke always moves on to the next scene, wherever the pointer is. */
+.ink-home.is-canvas :is(.ade-log, .ade-ed) {
+  overflow: hidden;
 }

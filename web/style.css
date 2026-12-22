@@ -63,7 +63,13 @@
 .if-ui :where(button:disabled) { opacity: .48; cursor: default }
 .if-ui :where(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--if-focus); outline-offset: 2px }
 /* A field shows focus on its own border. A ring around that border would be a second box. */
-.if-ui :is(textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"])):focus-visible { outline: 0; border-color: var(--if-ink) }
+.if-ui :is(textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"])):focus-visible { outline: 0; border-color: var(--if-ink) }
+/* The arrow of a list is the chevron of the icon set, the same distance from the edge as the text. */
+.if-ui.if-ui select {
+  appearance: none; cursor: pointer; text-overflow: ellipsis; padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23878a90' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 15px;
+}
 .if-ui :where(button, a) svg { flex-shrink: 0 }
 .if-ui :where(h2, h3, p) { margin: 0 }
 .if-ui :where(p, strong, h2, h3, small) { overflow-wrap: anywhere }
@@ -239,7 +245,7 @@
 .if-actions > :is(button, a) { flex: 1 }
 .if-actions > .if-input { flex: 3 1 124px }
 .if-label { display: flex; flex-direction: column; gap: 7px; font-size: 13px; color: var(--if-sub) }
-.if-input, .if-filebar select {
+.if-input {
   width: 100%;
   border-radius: 10px;
   padding: 9px 12px;
@@ -306,13 +312,11 @@
 }
 .if-history { position: fixed; inset: 0; background: var(--if-paper); z-index: 170; display: flex; flex-direction: column }
 .if-history-body { flex: 1; min-height: 0 }
-.if-source-slot { width: clamp(360px, 42vw, 760px); position: relative; z-index: 10 }
+.if-source-slot { width: clamp(440px, 48vw, 860px); position: relative; z-index: 10 }
 .if-source { height: 100%; border-right: 1px solid var(--if-line); background: var(--if-paper); display: flex; flex-direction: column }
 .if-source .if-head .if-secondary { min-height: 34px; padding: 6px 12px; font-size: 13px }
-.if-filebar { padding: 8px 12px; gap: 4px; display: flex; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--if-line) }
-.if-filebar :is(span, input, select) { flex: 1; min-width: 100px; overflow-wrap: anywhere }
-.if-filebar select { font-size: 13px }
-.if-code { min-height: 0; flex: 1; overflow: hidden; font-size: 13px }
+.if-work { flex: 1; min-height: 0; display: flex }
+.if-code { min-height: 0; min-width: 0; flex: 1; overflow: hidden; font-size: 13px }
 .if-code > div { height: 100% }
 .if-exit { top: 10px; right: 12px; width: 35px; height: 35px; border-radius: 50%; opacity: .45 }
 .if-exit:hover, .if-exit:focus-visible { opacity: 1 }

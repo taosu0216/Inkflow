@@ -28,7 +28,7 @@ export function pickStory(G) {
     shown = 0, // how long this step has been on screen
     posed = false, // it shows its end until the first visit
     led = false // somebody chose a step: it stays
-  const LAST = [1900, 2600, 4400, 4600]
+  const LAST = [400, 2200, 4400, 4600]
   function place() {
     if (!canvasMode) {
       cards.forEach(c => {
@@ -83,7 +83,7 @@ export function pickStory(G) {
       cursor.place(1400, 500)
       xiaolin.place(1420, 200)
       ayuan.place(-60, 100)
-      await typeInto(clock, said, full, 46)
+      await typeInto(clock, said, full, 12)
       return
     }
     said.textContent = full
@@ -98,10 +98,12 @@ export function pickStory(G) {
         [cursor, 2],
       ].forEach(([c, i]) => {
         const b = cards[i]
-        clock.wait(i * 190).then(async () => {
+        clock.wait(i * 90).then(async () => {
           if (!live()) return
-          await c.move([b.offsetLeft + i * 446 + 300, 520])
+          // the picture comes down with the cursor
           on(b, true, 'ready')
+          await c.move([b.offsetLeft + i * 446 + 300, 520], 520)
+          if (!live()) return
           c.move([i * 446 + 366, 640], 1100)
         })
       })
@@ -211,6 +213,8 @@ export function pickStory(G) {
       if (!here) return (led = false)
       if (step < 0 || posed) {
         posed = false
+        state.grow = 0
+        place()
         return go(0)
       }
       if (!led && step < 4 && (shown += dt) > LAST[step]) go(step + 1)
