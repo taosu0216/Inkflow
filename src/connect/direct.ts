@@ -454,7 +454,7 @@ export function direct(services: Services, origin: string, transport?: Sender) {
           const name = tool.name as string, known = common.get(name)
           return {
             name, title: known?.title ?? label(tool.title, 80) ?? label(hints.title, 80) ?? spoken(name).slice(0, 80),
-            description: known?.description ?? (typeof tool.description === 'string' ? tool.description : ''), inputs: tool.inputSchema,
+            description: typeof tool.description === 'string' ? tool.description : '', note: known?.description, inputs: tool.inputSchema,
             reads: hints.readOnlyHint === true, writes: hints.readOnlyHint === false || hints.destructiveHint === true, featured: !!known,
           }
         })

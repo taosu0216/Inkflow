@@ -234,7 +234,7 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
         .map((action): Ability => {
           const featured = known.get(action.name)
           return {
-            name: action.name, title: featured?.title ?? title(action.name), description: featured?.description ?? action.description.slice(0, 1000),
+            name: action.name, title: featured?.title ?? title(action.name), description: action.description.slice(0, 1000), note: featured?.description,
             inputs: action.inputSchema.type === 'object' ? action.inputSchema : { ...action.inputSchema, type: 'object' },
             reads: action.operationType === 'read' && !action.name.split('.').some(part => changes.test(part)), featured: !!featured,
           }
