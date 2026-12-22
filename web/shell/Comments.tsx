@@ -8,9 +8,9 @@ import Close from 'kubai-icons-react/line/icons/x'
 import Mention from 'kubai-icons-react/line/icons/at-sign'
 import type { RoomComment } from '../../src/room/types'
 import type { StudioProps } from '../session'
-import { naming, useDiscussion } from './discussion'
+import { naming, useDiscussion, when } from './discussion'
 import { anchorPoint } from './geometry'
-import { captureAnchor, observeAnchors, parseAnchor, resolveAnchor, type Marker } from './anchors'
+import { captureAnchor, locateAnchor, markedAt, observeAnchors, parseAnchor, resolveAnchor, type Marker } from './anchors'
 import './anchors.css'
 import { SavePrompt } from './Publication'
 
@@ -42,13 +42,32 @@ export default function Comments({ session, picking, pick, selection }: Props) {
   const marker = points.get(active)
   const { top, bottom } = marker?.insets ?? { top: 18, bottom: 18 }
   const quote = selection?.anchor === anchor ? selection.quote : undefined
-  const highlight = target && marker?.range
+  // Marked words are shaded where they stand. Other places get a number that stays with its thread.
+  const numbers = useMemo(() => new Map((comments ?? []).filter(item => {
+    const ref = parseAnchor(item.anchor)
+    return !item.parentId && item.anchor && (anchorPoint(item.anchor) || (ref && ref.kind !== 'text'))
+  }).map((item, i) => [item.id, i + 1])), [comments])
 
   useLayoutEffect(() => {
-    if (!highlight || !CSS.highlights || typeof Highlight === 'undefined') return
-    CSS.highlights.set('ink-discussion', new Highlight(highlight))
-    return () => { CSS.highlights.delete('ink-discussion') }
-  }, [highlight])
+    if (!CSS.highlights || typeof Highlight === 'undefined') return
+    const ranges: Range[] = []
+    points.forEach((marker, id) => { if (marker?.range && id !== active) ranges.push(marker.range) })
+    const current = points.get(active)?.range
+    CSS.highlights.set('ink-threads', new Highlight(...ranges))
+    if (current) CSS.highlights.set('ink-discussion', new Highlight(current))
+    return () => { CSS.highlights.delete('ink-threads'); CSS.highlights.delete('ink-discussion') }
+  }, [points, active])
+
+  useEffect(() => {
+    const node = surface()
+    if (!node || picking) return
+    const click = (event: Event) => {
+      const id = markedAt(points, (event as MouseEvent).clientX, (event as MouseEvent).clientY)
+      if (id) openThread(id)
+    }
+    node.addEventListener('click', click)
+    return () => node.removeEventListener('click', click)
+  }, [points, picking])
 
   useEffect(() => {
     if (!selection) return
@@ -67,7 +86,9 @@ export default function Comments({ session, picking, pick, selection }: Props) {
     return observeAnchors(node, () => {
       const next = new Map<string, Marker | null | undefined>()
       for (const item of roots) {
-        if (item.anchor) next.set(item.id, resolveAnchor(node, item.anchor))
+        if (!item.anchor) continue
+        const words = locateAnchor(node, item.anchor)
+        next.set(item.id, words?.range ? words : resolveAnchor(node, item.anchor))
       }
       mark(next)
     })
@@ -83,7 +104,7 @@ export default function Comments({ session, picking, pick, selection }: Props) {
     })
   }
 
-  function threadAnchor({ anchor, id }: RoomComment, index: number) {
+  function threadAnchor({ anchor, id }: RoomComment) {
     if (!anchor) return
     const ref = parseAnchor(anchor)
     if (!ref && !anchorPoint(anchor)) return <blockquote>{anchor}</blockquote>
@@ -99,7 +120,7 @@ export default function Comments({ session, picking, pick, selection }: Props) {
             select(id)
             setLocating(true)
           }
-        }}><Pin trigger="auto" size={15} />{excerpt ? '查看原文' : '位置 ' + (index + 1)}</button>}
+        }}><Pin trigger="auto" size={15} />{excerpt ? '查看原文' : '位置 ' + numbers.get(id)}</button>}
     </>
   }
 
@@ -115,6 +136,12 @@ export default function Comments({ session, picking, pick, selection }: Props) {
   }, [target, active])
 
   if (!room) return <SavePrompt session={session}>保存作品后，可以标记画面位置、留言和回复。</SavePrompt>
+
+  function name(person: string) {
+    write(value => (typing ? value.slice(0, value.length - typing.typed.length) + person + ' ' : value + '@' + person + ' ').slice(0, 2000))
+    suggest(false)
+    entry.current?.focus()
+  }
 
   async function submit(item?: RoomComment) {
     if (!room || pending || (!item && !text.trim())) return
@@ -142,7 +169,19 @@ export default function Comments({ session, picking, pick, selection }: Props) {
       <textarea ref={entry} aria-label="评论内容" placeholder="写下想法，用 @ 提及成员" value={text} maxLength={2000}
         disabled={pending} onChange={e => write(e.target.value)}
         onKeyDown={e => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) void submit()
+          if (e.nativeEvent.isComposing) return
+          // The same keys as the notes beside a document.
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault()
+            void submit()
+          } else if (e.key === 'Tab' && !e.shiftKey && typing?.people.length) {
+            e.preventDefault()
+            name(typing.people[0])
+          } else if (e.key === 'Escape' && text.trim()) {
+            // The first Escape only leaves the box. Closing the panel would lose the words.
+            e.preventDefault()
+            e.currentTarget.blur()
+          }
         }} />
       <div className="if-inline">
         <button className="if-icon" aria-label="提及成员" title="提及成员" onClick={() => {
@@ -152,16 +191,12 @@ export default function Comments({ session, picking, pick, selection }: Props) {
         {!parent && <button className="if-quiet" onClick={() => pick(true)}>
           <Pin trigger="auto" size={16} />{anchor ? '重选位置' : '标记位置'}
         </button>}
-        <button className="if-primary" disabled={!text.trim() || pending} onClick={() => void submit()}>
+        <button className="if-primary" title="发送 · Enter" disabled={!text.trim() || pending} onClick={() => void submit()}>
           <Send trigger="auto" size={15} />发送
         </button>
       </div>
       {(mentioning || !!typing?.people.length) && <div className="if-inline">
-        {(typing?.people ?? names).map(name => <button className="if-quiet" key={name} onClick={() => {
-          write(value => (typing ? value.slice(0, value.length - typing.typed.length) + name + ' ' : value + '@' + name + ' ').slice(0, 2000))
-          suggest(false)
-          entry.current?.focus()
-        }}>@{name}</button>)}
+        {(typing?.people ?? names).map(person => <button className="if-quiet" key={person} onClick={() => name(person)}>@{person}</button>)}
       </div>}
     </div>}
     <div className="if-tabs">
@@ -170,13 +205,13 @@ export default function Comments({ session, picking, pick, selection }: Props) {
     </div>
     {error && <p role="alert">{error}<button className="if-quiet" onClick={retry}>重试</button></p>}
     {!error && !roots.length && <p role="status">{!comments ? '正在读取评论…' : resolved ? '还没有已解决的讨论。' : '还没有留言。'}</p>}
-    {roots.map((root, i) => <article key={root.id} className={'if-thread' + (root.id === active ? ' is-active' : '')}
+    {roots.map(root => <article key={root.id} className={'if-thread' + (root.id === active ? ' is-active' : '')}
       ref={node => { if (node) threadRefs.current.set(root.id, node); else threadRefs.current.delete(root.id) }}>
-      {threadAnchor(root, i)}
+      {threadAnchor(root)}
       {[root, ...(comments || []).filter(item => item.parentId === root.id)].map(item =>
         <div key={item.id} className={item.parentId ? 'if-reply' : undefined}>
-          <div className="if-inline"><strong>{item.author}</strong>{item.agent && <small className="if-agent">agent</small>}
-            <small>{new Date(item.createdAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · 版本 {item.revision}</small>
+          <div className="if-inline"><strong>{item.author}</strong>{item.agent && <small className="if-agent">AI 助手</small>}
+            <small><time dateTime={item.createdAt}>{when(item.createdAt)}</time></small>
           </div>
           <p>{item.text}</p>
         </div>)}
@@ -194,12 +229,12 @@ export default function Comments({ session, picking, pick, selection }: Props) {
     </article>)}
 
     {createPortal(<div className="if-ui if-annotations">
-      {roots.map((root, i) => {
-        if (picking || (target && root.id !== active)) return
-        const point = points.get(root.id)
+      {roots.map(root => {
+        const point = points.get(root.id), number = numbers.get(root.id)
+        if (picking || (target && root.id !== active) || !number) return
         return point && <button key={root.id} className={'if-pin' + (root.id === active ? ' is-active' : '')}
-          aria-label={'查看位置 ' + (i + 1)} style={{ left: point.x, top: point.y }}
-          onClick={() => openThread(root.id)}>{i + 1}</button>
+          aria-label={'查看位置 ' + number} style={{ left: point.x, top: point.y }}
+          onClick={() => openThread(root.id)}>{number}</button>
       })}
       {target && <button className="if-anchor-back" aria-label="返回评论" autoFocus
         style={(marker?.y ?? 0) > innerHeight - bottom - 78 ? { top, bottom: 'auto' } : { bottom }}

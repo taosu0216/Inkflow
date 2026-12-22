@@ -1,5 +1,5 @@
 import { getOAuthState } from 'better-auth/api'
-import { authFor, listedOrigin, outbox, type GoogleHooks } from './auth'
+import { authFor, development, keyed, listedOrigin, outbox, type GoogleHooks } from './auth'
 import { erase, erasurePlan } from './erase'
 import { forbidden, invalid, json, missing, payload } from './http'
 import type { Identity } from './identity'
@@ -88,6 +88,23 @@ async function verify(req: Request, services: Services, me: Identity | null, dat
   }
   await signedIn(services, me, { userId: result.response.user.id, token: result.response.token }, data.choice === 'move')
   return withCookies(json({ ok: true }), [...result.headers.getSetCookie(), ...expired(req).filter(cookie => cookie.startsWith('ink_session='))])
+}
+
+/**
+ * A test account by name, on a developer's own computer only. The same name is the same account every time.
+ * Its address belongs to a domain that cannot exist, so no real account can be reached this way.
+ */
+async function tryAs(req: Request, services: Services, me: Identity | null, data: Record<string, unknown>) {
+  const db = services.db!, settings = services.auth!, name = typeof data.name === 'string' ? data.name.trim() : ''
+  if (!name || name.length > 20) return invalid('名字请用 1 至 20 个字。')
+  const email = (/^[a-z0-9]+$/i.test(name) ? name.toLowerCase() : (await keyed('test', name)).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10)) + '@inkflow.test'
+  const known = await db.one('SELECT id FROM people WHERE email=?', email), auth = await authFor(settings, req)
+  const code = await auth.api.createVerificationOTP({ body: { email, type: 'sign-in' } })
+  const { headers, response } = await auth.api.signInEmailOTP({ body: { email, otp: code }, headers: req.headers, returnHeaders: true })
+  if (!known) await db.run('UPDATE people SET name=? WHERE id=?', name, response.user.id)
+  // What was made before choosing a name comes along, or it could not be found again.
+  await signedIn(services, me, { userId: response.user.id, token: response.token }, true)
+  return withCookies(json({ ok: true }), [...headers.getSetCookie(), ...expired(req).filter(cookie => cookie.startsWith('ink_session='))])
 }
 
 async function startGoogle(req: Request, services: Services, me: Identity | null, data: Record<string, unknown>) {
@@ -265,7 +282,7 @@ export async function login(req: Request, services: Services, user: Identity | n
   const settings = services.auth, [step, part] = path.split('/'), me = person(user)
   const mailer = settings && mailerFor(settings, req)
   if (!path && req.method === 'GET') {
-    return json({ email: !!mailer, local: !!mailer && !settings!.mail, google: !!(settings?.google && listedOrigin(settings, req)) })
+    return json({ email: !!mailer, local: !!settings && development(settings, req), google: !!(settings?.google && listedOrigin(settings, req)) })
   }
   if (!settings) return unconfigured()
   // A program's key, or a preview of one draft, signs nobody in and manages no account.
@@ -282,6 +299,7 @@ export async function login(req: Request, services: Services, user: Identity | n
     return await deliver(mailer, letters.code(email, code, '登录 inkFlow')) ? json({ sent: true }) : unsent()
   }
   if (req.method === 'POST' && step === 'verify' && !part) return mailer ? verify(req, services, me, data) : missing()
+  if (req.method === 'POST' && step === 'test' && !part) return development(settings, req) ? tryAs(req, services, me, data) : missing()
   if (req.method === 'POST' && step === 'google' && !part) return startGoogle(req, services, me, data)
   if (!me) return forbidden()
   const db = services.db!

@@ -147,7 +147,8 @@ export function BlockHandle({ editor }: { editor: Editor }) {
         const at = items.indexOf(document.activeElement as HTMLButtonElement)
         items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus()
       }}>
-      {chosen?.isTextblock && <>
+      {/* Turning speaker notes into a paragraph would show them to every reader. */}
+      {chosen?.isTextblock && chosen.type.name !== 'speakerNotes' && <>
         <small>换成</small>
         <div className="ink-convert">
           {blockCommands.filter(item => item.convert).map(item => <button type="button" role="menuitem" key={item.id} aria-label={'换成' + item.title} title={item.title}

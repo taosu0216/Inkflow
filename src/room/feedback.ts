@@ -3,7 +3,7 @@ import { feedbackLimits, feedbackProblem, stands, type FeedbackEntry, type Feedb
 import type { Project } from '../domain'
 import { conflict, invalid, json, label as nameOf, missing } from '../http'
 import { decisionBlocks, writtenAnswers } from '../native'
-import { voteLimits, voteProblem } from '../votes'
+import { pollsIn, shownVotes, voteLimits, voteProblem } from '../votes'
 import type { RoomSockets } from './sockets'
 import type { Head, RoomStore } from './storage'
 
@@ -29,7 +29,7 @@ export class RoomFeedback {
   handle(method: string, id: string | undefined, body: Body, head: Head, by: Decider, query: URLSearchParams) {
     if (method === 'GET') {
       if (by.agent) this.sockets.visit(by.agent, 'read')
-      return id ? this.one(id, by) : this.list(query.get('rounds') === 'all', by)
+      return id ? this.one(id, by) : this.list(query.get('rounds') === 'all', head, by)
     }
     if (!by.canDecide) return json({ error: 'forbidden' }, 403)
     if (method === 'PUT' && !id) return body.kind === 'vote' ? this.vote(body, head, by) : this.put(body, head, by)
@@ -50,12 +50,12 @@ export class RoomFeedback {
     return { ...round, mine: !!who && by.who.includes(who), entries: round.entries.map(entry => this.shown(entry, by)) }
   }
 
-  private list(all: boolean, by: Decider) {
+  private list(all: boolean, head: Head, by: Decider) {
     const told = this.store.toldTargets()
     return json({
       entries: this.store.entries().map(entry => ({ ...this.shown(entry, by), ...(told.has(entry.target) && { told: true }) })),
       rounds: this.store.rounds(all).map(round => this.round(round, by)),
-      votes: this.store.votes().map(({ who, ...vote }) => ({ ...vote, mine: !!who && by.who.includes(who) })),
+      votes: shownVotes(this.blocks(head), this.store.votes(), by.who),
     })
   }
 
@@ -82,8 +82,11 @@ export class RoomFeedback {
     if (!before && cast.length >= voteLimits.voters) return full('一个投票最多 ' + voteLimits.voters + ' 人。')
     // Signing in later gives the same person a second name to be known by. The vote stays the one it was.
     const who = before?.who ?? by.who[0]
+    // Anonymous is decided as the vote is cast: by the poll, by what the voter's page showed, or by the vote it replaces.
+    // Nothing about the person is stored beyond what is needed to change the vote later, so it can never be revealed.
+    const anonymous = body.anonymous === true || !!before?.anonymous || !!pollsIn(this.blocks(head)).find(poll => poll.id === target)?.anonymous
     if (value === null) this.store.unvote(target, who)
-    else this.store.vote({ poll: target, options: value, name: nameOf(body.author) || by.author, at: new Date().toISOString(), who })
+    else this.store.vote({ poll: target, options: value, ...anonymous ? { name: '', at: '', anonymous } : { name: nameOf(body.author) || by.author, at: new Date().toISOString() }, who })
     return this.done({ target, value }, by)
   }
 

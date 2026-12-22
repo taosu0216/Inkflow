@@ -178,6 +178,9 @@ function CreateForm({ initialTitle, busy, create, cancel, session, children }: {
   const roomId = session?.room?.id
   const hasGrant = session?.usingCreationGrant
   const ready = hasGrant || !!projectId
+  const writable = (role: string) => role === 'owner' || role === 'edit'
+  // With one place to save there is nothing to choose.
+  const choose = !projectId || (destinations?.workspaces.filter(space => writable(space.role)).flatMap(space => space.projects).length ?? 0) > 1
 
   useEffect(() => {
     if (hasGrant || destinations || destinationError) return
@@ -204,12 +207,11 @@ function CreateForm({ initialTitle, busy, create, cancel, session, children }: {
     {!hasGrant && (destinationError ? <div className="if-actions">
       <p role="alert">无法读取项目，已保留作品内容。</p>
       <button type="button" className="if-secondary" onClick={() => setDestinationError(false)}>重新读取项目</button>
-    </div> : <label className="if-label">保存到项目
-      <select aria-label="保存到项目" className="if-input" value={projectId} disabled={!destinations || busy}
+    </div> : destinations && choose && <label className="if-label">保存到项目
+      <select aria-label="保存到项目" className="if-input" value={projectId} disabled={busy}
         onChange={event => setProjectId(event.target.value)}>
-        {!projectId && <option value="" disabled>{destinations ? '请选择可编辑的项目' : '正在读取项目…'}</option>}
-        {destinations?.workspaces.map(space => <optgroup key={space.id} label={space.name}
-          disabled={space.role !== 'owner' && space.role !== 'edit'}>
+        {!projectId && <option value="" disabled>请选择可编辑的项目</option>}
+        {destinations.workspaces.map(space => <optgroup key={space.id} label={space.name} disabled={!writable(space.role)}>
           {space.projects.map(item => <option key={item.id} value={item.id}>{space.name} / {item.name}</option>)}
         </optgroup>)}
       </select>

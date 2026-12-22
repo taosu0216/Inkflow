@@ -19,7 +19,8 @@ export function slidesIn(doc: Node): Slide[] {
     slide.to = from + node.nodeSize
     if (node.type.name === 'notes') {
       try { slide.notes += (slide.notes && '\n\n') + String(JSON.parse(node.attrs.data).text ?? '') } catch { /* The block itself reports what is wrong. */ }
-    } else if (!divider && (node.isAtom || node.content.size)) {
+    } else if (node.type.name === 'speakerNotes') slide.notes += (slide.notes && '\n\n') + node.textContent
+    else if (!divider && (node.isAtom || node.content.size)) {
       empty = false
       if (!slide.title) slide.title = node.textContent.trim().slice(0, 80)
     }

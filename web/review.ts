@@ -16,11 +16,14 @@ export type Review = {
   decide: (target: string, kind: FeedbackKind, value: unknown, note?: string, text?: string | null) => Promise<boolean>
   /** Everyone's votes in a poll. Undefined where votes are not shown, as on a public page. */
   votes: (poll: string) => Vote[] | undefined
-  vote: (poll: string, options: string[] | null) => Promise<boolean>
+  /** `anonymous` is what the voter's page showed when the vote was cast. */
+  vote: (poll: string, options: string[] | null, anonymous?: boolean) => Promise<boolean>
+  /** Reads the decisions and votes again. */
+  refresh: () => void
   /** A block says whether it still waits for a person. */
   track: (target: string, waiting: boolean) => () => void
 }
-const none: Review = { canDecide: false, loaded: false, entry: () => undefined, decide: async () => false, votes: () => undefined, vote: async () => false, track: () => () => {} }
+const none: Review = { canDecide: false, loaded: false, entry: () => undefined, decide: async () => false, votes: () => undefined, vote: async () => false, refresh: () => {}, track: () => () => {} }
 export const ReviewContext = createContext<Review>(none)
 
 /** A value in any other shape, stored by an older version or by hand, is left out rather than drawn. */
@@ -98,18 +101,20 @@ export function useReview(session: StudioProps, presenting: boolean) {
     }
   }, [room, canDecide, author, load])
 
-  const vote = useCallback(async (poll: string, options: string[] | null) => {
+  const vote = useCallback(async (poll: string, options: string[] | null, anonymous?: boolean) => {
     if (!room || !canDecide) return false
     report('')
     sending.current++
     show(old => {
       if (!old) return old
-      const votes = old.votes ?? [], at = votes.findIndex(item => item.poll === poll && item.mine), cast = options && { poll, options, name: author, at: new Date().toISOString(), mine: true }
+      const votes = old.votes ?? [], at = votes.findIndex(item => item.poll === poll && item.mine)
+      const hidden = anonymous || votes[at]?.anonymous
+      const cast = options && { poll, options, mine: true, ...hidden ? { name: '', at: '', anonymous: true } : { name: author, at: new Date().toISOString() } }
       return { ...old, votes: at < 0 ? cast ? [...votes, cast] : votes : votes.flatMap((item, index) => index !== at ? [item] : cast ? [cast] : []) }
     })
     try {
       await first.current
-      await client.vote(room, poll, options, author)
+      await client.vote(room, poll, options, anonymous ? undefined : author, anonymous)
       return true
     } catch (error) {
       report(messageFor(error))
@@ -140,9 +145,10 @@ export function useReview(session: StudioProps, presenting: boolean) {
     return () => count(old => { const next = new Map(old); next.delete(target); return next })
   }, [])
   const entries = useMemo(() => new Map(state?.entries.filter(usable).map(item => [item.target, item])), [state])
-  const context = useMemo<Review>(() => ({ room, canDecide: canDecide && !presenting, loaded: !!state, entry: target => entries.get(target), decide, track, vote,
+  const refresh = useCallback(() => { if (!sending.current) void load().catch(() => {}) }, [load])
+  const context = useMemo<Review>(() => ({ room, canDecide: canDecide && !presenting, loaded: !!state, entry: target => entries.get(target), decide, track, vote, refresh,
     votes: poll => state ? (state.votes ?? []).filter(item => item.poll === poll) : undefined }),
-    [room, canDecide, presenting, state, entries, decide, track, vote])
+    [room, canDecide, presenting, state, entries, decide, track, vote, refresh])
   const last: FeedbackRound | undefined = state?.rounds.findLast(round => !round.withdrawnAt)
   // An answer picked and then undone leaves nothing to tell.
   const undone = (item: FeedbackEntry) => item.kind === 'answer' && waiting.get(item.target) && !item.told

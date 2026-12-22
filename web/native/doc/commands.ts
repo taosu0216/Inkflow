@@ -6,6 +6,8 @@ import {
 } from 'lucide-react'
 import type { ReviewType } from '../../../src/review'
 import { insertPoll } from './Poll'
+import { insertCompare } from './decide/Compare'
+import { insertNotes } from './decide/Notes'
 import { findDays, showDay } from './days'
 import { blankFlow } from './flow'
 import { fresh } from './fresh'
@@ -69,11 +71,11 @@ export const blockCommands: BlockCommand[] = [
   { id: 'embed', title: '网页片段', hint: '粘贴一段 HTML，直接能用', icon: Blocks, keys: 'embed html jiaohu jh wangye', group: '插入', rare: true, run: chain => { fresh.embed = true; return insertSelected(chain, { type: 'embed', content: [{ type: 'words' }] }) } },
   { id: 'live', title: '连接器数据', hint: '从已连接的服务取数据，显示成表格、数字或图', icon: Plug, keys: 'live connector data api mcp lianjieqi ljq shuju sj', group: '数据', open: 'live', rare: true },
   { id: 'poll', title: '投票', hint: '每个人投自己的一票，能看到谁投了什么', icon: Vote, keys: 'poll vote choice question toupiao tp xuanze xz xuanzeti 选择题 选项 多选 单选', group: '一起决定', run: insertPoll },
-  { id: 'gallery', title: '方案对比', hint: '几个方案并排放，请人选一个', icon: GalleryHorizontal, keys: 'gallery options compare fanganzu fangan fa bijiao', group: '一起决定', open: 'gallery' },
+  { id: 'gallery', title: '方案对比', hint: '几个方案并排放，请人选一个', icon: GalleryHorizontal, keys: 'gallery options compare fanganzu fangan fa bijiao', group: '一起决定', run: insertCompare },
   { id: 'records', title: '数据表', hint: '列有类型，能排序、筛选和合计，可以导入 CSV', icon: Sheet, keys: 'records data csv shujubiao sjb', group: '数据', open: 'records' },
   { id: 'chart', title: '图表', hint: '折线图或柱状图', icon: ChartLine, keys: 'chart graph line bar tubiao tb', group: '数据', open: 'chart' },
   { id: 'notes', title: '演讲者备注', hint: '放映时只出现在你的演讲者窗口', icon: MicVocal, keys: 'notes speaker beizhu bz yanjiang', group: '放映', rare: true,
-    run: chain => insertSelected(chain, { type: 'notes', attrs: { data: '{"text":""}' } }) },
+    run: insertNotes },
 ]
 
 /** The block takes a line of its own and is selected, so it can take the keyboard at once. */

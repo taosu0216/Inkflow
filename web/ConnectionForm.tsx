@@ -15,6 +15,13 @@ function inputsFor(tool?:Tool) {
   }))
 }
 
+/** A few fixed answers, all in sight. */
+function Choice({label,value,options,pick}:{label:string;value:string;options:string[][];pick:(value:string)=>void}) {
+  return <div className="ink-tabs" role="group" aria-label={label}>
+    {options.map(([id,name])=><button key={id} type="button" aria-pressed={value===id} onClick={()=>pick(id)}>{name}</button>)}
+  </div>
+}
+
 export default function ConnectionForm({space,run,busy,done,providers,personalName,account}:Props) {
   const [method,setMethod]=useState('GET')
   const [token,setToken]=useState('')
@@ -73,22 +80,19 @@ export default function ConnectionForm({space,run,busy,done,providers,personalNa
       <button type="button" disabled={busy} onClick={()=>done()}>取消</button>
     </div>
     {personalName&&<p>这项操作属于你的个人账户。保存后，请确认是否允许作品使用。</p>}
-    <label>操作方式
-      <select value={method} onChange={event=>{setMethod(event.target.value);setBody('');setTool('');setTools([]);report('')}}>
-        {methods.map(m=><option key={m} value={m}>{m==='MCP'?'MCP 云端工具':m}</option>)}
-      </select>
-    </label>
+    <div className="ink-field">操作方式
+      <Choice label="操作方式" value={method} options={methods.map(m=>[m,m])}
+        pick={m=>{setMethod(m);setBody('');setTool('');setTools([]);report('')}}/>
+    </div>
     <label>服务地址
       <input autoCapitalize="none" autoCorrect="off" type="url" required pattern="https://.+" placeholder={isMcp?'https://example.org/mcp':'https://example.org/items/{id}'} value={url}
         onChange={e=>{setUrl(e.target.value);setTools([]);setTool('');report('')}}/>
     </label>
     <details open={!!token||!!connected.length||undefined}>
       <summary>访问凭证（可选）</summary>
-      <div className="ink-line">
-        <select aria-label="凭证类型" value={header} onChange={e=>credential(e.target.value)} style={{maxWidth:'100%'}}>
-          {connected.map(p=><option value={'oauth:'+p.id} key={p.id}>{p.label} · 已授权</option>)}
-          <option value="Authorization">Bearer</option><option>X-API-Key</option>
-        </select>
+      <div className="ink-stack">
+        <Choice label="凭证类型" value={header} pick={credential}
+          options={[...connected.map(p=>['oauth:'+p.id,p.label+' · 已授权']),['Authorization','Bearer'],['X-API-Key','X-API-Key']]}/>
         {!selected&&<input placeholder="仅发送给此服务" type="password" aria-label="访问凭证" value={token} autoComplete="new-password" onChange={e=>setToken(e.target.value)}/>}
       </div>
       {selected&&<p>账户授权的服务地址为 {selected.resource}</p>}
@@ -120,10 +124,10 @@ export default function ConnectionForm({space,run,busy,done,providers,personalNa
       {!['GET','MCP'].includes(method)&&<label>作为完整请求内容的参数<input value={body} onChange={e=>setBody(e.target.value)} placeholder="留空发送全部未用参数"/></label>}
       <label>允许作品读取的字段<input value={fields} onChange={e=>setFields(e.target.value)} placeholder="逗号分隔，留空返回全部"/></label>
     </details>
-    {!personalName&&<label>使用范围<select value={shared?'team':'private'} onChange={e=>setShared(e.target.value==='team')}>
-      <option value="private">仅我自己</option>
-      {['owner','edit'].includes(space.role)&&<option value="team">{space.name} 的成员</option>}
-    </select></label>}
+    {!personalName&&['owner','edit'].includes(space.role)&&<div className="ink-field">使用范围
+      <Choice label="使用范围" value={shared?'team':'private'} pick={value=>setShared(value==='team')}
+        options={[['private','仅我自己'],['team',space.name+' 的成员']]}/>
+    </div>}
     {shared&&<p>成员可以使用这份授权调用此操作，包括写入和删除。凭证由服务器保管。</p>}
     <button disabled={busy} className="ink-accent">保存操作</button>
   </form>

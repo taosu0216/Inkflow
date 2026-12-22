@@ -2,7 +2,7 @@ import * as Y from 'yjs'
 import { ContentError } from './errors.ts'
 import { parseProject, validateProject, type Project } from './domain.ts'
 import { voteLimits } from './votes.ts'
-import { assetsIn, isDay, isReference, isReviewType, readReviewBlock, reviewTypes, uniqueReviewIds } from './review.ts'
+import { assetsIn, isDay, isReference, isReviewType, readReviewBlock, reviewTypes, uniqueReviewIds, type Check, type Gallery, type Notes, type Picture } from './review.ts'
 
 export { isDay }
 
@@ -186,7 +186,8 @@ function element(name: string, children: Inline[] = [], attrs: Record<string, st
 
 /** The format version that first had each kind of node. Released pages are version 1 and need no entry.
  * An editor deletes a node it does not know, for everyone, so the room turns that page away instead. */
-export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, ...Object.fromEntries(reviewTypes.map(name => [name, 2])), image: 4, file: 4, words: 4 }
+export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, ...Object.fromEntries(reviewTypes.map(name => [name, 2])),
+  ...Object.fromEntries(['compare', 'compareTitle', 'compareOption', 'compareName', 'compareBody', 'verify', 'verifyClaim', 'verifyReason', 'verifyShot', 'verifyText', 'verifyEvidence', 'speakerNotes'].map(name => [name, 4])), image: 4, file: 4, words: 4 }
 export const documentFormat = Math.max(1, ...Object.values(nodeFormats))
 
 const elements = (doc: Y.Doc) => doc.getXmlFragment('default').createTreeWalker(node => node instanceof Y.XmlElement) as Iterable<Y.XmlElement>
@@ -219,7 +220,8 @@ const words = (text: string) => element('words', text ? [new Y.XmlText(text)] : 
 /** The version a page needs before it may edit this document. */
 export function formatNeeded(doc: Y.Doc) {
   let needed = 1
-  for (const node of elements(doc)) needed = Math.max(needed, nodeFormats[node.nodeName] ?? 1)
+  // A page that does not know a poll is anonymous would drop that as it edits, and later votes would carry names.
+  for (const node of elements(doc)) needed = Math.max(needed, node.nodeName === 'poll' && node.getAttribute('anonymous') ? 4 : nodeFormats[node.nodeName] ?? 1)
   return needed
 }
 
@@ -228,7 +230,7 @@ export function decisionBlocks(project: Project): unknown[] {
   if (project.kind !== 'document') return []
   return Array.from(elements(openNative(project))).flatMap((node): unknown[] => {
     const type = node.nodeName
-    if (type === 'poll') return readBlocks([node])
+    if (type === 'poll' || type === 'compare' || type === 'verify') return readBlocks([node])
     if (type === 'choice') return [{ choice: { id: node.getAttribute('id'), options: String(node.getAttribute('options') ?? '').split('\n') } }]
     if (!isReviewType(type)) return []
     try { return [readReviewBlock({ type, ...JSON.parse(String(node.getAttribute('data'))) })] } catch { return [] }
@@ -239,7 +241,7 @@ export function decisionBlocks(project: Project): unknown[] {
 export function publicProject(project: Project): Project {
   if (project.kind !== 'document') return project
   const doc = openNative(project), fragment = doc.getXmlFragment('default')
-  const notes = Array.from(elements(doc)).filter(node => node.nodeName === 'notes')
+  const notes = Array.from(elements(doc)).filter(node => node.nodeName === 'notes' || node.nodeName === 'speakerNotes')
   if (!notes.length) return project
   for (const node of notes) remove(node)
   if (!fragment.length) fragment.insert(0, [element('paragraph')])
@@ -438,8 +440,8 @@ function listItem(block: Fields, type: ListKind, depth: number) {
 
 /** A question with options under it. Each option is ordinary text that people write together, with pictures if they help. */
 function poll(block: Fields, depth: number) {
-  only(block, 'type', 'id', 'question', 'options', 'multiple', 'closed')
-  for (const name of ['multiple', 'closed']) check(block[name] === undefined || typeof block[name] === 'boolean', name + ' 请填写 true 或 false。')
+  only(block, 'type', 'id', 'question', 'options', 'multiple', 'closed', 'anonymous')
+  for (const name of ['multiple', 'closed', 'anonymous']) check(block[name] === undefined || typeof block[name] === 'boolean', name + ' 请填写 true 或 false。')
   const options = list(block.options)
   check(options.length > 0 && options.length <= voteLimits.options, '投票需要 1 至 ' + voteLimits.options + ' 个选项。')
   const id = (value: unknown, field: string) => {
@@ -458,10 +460,77 @@ function poll(block: Fields, depth: number) {
     check(more.every(node => node.nodeName === 'paragraph' || node.nodeName === 'image'), '选项里只能放 paragraph 和 image。')
     return element('pollOption', [element('paragraph', inline(option.text ?? '')), ...more], { id: key })
   }))
-  return element('poll', [element('pollTitle', inline(block.question ?? '')), ...nodes], { id: id(block.id, 'id'), multiple: block.multiple === true, closed: block.closed === true })
+  return element('poll', [element('pollTitle', inline(block.question ?? '')), ...nodes], { id: id(block.id, 'id'), multiple: block.multiple === true, closed: block.closed === true,
+    anonymous: block.anonymous === true })
 }
 
-function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
+/* A comparison, a check and speaker notes are written on the page, each field its own text, so that
+ * two people in different fields, or even in the same one, keep both sets of words. Outside the
+ * document they read as the gallery, check and notes blocks. */
+
+const plainText = (name: string, value = '') => element(name, value ? [new Y.XmlText(value)] : [])
+const pictureNode = (src: string, alt?: string) => element('image', [], { data: JSON.stringify({ src, alt: alt || '图片' }) })
+
+function compare(data: Gallery) {
+  return element('compare', [plainText('compareTitle', data.question), ...data.options.map(option => element('compareOption', [
+    plainText('compareName', option.label), ...option.image ? [pictureNode(option.image, option.label)] : [],
+    // Beside a picture or a page the words are its note. Without one they are the option itself.
+    plainText('compareBody', [option.text, option.note].filter(Boolean).join('\n')),
+  ], { id: option.id, ...option.html !== undefined && { html: option.html }, ...data.recommend === option.id && { recommend: true } }))],
+  { id: data.id, ...data.height !== undefined && { height: data.height } })
+}
+
+function verify(data: Check) {
+  const shot = (side: 'before' | 'after', picture?: Picture) => picture ? [element('verifyShot',
+    [...picture.image ? [pictureNode(picture.image, picture.label)] : [], ...picture.text !== undefined ? [plainText('verifyText', picture.text)] : []],
+    { side, ...picture.label !== undefined && { label: picture.label }, ...picture.html !== undefined && { html: picture.html } })] : []
+  return element('verify', [plainText('verifyClaim', data.claim), ...data.reason !== undefined ? [plainText('verifyReason', data.reason)] : [],
+    ...shot('before', data.before), ...shot('after', data.after), ...data.evidence !== undefined ? [plainText('verifyEvidence', data.evidence)] : []],
+  { id: data.id, by: data.by, ...data.design !== undefined && { design: data.design }, ...data.height !== undefined && { height: data.height } })
+}
+
+const childElements = (node: Y.XmlElement, name?: string) => node.toArray().filter((child): child is Y.XmlElement => child instanceof Y.XmlElement && (!name || child.nodeName === name))
+const wordsIn = (node: Y.XmlElement): string => node.toArray().map(child => child instanceof Y.XmlText
+  ? child.toDelta().map((part: Fields) => String(part.insert)).join('') : child instanceof Y.XmlElement && child.nodeName === 'hardBreak' ? '\n' : '').join('')
+/** Concurrent edits can leave two parts of one kind. Their words are all kept. */
+const partText = (node: Y.XmlElement, name: string) => childElements(node, name).map(wordsIn).join('\n')
+function imageIn(node: Y.XmlElement): string | undefined {
+  const [image] = childElements(node, 'image')
+  try { return image && String(JSON.parse(String(image.getAttribute('data'))).src) } catch { return }
+}
+const attribute = (node: Y.XmlElement, name: string) => (node.getAttributes() as Fields)[name] ?? undefined
+
+function readCompare(node: Y.XmlElement): Gallery {
+  const options = childElements(node, 'compareOption')
+  const recommended = options.find(option => attribute(option, 'recommend'))
+  const height = attribute(node, 'height')
+  return { type: 'gallery', id: String(attribute(node, 'id') ?? ''), question: partText(node, 'compareTitle'), options: options.map(option => {
+    const image = imageIn(option), html = attribute(option, 'html'), body = partText(option, 'compareBody')
+    return { id: String(attribute(option, 'id') ?? ''),
+      ...image !== undefined ? { image } : html !== undefined ? { html: String(html) } : { text: body },
+      label: partText(option, 'compareName'), ...(image !== undefined || html !== undefined) && body && { note: body } }
+  }), ...recommended && { recommend: String(attribute(recommended, 'id')) }, ...height !== undefined && { height: Number(height) } }
+}
+
+function readVerify(node: Y.XmlElement): Check {
+  const by = (['agent', 'gap'] as const).find(name => name === attribute(node, 'by')) ?? 'person'
+  const picture = (side: string): Picture | undefined => {
+    const shot = childElements(node, 'verifyShot').find(item => attribute(item, 'side') === side)
+    if (!shot) return
+    const image = imageIn(shot), html = attribute(shot, 'html'), text = partText(shot, 'verifyText'), label = attribute(shot, 'label')
+    if (image === undefined && html === undefined && !text) return
+    // Words written beside a picture or a page are kept with it.
+    return { ...label !== undefined && { label: String(label) }, ...text && { text }, ...image !== undefined ? { image } : html !== undefined && { html: String(html) } }
+  }
+  const before = picture('before'), after = picture('after'), design = attribute(node, 'design'), height = attribute(node, 'height')
+  const evidence = partText(node, 'verifyEvidence'), reason = partText(node, 'verifyReason')
+  return { type: 'check', id: String(attribute(node, 'id') ?? ''), claim: partText(node, 'verifyClaim'), by,
+    ...design !== undefined && { design: String(design) }, ...before && design === undefined && { before }, ...after && { after },
+    // An empty part is not there, except where the kind of check calls for it.
+    ...(evidence || by === 'agent' && !after) && { evidence }, ...(reason || by === 'gap') && { reason }, ...height !== undefined && { height: Number(height) } }
+}
+
+export function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
   check(depth < 32, '请减少列表或引用的嵌套层数。')
   const blocks: Y.XmlElement[] = []
   let current: { type: ListKind; items: Y.XmlElement[]; start: number } | undefined
@@ -512,6 +581,12 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
       only(block, 'type', 'text', 'language')
       const attrs: Record<string, string> = block.language === undefined ? {} : { language: string(block.language) }
       blocks.push(element('codeBlock', inline(string(block.text)), attrs))
+    } else if (type === 'gallery') {
+      blocks.push(compare(readReviewBlock(block) as Gallery))
+    } else if (type === 'check') {
+      blocks.push(verify(readReviewBlock(block) as Check))
+    } else if (type === 'notes') {
+      blocks.push(plainText('speakerNotes', (readReviewBlock(block) as Notes).text))
     } else if (isReviewType(type)) {
       const { type: _, ...data } = readReviewBlock(block) as unknown as Fields
       const { caption = '', ...rest } = data
@@ -612,7 +687,7 @@ function readTable(node: Y.XmlElement, depth: number): Fields {
   return { type: 'table', header, rows: rows.map((row, index) => row.map(cell => readCell(cell, header && index === 0, depth))) }
 }
 
-function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 0): Fields[] {
+export function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 0): Fields[] {
   check(depth < 32)
   const blocks: Fields[] = []
   for (const node of nodes) {
@@ -629,10 +704,10 @@ function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 0): Fie
       only(attrs, 'tone')
       blocks.push({ type, tone: attrs.tone ?? 'note', blocks: readBlocks(node.toArray(), depth + 1) })
     } else if (type === 'poll') {
-      only(attrs, 'id', 'multiple', 'closed')
+      only(attrs, 'id', 'multiple', 'closed', 'anonymous')
       const [title, ...options] = node.toArray()
-      check(title instanceof Y.XmlElement && title.nodeName === 'pollTitle' && options.length)
-      blocks.push({ type, id: string(attrs.id ?? ''), question: readInline(title), ...(attrs.multiple ? { multiple: true } : {}), ...(attrs.closed ? { closed: true } : {}),
+      check(title instanceof Y.XmlElement && title.nodeName === 'pollTitle')
+      blocks.push({ type, id: string(attrs.id ?? ''), question: readInline(title), ...(attrs.multiple ? { multiple: true } : {}), ...(attrs.closed ? { closed: true } : {}), ...(attrs.anonymous ? { anonymous: true } : {}),
         options: options.map(option => {
           check(option instanceof Y.XmlElement && option.nodeName === 'pollOption')
           const [first, ...more] = option.toArray()
@@ -647,6 +722,12 @@ function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 0): Fie
       check(!node.length)
       only(attrs)
       blocks.push({ type: 'divider' })
+    } else if (type === 'compare') {
+      blocks.push(readCompare(node) as unknown as Fields)
+    } else if (type === 'verify') {
+      blocks.push(readVerify(node) as unknown as Fields)
+    } else if (type === 'speakerNotes') {
+      blocks.push({ type: 'notes', text: wordsIn(node) })
     } else if (isReviewType(type)) {
       check(blockFields[type] || !node.length)
       only(attrs, 'data', ...blockFields[type] ?? [])

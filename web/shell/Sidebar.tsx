@@ -234,7 +234,6 @@ function List({ side, room, title, kind, status, rows, actions, rename, active, 
             <div className="is-tree">{rows.map((item, index) => row(item, index + 2))}</div>
           </section>
           {side.open && others.length > 0 && <section aria-label="最近作品"><h2>最近作品</h2>{others.slice(0, 40).map(work)}</section>}
-          {side.open && info && rooms && !others.length && <p>同一项目里的其他作品会列在这里。</p>}
         </>}
       </div>
       {info && <footer>

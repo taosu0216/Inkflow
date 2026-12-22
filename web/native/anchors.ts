@@ -148,6 +148,9 @@ export function documentAnchors(editor: Editor, epoch: string) {
         page.scrollTop += point.y - box.top - box.height * 0.44
         point.y -= page.scrollTop - previous
       }
+      // The way back to the comment sits above the tools at the bottom of the page.
+      const tools = page.parentElement?.querySelector('.ink-float')
+      point.insets = { top: 18, bottom: tools ? innerHeight - tools.getBoundingClientRect().top + 8 : 18 }
       if (visible(box, point)) return point
     },
   })
