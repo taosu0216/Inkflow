@@ -390,4 +390,4 @@
 .if-review > details li strong { font-weight: 600 }
 .if-review > details li em { flex-basis: 100%; font-style: normal; opacity: .75 }
 .if-review > details li small { margin-left: auto; opacity: .65 }
-@media (max-width: 599px) { .if-review { bottom: calc(12px + env(safe-area-inset-bottom)); width: calc(100vw - 24px) } .if-review > div { flex: 1 } :root:has(.ink-float) .if-review { bottom: calc(124px + env(safe-area-inset-bottom)) } }
+@media (max-width: 599px) { .if-review { bottom: calc(12px + env(safe-area-inset-bottom)); width: calc(100vw - 24px) } .if-review > div { flex: 1 0 100% } :root:has(.ink-float) .if-review { bottom: calc(124px + env(safe-area-inset-bottom)) } }
