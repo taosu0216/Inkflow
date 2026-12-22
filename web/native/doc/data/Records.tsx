@@ -172,12 +172,14 @@ function Table({ view, block }: { view: ReactNodeViewProps; block: Records }) {
   }
   const remove = () => action(editor, () => { deleteNode(); editor.commands.focus() })
   const blank = (row: Row) => columns.every(column => cell(row, column) === undefined || cell(row, column) === null)
+  /** What the block holds this instant. A key may follow the words it removed before anything is redrawn. */
+  const now = () => read<Records>('records', editor.state.doc.nodeAt(getPos()!)!.attrs.data)!
   const grid = useGrid(editor, getPos, {
     rows: shown.length, columns: columns.length,
     addRow: editing && !query && rows.length < limits.rows ? () => addRow() : undefined,
     removeRow: editing ? row => removeRow(shown[row].id) : undefined,
-    emptyRow: row => blank(shown[row]),
-    emptyAll: () => editing && !block.title && columns.every(column => !column.label) && rows.every(blank),
+    emptyRow: row => blank(now().rows.find(item => item.id === shown[row].id)!),
+    emptyAll: () => editing && !now().title && now().columns.every(column => !column.label) && now().rows.every(blank),
     removeBlock: remove,
   })
   const places = usePlaces(editor, id)

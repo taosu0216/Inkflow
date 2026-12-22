@@ -9,7 +9,7 @@ import { prosemirrorJSONToYDoc, yDocToProsemirrorJSON } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
 import type { Project } from '../../src/domain.ts'
 
-import { reviewTypes } from '../../src/review.ts'
+import { readReviewBlock, reviewTypes } from '../../src/review.ts'
 import { boardIcons, boardItems, boardShapeTypes, boardStyles, encodeNative, openNative } from '../../src/native.ts'
 import type { BoardShape } from '../../src/native.ts'
 export { addShape, boardItems, createBoard, documentSettings, documentTheme, editLabel, nativeData, openNative, saveNative, type BoardShape } from '../../src/native.ts'
@@ -94,10 +94,16 @@ export const Day = Node.create({
 })
 
 /** One value per block keeps two editors from merging halves of a list. The words stay out of a rich-text copy, like an embed. */
+/** Pasted HTML may come from anywhere. Only content the room would accept becomes a block. */
+function readable(type: string, data: string | null) {
+  try { return !!readReviewBlock({ type, ...JSON.parse(data!) }) } catch { return false }
+}
 export const reviewNodes = reviewTypes.map(name => Node.create({
   name, group: 'block', atom: true, draggable: true,
-  addAttributes: () => ({ data: { default: '{}', rendered: false } }),
-  renderHTML: () => ['div', { 'data-type': name }, '评审内容'],
+  // The content travels with a copy, so a block can be copied, cut and pasted like any other.
+  addAttributes: () => ({ data: { default: '{}', parseHTML: element => element.getAttribute('data-block'), renderHTML: attributes => ({ 'data-block': attributes.data }) } }),
+  parseHTML: () => [{ tag: `div[data-type="${name}"]`, getAttrs: element => readable(name, element.getAttribute('data-block')) ? null : false }],
+  renderHTML: ({ HTMLAttributes }) => ['div', { 'data-type': name, ...HTMLAttributes }, '评审内容'],
 }))
 
 /** A poll is written like a list: a question, then one line for each option. Votes live in the room, not in the text. */

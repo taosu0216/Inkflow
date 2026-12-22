@@ -118,7 +118,7 @@ export function TextCell({ value, label, commit, placeholder, numeric, long, max
     onKeyDown: (event: KeyboardEvent) => {
       if (event.nativeEvent.isComposing) return
       // The grid moves on after this, so what was typed goes first.
-      if (event.key === 'Enter' || event.key === 'Tab' || (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') flush()
+      if (event.key === 'Enter' || event.key === 'Tab' || (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' || event.key === 'Backspace' && !(draft ?? value)) flush()
     },
   }
   return long ? <span className="ink-grow" data-value={(draft ?? value) || placeholder || ''}><textarea rows={1} {...shared} /></span>
@@ -202,7 +202,8 @@ export function useGrid(editor: Editor, pos: () => number | undefined, grid: Gri
     else if (key === 'ArrowRight' && !shiftKey && end) { if (go(row, column + 1)) handled() }
     else if (key === 'ArrowLeft' && !shiftKey && start) { if (go(row, column - 1)) handled() }
     else if (key === 'Backspace' && field && !field.value) {
-      if (grid.emptyAll()) { handled(); grid.removeBlock() }
+      // From the first place only, so that clearing a later row does not take the whole block with it.
+      if (row <= 0 && column === 0 && grid.emptyAll()) { handled(); grid.removeBlock() }
       else if (row >= 0 && column === 0 && grid.removeRow && grid.rows > 1 && grid.emptyRow(row)) {
         handled()
         next.current = [row ? row - 1 : 0, 0]

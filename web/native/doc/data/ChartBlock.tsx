@@ -71,12 +71,14 @@ function ChartEditor({ view, chart }: { view: ReactNodeViewProps; chart: Data })
     grid.then(-1, series.length + 1)
     change(now => now.series.length >= limits.series ? now : { ...now, series: [...now.series, { name: '', values: now.x.map(() => null) }] })
   }
-  const blank = (row: number) => !x[row] && series.every(item => item.values[row] === null)
+  const blank = (chart: Data, row: number) => !chart.x[row] && chart.series.every(item => item.values[row] === null)
+  /** What the block holds this instant. A key may follow the words it removed before anything is redrawn. */
+  const now = () => read<Data>('chart', editor.state.doc.nodeAt(getPos()!)!.attrs.data)!
   const grid = useGrid(editor, getPos, {
     rows: x.length, columns: series.length + 1,
     addRow: x.length < limits.rows ? addRow : undefined,
-    removeRow, emptyRow: blank,
-    emptyAll: () => !chart.title && !chart.note && series.every(item => !item.name) && x.every((_, row) => blank(row)),
+    removeRow, emptyRow: row => blank(now(), row),
+    emptyAll: () => { const held = now(); return !held.title && !held.note && held.series.every(item => !item.name) && held.x.every((_, row) => blank(held, row)) },
     removeBlock: () => action(editor, () => { deleteNode(); editor.commands.focus() }),
   })
   const places = usePlaces(editor, id)
