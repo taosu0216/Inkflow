@@ -43,7 +43,9 @@ title 显示在页面顶栏和作品列表，不会出现在正文里。正文�
 | divider | 无 |
 | gallery、check、records、chart、image、notes | 请人评审用的内容块，见[评审内容块](#评审内容块) |
 
-- text 可以是一段文字，也可以是片段数组。片段有 {text, marks, href}、{break: true} 和 {choice}。
+- text 可以是一段文字，也可以是片段数组。片段有 {text, marks, href}、{break: true}、{choice}、{mention} 和 {date}。
+- {"mention": {"name": "小林", "id": 成员编号}} 点名一位空间成员，对方会在页面左侧栏的「提到我的」看到。成员编号从 GET /api/rooms/作品编号/people 取得，只写 name 时按名字对应。id 写 agent 表示叫助手来处理。
+- {"date": "2026-12-25"} 是一个日期，读者点它能打开日历改期。写真实日期，不要写「下周三」。
 - marks 可用 bold、italic、underline、strike、code、highlight。code 不能和其他样式一起用。
 - align 可用 center、right、justify。
 - 单元格可以是文字、片段数组，或 {text, header, colspan, rowspan, widths}。合并后每行的列数仍要相同。
