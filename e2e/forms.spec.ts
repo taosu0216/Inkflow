@@ -242,7 +242,8 @@ test('数据表：设置列，粘贴和导入表格，行编号不变', async ({
   await expect(imported.getByLabel('事项，第 1 行')).toHaveValue('登录')
   await apply(imported)
   const replaced = await block(page, id, 'records')
-  expect(replaced.rows).toEqual([{ id: 'two', title: '登录', days: 4 }, { id: 'one', title: '搜索', days: 6 }])
+  // Columns that people fill in are not in the file. Their values stay with the row.
+  expect(replaced.rows).toMatchObject([{ id: 'two', title: '登录', days: 4 }, { id: 'one', title: '搜索', days: 6, state: '做' }])
   expect(replaced.columns[1]).toMatchObject({ label: '天数', total: 'max', editable: true })
 })
 

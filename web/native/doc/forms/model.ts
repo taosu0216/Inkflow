@@ -445,7 +445,8 @@ export function recordsTable(draft: RecordsDraft, source: string): RecordsDraft 
   const table = parseCsv(source)
   within(table[0]?.length ?? 0, limits.columns, '列')
   within(table.length - 1, limits.rows, '行')
-  const old = draft.rows.map(row => writeRow(row, draft.columns))
+  // A row added a moment ago has no id yet, so nothing can be matched to it.
+  const old = draft.rows.filter(row => row.id).map(row => writeRow(row, draft.columns)) as NonNullable<Parameters<typeof recordsFromCsv>[2]>
   const result = recordsFromCsv(source, draft.columns.map(writeColumn), old)
   const columns = result.columns.map((column): ColumnDraft => ({ ...column, key: draft.columns.find(known => known.id === column.id)?.key ?? fresh('c') }))
   return { ...draft, columns, rows: result.rows.map(({ id, ...values }) => ({ key: draft.rows.find(row => row.id === id)?.key ?? fresh('k'), id,

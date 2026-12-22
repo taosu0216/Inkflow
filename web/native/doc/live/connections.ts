@@ -58,6 +58,7 @@ export async function listConnections(room?: Room): Promise<Operation[]> {
 export function useConnections(room?: Room) {
   const [operations, list] = useState<Operation[]>([])
   useEffect(() => {
+    if (!room) return
     let current = true
     void listConnections(room).then(found => { if (current) list(found) })
     return () => { current = false }

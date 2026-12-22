@@ -6,6 +6,8 @@ import { action, placeMenu } from './action'
 import { dayCommands, findCommands, type BlockCommand, type Insert } from './commands'
 import { findPeople, usePeople, useWorks } from './people'
 import { tint } from '../mark'
+import { Plug } from 'lucide-react'
+import { useConnections } from './live/connections'
 import { kindIcons } from '../../shell/kinds'
 import type { Workspace } from '../toolbar'
 
@@ -51,18 +53,21 @@ export const slashCommands = (bridge: RefObject<SlashBridge | null>) => Extensio
 
 type Entry = { id: string; title: string; hint: string; group: string; mark?: string; sign: ReactNode; run?: (chain: ChainedCommands) => ChainedCommands; open?: Insert; preset?: string }
 const entry = ({ icon: Icon, ...item }: BlockCommand): Entry => ({ ...item, sign: <Icon size={16} strokeWidth={1.75} /> })
-export function SlashMenu({ editor, bridge, open, workspace, connectors }: {
+export function SlashMenu({ editor, bridge, open, workspace }: {
   editor: Editor
   bridge: RefObject<SlashBridge | null>
   open: (name: Insert, preset?: string) => void
   workspace: Workspace
-  connectors: BlockCommand[]
 }) {
   const [session, show] = useState<Session>()
   const [index, move] = useState(0)
   const [place, setPlace] = useState<{ left: number; top: number }>()
   const menu = useRef<HTMLDivElement>(null), name = useId()
   const naming = session?.char === '@', query = session?.query ?? ''
+  const operations = useConnections(session && !naming ? workspace.room : undefined)
+  const connectors = useMemo(() => operations.map(({ id, name, description, service }): BlockCommand => ({
+    id: 'live-' + id, title: name, hint: description || '从 ' + service + ' 取数据', icon: Plug, keys: 'live ' + service + ' ' + description, group: '外部数据', open: 'live', preset: id,
+  })), [operations])
   const people = usePeople(workspace.room, workspace.awareness, naming)
   const works = useWorks(naming ? query : undefined, workspace.room?.id)
   const items = useMemo((): Entry[] => !session ? [] : !naming ? findCommands(query, connectors).map(entry) : [

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readReviewBlock } from '../src/review.ts'
-import { finish, fromData, jsonProblem, parseTable, pasteRecords, problems, toData, type FormType } from '../web/native/doc/forms/model.ts'
+import { finish, fromData, jsonProblem, parseTable, pasteRecords, problems, toData, type FormType, recordsTable } from '../web/native/doc/forms/model.ts'
 
 const blocks: [FormType, Record<string, unknown>][] = [
   ['gallery', { id: 'g', question: '选哪个？', height: 200, recommend: 'b', options: [{ id: 'a', label: '甲', html: '<b>1</b>' }, { id: 'b', label: '乙', note: '快', image: 'asset:' + 'a'.repeat(64) + '.png' }] }],
@@ -31,9 +31,16 @@ describe('forms', () => {
   it('reads copied cells, including a quoted line break', () => {
     expect(parseTable('a\tb\r\n"第一行\n第二行"\t"说 ""好"""\r\n')).toEqual([['a', 'b'], ['第一行\n第二行', '说 "好"']])
   })
+  it('keeps row ids when a table without them is imported again', () => {
+    const draft = fromData('records', { id: 't', columns: [{ id: 'city', label: '城市' }, { id: 'n', label: '人数', type: 'number' }], rows: [{ id: 'hz', city: '杭州', n: 12 }, { id: 'sh', city: '上海', n: 30 }] })
+    const rows = recordsTable(draft, '城市,人数\n上海,31\n北京,8\n杭州,12').rows
+    expect([rows[0].id, rows[2].id]).toEqual(['sh', 'hz'])
+    expect(['sh', 'hz']).not.toContain(rows[1].id)
+  })
   it('takes words above numbers as a new header, and other words as data', () => {
+    // 定 is filled in by people, so a new table does not take it away.
     const draft = fromData('records', blocks[3][1])
-    expect(pasteRecords(draft, 0, 0, [['城市', '人数'], ['杭州', '12']]).columns.map(column => column.label)).toEqual(['城市', '人数'])
+    expect(pasteRecords(draft, 0, 0, [['城市', '人数'], ['杭州', '12']]).columns.map(column => column.label)).toEqual(['城市', '人数', '定'])
     expect(pasteRecords(draft, 0, 0, [['丙', '做'], ['丁', '不做']]).rows.map(row => row.id)).toEqual(['r1', 'r2'])
   })
 })

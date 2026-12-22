@@ -22,6 +22,7 @@ import { Folding, unfoldAll } from './doc/folding'
 import { openSection } from './doc/section'
 import { ModeMenu } from './doc/ModeMenu'
 import { looksLikeMarkdown, markdownToHtml } from './doc/markdown'
+import { LiveDialog } from './doc/LiveView'
 import { DataDialog, richReviewNodes, samples } from './doc/review'
 import { Deck, Slides } from './doc/Slides'
 import { client, messageFor } from '../session'
@@ -168,12 +169,11 @@ function ImageDialog({ insert, close }: { insert: (files: File[]) => void; close
   </Dialog>
 }
 
-const noConnectors: BlockCommand[] = []
 export default function Document(workspace: Workspace) {
   const { doc, readOnly, awareness, project, publishedId, onAnnotate } = workspace
   const [dialog, setDialog] = useState<'link' | Insert>()
   const [following, follow] = useState<number>()
-  const [, choose] = useState<string>()
+  const [preset, choose] = useState<string>()
   const [previewing, preview] = useState(false)
   const [theme, setTheme] = useTheme(doc)
   const slash = useRef<SlashBridge | null>(null)
@@ -349,7 +349,7 @@ export default function Document(workspace: Workspace) {
       <div className="ink-tools ink-float" role="toolbar" aria-label="文档工具"><Formatting editor={editor} open={setDialog} /></div>
       <BlockHandle editor={editor} />
       <TableBar editor={editor} />
-      <SlashMenu editor={editor} bridge={slash} workspace={workspace} connectors={noConnectors} open={(name, preset) => { choose(preset); setDialog(name) }} />
+      <SlashMenu editor={editor} bridge={slash} workspace={workspace} open={(name, preset) => { choose(preset); setDialog(name) }} />
     </>}
     {(editing || onAnnotate) && !previewing && <SelectionBar editor={editor} epoch={epoch} editing={editing} annotate={onAnnotate} link={() => setDialog('link')} />}
     {previewing && <button type="button" className="ink-return" onClick={() => preview(false)}><PencilLine size={16} />继续编辑</button>}
@@ -359,6 +359,7 @@ export default function Document(workspace: Workspace) {
         { type: 'choice', attrs: { ...question, id: crypto.randomUUID() } }, { type: 'text', text: ' ' },
       ]).run())
     }} />}
+    {dialog === 'live' && <LiveDialog room={workspace.room} preset={preset} close={close} apply={data => action(editor, () => insertBlock(editor, { type: 'live', attrs: { data } }))} />}
     {dialog === 'image' && <ImageDialog close={close} insert={files => place.current?.(files)} />}
     {dialog && dialog !== 'image' && dialog !== 'file' && dialog !== 'live' && isReviewType(dialog) && <DataDialog type={dialog} initial={samples[dialog]()} close={close}
       apply={data => action(editor, () => insertBlock(editor, { type: dialog, attrs: { data } }))} />}
