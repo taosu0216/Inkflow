@@ -1,24 +1,20 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react'
-import Arrow from 'kubai-icons-react/line/icons/arrow-up-right'
-import Save from 'kubai-icons-react/line/icons/save'
 import Download from 'kubai-icons-react/line/icons/download'
-import Reset from 'kubai-icons-react/line/icons/rotate-ccw'
-import Phone from 'kubai-icons-react/line/icons/smartphone'
-import Desktop from 'kubai-icons-react/line/icons/monitor'
 import Close from 'kubai-icons-react/line/icons/x'
-import Pencil from 'kubai-icons-react/line/icons/pencil'
-import { Code2, History, Menu, MessageSquare, Presentation, Settings2, Share2, UserPlus } from 'lucide-react'
+import { Code2, Copy, Download as Save, History, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Share2, Smartphone, UserPlus } from 'lucide-react'
 import type { StudioProps } from './session'
 import type { Project } from '../src/domain'
 import { ReviewContext, useReview } from './review'
 import { ReviewBar } from './shell/ReviewBar'
 import { Surface } from './shell/Surface'
 import { kindIcons } from './shell/kinds'
-import { Mentions, Sidebar, useSidebar, type Row } from './shell/Sidebar'
+import { Mentions, Sidebar, useSidebar, type Action, type Row } from './shell/Sidebar'
 import { Sheet } from './shell/Sheet'
 import { Presence } from './native/presence'
 import { tint } from './native/mark'
-import { downloadProject } from './shell/api'
+import { destinationFor, downloadProject, messageFor, rememberDestination } from './shell/api'
+import { workspaceApi, type WorkspaceInfo } from './workspace-api'
+import type { SettingsPart } from './shell/Settings'
 import { Members, Publish, Share } from './shell/Publication'
 
 const NewWork = lazy(() => import('./shell/NewWork'))
@@ -26,40 +22,19 @@ const Margin = lazy(() => import('./shell/Margin'))
 const Comments = lazy(() => import('./shell/Comments'))
 const Versions = lazy(() => import('./shell/Versions'))
 const Source = lazy(() => import('./shell/Source'))
+const Settings = lazy(() => import('./shell/Settings'))
 const WorkspacePanel = lazy(() => import('./WorkspacePanel'))
 
 const panels = {
-  comments: '评论', versions: '版本', members: '成员', share: '分享', create: '新建作品', workspace: '空间与项目', people: '空间成员',
-  connections: '连接器', agents: '连接 AI 助手', mentions: '提到我的', settings: '作品设置', publish: '发布作品', reload: '读取最新版本',
+  comments: '评论', versions: '版本', members: '成员', share: '分享', create: '新建作品',
+  connections: '连接器', agents: '连接 AI 助手', mentions: 'Inbox', publish: '发布作品', reload: '读取最新版本',
 }
 type Panel = keyof typeof panels
-const spacePanels = { workspace: 'works', people: 'people', connections: 'connections', agents: 'agents' } as const
-
-function Rename({ session, close }: { session: StudioProps; close: () => void }) {
-  const [original] = useState(session.draft.title)
-  const [name, setName] = useState(session.draft.title)
-  const renamed = original !== session.draft.title
-  return <form className="if-stack" onSubmit={async e => {
-    e.preventDefault()
-    if (renamed || !name.trim() || session.busy) return
-    session.change({ ...session.draft, title: name.trim() })
-    if (session.room) await session.save()
-    close()
-  }}>
-    <label className="if-label">作品名称
-      <input className="if-input" aria-label="作品名称" maxLength={120} value={name}
-        onFocus={e => e.target.select()} onChange={e => setName(e.target.value)} />
-    </label>
-    {renamed && !session.dirty && <p role="alert">作品名称已改为「{session.draft.title}」。请重新打开设置，核对名称。</p>}
-    <button className="if-secondary" disabled={renamed || session.busy || session.pending || session.conflict || !name.trim() || name.trim() === session.draft.title}>
-      <Pencil trigger="auto" size={16} />修改名称
-    </button>
-  </form>
-}
 
 export default function Studio(session: StudioProps) {
   const { room, draft, dirty, busy, pending, connected, error, conflict, revision, access, commentsTick } = session
-  const [panel, setPanel] = useState<Panel | undefined>(() => !session.room && new URLSearchParams(location.search).get('open') === 'workspace' ? 'workspace' : undefined)
+  const [panel, setPanel] = useState<Panel>()
+  const [settings, arrange] = useState<SettingsPart>()
   const [selection, setSelection] = useState<{anchor: string; quote: string}>()
   const [editing, edit] = useState(false)
   const [phone, togglePhone] = useState(false)
@@ -143,7 +118,7 @@ export default function Studio(session: StudioProps) {
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return
+      if (event.defaultPrevented || event.isComposing || settings) return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && editable) {
         event.preventDefault()
         if (!blocked && !panel) void session.save()
@@ -157,34 +132,28 @@ export default function Studio(session: StudioProps) {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [blocked, panel, session.save, editing, picking, presenting, editable])
+  }, [blocked, panel, settings, session.save, editing, picking, presenting, editable])
+
+  async function duplicate() {
+    try {
+      const project = destinationFor(room!.id, await workspaceApi<WorkspaceInfo>('session'))
+      const { id } = await workspaceApi<{ id: string }>('rooms/' + room!.id + '/clone?project=' + project, 'POST', {})
+      rememberDestination(id, project)
+      location.href = '/room/' + id
+    } catch (error) { session.fail(messageFor(error)) }
+  }
 
   function content() {
     switch (panel) {
-      case 'create': return <NewWork session={session} />
-      case 'workspace': case 'people': case 'connections': case 'agents':
-        return <WorkspacePanel key={panel} tab={spacePanels[panel]} room={editable ? room : undefined} project={draft} change={session.change} close={close} />
+      case 'create': return <NewWork session={session} close={close} />
+      case 'connections': case 'agents':
+        return <WorkspacePanel key={panel} tab={panel} room={editable ? room : undefined} project={draft} change={session.change} close={close} />
       case 'mentions': return <Mentions room={room?.id} />
-      case 'members': return <Members session={session} manage={() => open('people')} />
+      case 'members': return <Members session={session} manage={() => { close(); arrange('people') }} />
       case 'share': return <Share session={session} />
       case 'publish': return editable && <Publish session={session} />
       case 'comments': return <Comments session={session} picking={picking} pick={pick} selection={selection} />
       case 'versions': return editable && <Versions session={session} close={close} />
-      case 'settings': return <div className="if-stack">
-        {editable && <Rename session={session} close={close} />}
-        {!native && <div className="if-group">
-          <button className="if-row" onClick={() => { togglePhone(!phone); close() }}>
-            {phone ? <Desktop trigger="auto" size={18} /> : <Phone trigger="auto" size={18} />}
-            <span>{phone ? '恢复全宽' : '预览手机尺寸'}</span>
-          </button>
-          <button className="if-row" onClick={() => { refreshPreview(n => n + 1); close() }}>
-            <Reset trigger="auto" size={18} /><span>重新载入预览</span>
-          </button>
-        </div>}
-        {editable && draft.kind !== 'bundle' && <button className="if-secondary" onClick={download}>
-          <Download trigger="auto" size={17} />下载草稿
-        </button>}
-      </div>
       case 'reload': return <div className="if-stack">
         <p>读取新版本会替换未保存的更改。可以下载当前草稿留作副本。</p>
         <button className="if-secondary" onClick={download}><Download trigger="auto" size={17} />下载当前草稿</button>
@@ -212,13 +181,20 @@ export default function Studio(session: StudioProps) {
     ...editable ? [{ id: 'versions', label: '版本', icon: History, note: room ? '第 ' + revision + ' 版' : undefined, run: press('versions') }] : [],
     { id: 'present', label: '演示', icon: Presentation, disabled: pending, run: startPresentation },
     ...sourceAvailable ? [{ id: 'source', label: editing ? '关闭源码' : '编辑源码', icon: Code2, run: () => { edit(!editing); close() } }] : [],
-    { id: 'settings', label: '设置', icon: Settings2, run: press('settings') },
   ]
+  // Seldom needed, so they wait behind the dots beside the name.
+  const actions: Action[] = [
+    ...!native ? [{ label: phone ? '恢复全宽' : '预览手机尺寸', icon: phone ? Monitor : Smartphone, run: () => togglePhone(!phone) },
+      { label: '重新载入预览', icon: RotateCcw, run: () => refreshPreview(n => n + 1) }] : [],
+    ...room && !room.key && editable ? [{ label: '复制一份', icon: Copy, run: () => void duplicate() }] : [],
+    ...editable && draft.kind !== 'bundle' ? [{ label: '下载草稿', icon: Save, run: download }] : [],
+  ]
+  const rename = editable && !blocked ? (title: string) => { session.change({ ...session.draft, title }); if (room) void session.save() } : undefined
   // The draft name is in the list and in the bar. A page's own bar would repeat it over the page.
   const Kind = kindIcons[draft.kind]
   const seats = session.names.filter(name => name !== session.author).map((name, id) => ({ id, name, color: tint(name), agent: false }))
   return <ReviewContext.Provider value={review.context}><div className="if-stage" style={{ '--side': (presenting ? 0 : side.width) + 'px' } as CSSProperties}>
-    {!presenting && <Sidebar side={side} room={room} title={draft.title} kind={draft.kind} status={status} rows={rows} active={panel} open={open} create={() => open('create')} known={session.known} />}
+    {!presenting && <Sidebar side={side} room={room} title={draft.title} kind={draft.kind} status={status} rows={rows} actions={actions} rename={rename} active={panel} open={open} settings={() => { close(); arrange('account') }} create={() => open('create')} known={session.known} />}
     {editing && sourceAvailable && <div className="if-ui if-source-slot">
       <Suspense fallback={<p role="status">正在打开源码…</p>}><Source session={session} close={() => edit(false)} /></Suspense>
     </div>}
@@ -254,5 +230,6 @@ export default function Studio(session: StudioProps) {
         </div>}
       </>}
     </div>
+    {settings && <Suspense fallback={null}><Settings part={settings} roomId={room?.id} close={() => arrange(undefined)} /></Suspense>}
   </div></ReviewContext.Provider>
 }

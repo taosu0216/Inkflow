@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as Press, type ReactNode } from 'react'
 import {
-  AtSign, Bot, Check, ChevronsUpDown, PanelLeftClose, PanelLeftOpen, Plug, Plus, Search, Users, X, type LucideIcon,
+  Bot, Check, ChevronDown, Ellipsis, Inbox, PanelLeftClose, PanelLeftOpen, Pencil, Plug, Plus, Search, Settings2, X, type LucideIcon,
 } from 'lucide-react'
 import type { RoomSummary } from '../../src/platform'
-import { roleName, workspaceApi as api, type WorkspaceInfo } from '../workspace-api'
+import { workspaceApi as api, type WorkspaceInfo } from '../workspace-api'
 import { destinationFor, readPreference, rememberDestination, writePreference } from './api'
 import { when } from './discussion'
 import { kindIcons } from './kinds'
+import { tint } from '../native/mark'
 import './sidebar.css'
 
 export type Row = { id: string; label: string; icon: LucideIcon; note?: string; alert?: boolean; disabled?: boolean; run: () => void }
+export type Action = { label: string; icon: LucideIcon; run: () => void }
 type Found = RoomSummary & { excerpt?: string }
 export type Notice = { room: string; title: string; excerpt: string; author: string; created: number; seen: number }
 
@@ -71,52 +73,88 @@ function useSpace(roomId: string | undefined, known: (name: string) => void) {
   return { info, project, rooms, notices, pick, load }
 }
 
-function Spaces({ info, project, pick, manage, load }: { info: WorkspaceInfo; project?: string; pick: (id: string) => Promise<void>; manage: () => void; load: () => Promise<void> }) {
+/** A small list under a button. It closes on Escape, on a press elsewhere and once something is chosen. */
+function useMenu<Trigger extends HTMLElement>() {
   const [open, toggle] = useState(false)
-  const [adding, add] = useState('')
-  const [error, report] = useState('')
-  const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null)
+  const root = useRef<HTMLDivElement>(null), trigger = useRef<Trigger>(null)
   // The list takes its buttons with it, so the keyboard goes back to what opened it.
   const close = () => { toggle(false); trigger.current?.focus() }
-  const space = info.workspaces.find(item => item.projects.some(p => p.id === project)) ?? info.workspaces[0]
   useEffect(() => {
     if (!open) return
     const outside = (event: Event) => { if (!root.current?.contains(event.target as Node)) toggle(false) }
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
   }, [open])
-  const attempt = (work: () => Promise<unknown>) => { report(''); void work().then(() => { close(); add('') }, error => report((error as Error).message)) }
-  return <div className="is-space" ref={root} onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); close() } }}>
-    <button type="button" ref={trigger} aria-haspopup="true" aria-expanded={open} aria-label={'切换空间和项目，现在是 ' + space?.name + '，' + space?.projects.find(p => p.id === project)?.name} onClick={() => toggle(!open)}>
-      <b aria-hidden="true">{Array.from(space?.name === '个人空间' ? info.user.name : space?.name ?? '')[0]}</b>
-      <span>{space?.name}<small>{space?.projects.find(p => p.id === project)?.name}</small></span><ChevronsUpDown size={15} />
+  return { open, toggle, close, trigger, box: { ref: root, onKeyDown: (event: Press) => { if (event.key === 'Escape' && open) { event.stopPropagation(); close() } } } }
+}
+
+/** The mark, the space and the project in one place. Pressing it changes where you are. */
+function Spaces({ info, project, pick, load }: { info: WorkspaceInfo; project?: string; pick: (id: string) => Promise<void>; load: () => Promise<void> }) {
+  const menu = useMenu<HTMLButtonElement>()
+  const [adding, add] = useState('')
+  const [error, report] = useState('')
+  const space = info.workspaces.find(item => item.projects.some(p => p.id === project)) ?? info.workspaces[0]
+  const here = space?.projects.find(p => p.id === project)?.name
+  const attempt = (work: () => Promise<unknown>) => { report(''); void work().then(() => { menu.close(); add('') }, error => report((error as Error).message)) }
+  const form = (what: string, make: (name: string) => Promise<string>) => <form onSubmit={(event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const name = String(new FormData(event.currentTarget).get('name'))
+    attempt(async () => { const id = await make(name); await load(); await pick(id) })
+  }}><input name="name" autoFocus required maxLength={60} aria-label={what} placeholder={what + '，按回车创建'} /></form>
+  return <div className="is-space" {...menu.box}>
+    <button type="button" ref={menu.trigger} aria-haspopup="true" aria-expanded={menu.open} aria-label={'切换空间和项目，现在是 ' + space?.name + '，' + here} onClick={() => menu.toggle(!menu.open)}>
+      <img src="/inkflow.svg" width="26" height="26" alt="" />
+      {/* One project needs no second name. */}
+      <strong>{space && space.projects.length > 1 ? here : space?.name}</strong><ChevronDown size={14} />
     </button>
-    {open && <div className="is-spaces">
+    {menu.open && <div className="is-menu">
       {info.workspaces.map(item => <div key={item.id} role="group" aria-label={item.name}>
         <small>{item.name}</small>
         {item.projects.map(p => <button type="button" key={p.id} aria-pressed={p.id === project} onClick={() => attempt(() => pick(p.id))}><span>{p.name}</span>{p.id === project && <Check size={15} />}</button>)}
-        {adding === item.id ? <form onSubmit={(event: FormEvent<HTMLFormElement>) => {
-          event.preventDefault()
-          const name = new FormData(event.currentTarget).get('name')
-          attempt(async () => { const made = await api<{ id: string }>('projects', 'POST', { name, workspace: item.id }); await load(); await pick(made.id) })
-        }}><input name="name" autoFocus required maxLength={60} aria-label="项目名称" placeholder="项目名称，按回车创建" /></form>
+        {adding === item.id ? form('项目名称', async name => (await api<{ id: string }>('projects', 'POST', { name, workspace: item.id })).id)
           : (item.role === 'owner' || item.role === 'edit') && <button type="button" className="is-more" onClick={() => add(item.id)}><Plus size={14} /><span>新建项目</span></button>}
       </div>)}
       {error && <p role="alert">{error}</p>}
-      <button type="button" className="is-more" onClick={() => { close(); manage() }}><span>管理空间与项目…</span></button>
+      <div>{adding === 'space' ? form('空间名称', async name => { const made = await api<{ id: string; project?: string }>('workspaces', 'POST', { name }); return made.project ?? made.id })
+        : <button type="button" className="is-more" onClick={() => add('space')}><Plus size={14} /><span>新建空间</span></button>}
+        <a href="/">返回首页</a></div>
     </div>}
   </div>
 }
 
-export function Sidebar({ side, room, title, kind, status, rows, active, open, create, known }: {
+/** The work on screen: its name, and behind the dots what is seldom needed. */
+function Current({ title, icon: Icon, open, rename, actions }: { title: string; icon: LucideIcon; open: boolean; rename?: (title: string) => void; actions: Action[] }) {
+  const menu = useMenu<HTMLButtonElement>()
+  const [naming, name] = useState(false)
+  const done = (input: HTMLInputElement) => { const next = input.value.trim(); name(false); if (next && next !== title) rename?.(next) }
+  if (naming && open) return <div className="is-row is-current"><Icon size={17} strokeWidth={1.75} />
+    <input autoFocus aria-label="作品名称" maxLength={120} defaultValue={title} onFocus={event => event.target.select()} onBlur={event => done(event.target)} onKeyDown={event => {
+      if (event.nativeEvent.isComposing) return
+      if (event.key === 'Enter') event.currentTarget.blur()
+      if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.value = title; event.currentTarget.blur() }
+    }} /></div>
+  return <div className="is-row is-current" title={open ? undefined : title} onDoubleClick={() => rename && name(true)} {...menu.box}>
+    <Icon size={17} strokeWidth={1.75} /><span>{title}</span>
+    {open && (rename || actions.length > 0) && <button type="button" ref={menu.trigger} className="is-dots" aria-label="更多操作" aria-haspopup="true" aria-expanded={menu.open} onClick={() => menu.toggle(!menu.open)}><Ellipsis size={17} /></button>}
+    {menu.open && <div className="is-menu">
+      {rename && <button type="button" onClick={() => { menu.toggle(false); name(true) }}><Pencil size={15} strokeWidth={1.75} /><span>重命名</span></button>}
+      {actions.map(({ label, icon: Mark, run }) => <button type="button" key={label} onClick={() => { menu.close(); run() }}><Mark size={15} strokeWidth={1.75} /><span>{label}</span></button>)}
+    </div>}
+  </div>
+}
+
+export function Sidebar({ side, room, title, kind, status, rows, actions, rename, active, open, settings, create, known }: {
   side: ReturnType<typeof useSidebar>
   room?: { id: string; key: string }
   title: string
   kind: RoomSummary['kind']
   status: ReactNode
   rows: Row[]
+  actions: Action[]
+  rename?: (title: string) => void
   active?: string
-  open: (panel: 'people' | 'connections' | 'agents' | 'mentions' | 'workspace') => void
+  open: (panel: 'connections' | 'agents' | 'mentions') => void
+  settings: () => void
   create: () => void
   /** The name on this person's account. */
   known: (name: string) => void
@@ -124,9 +162,8 @@ export function Sidebar({ side, room, title, kind, status, rows, active, open, c
   const { info, project, rooms, notices, pick, load } = useSpace(room?.id, known)
   const [query, search] = useState('')
   const [found, show] = useState<Found[]>()
-  const field = useRef<HTMLInputElement>(null), panel = useRef<HTMLElement>(null)
+  const panel = useRef<HTMLElement>(null)
   const { narrow, toggle } = side, fresh = notices.filter(item => !item.seen).length
-  const space = info?.workspaces.find(item => item.projects.some(p => p.id === project))
   useEffect(() => {
     show(undefined)
     if (!query.trim()) return
@@ -167,24 +204,26 @@ export function Sidebar({ side, room, title, kind, status, rows, active, open, c
     {narrow && <div className="is-shade" onClick={() => toggle(false)} />}
     <aside ref={panel} tabIndex={-1} className="if-ui if-side" data-rail={!side.open || undefined} data-drawer={narrow || undefined} aria-label="inkFlow">
       <header>
-        {side.open ? <><a href="/" aria-label="inkFlow 首页"><img src="/inkflow.svg" width="26" height="26" alt="" /><strong>inkFlow</strong></a>
+        {side.open ? <>{info ? <Spaces info={info} project={project} pick={pick} load={load} />
+          : <a href="/" aria-label="inkFlow 首页"><img src="/inkflow.svg" width="26" height="26" alt="" /><strong>inkFlow</strong></a>}
+          <button type="button" className="if-icon" aria-label="新建作品" title="新建作品" onClick={run(create)}><Plus size={18} strokeWidth={1.75} /></button>
           <button type="button" ref={knob} className="if-icon" aria-label="收起侧边栏" title="收起侧边栏 · ⌘ / Ctrl \\" onClick={flip}>
             {narrow ? <X size={18} /> : <PanelLeftClose size={17} strokeWidth={1.75} />}</button></>
           : <button type="button" ref={knob} className="is-mark" aria-label="展开侧边栏" title="展开侧边栏 · ⌘ / Ctrl \\" onClick={flip}>
             <img src="/inkflow.svg" width="26" height="26" alt="" /><PanelLeftOpen size={18} strokeWidth={1.75} /></button>}
       </header>
-      {info && <Spaces info={info} project={project} pick={pick} load={load} manage={run(() => open('workspace'))} />}
-      <button type="button" className="is-new" title={side.open ? undefined : '新建作品'} onClick={run(create)}><Plus size={17} /><span>新建作品</span></button>
-      {info && <label className="is-find" title={side.open ? undefined : '搜索作品'} onClick={() => { if (!side.open) { toggle(true); field.current?.focus() } }}><Search size={16} strokeWidth={1.75} />
-        <input ref={field} type="search" aria-label="搜索作品" placeholder="搜索标题和正文" maxLength={100} value={query} onChange={event => search(event.target.value)} onFocus={() => { if (!side.open) toggle(true) }}
+      {/* Closed, the plus takes the place of the search field, so nothing below has to move. */}
+      {!side.open ? <button type="button" className="is-row" aria-label="新建作品" title="新建作品" onClick={run(create)}><Plus size={17} strokeWidth={1.75} /></button>
+        : info && <label className="is-find"><Search size={16} strokeWidth={1.75} />
+        <input type="search" aria-label="搜索作品" placeholder="搜索" maxLength={100} value={query} onChange={event => search(event.target.value)}
           onKeyDown={event => { if (event.key === 'Escape' && query) { event.stopPropagation(); search('') } }} /></label>}
       <div className="is-body">
         {query.trim() ? <section aria-label="搜索结果"><h2>搜索结果</h2>
           {!found ? <p role="status">正在搜索…</p> : found.length ? found.map(work) : <p role="status">没有找到「{query.trim()}」。</p>}</section> : <>
-          {info && <section>{row({ id: 'mentions', label: '提到我的', icon: AtSign, note: fresh ? String(fresh) : undefined, alert: fresh > 0, run: () => open('mentions') })}</section>}
+          {info && <section>{row({ id: 'mentions', label: 'Inbox', icon: Inbox, note: fresh ? String(fresh) : undefined, alert: fresh > 0, run: () => open('mentions') })}</section>}
           <section aria-label="当前作品">
             <h2>当前作品</h2>
-            <div className="is-row is-current" title={side.open ? undefined : title}><Kind size={17} strokeWidth={1.75} /><span>{title}</span></div>
+            <Current title={title} icon={Kind} open={side.open} rename={rename} actions={actions} />
             {/* Saved is the normal state. The line appears when there is something else to know. */}
             {status !== '已保存' && <p className="is-status">{status}</p>}
             <div className="is-tree">{rows.map((item, index) => row(item, index + 2))}</div>
@@ -196,8 +235,8 @@ export function Sidebar({ side, room, title, kind, status, rows, active, open, c
       {info && <footer>
         {row({ id: 'connections', label: '连接器', icon: Plug, run: () => open('connections') })}
         {row({ id: 'agents', label: '连接 AI 助手', icon: Bot, run: () => open('agents') })}
-        <button type="button" className="is-me" aria-label={'空间成员，你是 ' + info.user.name} title={side.open ? undefined : '空间成员'} aria-expanded={active === 'people'} onClick={run(() => open('people'))}>
-          <b aria-hidden="true">{Array.from(info.user.name)[0]}</b><span>{info.user.name}<small>{space && roleName[space.role]}</small></span><Users size={16} strokeWidth={1.75} /></button>
+        <button type="button" className="is-me" aria-label={'设置，你是 ' + info.user.name} title={side.open ? undefined : '设置'} aria-haspopup="dialog" onClick={run(settings)}>
+          <b aria-hidden="true" style={{ background: tint(info.user.name) }}>{Array.from(info.user.name)[0]}</b><span>{info.user.name}</span><Settings2 size={16} strokeWidth={1.75} /></button>
       </footer>}
     </aside>
   </>
@@ -207,7 +246,7 @@ export function Mentions({ room }: { room?: string }) {
   const [items, show] = useState<Notice[]>()
   useEffect(() => { void api<{ mentions: Notice[] }>('mentions').then(result => show(result.mentions), () => show([])) }, [])
   if (!items) return <p role="status">正在读取…</p>
-  if (!items.length) return <p role="status">还没有人提到你。别人在文档或评论里输入 @ 选你的名字后，会出现在这里。</p>
+  if (!items.length) return <p role="status">有人在文档或评论里 @ 你时，会出现在这里。</p>
   return <div className="is-notices">{items.map(item => <a key={item.room} href={'/room/' + item.room} aria-current={item.room === room ? 'page' : undefined} data-fresh={!item.seen || undefined}>
     <strong>{item.author} 在《{item.title}》提到你</strong><span>{item.excerpt}</span><small>{when(new Date(item.created * 1000).toISOString())}</small></a>)}</div>
 }

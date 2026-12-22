@@ -8,6 +8,7 @@ import { client, messageFor, type StudioProps } from '../session'
 import { workspaceApi, type WorkspaceInfo } from '../workspace-api'
 import { createRoom, destinationFor } from './api'
 import { kindIcons } from './kinds'
+import Package from '../bundle/Upload'
 
 const blank: Project[] = [
   templates.find(item => item.title === '空白网页')!,
@@ -28,7 +29,9 @@ export default function App() {
 
 const labels = { html: '网页', react: 'React', markdown: 'Markdown', document: '文档', board: '白板', bundle: '应用' }
 
-export default function NewWork({ session }: { session: StudioProps }) {
+export default function NewWork({ session, close }: { session: StudioProps; close: () => void }) {
+  const [target, aim] = useState<string>()
+  useEffect(() => { workspaceApi<WorkspaceInfo>('session').then(info => aim(destinationFor(session.room?.id, info)), () => { /* Uploading makes the space. */ }) }, [session.room?.id])
   const [project, choose] = useState<Project>()
   const [error, setError] = useState('')
   const [importing, setImporting] = useState(false)
@@ -65,7 +68,7 @@ export default function NewWork({ session }: { session: StudioProps }) {
       if (source.size > 5 * 1024 * 1024) throw Error()
       const candidate = parseProject(JSON.parse(await source.text()))
       if (request !== ticket.current) return
-      if (candidate?.kind === 'bundle') setError('请在左侧栏的空间菜单里选「管理空间与项目」，上传完整的 ZIP 作品包。')
+      if (candidate?.kind === 'bundle') setError('这是作品包，请用下面的「上传 ZIP 作品包」。')
       else if (candidate) select(candidate, true)
       else setError('草稿缺少必要文件或超出大小限制。')
     } catch {
@@ -110,6 +113,7 @@ export default function NewWork({ session }: { session: StudioProps }) {
         }} />
     </label>
     {error && <p role="alert">{error}</p>}
+    <Package room={session.access === 'edit' ? session.room : undefined} project={session.draft} close={close} projectId={target} />
   </div>
 }
 

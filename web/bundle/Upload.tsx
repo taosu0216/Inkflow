@@ -5,6 +5,7 @@ import { downloadBundle, packageLimits, readArchive, uploadBundle, versionOf } f
 import { InkflowClient, RequestError, type Room } from '../../sdk/client'
 import type { Project } from '../../src/domain'
 import { messageFor, rememberDestination } from '../shell/api'
+import { workspaceApi } from '../workspace-api'
 
 type Props = { room?: Room; project: Project; close: () => void; projectId?: string; revision?: number }
 
@@ -42,6 +43,7 @@ export default function Upload({ room, project, close, projectId, revision }: Pr
 
   async function submit() {
     if (!file || !name.trim()) return
+    if (!projectId && !replace) await workspaceApi('session', 'POST', {})
     const saved = await uploadBundle(client, file.bytes, replace && current && file.version ?
       { title: name, room: current, revision: file.version } : { title: name, project: projectId })
     close()

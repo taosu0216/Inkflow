@@ -6,38 +6,40 @@
   transition: width .3s var(--if-motion);
 }
 .if-side svg { flex: none }
-.if-side > header { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 0 2px 5px }
-.if-side > header a { display: flex; align-items: center; gap: 9px; color: var(--if-ink) } .if-side > header strong { font-size: 15.5px; font-weight: 680; letter-spacing: -.01em }
+.if-side > header { display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 0 2px 5px }
+.if-side > header > a { flex: 1; display: flex; align-items: center; gap: 9px; color: var(--if-ink) } .if-side > header strong { font-size: 15.5px; font-weight: 680; letter-spacing: -.01em }
 .if-side > header img { display: block; border-radius: 8px }
 /* The mark itself opens a closed list, so nothing below it has to move. */
 .is-mark { position: relative; flex: none; width: 26px; height: 26px; padding: 0 !important; border-radius: 8px } .is-mark :is(img,svg) { position: absolute; inset: 0; margin: auto; transition: opacity .16s } .is-mark svg { opacity: 0 }
 .is-mark:is(:hover,:focus-visible) img { opacity: 0 } .is-mark:is(:hover,:focus-visible) svg { opacity: 1 } .if-side .if-icon { width: 32px; height: 32px; border-radius: 9px; color: var(--if-sub) }
-.if-side :is(.is-row, .is-more, .is-spaces button, .is-me, .is-space > button) { width: 100%; justify-content: flex-start; text-align: left; font-weight: 450; color: inherit }
+.if-side :is(.is-row, .is-me) { width: 100%; justify-content: flex-start; text-align: left; font-weight: 450; color: inherit }
 .if-side .is-row { position: relative; display: flex; align-items: center; gap: 10px; min-height: var(--row); padding: 4px 9px; border-radius: 9px; line-height: 1.45 }
 .if-side .is-row > svg { color: var(--if-sub) }
 .is-row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .is-row > small { flex: none; font-variant-numeric: tabular-nums }
 .is-row em { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-style: normal; font-size: 12px; line-height: 1.5; color: var(--if-sub); white-space: normal }
 .is-row > i { position: absolute; top: 6px; left: 21px; width: 8px; height: 8px; border: 1.5px solid #f7f7f8; border-radius: 50%; background: var(--if-seal); opacity: 0; scale: .4; transition: opacity .2s, scale .3s var(--if-motion) }
 .is-row[data-alert] > small { min-width: 19px; padding: 1px 6px; border-radius: 7px; background: var(--if-solid); color: var(--if-on-solid); text-align: center; font-weight: 600 }
-.if-side :is(.is-row, .is-more, .is-me, .is-spaces button):not(:disabled, .is-current):hover { background: #1a1b1e0a; color: var(--if-ink) }
+.if-side :is(.is-row, .is-me):not(:disabled, .is-current):hover { background: #1a1b1e0a; color: var(--if-ink) }
 .if-side .is-row[data-active], .if-side .is-current { background: #fff; color: var(--if-ink); font-weight: 550; box-shadow: 0 0 0 1px #1a1b1e0d, 0 1px 2px #1a1b1e0a }
 .if-side .is-row[data-active] > svg, .is-current > svg { color: var(--if-ink) !important }
 
-.is-space { position: relative }
-.if-side .is-space > button { gap: 10px; min-height: 46px; padding: 6px 10px 6px 4px; border-radius: 12px; overflow: hidden; transition: background .2s, box-shadow .2s; background: #fff; box-shadow: 0 0 0 1px #1a1b1e0f, 0 1px 2px #1a1b1e0a }
-.is-space > button:hover { box-shadow: 0 0 0 1px #1a1b1e1f, 0 1px 2px #1a1b1e0a }
-.is-space b, .is-me b { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--if-solid); color: var(--if-on-solid); font-size: 13.5px; font-weight: 650 }
-:is(.is-space > button, .is-me) > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--if-ink); font-weight: 600; line-height: 1.35 }
-:is(.is-space > button, .is-me) small { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 400 } :is(.is-space > button, .is-me) > svg { color: var(--if-sub) }
-.is-spaces { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; right: 0; max-height: 56dvh; overflow-y: auto; padding: 6px; border-radius: 13px; background: #fff; box-shadow: 0 0 0 1px #1a1b1e0f, 0 10px 34px #1a1b1e24; scrollbar-width: thin }
-.is-spaces > div + div { margin-top: 6px } .is-spaces small { display: block; padding: 6px 9px 3px } .if-side .is-spaces button { min-height: 32px; padding: 4px 9px; border-radius: 8px } .is-spaces button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.if-side .is-spaces button[aria-pressed="true"] { color: var(--if-ink); font-weight: 600 } .if-side .is-more { color: var(--if-sub) } .is-spaces p { padding: 4px 9px }
-.is-spaces input { width: 100%; padding: 6px 9px; border: 1px solid var(--if-border); border-radius: 8px; background: #fff }
+/* The mark is where it always was. The name beside it says where you are, and pressing it moves you. */
+.is-space { position: relative; flex: 1; min-width: 0 }
+.if-side .is-space > button { max-width: 100%; justify-content: flex-start; gap: 9px; min-height: 34px; padding: 4px 8px 4px 4px; margin-left: -4px; border-radius: 10px; color: var(--if-ink) }
+.is-space > button strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .is-space > button > svg { color: var(--if-sub) }
+.is-space > button:is(:hover, [aria-expanded="true"]) { background: #1a1b1e0a }
+.is-menu { position: absolute; z-index: 5; top: calc(100% + 5px); left: 0; width: 236px; max-height: 56dvh; overflow-y: auto; padding: 5px; border-radius: 12px; background: #fff; color: var(--if-body); font-weight: 450; box-shadow: 0 0 0 1px #1a1b1e0f, 0 10px 34px #1a1b1e24; scrollbar-width: thin }
+.is-menu > div + div { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--if-line) } .is-menu small { display: block; padding: 5px 9px 3px }
+.if-side .is-menu :is(button, a) { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 4px 9px; border-radius: 8px; color: inherit; text-align: left; font-weight: 450 } .is-menu button svg { color: var(--if-sub) } .is-menu button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.is-menu :is(button, a):hover { background: #1a1b1e0a } .if-side .is-menu button[aria-pressed="true"] { color: var(--if-ink); font-weight: 600 } .if-side .is-menu .is-more { color: var(--if-sub) } .is-menu p { padding: 4px 9px }
+.is-menu input { width: 100%; padding: 6px 9px; border: 1px solid var(--if-border); border-radius: 8px; background: #fff }
 
-.if-side .is-new { flex: none; min-height: 38px; justify-content: flex-start; gap: 9px; padding: 0 11px; border-radius: 10px; background: var(--if-solid); color: var(--if-on-solid); font-weight: 560 }
-.if-side .is-new:hover { background: var(--if-solid-hover) }
-.is-find { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 10px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px #1a1b1e14; color: var(--if-sub) }
-.is-find:focus-within { box-shadow: 0 0 0 1.5px var(--if-ink) } .is-find input { flex: 1; border: 0; padding: 0; background: none; color: var(--if-ink); outline: 0 }
+.is-current { padding-right: 5px !important } .is-current > span { flex: 1 } .is-current .is-menu { left: auto; right: 0; width: 176px }
+.if-side .is-dots { width: 26px; height: 26px; border-radius: 7px; color: var(--if-sub) } .if-side .is-dots:is(:hover, [aria-expanded="true"]) { background: #1a1b1e0f; color: var(--if-ink) }
+.is-current > input { flex: 1; margin: 0; padding: 0; border: 0; background: none; color: var(--if-ink); outline: 0; font-weight: 550 }
+
+.is-find { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 9px; border-radius: 9px; background: #1a1b1e09; color: var(--if-sub) }
+.is-find:focus-within { background: #fff; box-shadow: 0 0 0 1.5px var(--if-ink) } .is-find input { flex: 1; border: 0; padding: 0; background: none; color: var(--if-ink); outline: 0 }
 
 .is-body { flex: 1; min-height: 0; margin: 0 -10px; padding: 2px 10px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin }
 .is-body section + section { margin-top: 14px } .is-body section > .is-row + .is-row { margin-top: 1px }
@@ -50,28 +52,28 @@
 .is-tree > .is-row:not(:last-child)::after { content: ''; position: absolute; left: -12px; top: 40%; bottom: -1px; border-left: 1px solid var(--if-border) }
 
 .if-side > footer { display: grid; gap: 1px; padding-top: 8px; border-top: 1px solid var(--if-line) }
-.if-side .is-me { gap: 10px; min-height: 46px; margin-top: 4px; padding: 6px 9px 6px 4px; border-radius: 11px } .is-me b { border-radius: 50%; background: var(--if-press); color: var(--if-ink) }
+.if-side .is-me { gap: 10px; min-height: 40px; margin-top: 4px; padding: 5px 9px 5px 5px; border-radius: 10px }
+.is-me b { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; color: #fff; font-size: 12.5px; font-weight: 650 } .is-me > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--if-ink); font-weight: 550 } .is-me > svg { color: var(--if-sub) }
 
 /* Closing only narrows the list. Every icon stays where it was and the words fade, one row after another. */
-.if-side :is(strong, h2, .is-status, .is-row > :is(span,small), .is-new span, .is-find input, .is-me > :is(span,svg), .is-space > button > :is(span,svg)) { transition: opacity .2s ease; transition-delay: calc(60ms + var(--i, 0) * 16ms) }
+.if-side :is(strong, h2, .is-status, .is-row > :is(span,small), .is-me > :is(span,svg)) { transition: opacity .2s ease; transition-delay: calc(60ms + var(--i, 0) * 16ms) }
 .if-side[data-rail] { width: 56px }
-.if-side[data-rail] :is(strong, h2, .is-status, .is-row > :is(span,small), .is-new span, .is-find input, .is-me > :is(span,svg), .is-space > button > :is(span,svg)) { opacity: 0; transition-duration: .1s; transition-delay: 0s }
+.if-side[data-rail] :is(strong, h2, .is-status, .is-row > :is(span,small), .is-me > :is(span,svg)) { opacity: 0; transition-duration: .1s; transition-delay: 0s }
 .if-side[data-rail] .is-row > i { opacity: 1; scale: 1 }
-.if-side[data-rail] .is-space > button { background: none; box-shadow: none }
 .if-side[data-rail] .is-tree { margin-left: -12px } .if-side .is-tree > .is-row:is(::before,::after) { transition: opacity .2s } .if-side[data-rail] .is-tree > .is-row::before, .if-side[data-rail] .is-tree > .is-row::after { opacity: 0 }
-.if-side[data-rail] .is-body { scrollbar-width: none } .if-side[data-rail]:has(.is-spaces) { overflow: visible } .if-side[data-rail] .is-spaces { left: 50px; top: 0; right: auto; width: 230px }
-.is-space > button, .is-new, .is-find, .if-side :is(h2, .is-status, .is-me) { white-space: nowrap } .if-side :is(h2, .is-status, .is-me) { overflow: hidden } .if-side .is-new, .is-find { overflow: hidden } .is-find { padding-left: 10px }
+.if-side[data-rail] .is-body { scrollbar-width: none }
+.is-find, .if-side :is(h2, .is-status, .is-me) { white-space: nowrap; overflow: hidden } .if-side .is-row.is-current { overflow: visible }
 .if-sheet { transition: left .3s var(--if-motion) }
 @media (prefers-reduced-motion: reduce) { .if-side, .if-side *, .if-sheet { transition: none !important; animation: none !important } }
 
 .if-side[data-drawer] { --row: 42px; position: fixed; z-index: 140; inset: 0 auto 0 0; width: min(310px, 86vw); padding-bottom: max(12px, env(safe-area-inset-bottom)); box-shadow: 0 0 60px #1a1b1e3d; font-size: 15px; animation: is-slide .22s var(--if-motion) }
-.if-side[data-drawer] .is-tree > .is-row { --row: 40px } .if-side[data-drawer] input { font-size: 16px } .if-side[data-drawer] .is-new { min-height: 44px }
+.if-side[data-drawer] .is-tree > .is-row { --row: 40px } .if-side[data-drawer] input { font-size: 16px }
 @keyframes is-slide { from { transform: translateX(-24px); opacity: 0 } }
 .is-shade { position: fixed; z-index: 139; inset: 0; background: #1a1b1e4d }
 
 /* What a row opens sits against the sidebar and leaves the work in view. */
-.if-sheet { position: fixed; z-index: 121; top: 8px; bottom: 8px; left: calc(var(--side) + 8px); display: flex; flex-direction: column; width: 380px; border: 1px solid #1a1b1e14; border-radius: 16px; overflow: hidden; background: var(--if-paper); box-shadow: 0 1px 3px #1a1b1e0a, 0 12px 44px #1a1b1e1f; animation: is-sheet .2s var(--if-motion) }
-.if-sheet[data-right] { left: auto; right: 10px; top: 58px; bottom: auto; max-height: calc(100dvh - 68px); transform-origin: 85% 0; animation-name: is-drop }
+.if-sheet { position: fixed; z-index: 121; top: 8px; max-height: calc(100dvh - 16px); left: calc(var(--side) + 8px); display: flex; flex-direction: column; width: 380px; border: 1px solid #1a1b1e14; border-radius: 16px; overflow: hidden; background: var(--if-paper); box-shadow: 0 1px 3px #1a1b1e0a, 0 12px 44px #1a1b1e1f; animation: is-sheet .2s var(--if-motion) }
+.if-sheet[data-right] { left: auto; right: 10px; top: 58px; max-height: calc(100dvh - 68px); transform-origin: 85% 0; animation-name: is-drop }
 @keyframes is-drop { from { opacity: 0; transform: translateY(-6px) scale(.985) } }
 @keyframes is-sheet { from { opacity: .4; transform: translateX(-8px) } }
 .if-sheet .if-content { flex: 1 }
@@ -93,7 +95,7 @@
 @media (max-width: 599px), (pointer: coarse) {
   .if-stage :is(.if-open, .is-talk) { width: 40px; height: 40px }
   .if-stage .is-share { height: 40px; min-width: 40px }
-  .if-side[data-drawer] :is(.if-icon, .is-row, .is-more, .is-spaces button, .is-find, header a) { min-height: 40px }
+  .if-side[data-drawer] :is(.if-icon, .is-row, .is-menu button, .is-find, header a) { min-height: 40px }
   .if-side[data-drawer] .if-icon { width: 40px; height: 40px }
   .if-side[data-drawer] > header { height: 42px } .if-side[data-drawer] header a { align-items: center }
   .if-side[data-drawer] .is-find input { align-self: stretch }
@@ -104,8 +106,8 @@
 
 /* A dark page gets a dark list beside it. */
 .if-stage:has(.ink-page[data-theme="night"]) .if-side { --if-ink: #f1ede4; --if-body: #c9c3b7; --if-sub: #968f82; --if-line: #ffffff14; --if-border: #3a3733; --if-press: #ffffff1a; --if-solid: #ece6da; --if-solid-hover: #fff; --if-on-solid: #191816; background: #131210 }
-.if-stage:has(.ink-page[data-theme="night"]) .if-side :is(.is-row[data-active], .is-current, .is-space > button, .is-find, .is-spaces, .is-spaces input) { background: #23211e; box-shadow: 0 0 0 1px #ffffff14 }
-.if-stage:has(.ink-page[data-theme="night"]) .if-side :is(.is-row, .is-more, .is-me, .is-spaces button):not(:disabled, .is-current):hover { background: #ffffff12 }
-.if-stage:has(.ink-page[data-theme="night"]) .is-row > i { border-color: #131210 } .if-stage:has(.ink-page[data-theme="night"]) .if-open i { border-color: #191816 }
+.if-stage:has(.ink-page[data-theme="night"]) .if-side :is(.is-row[data-active], .is-current, .is-menu, .is-menu input, .is-find:focus-within) { background: #23211e; box-shadow: 0 0 0 1px #ffffff14 }
+.if-stage:has(.ink-page[data-theme="night"]) .if-side :is(.is-row, .is-me):not(:disabled, .is-current):hover { background: #ffffff12 }
+.if-stage:has(.ink-page[data-theme="night"]) :is(.is-find:not(:focus-within), .is-menu :is(button, a):hover, .is-space > button:hover) { background: #ffffff12 } .if-stage:has(.ink-page[data-theme="night"]) .is-row > i { border-color: #131210 } .if-stage:has(.ink-page[data-theme="night"]) .if-open i { border-color: #191816 }
 .if-stage:has(.ink-page[data-theme="paper"]) .if-side { background: #f4efe4 }
 @media print { .if-side, .if-top, .if-sheet { display: none !important } }
