@@ -26,7 +26,7 @@ function EmailInvitation({ id }: { id: string }) {
   return <>
     <h1>加入团队空间</h1>
     {!found && <p role="status">正在读取邀请…</p>}
-    {found === 'gone' && <p role="alert">这份邀请已经失效、撤销或用过了。请让对方重新邀请。</p>}
+    {found === 'gone' && <p role="alert">这份邀请已经失效、收回或用过了。请让对方重新邀请。</p>}
     {found === 'unreachable' && <p role="alert">暂时读不到邀请。请检查网络后刷新。</p>}
     {typeof found === 'object' && (found.mine ? <>
       <p>{found.inviter} 邀请你加入「{found.space}」，权限是{found.role && roleName[found.role]}。</p>

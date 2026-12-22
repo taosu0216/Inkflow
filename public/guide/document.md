@@ -40,6 +40,7 @@ title 显示在页面顶栏和作品列表，不会出现在正文里。正文�
 | quote | blocks |
 | code | text，可选 language。mermaid 会画成图 |
 | embed | html，可选 height（80 至 1600）。适合小的可交互内容 |
+| calendar | from，可选 id、span、items。一段时间的日历，格子里是待办，见[日历](#日历) |
 | divider | 无 |
 | file | src、name、size，可选 caption、folded。任何类型的附件，见 [file 文件](#file-文件) |
 | gallery、check、records、chart、image、notes | 请人评审用的内容块，见[评审内容块](#评审内容块) |
@@ -81,6 +82,22 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 - 默认单选。"multiple": true 可以选多项，"closed": true 结束投票。
 - 票按 id 记录，改内容时保留 poll 和选项的 id。删掉的选项不再计票。
 - 用 inkflow review、read_feedback 或 wait_feedback 读，polls 里有每项的票数和投票人（by）。匿名投票没有 by。只有 closed 才算定下来，没结束时先问用户。
+
+## 日历
+
+```json
+{"type": "calendar", "id": "plan", "span": "week", "from": "2026-12-21", "items": [
+  {"id": "ship", "text": "发新版", "date": "2026-12-23", "start": "09:00", "finish": "10:30", "who": {"name": "小林"}},
+  {"id": "visit", "text": "场地踩点", "date": "2026-12-24", "end": "2026-12-26", "who": {"name": "AI 助手", "id": "agent"}}
+]}
+```
+
+- span 是看多长：day、3days、week（默认）、2weeks、month、3months。周一开始。
+- from 必填，日历打开时停在这一天所在的那段时间。看的人可以前后翻，翻页不改文档。
+- items 最多 500 件。text 和 date 必填。end 是跨几天时的最后一天。start、finish 写成 09:00，不写就是全天；跨过半夜时用 end 写结束那一天。done 表示做完了。
+- 时间就是写下的钟点，不做时区换算。
+- who 和点名一样：写成员的 name（可带 id），对方在「Inbox」看到提醒，改时间不会再提醒一次。id 写 agent、name 写 AI 助手就是交给助手，read_feedback 的 asked 会列出哪天的什么事，做完把 done 改成 true。
+- 修改时整张日历算一段。改其中一件要带上整张日历的 items，并保留每件的 id；别人同时在这张日历上的改动会被盖掉，所以改之前先读最新的内容。
 
 ## 修改
 
@@ -177,9 +194,9 @@ claim、by、design、before、after、evidence、reason 任何一项改了，�
 | 列的字段 | 写法 |
 | --- | --- |
 | id | 必填，不能叫 id |
-| label | 列名，最多 60 个字，省略时用 id |
+| label | 列名，最多 60 个字，省略时用 id。写 "" 是还没起名的列 |
 | type | text（默认，最多 500 个字）、number、select、date（2026-01-31）、check（true 或 false）、link（http 或 https 网址） |
-| options | 只用于 select，1 至 30 个，每个最多 60 个字 |
+| options | 只用于 select，最多 30 个，每个最多 60 个字。空列表是还没建选项 |
 | editable | true 表示评审的人能改这一列 |
 | total | 表尾汇总。sum、average、min、max 只用于数字列，count 任何列都行 |
 
@@ -211,8 +228,8 @@ search,搜索,低
 | --- | --- |
 | id | 必填 |
 | form | line 看随时间变化（默认），bar 比较大小 |
-| x | 横轴标签，1 至 400 个，文字或数字，每个最多 60 个字 |
-| series | 1 至 6 组。每组是 {"name", "values"}。values 的个数和 x 相同，缺数据写 null |
+| x | 横轴标签，1 至 400 个，文字或数字，每个最多 60 个字。还没填的位置写 "" |
+| series | 1 至 6 组。每组是 {"name", "values"}。values 的个数和 x 相同，缺数据写 null。name 不能重复，还没起名写 "" |
 | title、unit、note | 标题（最多 120 个字）、单位（最多 20 个字）、图下说明（最多 400 个字） |
 | source | 取数脚本的名字 |
 
@@ -333,7 +350,7 @@ inkflow refresh report.json
 
 ## 实时数据
 
-live 内容块写明用哪个连接器、填什么输入、怎样显示。每个人打开文档时由服务器去取，看的人改不了输入。人在页面上输入 /，选「连接器数据」或直接选列出的某个操作，全程点选。
+live 内容块写明用哪个连接器、填什么输入、怎样显示。每个人打开文档时由服务器去取，看的人改不了输入。人在页面上输入 /，选「连接器数据」，全程点选。还没连任何服务时，弹出的就是一排服务图标，点一下授权。
 
 先用 MCP 的 list_connections 查这件作品能用哪些操作。connection 填操作的 id，input 要和它的 inputs 一一对应。
 
@@ -355,6 +372,7 @@ live 内容块写明用哪个连接器、填什么输入、怎样显示。每个
 
 - 读者只收到这一块显示出来的部分。表格最多 200 行、20 列，柱状图 60 项，折线图 400 个点。
 - 只有 GET 和确认过只查询的 POST、MCP 工具能自动执行。PUT、PATCH、DELETE 不行。
+- 连接过的服务，账号主人打开「给空间成员也用」之后你才列得出。服务说明会改数据的工具不能放进文档。
 - 连接器要先授权给这件作品，范围是仅我、空间成员或所有读者。你不能代为授权。没授权时页面上会给能编辑的人授权按钮。
 - 仅我的数据只有授权人看得到。空间成员范围的数据，凭链接进来的非成员和公开页读者看不到。公开页要选所有读者。
 - 同样的请求在约 25 秒内共用一次结果，外部数据刚改过时页面可能晚一点更新。

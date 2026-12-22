@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react'
 import Download from 'kubai-icons-react/line/icons/download'
 import Close from 'kubai-icons-react/line/icons/x'
-import { Code2, Copy, Download as Save, History, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Share2, Smartphone, UserPlus } from 'lucide-react'
+import { Send, Code2, Copy, Download as Save, History, Link, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Smartphone, UserPlus } from 'lucide-react'
 import type { StudioProps } from './session'
 import type { Project } from '../src/domain'
 import { ReviewContext, useReview } from './review'
-import { ReviewBar } from './shell/ReviewBar'
+import { ReviewPanel, sentIn, unsentIn } from './shell/ReviewPanel'
+import { RenameContext, Title } from './shell/Title'
 import { Surface } from './shell/Surface'
 import { kindIcons } from './shell/kinds'
 import { Mentions, Sidebar, useSidebar, type Action, type Row } from './shell/Sidebar'
@@ -15,7 +16,8 @@ import { tint } from './native/mark'
 import { destinationFor, downloadProject, messageFor, rememberDestination } from './shell/api'
 import { workspaceApi, type WorkspaceInfo } from './workspace-api'
 import type { SettingsPart } from './shell/Settings'
-import { Members, Publish, Share } from './shell/Publication'
+import { Members, Publish } from './shell/Publication'
+import { useThreads } from './shell/discussion'
 
 const NewWork = lazy(() => import('./shell/NewWork'))
 const Margin = lazy(() => import('./shell/Margin'))
@@ -26,7 +28,8 @@ const Settings = lazy(() => import('./shell/Settings'))
 const WorkspacePanel = lazy(() => import('./WorkspacePanel'))
 
 const panels = {
-  comments: '评论', versions: '版本', members: '成员', share: '分享', create: '新建作品',
+  review: '提交给助手',
+  comments: '评论', versions: '版本', members: '成员', create: '新建作品',
   connections: '连接器', agents: '连接 AI 助手', mentions: 'Inbox', publish: '发布作品', reload: '读取最新版本',
 }
 type Panel = keyof typeof panels
@@ -48,6 +51,9 @@ export default function Studio(session: StudioProps) {
   const wide = span - side.width >= 1120
   const editable = access === 'edit'
   const review = useReview(session, presenting)
+  const threads = useThreads(session, draft.kind === 'board' && !presenting)
+  // A new object each time, so pressing the same mark again opens its thread again.
+  const [focus, setFocus] = useState<{ id: string }>()
   const native = draft.kind === 'document' || draft.kind === 'board'
   const nativeDraft = useRef<(() => Project) | null>(null)
   const download = () => downloadProject(nativeDraft.current?.() ?? draft)
@@ -104,6 +110,7 @@ export default function Studio(session: StudioProps) {
   }
 
   function close() {
+    setFocus(undefined)
     open(undefined)
     pick(false)
   }
@@ -165,9 +172,9 @@ export default function Studio(session: StudioProps) {
         return <WorkspacePanel key={panel} tab={panel} room={editable ? room : undefined} project={draft} change={session.change} close={close} />
       case 'mentions': return <Mentions room={room?.id} />
       case 'members': return <Members session={session} manage={() => { close(); arrange('people') }} />
-      case 'share': return <Share session={session} />
+      case 'review': return <ReviewPanel review={review} />
       case 'publish': return editable && <Publish session={session} />
-      case 'comments': return <Comments session={session} picking={picking} pick={pick} selection={selection} />
+      case 'comments': return <Comments session={session} picking={picking} pick={pick} selection={selection} focus={focus} />
       case 'versions': return editable && <Versions session={session} close={close} />
       case 'reload': return <div className="if-stack">
         <p>读取新版本会替换未保存的更改。可以下载当前草稿留作副本。</p>
@@ -180,35 +187,44 @@ export default function Studio(session: StudioProps) {
   const readOnly = !editable || presenting
   const permissions = session.canInvite ? '邀请协作' : editable ? '可编辑' : access === 'comment' ? '可评论' : '仅查看'
   const press = (name: Panel) => () => panel === name ? close() : open(name)
+  const unsent = unsentIn(review), sent = sentIn(review)
   const collaboration = room && !presenting && <>
+    {(unsent > 0 || sent || panel === 'review') && <button className="is-share is-line is-hand" type="button" title={unsent ? '提交给助手' : '已提交，等助手读取'} aria-label={unsent ? '提交给助手，' + unsent + ' 项' : '已提交，等助手读取'} disabled={picking} aria-expanded={panel === 'review'} onClick={press('review')}>
+      <Send size={14} strokeWidth={2} /><span>{unsent ? '提交给助手' : '已提交'}</span>{unsent > 0 && <b>{unsent}</b>}</button>}
     <button className="is-talk" type="button" title="查看评论" aria-label="查看评论" aria-description={unread ? '有新评论' : undefined} disabled={picking} aria-expanded={panel === 'comments'} onClick={press('comments')}>
       <MessageSquare size={17} strokeWidth={1.75} />{unread && <i />}</button>
     <button className="is-share is-line" type="button" title={permissions} aria-label={permissions} disabled={picking} aria-expanded={panel === 'members'} onClick={press('members')}>
       <UserPlus size={15} strokeWidth={2} /><span>{permissions}</span></button>
-    {editable && <button className="is-share is-solid" type="button" disabled={picking} aria-expanded={panel === 'publish'} onClick={press('publish')}>{session.publishedUrl ? '更新发布' : '发布'}</button>}
+    {/* With nothing new to send, the button reads as a state and stops calling for a press. */}
+    {editable && <button className={'is-share ' + (session.publishedUrl && !session.unpublished ? 'is-line' : 'is-solid')} type="button" disabled={picking} aria-expanded={panel === 'publish'} onClick={press('publish')}>
+      {!session.publishedUrl ? '发布' : session.unpublished ? '更新发布' : '已发布'}</button>}
   </>
   const menu = side.narrow && !presenting && <button type="button" className="if-open" aria-label="展开 inkFlow 菜单" aria-expanded={side.open} onClick={() => side.toggle(true)}>
     <Menu size={19} strokeWidth={1.75} />{(error || conflict || dirty) && <i />}</button>
-  // Talking, inviting and publishing stay in the top right corner. This list holds the rest.
+  // Talking, inviting, publishing and the public link stay in the top right corner. This list holds the rest.
   const rows: Row[] = [
-    // Until there is a public link, publishing in the corner is the only thing to do about it.
-    ...session.publishedUrl ? [{ id: 'share', label: '分享', icon: Share2, run: press('share') }] : [],
     ...editable ? [{ id: 'versions', label: '版本', icon: History, run: press('versions') }] : [],
     { id: 'present', label: '演示', icon: Presentation, run: () => settled(startPresentation) },
     ...sourceAvailable ? [{ id: 'source', label: editing ? '关闭源码' : '编辑源码', icon: Code2, run: () => { edit(!editing); close() } }] : [],
   ]
+  const copyLink = (url: string) => navigator.clipboard.writeText(url).catch(() => {
+    session.fail('没能复制，请手动复制：' + url)
+    throw Error()
+  })
   // Seldom needed, so they wait behind the dots beside the name.
   const actions: Action[] = [
     ...!native ? [{ label: phone ? '恢复全宽' : '预览手机尺寸', icon: phone ? Monitor : Smartphone, run: () => togglePhone(!phone) },
       { label: '重新载入预览', icon: RotateCcw, run: () => refreshPreview(n => n + 1) }] : [],
     ...room && !room.key && editable ? [{ label: '复制一份', icon: Copy, run: () => void duplicate() }] : [],
     ...editable && draft.kind !== 'bundle' ? [{ label: '下载草稿', icon: Save, run: download }] : [],
+    // People who can publish find the link in that panel.
+    ...!editable && session.publishedUrl ? [{ label: '复制公开链接', icon: Link, done: '链接已复制', run: () => copyLink(session.publishedUrl!) }] : [],
   ]
   const rename = editable && !conflict ? (title: string) => settled(() => { const now = latest.current; now.change({ ...now.draft, title }); if (now.room) void now.save() }) : undefined
   // The draft name is in the list and in the bar. A page's own bar would repeat it over the page.
   const Kind = kindIcons[draft.kind]
   const seats = session.names.filter(name => name !== session.author).map((name, id) => ({ id, name, color: tint(name), agent: false }))
-  return <ReviewContext.Provider value={review.context}><div className="if-stage" style={{ '--side': (presenting ? 0 : side.width) + 'px' } as CSSProperties}>
+  return <ReviewContext.Provider value={review.context}><RenameContext.Provider value={rename}><div className="if-stage" style={{ '--side': (presenting ? 0 : side.width) + 'px' } as CSSProperties}>
     {!presenting && <Sidebar side={side} room={room} title={draft.title} kind={draft.kind} status={standing} rows={rows} actions={actions} rename={rename} active={panel} open={open} settings={() => { close(); arrange('account') }} create={() => open('create')} known={session.known} />}
     {editing && sourceAvailable && <div className="if-ui if-source-slot">
       <Suspense fallback={<p role="status">正在打开源码…</p>}><Source session={session} close={() => edit(false)} /></Suspense>
@@ -216,10 +232,11 @@ export default function Studio(session: StudioProps) {
     {/* The drawer covers the work, so the keyboard stays in the drawer. */}
     <div className="if-main" inert={side.narrow && side.open}>
     {!native && !presenting && <header className="if-ui if-top">
-      {menu}<strong><Kind size={17} strokeWidth={1.75} /><span>{draft.title}</span></strong>
+      {menu}<strong><Kind size={17} strokeWidth={1.75} /><Title title={draft.title} /></strong>
       <Presence seats={seats} />
       <small role="status">{status}</small>
-      {editable && (!room || dirty || error) && <button className="is-share is-line" type="button" onClick={() => void session.save()} disabled={blocked}><span>{room ? '保存草稿' : '保存到我的空间'}</span></button>}
+      {/* A saved work keeps itself. The button is for a first save, and for trying again after a failure. */}
+      {editable && !conflict && (!room || error) && <button className="is-share is-line" type="button" onClick={() => void session.save()} disabled={blocked}><span>{room ? '保存草稿' : '保存到我的空间'}</span></button>}
       {collaboration}
     </header>}
     <main className={'if-surface' + (phone && !native && !presenting ? ' is-phone' : '')}>
@@ -228,17 +245,17 @@ export default function Studio(session: StudioProps) {
         margin={beside && <Suspense fallback={null}>
           {/* The space stays when the cards hide, so the text never moves sideways under the pointer. */}
           {panel !== 'comments' && !picking && <Margin session={session} selection={selection} clear={() => setSelection(undefined)} />}</Suspense>}
-        actions={native && collaboration} menu={menu} presenting={presenting} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
+        actions={native && collaboration} menu={menu} presenting={presenting}
+        threads={threads} onThread={picking ? undefined : id => { setFocus({ id }); open('comments') }} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
         onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} />
     </main></div>
     <div className="if-ui">
       {presenting ? <button className="if-exit" title="退出演示" aria-label="退出演示" onClick={exitPresentation}>
         <Close trigger="auto" size={17} />
       </button> : <>
-        {panel && <Sheet title={panel === 'members' && session.canInvite ? '邀请协作' : panels[panel]} right={panel === 'comments' || panel === 'members' || panel === 'publish'} hidden={picking} close={close}>
+        {panel && <Sheet title={panel === 'members' && session.canInvite ? '邀请协作' : panels[panel]} right={panel === 'comments' || panel === 'members' || panel === 'publish' || panel === 'review'} hidden={picking} close={close}>
           <Suspense fallback={<p role="status">正在打开…</p>}>{content()}</Suspense>
         </Sheet>}
-        {!picking && <ReviewBar review={review} />}
         {session.visit && !conflict && !error && <div className="if-visit" role="status"><i aria-hidden="true" />{session.visit}</div>}
         {(conflict || error) && panel !== 'reload' && <div className="if-alert" role="alert">
           {conflict ? <>其他人保存了新版本。<button className="if-secondary" onClick={() => open('reload')}>读取最新版本</button></> : error}
@@ -246,5 +263,5 @@ export default function Studio(session: StudioProps) {
       </>}
     </div>
     {settings && <Suspense fallback={null}><Settings part={settings} roomId={room?.id} close={() => arrange(undefined)} /></Suspense>}
-  </div></ReviewContext.Provider>
+  </div></RenameContext.Provider></ReviewContext.Provider>
 }

@@ -79,8 +79,18 @@
 .ink-paper .tiptap a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent) }
 .ink-paper .tiptap a:hover { text-decoration-color: currentColor }
 .ink-paper .tiptap .is-folded { display: none }
+/* The caret between two blocks, where there is no line of text to hold one. */
+.ink-paper .ProseMirror-gapcursor { display: none; position: relative; pointer-events: none }
+.ink-paper .ProseMirror-gapcursor::after { content: ''; position: absolute; left: 0; top: -.45em; width: 28px; border-top: 2px solid var(--ink); animation: ink-blink 1.1s steps(2, start) infinite }
+.ink-paper .ProseMirror-focused .ProseMirror-gapcursor { display: block }
+@keyframes ink-blink { to { visibility: hidden } }
 .ink-paper .tiptap .has-fold::after { content: '…'; margin-left: .4em; padding: 0 .35em; font: 500 .6em var(--ui); color: var(--muted); background: var(--hover); border-radius: 5px; vertical-align: .2em }
 .ink-paper .tiptap :is(p,h1,h2,h3).is-empty::before { content: attr(data-placeholder); float: left; height: 0; color: var(--faint); font-weight: 400; pointer-events: none }
+/* What a line inside something is for. Inside a table or beside a bullet, the shape already says it. */
+.ink-paper .tiptap :is(li, td, th) p.is-empty::before { content: none }
+.ink-paper .tiptap ul[data-type="taskList"] > li p.is-empty::before { content: '待办' }
+.ink-paper .tiptap .ink-callout p.is-empty::before { content: '写点提示' }
+.ink-paper .tiptap blockquote p.is-empty::before { content: '引用' }
 
 .ink-paper .tiptap :is(ol,ul) { padding-left: 1.5em; margin: .6em 0 }
 .ink-paper .tiptap li > p, .ink-paper .tiptap li > div > p { margin: .2em 0 }
@@ -144,13 +154,12 @@
 .ink-code pre code { font: inherit; background: none; padding: 0 }
 .ink-code pre[hidden] { display: none }
 .ink-code-bar { position: absolute; z-index: 1; inset: 6px 8px auto 10px; display: flex; align-items: center; gap: 2px; font: 12px/1 var(--ui); color: var(--muted); user-select: none }
-.ink-code-bar label { position: relative; display: flex; align-items: center; margin-right: auto }
+.ink-code-bar > .if-choose { margin-right: auto }
 .ink-code-bar > span { margin-right: auto; padding: 6px 8px }
-.ink-code-bar select { appearance: none; padding: 6px 22px 6px 8px; border: 0; border-radius: 7px; background: none; cursor: pointer; field-sizing: content }
-.ink-code-bar select:hover { background: var(--press); color: var(--ink) }
-.ink-code-bar label svg { position: absolute; right: 7px; pointer-events: none }
-.ink-native .ink-code-bar button { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 7px }
-.ink-native .ink-code-bar button:hover { background: var(--press); color: var(--ink) }
+.ink-native .ink-code-bar .if-choose-value { min-height: 26px; gap: 4px; padding: 4px 7px; border: 0; border-radius: 7px; background: none; color: inherit; font-size: 12px }
+.ink-native .ink-code-bar .if-choose-value:is(:hover, [aria-expanded="true"]) { background: var(--press); color: var(--ink) }
+.ink-native .ink-code-bar > button { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 7px }
+.ink-native .ink-code-bar > button:hover { background: var(--press); color: var(--ink) }
 .ink-code[data-diagram] { background: var(--canvas) }
 .ink-diagram { display: grid; place-items: center; min-height: 90px; padding: 40px 18px 22px; font: 13px var(--ui); color: var(--muted) }
 .ink-diagram img { max-width: 100%; height: auto }
@@ -233,13 +242,19 @@
 .ink-native .ink-item:is(:hover,:focus-visible,[aria-selected="true"]):not(:disabled) { background: var(--hover); color: var(--ink) }
 .ink-native .ink-item.is-danger:hover, .ink-native .ink-item.is-danger:hover svg { color: var(--seal) }
 .ink-slash { width: 286px; padding: 0; overflow: hidden }
-.ink-slash > div { max-height: min(384px, 56cqh, 54dvh); padding: 5px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scroll-padding: 6px }
-.ink-slash small { padding-top: 10px } .ink-slash > div > :first-child small { padding-top: 5px }
-.ink-native .ink-slash .ink-item { min-height: 36px; padding: 4px 9px 4px 6px }
-.ink-slash i { display: grid; place-items: center; flex: none; width: 27px; height: 27px; border-radius: 7px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); font-style: normal }
+.ink-slash > div { position: relative; max-height: min(500px, 76cqh, 74dvh); padding: 5px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; scroll-snap-type: y mandatory; scroll-padding-top: 5px }
+.ink-slash > div > div { scroll-snap-align: start }
+.ink-slash small { padding-top: 6px; padding-bottom: 2px }
+.ink-native .ink-slash .ink-item { min-height: 30px; padding: 2px 9px 2px 6px }
+.ink-slash i { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 6px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); font-style: normal }
+.ink-strip { display: flex; justify-content: space-between; padding-bottom: 5px; border-bottom: 1px solid var(--line) }
+.ink-strip > div { display: grid; place-items: center; width: 29px; height: 32px; border-radius: 8px; cursor: pointer }
+.ink-strip svg { color: var(--body) }
+.ink-strip > [aria-selected="true"], .ink-native .ink-slash .ink-item[aria-selected="true"] { background: var(--press); color: var(--ink) }
 .ink-slash i > :is(svg,img) { width: 16px; height: 16px; color: var(--body) } .ink-slash i > b { font-size: 13px; font-weight: 650 }
 .ink-slash kbd { font: 12px var(--ui); color: var(--faint); font-variant-numeric: tabular-nums }
-.ink-slash > p { margin: 0; padding: 8px 14px 9px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.5; color: var(--muted) }
+.ink-slash > p { margin: 0; padding: 7px 14px 8px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.5; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.ink-slash > p kbd { margin-left: 8px }
 
 .ink-mention { padding: .04em .36em; border-radius: 6px; background: var(--accent-wash); color: var(--accent); font-weight: 550; white-space: nowrap }
 .ink-work a { padding: .04em .34em; border-radius: 6px; color: var(--accent); font-weight: 550; text-decoration: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background .15s } .ink-work a:hover { background: var(--accent-wash) } .ink-work svg { display: inline; margin-right: .26em; vertical-align: -.13em }
@@ -248,13 +263,16 @@
 .ink-day { position: relative; display: inline-block; font-family: var(--ui) }
 .ink-native .ink-day > :is(button,time) { display: inline-flex; align-items: baseline; gap: 5px; padding: .02em .5em; border-radius: 7px; background: var(--hover); color: var(--ink); font-size: .9em; line-height: 1.6; white-space: nowrap }
 .ink-native .ink-day > button:hover { background: var(--press) } .ink-day > * > svg { align-self: center; color: var(--muted) }
+.ink-paper li[data-checked="false"] .ink-day[data-due="past"] > :is(button,time), .ink-paper li[data-checked="false"] .ink-day[data-due="past"] svg { background: color-mix(in srgb, var(--seal) 12%, transparent); color: var(--seal) }
+.ink-paper li[data-checked="false"] .ink-day[data-due="today"] > :is(button,time), .ink-paper li[data-checked="false"] .ink-day[data-due="today"] svg { background: var(--accent-wash); color: var(--accent) }
+.ink-native .ink-calendar[data-up] { top: auto; bottom: calc(100% + 6px) }
 .ink-calendar { left: 0; top: calc(100% + 6px); display: grid; gap: 8px; width: 264px; padding: 10px; user-select: none }
 .ink-quick { display: flex; gap: 6px } .ink-native .ink-quick button { flex: 1; justify-content: center; height: 30px; padding: 0; text-align: center; border-radius: 8px; background: var(--hover); font-size: 13px } .ink-native .ink-quick button:hover { background: var(--press) }
 .ink-month { display: flex; align-items: center } .ink-month b { flex: 1; text-align: center; font-weight: 600; font-size: 13.5px; color: var(--ink) }
 .ink-native .ink-month button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 8px } .ink-native .ink-month button:hover { background: var(--hover) }
 .ink-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; font-size: 13px; font-variant-numeric: tabular-nums } .ink-days i { padding: 2px 0 4px; text-align: center; font-style: normal; font-size: 12px; color: var(--muted) }
 .ink-native .ink-days button { width: auto; height: 33px; padding: 0; text-align: center; justify-content: center; border-radius: 8px } .ink-native .ink-days button:hover { background: var(--hover) } .ink-native .ink-days button[data-outside] { color: var(--faint) }
-.ink-native .ink-days button[data-today] { color: var(--accent); font-weight: 650 } .ink-native .ink-days button[aria-pressed="true"] { background: var(--solid); color: var(--paper) }
+.ink-native .ink-days button[data-today] { color: var(--accent); font-weight: 650 } .ink-native .ink-menu .ink-days button[aria-pressed="true"]:not(:disabled) { background: var(--solid); color: var(--paper) }
 .ink-convert { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 0 4px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line) }
 .ink-native .ink-convert button { display: grid; place-items: center; height: 34px }
 .ink-native .ink-convert button:is(:hover,:focus-visible) { background: var(--hover); color: var(--ink) }
@@ -342,8 +360,7 @@
   .ink-native .ink-float .ink-tool { min-width: 0; height: 40px }
   /* The block style shows its name in one column, so sixteen tools make two full rows. */
   .ink-native .ink-float .ink-format { height: 40px }
-  .ink-native .ink-float .ink-format select { width: 100%; padding: 0; text-align: center; text-align-last: center; font-size: 12px }
-  .ink-native .ink-float .ink-format svg { display: none }
+  .ink-native .ink-float .ink-format .if-choose-value { width: 100%; padding: 0; justify-content: center; font-size: 12px } .ink-native .ink-format .if-choose-value svg { display: none }
   .ink-float > i { display: none }
   .ink-document > .ink-warning { bottom: 120px }
   .ink-paper .tiptap { padding: 24px 20px 40dvh; --size: 16px }
@@ -365,7 +382,6 @@
   .ink-paper ul[data-type="taskList"] > li > label::after { content: ''; position: absolute; inset: -7px -12px }
 }
 @container (max-width: 359px) { .ink-native .ink-float { grid-template-columns: repeat(7, minmax(0, 1fr)) } }
-@media (max-width: 359px) { :root:has(.ink-float) .if-review { bottom: calc(164px + env(safe-area-inset-bottom)) } }
 @media print {
   .ink-top, .ink-float, .ink-outline, .if-margin, .ink-return { display: none !important }
   .ink-page, .ink-native, .if-stage, .if-surface { display: block !important; height: auto !important; overflow: visible !important }
@@ -374,7 +390,7 @@
 /* The browser draws a caret after one of these at the edge of its outermost box, and ignores margins.
    That box is a little wider than what is drawn, so the caret stands beside the piece. */
 .ink-paper .react-renderer:is(.node-choice, .node-mention, .node-work, .node-date) { display: inline-block; max-width: 100%; padding-inline: 3px }
-.ink-native .ink-slash .ink-item:hover:not([aria-selected="true"]) { background: none }
+.ink-native .ink-slash .ink-item:hover:not([aria-selected="true"]) { background: none; color: var(--body) }
 
 .ink-poll { margin: 1.1em 0; font-family: var(--ui); font-size: .94em }
 .ink-poll .ink-poll-title { margin: 0 0 .5em; font-size: 1.12em; font-weight: 600; color: var(--ink) }
@@ -406,9 +422,35 @@
 .ink-voter-card::before { content: ''; position: absolute; left: 0; right: 0; top: -7px; height: 7px }
 .ink-option-tools { flex: none; display: flex; height: 1.6em; align-items: center; opacity: 0; transition: opacity .15s } .ink-option:is(:hover, :focus-within) .ink-option-tools { opacity: 1 } .ink-native .ink-option-tools button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 7px; color: var(--muted) } .ink-native .ink-option-tools button:hover { background: var(--press); color: var(--ink) }
 .ink-poll > footer { display: flex; align-items: center; gap: 2px; min-height: 28px; font-size: 13px; color: var(--muted); user-select: none } .ink-poll > footer > span:first-child { flex: 1 }
-.ink-native .ink-poll > footer > :is(button, .ink-drop > button) { display: inline-flex; align-items: center; gap: 4px; min-width: 28px; height: 28px; padding: 0 8px; border-radius: 7px; color: var(--muted); opacity: 0; transition: opacity .15s } .ink-native .ink-poll:is(:hover, :focus-within, :has(.ProseMirror-focused)) > footer > :is(button, .ink-drop > button) { opacity: 1 } .ink-native .ink-poll > footer > :is(button, .ink-drop > button):hover { background: var(--hover); color: var(--ink) }
+.ink-native .ink-poll > footer :is(button:not([role]), .ink-drop > button) { display: inline-flex; align-items: center; gap: 4px; min-width: 28px; height: 28px; padding: 0 8px; border-radius: 7px; color: var(--muted); opacity: 0; transition: opacity .15s } .ink-native .ink-poll:is(:hover, :focus-within, :has(.ProseMirror-focused)) > footer :is(button:not([role]), .ink-drop > button) { opacity: 1 } .ink-native .ink-poll > footer :is(button:not([role]), .ink-drop > button):hover { background: var(--hover); color: var(--ink) }
 .ink-poll footer .ink-drop .ink-menu { left: auto; right: 0 }
 .ink-rows { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none } .ink-rows li { display: flex; align-items: center; gap: 6px } .ink-rows li input { flex: 1; min-width: 0 }
 .ink-native .ink-rows button { height: 32px; padding: 0 9px; border-radius: 8px; color: var(--faint); font-size: 13px } .ink-native .ink-rows button[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent) }
-@media (hover: none), (pointer: coarse) { .ink-option-tools, .ink-native .ink-poll > footer > :is(button, .ink-drop > button) { opacity: 1; min-width: 40px; height: 36px } .ink-native .ink-vote { position: relative } .ink-native .ink-vote::after { content: ''; position: absolute; inset: -12px } }
+@media (hover: none), (pointer: coarse) { .ink-option-tools, .ink-native .ink-poll > footer :is(button:not([role]), .ink-drop > button) { opacity: 1; min-width: 40px; height: 36px } .ink-native .ink-vote { position: relative } .ink-native .ink-vote::after { content: ''; position: absolute; inset: -12px } }
 @media print { .ink-poll > footer > :is(button, .ink-drop), .ink-option-tools { display: none } }
+.ink-native .ink-embed-source { display: block; width: 100%; min-height: 96px; margin: 0; padding: 44px 16px 12px; border: 0; outline: 0; resize: none; background: var(--code); color: var(--ink); font: 12.5px/1.65 var(--mono) }
+.ink-embed-source::placeholder { color: var(--muted) }
+.ink-embed:has(.ink-embed-source:focus) { border-color: var(--accent) }
+
+/* A flowchart is changed by pointing at it. Its row of actions is always there, so nothing below moves. */
+.ink-diagram:has(.ink-flow) { padding-bottom: 8px }
+.ink-flow { display: grid; justify-items: center; gap: 14px; width: 100% }
+.ink-flow-picture { position: relative; max-width: 100%; line-height: 0; min-width: 150px; min-height: 34px }
+.ink-flow-picture img { max-width: 100%; height: auto }
+/* On a phone a long chart scrolls sideways before its words become too small to read or press. */
+.ink-flow-view { width: 100%; display: grid; justify-items: center }
+@container (max-width: 599px) { .ink-flow-view { overflow-x: auto; justify-items: safe center; padding: 4px; scrollbar-width: thin } .ink-flow-picture { width: min(var(--wide, 100%), 560px); max-width: none } .ink-flow-picture img { width: 100% } }
+.ink-native .ink-flow-spot { position: absolute; min-width: 0; min-height: 0; padding: 0; border-radius: 6px; cursor: pointer }
+.ink-native .ink-flow-spot:is(:hover, :focus-visible, [aria-pressed="true"]) { outline: 2px solid var(--accent); outline-offset: 2px }
+.ink-native .ink-flow-spot[data-linking]:hover { background: color-mix(in srgb, var(--accent) 18%, transparent) }
+.ink-native .ink-flow-field { position: absolute; z-index: 2; transform: translate(-50%, -50%); box-sizing: border-box; max-width: 260px; height: 34px; padding: 0 10px; border: 2px solid var(--accent); border-radius: 8px; outline: 0; background: var(--raised); color: var(--ink); font: 14px var(--ui); text-align: center }
+.ink-flow-field::placeholder { color: var(--faint) }
+.ink-flow-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; width: 100%; min-height: 32px; font: 12.5px var(--ui); color: var(--muted); user-select: none }
+.ink-flow-bar > span { padding: 0 8px }
+.ink-flow-bar > i { flex: 1 }
+.ink-native .ink-flow-bar button { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 8px; border-radius: 7px; color: var(--body) }
+.ink-native .ink-flow-bar button:hover, .ink-native .ink-flow-bar button[aria-pressed="true"] { background: var(--press); color: var(--ink) }
+@media (pointer: coarse) { .ink-native .ink-flow-bar button { height: 38px } }
+
+/* A caption or a snippet's source is kept as text inside its block. The block shows it in its own field. */
+.ink-paper .react-renderer:is(.node-image, .node-file, .node-embed) > [data-node-view-content-react] { display: none }

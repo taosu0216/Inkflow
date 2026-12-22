@@ -44,11 +44,11 @@
   position: relative;
 }
 .ink-page[data-theme="night"] .ink-chart { --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --series-5: #e24d8b; --series-6: #0aac23 }
-.ink-chart header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px }
-.ink-chart figcaption { font-weight: 600; font-size: 1.07em; color: var(--ink) }
-.ink-chart figcaption small { margin-left: 9px; font-weight: 400 }
-.ink-native .ink-chart header button { margin-left: auto; padding: 2px 9px; border-radius: 7px; font-size: 12.5px; color: var(--muted) }
-.ink-native .ink-chart header button:hover { background: var(--hover); color: var(--ink) }
+figure.ink-chart header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px }
+figure.ink-chart figcaption { font-weight: 600; font-size: 1.07em; color: var(--ink) }
+figure.ink-chart figcaption small { margin-left: 9px; font-weight: 400 }
+.ink-native figure.ink-chart header button { margin-left: auto; padding: 2px 9px; border-radius: 7px; font-size: 12.5px; color: var(--muted) }
+.ink-native figure.ink-chart header button:hover { background: var(--hover); color: var(--ink) }
 .ink-paper .tiptap .ink-legend { display: flex; flex-wrap: wrap; gap: 3px 16px; margin: 0 0 6px; padding: 0; list-style: none; font-size: .9em }
 .ink-chart i[data-series] { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; background: var(--color) }
 .ink-chart [data-series="1"] { --color: var(--series-1) } .ink-chart [data-series="2"] { --color: var(--series-2) } .ink-chart [data-series="3"] { --color: var(--series-3) }
@@ -58,7 +58,7 @@
 .ink-plot svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px }
 .ink-plot text { fill: var(--muted); font: 12px var(--ui); font-variant-numeric: tabular-nums }
 .ink-grid { stroke: var(--line) } .ink-zero, .ink-cross { stroke: var(--faint) } .ink-band { fill: var(--hover) }
-.ink-line { fill: none; stroke: var(--color); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
+.ink-curve { fill: none; stroke: var(--color); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
 .ink-plot circle { fill: var(--color); stroke: var(--paper); stroke-width: 2 } .ink-column { fill: var(--color) }
 .ink-tip { position: absolute; z-index: 2; top: 6px; display: grid; gap: 3px; min-width: 130px; margin-left: 12px; padding: 9px 12px; border-radius: 9px; background: var(--raised); box-shadow: var(--lift); font-size: 12.5px; pointer-events: none; white-space: nowrap }
 .ink-tip[data-side="left"] { margin-left: -12px; transform: translateX(-100%) }
@@ -98,7 +98,7 @@
   /* Every page carries the theme to its edge. The padding repeats where a long slide continues on the next page. */
   @page slides { size: 13.333in 7.5in; margin: 0 }
   body:has(.ink-page[data-presenting] .is-on) { page: slides }
-  .ink-deck, .ink-embed-actions, .ink-upload, .if-review, .if-exit, .ink-chart header button { display: none !important }
+  .ink-deck, .ink-embed-actions, .ink-upload, .if-exit, .ink-chart header button { display: none !important }
   .ink-scroll { max-height: none; overflow: visible }
   .ink-page[data-presenting]:has(.is-on) { --size: 20px }
   .ink-page[data-presenting] .is-off { display: revert }

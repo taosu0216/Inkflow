@@ -1,3 +1,4 @@
+import { byTime, calendarLine, type CalendarItem } from '../calendar'
 import type { Project } from '../domain'
 import { describeNative } from '../native'
 
@@ -41,6 +42,10 @@ function blocks(input: Fields[], depth = 0): Part[] {
       case 'divider': case 'notes': return []
       case 'poll': return [{ type: 'heading', level: 4, text: inline(block.question) || '投票' },
         ...block.options.flatMap((option: Fields): Part[] => [{ type: 'item', depth: 0, mark: '-', text: inline(option.text) }, ...blocks(option.blocks ?? [], depth + 1)])]
+      case 'calendar': return [{ type: 'heading', level: 4, text: '日历' },
+        ...block.items.length ? [...block.items as CalendarItem[]].sort(byTime).map((item): Part => ({ type: 'item', depth: 0, mark: item.done ? '- [x]' : '- [ ]',
+          text: calendarLine({ ...item, done: false }) + (item.who ? '（@' + item.who.name + (item.done ? '，已完成' : '') + '）' : item.done ? '（已完成）' : '') }))
+          : [{ type: 'paragraph', text: '还没有待办。' } as Part]]
       case 'gallery': return [{ type: 'heading', level: 4, text: block.question },
         ...block.options.map((option: Fields): Part => ({ type: 'item', depth: 0, mark: '-', text: option.label + (block.recommend === option.id ? '（推荐）' : '') + [option.note, option.text].filter(Boolean).map(text => '。' + text).join('') }))]
       case 'check': return [{ type: 'item', depth: 0, mark: '-', text: block.claim + '（' + ({ person: '请人判断', agent: '助手已验证', gap: '没有验证' } as Fields)[block.by] + '）' + (block.reason ? '。' + block.reason : '') },
@@ -53,16 +58,17 @@ function blocks(input: Fields[], depth = 0): Part[] {
       case 'image': return [{ type: 'paragraph', text: '［图片：' + block.alt + '］' + (block.caption ?? '') }]
       case 'file': return [{ type: 'paragraph', text: '［文件：' + block.name + '］' + (block.caption ?? '') }]
       // The answer belongs to whoever asks. A plain reader gets the question's name only.
-      case 'live': return [{ type: 'paragraph', text: '［实时数据：' + (block.title ?? block.connection) + '］' }]
+      case 'live': return [{ type: 'paragraph', text: '［连接器数据：' + (block.title ?? block.connection) + '］' }]
       default: return [{ type: 'paragraph', text }]
     }
   })
 }
 
 function board(shapes: Fields[]): Part[] {
-  const name = (id: string) => flat(shapes.find(shape => shape.id === id)?.text ?? '') || id
+  const name = (id: string) => { const found = shapes.find(shape => shape.id === id); return flat(found?.text || found?.alt || '') || id }
   const items = (list: string[]): Part[] => list.map(text => ({ type: 'item', text, depth: 0, mark: '-' }))
-  const words = shapes.filter(shape => shape.text && !shape.from && !shape.to).map(shape => flat(shape.text))
+  const words = shapes.filter(shape => (shape.text || shape.type === 'image') && !shape.from && !shape.to)
+    .map(shape => shape.type === 'image' ? '［图片：' + flat(shape.alt || '图片') + '］' : flat(shape.text))
   const links = shapes.filter(shape => shape.from && shape.to).map(shape => name(shape.from) + ' → ' + name(shape.to) + (shape.text ? '（' + flat(shape.text) + '）' : ''))
   return [...words.length ? [{ type: 'heading', level: 2, text: '内容' } as Part, ...items(words)] : [],
     ...links.length ? [{ type: 'heading', level: 2, text: '连线' } as Part, ...items(links)] : []]

@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/react'
+import { Extension } from '@tiptap/core'
 import type { Node } from '@tiptap/pm/model'
+import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { DragHandle } from '@tiptap/extension-drag-handle-react'
 import { ArrowDown, ArrowUp, ChevronDown, CopyPlus, GripVertical, Link2, Plus, Trash2 } from 'lucide-react'
 import { action, format, placeMenu } from './action'
@@ -9,6 +11,45 @@ import { isFolded, toggleFold } from './folding'
 import { sectionLink } from './section'
 
 type Target = { node: Node; pos: number }
+type Change = 'copy' | 'delete' | 'up' | 'down'
+
+/** Works on the nth block of the page. The keyboard stays with the block that moved or was copied. */
+function changeBlock(editor: Editor, index: number, kind: Change) {
+  const { doc, tr, selection } = editor.state
+  if (index >= doc.childCount || kind === 'up' && !index || kind === 'down' && index === doc.childCount - 1) return
+  const node = doc.child(index)
+  let pos = 0
+  for (let i = 0; i < index; i++) pos += doc.child(i).nodeSize
+  const inside = selection.from >= pos && selection.to <= pos + node.nodeSize
+  let next = pos
+  action(editor, () => {
+    if (kind === 'copy') { next = pos + node.nodeSize; tr.insert(next, node) }
+    else if (kind === 'delete') {
+      if (doc.childCount === 1) tr.replaceWith(0, doc.content.size, editor.schema.nodes.paragraph.create())
+      else tr.delete(pos, pos + node.nodeSize)
+    } else {
+      const other = doc.child(index + (kind === 'up' ? -1 : 1))
+      if (kind === 'up') { next = pos - other.nodeSize; tr.insert(pos + node.nodeSize, other).delete(next, pos) }
+      else { next = pos + other.nodeSize; tr.delete(pos + node.nodeSize, pos + node.nodeSize + other.nodeSize).insert(pos, other) }
+    }
+    if (kind !== 'delete' && inside) tr.setSelection(selection instanceof NodeSelection ? NodeSelection.create(tr.doc, next)
+      : TextSelection.between(tr.doc.resolve(next + selection.anchor - pos), tr.doc.resolve(next + selection.head - pos)))
+    editor.view.dispatch(tr.scrollIntoView())
+  })
+}
+
+/** The handle needs a pointer. These do the same from the keyboard. */
+export const BlockKeys = Extension.create({
+  name: 'blockKeys',
+  addKeyboardShortcuts() {
+    const run = (kind: Change) => () => {
+      if (!this.editor.isEditable) return false
+      changeBlock(this.editor as Editor, this.editor.state.selection.$from.index(0), kind)
+      return true
+    }
+    return { 'Mod-Shift-ArrowUp': run('up'), 'Mod-Shift-ArrowDown': run('down'), 'Mod-d': run('copy') }
+  },
+})
 
 export function BlockHandle({ editor }: { editor: Editor }) {
   const target = useRef<Target | undefined>(undefined)
@@ -68,24 +109,9 @@ export function BlockHandle({ editor }: { editor: Editor }) {
     return { node: doc.child(menu.index), pos }
   }
 
-  function change(kind: 'copy' | 'delete' | 'up' | 'down') {
-    const found = block()
-    if (!found) return open(undefined)
-    const { node, pos } = found
-    const { doc, tr } = editor.state
-    action(editor, () => {
-      if (kind === 'copy') tr.insert(pos + node.nodeSize, node)
-      else if (kind === 'delete') {
-        if (doc.childCount === 1) tr.replaceWith(0, doc.content.size, editor.schema.nodes.paragraph.create())
-        else tr.delete(pos, pos + node.nodeSize)
-      } else {
-        const other = doc.child(menu!.index + (kind === 'up' ? -1 : 1))
-        if (kind === 'up') tr.insert(pos + node.nodeSize, other).delete(pos - other.nodeSize, pos)
-        else tr.delete(pos + node.nodeSize, pos + node.nodeSize + other.nodeSize).insert(pos, other)
-      }
-      editor.view.dispatch(tr.scrollIntoView())
-      editor.view.focus()
-    })
+  function change(kind: Change) {
+    if (menu) changeBlock(editor, menu.index, kind)
+    editor.view.focus()
     open(undefined)
   }
 
@@ -133,9 +159,9 @@ export function BlockHandle({ editor }: { editor: Editor }) {
             }}><item.icon size={16} strokeWidth={1.75} /></button>)}
         </div>
       </>}
-      <button type="button" role="menuitem" className="ink-item" disabled={menu.first} onClick={() => change('up')}><ArrowUp size={16} /><span>上移</span></button>
-      <button type="button" role="menuitem" className="ink-item" disabled={menu.last} onClick={() => change('down')}><ArrowDown size={16} /><span>下移</span></button>
-      <button type="button" role="menuitem" className="ink-item" onClick={() => change('copy')}><CopyPlus size={16} /><span>复制一份</span></button>
+      <button type="button" role="menuitem" className="ink-item" disabled={menu.first} title="⌘ / Ctrl ⇧ ↑" onClick={() => change('up')}><ArrowUp size={16} /><span>上移</span></button>
+      <button type="button" role="menuitem" className="ink-item" disabled={menu.last} title="⌘ / Ctrl ⇧ ↓" onClick={() => change('down')}><ArrowDown size={16} /><span>下移</span></button>
+      <button type="button" role="menuitem" className="ink-item" title="⌘ / Ctrl D" onClick={() => change('copy')}><CopyPlus size={16} /><span>复制一份</span></button>
       {chosen?.type.name === 'heading' && !!chosen.textContent.trim() && <button type="button" role="menuitem" className="ink-item"
         onClick={() => void copyLink(chosen.textContent)}><Link2 size={16} /><span aria-live="polite">{copied || '复制这一节的链接'}</span></button>}
       <button type="button" role="menuitem" className="ink-item is-danger" onClick={() => change('delete')}><Trash2 size={16} /><span>删除</span></button>

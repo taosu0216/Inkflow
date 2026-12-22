@@ -1,7 +1,7 @@
 import { providerError } from './connectors'
 import { conflict, digest, forbidden, json, missing, randomCode, unavailable } from './http'
 import type { Identity } from './identity'
-import { authorizationUrl, binding, exchange, permits, providers, redirectUri, revoke, type Provider, type Tokens } from './oauth-provider'
+import { authorizationUrl, binding, ClientRejected, exchange, permits, providers, redirectUri, revoke, type Provider, type Tokens } from './oauth-provider'
 import type { Database } from './platform'
 import { sendRequest, type Sender } from './remote'
 import { vault } from './vault'
@@ -10,28 +10,31 @@ type Grant={
   id:string; owner:string; provider:string; binding:string; credentials:string; renewable:number; expires:number|null
 }
 type Pending={verifier:string;binding:string}
-type Context={db:Database;cipher:string;config?:string;origin:string;send?:Sender}
+/** `found` supplies the providers discovered from a service's address, next to the registered ones. */
+type Context={db:Database;cipher:string;config?:string;origin:string;send?:Sender;found?:(id:string)=>Promise<Provider|undefined>}
 const expired=(g:Grant)=>g.expires!==null&&g.expires<=Math.floor(Date.now()/1000)
 export const renew=()=>json({error:'oauth_required'},401)
 
-function finish(status:number,message:string) {
+/** The page an approval returns to. It tells the page that opened it, and closes itself. */
+export function finish(status:number,message:string,channel='inkflow:oauth') {
   const nonce=randomCode()
   // Do not include query parameters, tokens or third-party descriptions in the return page.
   return new Response('<!doctype html><html lang="zh"><meta charset="UTF-8">'+
     '<meta name="viewport" content="width=device-width,initial-scale=1"><title>连接授权</title>'+
     '<script nonce="'+nonce+'">history.replaceState(null,"",location.pathname);'+
-    'if(window.BroadcastChannel){const c=new BroadcastChannel("inkflow:oauth");'+
-    'c.postMessage('+String(status===200)+');c.close()}</script><h2>'+message+'</h2>'+
-    '<p>请关闭此页，返回作品查看连接状态。</p></html>',{status,headers:{
+    'if(window.BroadcastChannel){const c=new BroadcastChannel("'+channel+'");'+
+    'c.postMessage('+String(status===200)+');c.close()}'+(status===200&&channel!=='inkflow:oauth'?'window.close();':'')+
+    '</script><h2>'+message+'</h2><p>请关闭此页，返回作品查看连接状态。</p></html>',{status,headers:{
       'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store, no-transform','Referrer-Policy':'no-referrer',
       'Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; script-src 'nonce-"+nonce+"'",
       'X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff',
     }})
 }
 
-export function oauth({db,cipher,config,origin,send=sendRequest}:Context) {
+export function oauth({db,cipher,config,origin,send=sendRequest,found}:Context) {
   const available=providers(config,origin)
   const lookup=(id:string)=>available.find(item=>item.id===id)
+  const resolve=async(id:string)=>lookup(id)??await found?.(id)
   const find=(owner:string,id:string)=>db.one<Grant>('SELECT * FROM oauth_grants WHERE owner=? AND provider=?',owner,id)
   async function list(owner:string) {
     const grants=await db.all<Grant&{actions:number}>(
@@ -43,7 +46,8 @@ export function oauth({db,cipher,config,origin,send=sendRequest}:Context) {
         expired:!!grant&&(grant.binding!==await binding(p)||(!grant.renewable&&expired(grant)))}
     }))
     // A removed service must still have a way for its owner to revoke all local uses.
-    const old=grants.filter(g=>!lookup(g.provider)).map(g=>({
+    // Grants of discovered services are listed with those services, not as registered providers.
+    const old=grants.filter(g=>!lookup(g.provider)&&!g.provider.startsWith('s-')).map(g=>({
       id:g.provider,label:g.provider,connected:true,expired:true,actions:g.actions,unavailable:true,
     }))
     return [...options,...old]
@@ -94,7 +98,7 @@ export function oauth({db,cipher,config,origin,send=sendRequest}:Context) {
     // Local calls stop even if the provider is offline. The UI reports upstream revocation separately.
     const grant=await db.one<Grant>('DELETE FROM oauth_grants WHERE owner=? AND provider=? RETURNING *',user.id,id)
     if(!grant) return missing()
-    const p=lookup(id)
+    const p=await resolve(id)
     let remote=false
     if(p&&grant.binding===await binding(p)) {
       try {remote=await revoke(send,p,await (await vault(cipher)).open<Tokens>(grant.id,grant.credentials))}
@@ -133,7 +137,7 @@ export function oauth({db,cipher,config,origin,send=sendRequest}:Context) {
       const grant=await db.one<Grant>('SELECT * FROM oauth_grants WHERE id=? AND owner=? AND '+
         '(? IS NULL OR EXISTS(SELECT 1 FROM members WHERE workspace=? AND person=owner))',id,owner,workspace??null,workspace??null)
       if(!grant) return forbidden()
-      const p=lookup(grant.provider)
+      const p=await resolve(grant.provider)
       if(!p||grant.binding!==await binding(p)||!permits(p,url)) return renew()
       let {credentials}=grant
       let tokens=await box.open<Tokens>(id,credentials)
@@ -142,7 +146,10 @@ export function oauth({db,cipher,config,origin,send=sendRequest}:Context) {
         const lease=await db.run('UPDATE oauth_grants SET refreshing=unixepoch()+15 WHERE id=? AND credentials=? AND refreshing<=unixepoch()',id,credentials)
         if(!lease) continue
         try {
-          const next=await exchange(send,p,{refresh:tokens.refresh})
+          const next=await exchange(send,p,{refresh:tokens.refresh}).catch(error=>{
+            if(error instanceof ClientRejected) return null
+            throw error
+          })
           if(!next) {
             await db.run('UPDATE oauth_grants SET renewable=0, expires=0, refreshing=0 WHERE id=? AND credentials=?',id,credentials)
             return renew()
@@ -173,5 +180,5 @@ export function oauth({db,cipher,config,origin,send=sendRequest}:Context) {
     }
     return unavailable()
   }
-  return {route,list,select,access}
+  return {route,list,select,access,remove}
 }

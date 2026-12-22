@@ -44,6 +44,8 @@ const usage = {
     'preview 本机网址 [--work 作品] [--port 端口]': '给本机正在运行的网页加上评论按钮，评论会带上组件和源码位置',
     'reply 作品 讨论编号 文字': '回复一条讨论',
     'resolve 作品 讨论编号': '把讨论标为已解决',
+    'connections': '列出能用的连接器操作：编号、来自哪个服务、要填的输入、会不会改数据',
+    'call 编号 [JSON]': '调用一个连接器操作。会改数据的只在用户明确要求时调用，账号的主人没有打开「AI 助手可用」时会被拒绝',
     'publish 作品 --revision 版本': '公开指定版本。只在用户明确要求时使用',
     'unpublish 作品': '撤下公开页',
     'install [--agent 名称] [--hooks]': '给本机的编程助手安装技能。名称有 claude-code、codex、cursor、gemini、opencode、agents。--hooks 让 Claude Code 每次开始时自动看到还没处理的评审',
@@ -238,10 +240,14 @@ function readLocal(composition: any, root: string, tables?: Tables) {
       return { ...rest, ...recordsFromCsv(source, rest.columns as Column[] | undefined, tables?.get(rest.id)) }
     }
     if (item.type === 'table' && Array.isArray(item.rows)) return { ...item, rows: item.rows.map(blocks) }
+    // A step of a board patch holds the shape it adds.
+    if (item.shape) return { ...item, shape: block(item.shape) }
     // Quotes, callouts and patch steps hold blocks. List items hold children.
     return { ...item, ...(item.blocks && { blocks: blocks(item.blocks) }), ...(item.children && { children: blocks(item.children) }) }
   }
-  return { composition: composition && Array.isArray(composition.blocks) ? { ...composition, blocks: blocks(composition.blocks) } : composition, uploads }
+  const held = composition && Array.isArray(composition.blocks) ? { ...composition, blocks: blocks(composition.blocks) }
+    : composition && Array.isArray(composition.shapes) ? { ...composition, shapes: blocks(composition.shapes) } : composition
+  return { composition: held, uploads }
 }
 /** The address in a document does not prove that the upload finished, so the ledger remembers what arrived. */
 async function sendUploads(api: InkflowClient, id: string, uploads: Uploads) {
@@ -678,6 +684,16 @@ async function main(): Promise<object | string> {
   if (command === 'list') {
     const api = await client(), { rooms } = first ? await api.search(first, flag('project')) : await api.rooms(flag('project'))
     return { works: rooms.map(room => ({ ...('excerpt' in room && { excerpt: room.excerpt }), id: room.id, title: room.title, kind: room.kind, revision: room.revision, published: room.publishedRevision !== null, updatedAt: room.updatedAt })) }
+  }
+  if (command === 'connections') {
+    const { connections } = await (await client()).connections()
+    return { connections: connections.map(({ id, name, from, method, reads, inputs, optional }) => ({ id, name, service: from, readOnly: method === 'GET' || !!reads, inputs, optional })) }
+  }
+  if (command === 'call') {
+    if (!first) stop('请填写操作编号。用 connections 查能用的操作。')
+    let input: unknown = {}
+    try { if (second) input = JSON.parse(second) } catch { stop('输入请写成一个 JSON 对象。') }
+    return { result: await (await client()).invoke(first, input) }
   }
   if (command === 'install') return install()
   // A hook runs on every message. A failure there must not interrupt the person.

@@ -22,7 +22,8 @@ function scale(values: number[], zero: boolean) {
   return Array.from({ length: count + 1 }, (_, index) => Number((from + index * step).toPrecision(12)))
 }
 
-export function Chart({ chart }: { chart: Data }) {
+/** `bare` leaves out the heading and the note, where an editor draws its own. */
+export function Chart({ chart, bare }: { chart: Data; bare?: boolean }) {
   const { form, x, series, unit = '', title } = chart
   const [at, point] = useState<number>()
   const [table, tabulate] = useState(false)
@@ -60,8 +61,10 @@ export function Chart({ chart }: { chart: Data }) {
     return () => document.removeEventListener('pointerdown', away)
   }, [at])
   const values = series.flatMap(item => item.values.filter(value => value !== null))
-  if (!values.length) return <p role="status" className="ink-chart-empty">还没有数据。</p>
-  const ticks = scale(values, form === 'bar'), low = ticks[0], high = ticks[ticks.length - 1]
+  // Where numbers are being typed, the frame waits for them at the size the drawing will have.
+  const empty = !values.length
+  if (empty && !bare) return <p role="status" className="ink-chart-empty">还没有数据。</p>
+  const ticks = empty ? [0, 1, 2, 3, 4] : scale(values, form === 'bar' || new Set(values).size === 1), low = ticks[0], high = ticks[ticks.length - 1]
   const y = (value: number) => size.top + plot.height * (1 - (value - low) / (high - low))
   const band = plot.width / x.length
   const middle = (index: number) => size.left + (form === 'bar' || x.length === 1 ? band * (index + .5) : plot.width * index / (x.length - 1))
@@ -82,39 +85,40 @@ export function Chart({ chart }: { chart: Data }) {
     const base = y(0), tip = y(value), round = Math.min(4, thick / 2, Math.abs(base - tip)), turn = tip < base ? round : -round
     return `M${left} ${base}V${tip + turn}q0 ${-turn} ${round} ${-turn}h${thick - 2 * round}q${round} 0 ${round} ${turn}V${base}Z`
   }
-  return <figure className="ink-chart" aria-labelledby={title && name}>
-    <header>
+  return <figure className="ink-chart" aria-labelledby={title && !bare ? name : undefined}>
+    {!bare && <header>
       {title && <figcaption id={name}>{title}{unit && <small>单位：{unit}</small>}</figcaption>}
       <button type="button" aria-pressed={table} onClick={() => tabulate(!table)}>{table ? '看图' : '看数字'}</button>
-    </header>
+    </header>}
     {series.length > 1 && <ul className="ink-legend">{series.map((item, index) => <li key={item.name}><i data-series={index + 1} />{item.name}</li>)}</ul>}
     {table ? <div className="ink-chart-table"><table><thead><tr><th /><>{series.map(item => <th key={item.name}>{item.name}</th>)}</></tr></thead>
       <tbody>{x.map((label, index) => <tr key={index}><th scope="row">{label}</th>{series.map(item => <td key={item.name}>{amount(item.values[index])}</td>)}</tr>)}</tbody></table></div>
       : <div className="ink-plot">
-        <svg ref={drawing} viewBox={`0 0 ${size.width} ${size.height}`} role="img" tabIndex={0} aria-label={(title ?? '图表') + '。' + series.map(item => {
+        <svg ref={drawing} viewBox={`0 0 ${size.width} ${size.height}`} role="img" tabIndex={empty ? -1 : 0} aria-label={empty ? '图表还没有数据' : (title ?? '图表') + '。' + series.map(item => {
           const known = item.values.filter(value => value !== null)
           return item.name + '，最低 ' + amount(Math.min(...known)) + '，最高 ' + amount(Math.max(...known))
         }).join('；') + '。按左右方向键查看每个数值。'}
           onPointerMove={hover} onPointerDown={hover} onBlur={() => point(undefined)}
           onPointerLeave={event => { if (event.pointerType === 'mouse') point(undefined) }}>
           {ticks.map(tick => <g key={tick}><line className="ink-grid" x1={size.left} x2={size.width - size.right} y1={y(tick)} y2={y(tick)} />
-            <text x={size.left - 9} y={y(tick) + 4} textAnchor="end">{(high >= 10_000 ? short : full).format(tick)}</text></g>)}
+            {!empty && <text x={size.left - 9} y={y(tick) + 4} textAnchor="end">{(high >= 10_000 ? short : full).format(tick)}</text>}</g>)}
+          {empty && <line className="ink-grid" x1={size.left} x2={size.left} y1={size.top} y2={size.top + plot.height} />}
           {x.map((label, index) => index % every === 0 && <text key={index} x={middle(index)} y={size.height - 9}
             textAnchor={form === 'line' && x.length > 1 && index === 0 ? 'start' : form === 'line' && x.length > 1 && index === x.length - 1 ? 'end' : 'middle'}>{label}</text>)}
-          {at !== undefined && (form === 'bar' ? <rect className="ink-band" x={size.left + band * at} y={size.top} width={band} height={plot.height} />
+          {at !== undefined && !empty && (form === 'bar' ? <rect className="ink-band" x={size.left + band * at} y={size.top} width={band} height={plot.height} />
             : <line className="ink-cross" x1={middle(at)} x2={middle(at)} y1={size.top} y2={size.top + plot.height} />)}
           {series.map((item, order) => <g key={item.name} data-series={order + 1}>
-            {form === 'line' ? <><path className="ink-line" d={line(item)} />
+            {form === 'line' ? <><path className="ink-curve" d={line(item)} />
               {item.values.map((value, index) => value !== null && (index === at || x.length === 1 || item.values[index - 1] == null && item.values[index + 1] == null)
                 && <circle key={index} cx={middle(index)} cy={y(value)} r={4.5} />)}</>
               : item.values.map((value, index) => value !== null && value !== 0 && <path key={index} className="ink-column" d={bar(value, index, order)} />)}
           </g>)}
           {form === 'bar' && low < 0 && <line className="ink-zero" x1={size.left} x2={size.width - size.right} y1={y(0)} y2={y(0)} />}
         </svg>
-        {at !== undefined && <div className="ink-tip" role="status" data-side={middle(at) > size.width / 2 ? 'left' : 'right'} style={{ left: middle(at) / size.width * 100 + '%' }}>
+        {at !== undefined && !empty && <div className="ink-tip" role="status" data-side={middle(at) > size.width / 2 ? 'left' : 'right'} style={{ left: middle(at) / size.width * 100 + '%' }}>
           <b>{x[at]}</b>{series.map((item, index) => <span key={item.name}><i data-series={index + 1} />{item.name}<strong>{amount(item.values[at])}</strong></span>)}
         </div>}
       </div>}
-    {chart.note && <p className="ink-chart-note">{chart.note}</p>}
+    {!bare && chart.note && <p className="ink-chart-note">{chart.note}</p>}
   </figure>
 }

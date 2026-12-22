@@ -1,4 +1,5 @@
 import type { AuthSettings } from './auth'
+import { openConnector } from './connect/openconnector'
 import type { Env } from './env'
 import type { BlobStore, RoomProvider } from './platform'
 import { cloudDatabase } from './d1'
@@ -14,8 +15,14 @@ function authSettings(env: Env): AuthSettings|undefined {
   }
 }
 
+function gateway(env: Env) {
+  const {CONNECTORS:binding,CONNECTORS_TOKEN:token,CONNECTOR_CIPHER:cipher}=env
+  if(binding&&token&&cipher) return openConnector({db:cloudDatabase(env.DB),cipher,token,send:request=>binding.fetch(request)})
+}
+
 export function cloudflare(env: Env) {
   return {
+    gateway:gateway(env),
     runtime:env.LOADER?createRuntime(env.LOADER):undefined,
     creationKey:env.ROOM_CREATE_KEY,
     cipher:env.CONNECTOR_CIPHER,

@@ -12,12 +12,9 @@ import { Photo } from '../review'
 import { findGallery, listGalleries } from '../reviewIndex'
 import { newId, signature, Zoom } from './Compare'
 import { blockOf } from './convert'
-import { around, fieldsOf, fresh, insertBlockNode, leave, moveCaret, pastedLines, place, removeBlock, step } from './edit'
+import { around, fieldsOf, fresh, leave, moveCaret, pastedLines, place, removeBlock, step } from './edit'
 import { Menu } from './Menu'
 import { Verify, VerifyClaim, VerifyEvidence, VerifyReason, VerifyShot, VerifyText } from './model'
-
-/** One line to fill in, with the two buttons beside it. Everything else is added when it is wanted. */
-export const insertCheck = insertBlockNode(schema => schema.nodes.verify.create({ id: newId('check'), by: 'person' }, schema.nodes.verifyClaim.create()))
 
 const results: Record<string, string> = { pass: '已通过', reject: '已驳回', waive: '已接受不验证' }
 const judges = [['person', '请人判断'], ['agent', '已经验证过'], ['gap', '没有验证']] as const
@@ -109,7 +106,7 @@ function addPart(editor: Editor, at: number, part: Node) {
 }
 
 function CheckView({ node, editor, getPos, updateAttributes, deleteNode }: ReactNodeViewProps) {
-  const { editing } = useContext(DocumentContext)
+  const { editing, place: upload } = useContext(DocumentContext)
   const block = blockOf<Check>(node), verdict = useVerdict(block, editor.state.doc)
   const [open, show] = useState(false)
   const [inside, enter] = useState(false)

@@ -129,10 +129,10 @@ function readColumn(value: unknown, index: number): Column {
   check(item.total === undefined || totals.includes(String(item.total)), field + '.total 可用 ' + totals.join('、') + '。')
   check(item.total === undefined || item.total === 'count' || type === 'number', field + ' 只有数字列可以用 ' + item.total + '。')
   check((type === 'select') === (item.options !== undefined), field + ' 单选列要填写 options，其他列不用填。')
-  const options = item.options === undefined ? undefined : many(item.options, field + '.options', 1, 30).map(option => words(option, field + '.options', 60))
+  const options = item.options === undefined ? undefined : many(item.options, field + '.options', 0, 30).map(option => words(option, field + '.options', 60))
   if (options) distinct(options, field + '.options')
   return {
-    id: name(item.id, field + '.id'), label: words(item.label ?? item.id, field + '.label', 60), type: type as Column['type'],
+    id: name(item.id, field + '.id'), label: unfinished(item.label ?? item.id, field + '.label', 60), type: type as Column['type'],
     ...options && { options }, ...item.editable === true && { editable: true }, ...item.total !== undefined && { total: item.total as Column['total'] },
   }
 }
@@ -187,15 +187,15 @@ export function readReviewBlock(input: Fields): ReviewBlock {
     only(input, 'type', 'id', 'title', 'form', 'x', 'series', 'unit', 'note', 'source')
     const form = input.form ?? 'line'
     check(form === 'line' || form === 'bar', 'form 可用 line（随时间变化）、bar（比较大小）。')
-    const x = many(input.x, 'x', 1, 400).map(value => words(typeof value === 'number' ? String(value) : value, 'x', 60))
+    const x = many(input.x, 'x', 1, 400).map(value => unfinished(typeof value === 'number' ? String(value) : value, 'x', 60))
     const series = many(input.series, 'series', 1, 6).map((value, index) => {
       const field = 'series[' + index + ']', item = fields(value, field)
       only(item, 'name', 'values')
       const values = many(item.values, field + '.values', x.length, x.length)
       check(values.every(number => number === null || typeof number === 'number' && Number.isFinite(number)), field + '.values 请填写数字，缺数据的位置写 null。')
-      return { name: words(item.name, field + '.name', 60), values: values as (number | null)[] }
+      return { name: unfinished(item.name, field + '.name', 60), values: values as (number | null)[] }
     })
-    distinct(series.map(item => item.name), '系列名称')
+    distinct(series.map(item => item.name).filter(Boolean), '系列名称')
     return { type, id: name(input.id, 'id'), ...optional(input, 'title', 120), form, x, series, ...optional(input, 'unit', 20), ...optional(input, 'note', 400), ...sourceName(input) }
   }
   if (type === 'image') {

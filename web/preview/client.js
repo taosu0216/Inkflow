@@ -74,8 +74,10 @@ function connectInkflow(demo) {
       const node = document.elementFromPoint(capture.x, capture.y), box = node && node.getBoundingClientRect()
       const part = (value, start, size) => size ? Math.max(0, Math.min(1, (value - start) / size)) : 0
       const selector = node && describe(node)
+      // A press on the empty part of a container would otherwise quote everything inside it.
+      const said = node && (!node.children.length || [...node.childNodes].some(child => child.nodeType === 3 && child.textContent.trim()))
       say({ captured: capture.id, value: node && selector.length <= 220
-        ? { selector, text: words(node), x: part(capture.x, box.left, box.width), y: part(capture.y, box.top, box.height) } : null })
+        ? { selector, text: said ? words(node) : '', x: part(capture.x, box.left, box.width), y: part(capture.y, box.top, box.height) } : null })
       return
     }
     if (reveal) { find(reveal)?.scrollIntoView({ block: 'center' }); report(); return }
@@ -98,7 +100,7 @@ function connectInkflow(demo) {
     scheduled = false
     const found = [...watched.values()].map(item => {
       const node = find(item), box = node && node.getBoundingClientRect()
-      return [item.key, box && { x: box.left + box.width * item.x, y: box.top + box.height * item.y, hidden: !box.width && !box.height }]
+      return [item.key, box && { x: box.left + box.width * item.x, y: box.top + box.height * item.y, top: box.top, bottom: box.bottom, hidden: !box.width && !box.height }]
     })
     const next = JSON.stringify(found)
     if (next === last) return

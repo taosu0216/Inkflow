@@ -6,6 +6,9 @@ export type Provider={
   id:string; label:string; origin:string; authorizationUrl:string; tokenUrl:string; revokeUrl?:string
   issuer?:string; resource:string; resourceIndicator?:boolean; scopes:string[]
   clientId:string; clientSecret?:string; auth?:'client_secret_basic'|'client_secret_post'|'none'
+  /** For a service found from its address: the callback this client was registered with, the name the
+   * authorization server knows the resource by, and leniency about what real servers send back. */
+  redirect?:string; indicator?:string; discovered?:boolean
 }
 export type Tokens={access:string;refresh?:string}
 
@@ -38,7 +41,9 @@ export function providers(config:string|undefined,origin:string) {
 // Secret rotation preserves grants. Changes to the issuer, client, scopes or targets require new consent.
 export function binding(p:Provider) {
   return digest(JSON.stringify([p.id,p.origin,p.issuer,p.authorizationUrl,p.tokenUrl,p.revokeUrl,
-    p.clientId,p.resource,p.resourceIndicator,[...p.scopes].sort()]))
+    p.clientId,p.resource,p.resourceIndicator,[...p.scopes].sort(),
+    // Only a discovered service has these. Leaving them out keeps the digest of every grant made before.
+    ...p.redirect?[p.redirect,p.indicator]:[]]))
 }
 
 export function permits(p:Provider,url:string) {
@@ -47,7 +52,7 @@ export function permits(p:Provider,url:string) {
     target.pathname.startsWith(base.pathname):target.pathname===base.pathname)
 }
 
-export const redirectUri=(p:Provider)=>p.origin+'/api/connections/oauth/'+p.id+'/callback'
+export const redirectUri=(p:Provider)=>p.redirect??p.origin+'/api/connections/oauth/'+p.id+'/callback'
 export async function authorizationUrl(p:Provider,state:string,verifier:string) {
   const url=new URL(p.authorizationUrl)
   const challenge=(await digest(verifier)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
@@ -56,7 +61,7 @@ export async function authorizationUrl(p:Provider,state:string,verifier:string) 
     code_challenge:challenge,code_challenge_method:'S256',
   })) url.searchParams.set(key,value)
   if(p.scopes.length) url.searchParams.set('scope',p.scopes.join(' '))
-  if(p.resourceIndicator) url.searchParams.set('resource',p.resource)
+  if(p.resourceIndicator) url.searchParams.set('resource',p.indicator??p.resource)
   return url.href
 }
 
@@ -73,22 +78,29 @@ function post(send:Sender,p:Provider,url:string,values:Record<string,string>) {
   return send(url,{method:'POST',body:body.toString(),headers,redirect:'error',signal:AbortSignal.timeout(7500)})
 }
 
+/** The server no longer knows this client, so the next sign-in has to register again. */
+export class ClientRejected extends Error {}
+
 export async function exchange(send:Sender,p:Provider,grant:{code:string;verifier:string}|{refresh:string}) {
   const form:Record<string,string>='code' in grant?
     {grant_type:'authorization_code',code:grant.code,code_verifier:grant.verifier,redirect_uri:redirectUri(p)}:
     {grant_type:'refresh_token',refresh_token:grant.refresh}
-  if(p.resourceIndicator) form.resource=p.resource
+  if(p.resourceIndicator) form.resource=p.indicator??p.resource
   const result=await post(send,p,p.tokenUrl,form)
-  if(result.status===400) {
+  if(result.status===400||result.status===401) {
     const failure=await responseBody(new Response(result.body))
-    if(failure?.error==='invalid_grant') return null
+    if(failure?.error==='invalid_client') throw new ClientRejected()
+    if(result.status===400&&failure?.error==='invalid_grant') return null
     throw Error('Provider rejected exchange')
   }
   const data:unknown=await responseBody(result)
-  if(!object(data)||typeof data.access_token!=='string'||!/^[a-zA-Z0-9._~+/-]{1,8192}=*$/.test(data.access_token)||
+  // RFC 6750 allows fewer characters, yet hosted MCP servers put colons in theirs. Neither form can break a header.
+  const token=p.discovered?/^[\x21-\x7e]{1,8192}$/:/^[a-zA-Z0-9._~+/-]{1,8192}=*$/
+  if(!object(data)||typeof data.access_token!=='string'||!token.test(data.access_token)||
     typeof data.token_type!=='string'||data.token_type.toLowerCase()!=='bearer'||
     data.refresh_token!==undefined&&!label(data.refresh_token,8192)||
-    data.scope!==undefined&&(typeof data.scope!=='string'||!p.scopes.every(s=>String(data.scope).split(' ').includes(s)))) {
+    // A discovered service says itself which scopes to ask for, and a person may grant fewer of them.
+    !p.discovered&&data.scope!==undefined&&(typeof data.scope!=='string'||!p.scopes.every(s=>String(data.scope).split(' ').includes(s)))) {
     throw Error('Invalid token response')
   }
   const lifetime=data.expires_in===undefined?null:Number(data.expires_in)
@@ -96,7 +108,7 @@ export async function exchange(send:Sender,p:Provider,grant:{code:string;verifie
   // Keep the original refresh token when the service doesn't issue a replacement.
   const refresh=data.refresh_token as string|undefined ?? ('refresh' in grant?grant.refresh:undefined)
   const tokens:Tokens={access:data.access_token,refresh}
-  return {tokens,expires:lifetime===null?null:Math.floor(Date.now()/1000)+lifetime-Math.min(30,Math.floor(lifetime/10))}
+  return {tokens,expires:lifetime===null?null:Math.floor(Date.now()/1000)+lifetime-Math.min(30,Math.floor(lifetime/10)),answer:data}
 }
 
 export async function revoke(send:Sender,p:Provider,tokens:Tokens) {

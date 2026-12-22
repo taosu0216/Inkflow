@@ -122,17 +122,10 @@
 .ink-native .ink-tool[aria-pressed="true"] { background: var(--press); color: var(--ink) }
 .ink-native .ink-tool[aria-pressed="true"]:hover { background: var(--press) }
 .ink-format { position: relative; padding: 0 }
-.ink-format select {
-  width: 76px;
-  height: 100%;
-  padding: 0 20px 0 9px;
-  background: none;
-  border: 0;
-  border-radius: 7px;
-  appearance: none;
-  cursor: pointer;
-}
-.ink-format svg { position: absolute; right: 6px; pointer-events: none }
+/* The shared list takes the colours of the paper it is on. */
+.ink-native .if-choose { --if-paper: var(--paper); --if-ink: var(--ink); --if-line: var(--line); --if-sub: var(--muted); --if-wash: var(--hover); --if-focus: var(--accent) }
+.ink-native .ink-format .if-choose { height: 100% }
+.ink-native .ink-format .if-choose-value { width: 92px; height: 100%; min-height: 0; padding: 0 8px 0 9px; border: 0; background: none; box-shadow: none }
 .ink-warning {
   z-index: 4;
   position: absolute;
@@ -196,13 +189,7 @@
   .ink-top .ink-tools i { margin: 0 3px }
   .ink-native .ink-tool { height: 36px; min-width: 34px }
   .ink-native .ink-connection { font-size: 11px }
-  .ink-native .ink-swatch { padding: 5px }
   .ink-dialog :is(input,textarea,select) { font-size: 16px }
-}
-
-@container (max-width: 368px) {
-  .ink-native .ink-swatch { padding: 4px }
-  .ink-native .ink-swatch span { width: 17px; height: 17px }
 }
 
 @container ((min-width: 831px) and (max-width: 1230px)) or (max-width: 585px) {
