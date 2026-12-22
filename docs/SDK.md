@@ -83,6 +83,7 @@ const versions = await client.history(target)
 | 看旧稿与恢复 | `client.version(target, n)`、`client.restore(target, n, revision)` | 恢复创建新草稿，保留中间版本 |
 | 让同伴看到是谁在改 | `new InkflowClient(origin, token, '整理助手')` | 第三个参数是显示给在场者的名字。省略时用凭证的名称 |
 | 评论、回复和解决 | `client.comment(target, text, {author, parentId, anchor})`、`client.resolve(target, commentId)` | 回复传首条评论编号。订阅提及见 [MCP](MCP.md) |
+| 查能点名的成员 | `client.people(target)` | 返回 `{people:[{id,name,role}]}`。凭链接访问时为空。把 `id` 写进文档的 `mention` |
 | 读评审结果 | `client.feedback(target)` | `entries` 是每一处现在的选择，`rounds` 是提交过的几轮 |
 | 做一个选择 | `client.decide(target, id, kind, value, {note, author})` | `kind` 为 `pick`、`answer`、`verdict`、`cell`、`values`。需要评论权限，`null` 清除 |
 | 提交和撤回一轮 | `client.submitFeedback(target, {note})`、`client.withdrawFeedback(target, n)` | 助手读取后不能撤回 |

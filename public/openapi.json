@@ -962,7 +962,7 @@
    "get": {
     "operationId": "listPeople",
     "summary": "列出可以点名的成员",
-    "description": "只有空间成员能看到名单。凭链接进入的人得到空列表。",
+    "description": "只有空间成员能看到名单。凭链接进入的人得到空列表。最多返回 500 人。",
     "responses": {
      "200": {
       "description": "空间成员",
@@ -1020,10 +1020,10 @@
    "get": {
     "operationId": "listMentions",
     "summary": "列出提到我的作品",
-    "description": "每件作品一条，记录最近一次点名。只对登录的人开放，助手的空间凭证不能读。",
+    "description": "最近 30 天里提到我的作品，最多 30 条。每件作品一条，记录最近一次点名。只对登录的人开放，助手的空间凭证不能读。",
     "responses": {
      "200": {
-      "description": "按时间倒序",
+      "description": "没看过的排在前面，再按时间倒序",
       "content": {
        "application/json": {
         "schema": {
@@ -1039,9 +1039,11 @@
             "required": [
              "room",
              "title",
+             "kind",
              "excerpt",
              "author",
-             "created"
+             "created",
+             "seen"
             ],
             "properties": {
              "room": {
@@ -1063,11 +1065,23 @@
               "description": "秒级时间戳"
              },
              "seen": {
-              "type": [
-               "integer",
-               "null"
+              "type": "integer",
+              "enum": [
+               0,
+               1
               ],
-              "description": "打开作品的时间。没看过时为 null"
+              "description": "1 表示看过"
+             },
+             "kind": {
+              "type": "string",
+              "enum": [
+               "html",
+               "markdown",
+               "react",
+               "document",
+               "board",
+               "bundle"
+              ]
              }
             }
            }
@@ -2284,12 +2298,14 @@
           "records",
           "chart",
           "image",
-          "notes"
+          "notes",
+          "file",
+          "live"
          ]
         }
        }
       },
-      "description": "字段见 /docs/document"
+      "description": "字段见 /docs/document。文字片段可以是 {mention:{name,id?}} 点名，或 {date:\"2026-12-25\"} 日期"
      }
     }
    },
