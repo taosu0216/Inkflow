@@ -5,11 +5,7 @@ import { agentLogo } from '../logos'
 import { Day, Mention } from '../model'
 import { action } from './action'
 import { DocumentContext } from './blocks'
-import { dayOf, dayText, shift, showDay } from './days'
-
-/** A date just added from the menu opens its calendar, because today is only a guess. */
-let opening = ''
-export const openNext = (value: string) => { opening = value }
+import { dayOf, dayText, guessed, shift, showDay } from './days'
 
 export function Calendar({ value, pick, close }: { value: string; pick: (value: string) => void; close: () => void }) {
   const [at, move] = useState(() => dayOf(value))
@@ -52,8 +48,8 @@ export function Calendar({ value, pick, close }: { value: string; pick: (value: 
 
 function DayNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
   const { editing } = useContext(DocumentContext), value = String(node.attrs.value)
-  const [open, toggle] = useState(() => editing && opening === value)
-  useEffect(() => { opening = '' }, [])
+  const [open, toggle] = useState(() => editing && guessed.value === value)
+  useEffect(() => { guessed.value = '' }, [])
   const name = /^\d{4}-\d{2}-\d{2}$/.test(value) ? showDay(value) : value
   const close = () => { toggle(false); editor.commands.focus() }
   return <NodeViewWrapper as="span" className="ink-day" contentEditable={false}>

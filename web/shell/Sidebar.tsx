@@ -141,7 +141,11 @@ export function Sidebar({ side, room, title, kind, status, rows, active, open, c
     return () => window.removeEventListener('keydown', key)
   }, [toggle, narrow, side.open])
   useEffect(() => { if (narrow && side.open) panel.current?.focus() }, [narrow, side.open])
-  const run = (work: () => void) => () => { if (narrow) toggle(false); work() }
+  const run = (work: () => void) => () => {
+    // The row leaves with the drawer. The button that opened the drawer takes the keyboard, so a closing panel can give it back.
+    if (narrow) { toggle(false); document.querySelector<HTMLElement>('.if-open')?.focus() }
+    work()
+  }
   // Each row's words appear a moment after the row above.
   const order = (index: number) => ({ '--i': index }) as CSSProperties
   const row = ({ id, label, icon: Icon, note, alert, disabled, run: work }: Row, index = 0) => <button type="button" key={id} style={order(index)} className="is-row" data-alert={alert || undefined} aria-label={label} title={side.open ? undefined : label}
