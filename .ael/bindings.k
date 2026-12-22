@@ -6,6 +6,8 @@ impl.Bind(ref.component("domain")) {
         impl.glob("src/domain.ts"), impl.glob("src/records.ts"), impl.glob("src/room/types.ts"),
         impl.glob("src/http.ts"), impl.glob("src/archive.ts"), impl.glob("src/errors.ts"),
         impl.glob("src/platform.ts"), impl.glob("src/functions-host.ts"), impl.glob("src/native.ts"),
+        impl.glob("src/review.ts"), impl.glob("src/decisions.ts"), impl.glob("src/feedback.ts"), impl.glob("src/changes.ts"),
+        impl.glob("src/live.ts"), impl.glob("src/csv.ts"), impl.glob("src/picture.ts"),
     ]
 }
 impl.Bind(ref.component("gateway")) {
@@ -15,12 +17,13 @@ impl.Bind(ref.component("gateway")) {
         impl.glob("src/connections.ts"), impl.glob("src/connectors.ts"), impl.glob("src/vault.ts"), impl.glob("src/oauth*.ts"),
         impl.glob("src/remote.ts"), impl.glob("src/registry.ts"), impl.glob("src/mcp.ts"),
         impl.glob("src/mcp/**"), impl.glob("src/bundle.ts"), impl.glob("src/portable.ts"), impl.glob("src/compose.ts"),
+        impl.glob("src/assets.ts"), impl.glob("src/mentions.ts"),
     ]
 }
 impl.Bind(ref.component("cloudflare")) {
     owns = [
         impl.glob("src/room.ts"), impl.glob("src/room/native.ts"), impl.glob("src/room/sockets.ts"),
-        impl.glob("src/room/storage.ts"), impl.glob("src/room/subscriptions.ts"),
+        impl.glob("src/room/storage.ts"), impl.glob("src/room/subscriptions.ts"), impl.glob("src/room/feedback.ts"),
         impl.glob("src/cloudflare.ts"), impl.glob("src/env.ts"), impl.glob("src/d1.ts"),
         impl.glob("src/functions.ts"), impl.glob("cloudflare.config.ts"), impl.glob("wrangler.config.ts"),
         impl.glob("scripts/local.mjs"), impl.glob("scripts/deploy.mjs"),
@@ -30,7 +33,7 @@ impl.Bind(ref.component("studio")) {
     owns = [
         impl.glob("web/Studio.tsx"), impl.glob("web/main.tsx"), impl.glob("web/session.ts"),
         impl.glob("web/templates.ts"), impl.glob("web/Workspace*.tsx"), impl.glob("web/Join.tsx"),
-        impl.glob("web/workspace-api.ts"), impl.glob("web/Bundle.tsx"), impl.glob("web/bundle/**"),
+        impl.glob("web/workspace-api.ts"), impl.glob("web/Bundle.tsx"), impl.glob("web/bundle/**"), impl.glob("web/review.ts"),
         impl.glob("web/native/**"), impl.glob("web/shell/**"), impl.glob("sdk/**"),
         impl.glob("web/Connection*.tsx"), impl.glob("scripts/build.mjs"),
         impl.glob("public/inkflow.d.ts"),
