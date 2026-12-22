@@ -363,8 +363,9 @@
   .ink-page, .ink-native, .if-stage, .if-surface { display: block !important; height: auto !important; overflow: visible !important }
 }
 
-/* A caret beside one of these pieces needs a little air, or it draws over the edge. */
-.ink-paper :is(.ink-choice, .ink-mention, .ink-work, .ink-day) { margin-inline: 3px }
+/* The browser draws a caret after one of these at the edge of its outermost box, and ignores margins.
+   That box is a little wider than what is drawn, so the caret stands beside the piece. */
+.ink-paper .react-renderer:is(.node-choice, .node-mention, .node-work, .node-date) { display: inline-block; max-width: 100%; padding-inline: 3px }
 .ink-native .ink-slash .ink-item:hover:not([aria-selected="true"]) { background: none }
 
 .ink-poll { margin: 1.1em 0; font-family: var(--ui); font-size: .94em }
