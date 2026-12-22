@@ -191,7 +191,7 @@ function element(name: string, children: Inline[] = [], attrs: Record<string, st
 
 /** The format version that first had each kind of node. Released pages are version 1 and need no entry.
  * An editor deletes a node it does not know, for everyone, so the room turns that page away instead. */
-export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, calendar: 5, calendarItem: 5, ...Object.fromEntries(reviewTypes.map(name => [name, 2])),
+export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, calendar: 6, calendarItem: 6, ...Object.fromEntries(reviewTypes.map(name => [name, 2])),
   ...Object.fromEntries(['compare', 'compareTitle', 'compareOption', 'compareName', 'compareBody', 'verify', 'verifyClaim', 'verifyReason', 'verifyShot', 'verifyText', 'verifyEvidence', 'speakerNotes'].map(name => [name, 4])), words: 5 }
 /** The same for shapes on a board. A page from before a shape existed does not draw it, and would move and copy around it. */
 export const shapeFormats: Record<string, number> = { image: 5 }

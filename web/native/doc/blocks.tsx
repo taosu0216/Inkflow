@@ -7,6 +7,7 @@ import type { Project } from '../../../src/domain'
 import { Preview } from '../../Preview'
 import { Callout, Embed, type Tone } from '../model'
 import { Tool, type Workspace } from '../toolbar'
+import { Pick } from '../../shell/Pick'
 import { action } from './action'
 import { Diagram, type FlowEdit } from './Flowchart'
 import { fresh } from './fresh'
@@ -176,10 +177,8 @@ function CodeNode({ node, editor, updateAttributes, getPos, deleteNode }: ReactN
   }
   return <NodeViewWrapper className="ink-code" data-diagram={diagram || undefined}>
     <div className="ink-code-bar" contentEditable={false}>
-      {editing ? <label><select aria-label="代码语言" value={language} onChange={event => action(editor, () => updateAttributes({ language: event.target.value || null }))}>
-        {!languages.some(([id]) => id === language) && <option value={language}>{language}</option>}
-        {languages.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select></label> : <span>{languages.find(([id]) => id === language)?.[1] ?? language}</span>}
+      {editing ? <Pick label="代码语言" value={language} change={value => action(editor, () => updateAttributes({ language: value || null }))}
+        choices={[...languages.some(([id]) => id === language) ? [] : [{ value: language, label: language }], ...languages.map(([value, label]) => ({ value, label }))]} /> : <span>{languages.find(([id]) => id === language)?.[1] ?? language}</span>}
       {diagram && editing && <button type="button" onClick={() => reveal(!source)} aria-pressed={source}>代码</button>}
       <button type="button" aria-label="复制代码" title="复制代码" onClick={() => {
         void navigator.clipboard?.writeText(node.textContent).then(() => { mark(true); setTimeout(() => mark(false), 1400) }, () => {})
