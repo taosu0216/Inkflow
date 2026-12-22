@@ -45,9 +45,10 @@ title 显示在页面顶栏和作品列表，不会出现在正文里。正文�
 | gallery、check、records、chart、image、notes | 请人评审用的内容块，见[评审内容块](#评审内容块) |
 | live | 从外部服务取数据，打开文档时显示最新结果，见[实时数据](#实时数据) |
 
-- text 可以是一段文字，也可以是片段数组。片段有 {text, marks, href}、{break: true}、{choice}、{mention} 和 {date}。
+- text 可以是一段文字，也可以是片段数组。片段有 {text, marks, href}、{break: true}、{choice}、{mention}、{work} 和 {date}。
 - {"mention": {"name": "小林", "id": 成员编号}} 点名一位空间成员。成员编号从 GET /api/rooms/作品编号/people 取得，只写 name 时按名字对应。id 写 agent 表示叫助手来处理，name 写 AI 助手。
 - 被点名的成员在 inkFlow 左侧栏的「Inbox」看到提醒。提醒只在站内，没有邮件和推送。凭链接进来、不是空间成员的人收不到。
+- {"work": {"id": 作品编号, "title": "发布计划", "kind": "document"}} 引用另一件作品，页面上显示成一个可以点开的标签。kind 可省略。对方有权限才打得开。
 - {"date": "2026-12-25"} 是一个日期。能编辑的人点它打开日历改期，只能看的人看到日期文字。写真实日期，不要写「下周三」。
 - marks 可用 bold、italic、underline、strike、code、highlight。code 不能和其他样式一起用。
 - align 可用 center、right、justify。

@@ -1,8 +1,9 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import { kindIcons } from '../../shell/kinds'
 import { agentLogo } from '../logos'
-import { Day, Mention } from '../model'
+import { Day, Mention, Work } from '../model'
 import { action } from './action'
 import { DocumentContext } from './blocks'
 import { dayOf, dayText, guessed, shift, showDay } from './days'
@@ -66,7 +67,13 @@ function MentionNode({ node }: ReactNodeViewProps) {
   </NodeViewWrapper>
 }
 
+function WorkNode({ node }: ReactNodeViewProps) {
+  const { id, title, kind } = node.attrs as { id: string; title: string; kind: keyof typeof kindIcons | null }, Icon = kindIcons[kind ?? 'document'] ?? kindIcons.document
+  return <NodeViewWrapper as="span" className="ink-work" contentEditable={false}><a href={'/room/' + id} target="_blank" rel="noopener"><Icon size={15} strokeWidth={1.75} />{title}</a></NodeViewWrapper>
+}
+
 export const inlineNodes = [
   Mention.extend({ addNodeView: () => ReactNodeViewRenderer(MentionNode, { as: 'span' }) }),
+  Work.extend({ addNodeView: () => ReactNodeViewRenderer(WorkNode, { as: 'span' }) }),
   Day.extend({ addNodeView: () => ReactNodeViewRenderer(DayNode, { as: 'span' }) }),
 ]

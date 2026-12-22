@@ -19,7 +19,7 @@ function inline(value: unknown): string {
   if (!Array.isArray(value)) return ''
   return value.map((run: Fields) => run.break ? '\n' : run.choice
     ? run.choice.answer ?? '（待选：' + run.choice.options.join(' / ') + '）'
-    : run.mention ? '@' + run.mention.name : run.date ? run.date
+    : run.mention ? '@' + run.mention.name : run.work ? '《' + run.work.title + '》（/room/' + run.work.id + '）' : run.date ? run.date
     : run.href ? run.text + '（' + run.href + '）' : run.text ?? '').join('')
 }
 

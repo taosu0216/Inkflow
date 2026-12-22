@@ -234,6 +234,8 @@
 .ink-slash > p { margin: 0; padding: 8px 14px 9px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.5; color: var(--muted) }
 
 .ink-mention { padding: .04em .36em; border-radius: 6px; background: var(--accent-wash); color: var(--accent); font-weight: 550; white-space: nowrap }
+.ink-work a { padding: .04em .34em; border-radius: 6px; color: var(--accent); font-weight: 550; text-decoration: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background .15s } .ink-work a:hover { background: var(--accent-wash) } .ink-work svg { display: inline; margin-right: .26em; vertical-align: -.13em }
+:is(.ink-work, .ink-mention).ProseMirror-selectednode, .ProseMirror-selectednode > :is(.ink-work, .ink-mention) { border-radius: 6px; background: var(--accent-wash); outline: 2px solid var(--accent) }
 .ink-mention img { display: inline; width: .95em; height: .95em; margin-right: .28em; vertical-align: -.1em }
 .ink-day { position: relative; display: inline-block; font-family: var(--ui) }
 .ink-native .ink-day > :is(button,time) { display: inline-flex; align-items: baseline; gap: 5px; padding: .02em .5em; border-radius: 7px; background: var(--hover); color: var(--ink); font-size: .9em; line-height: 1.6; white-space: nowrap }

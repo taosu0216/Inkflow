@@ -75,7 +75,7 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
       sign: person.logo ? <img src={person.logo} alt="" /> : <b style={{ color: tint(person.name) }}>{Array.from(person.name)[0]}</b>,
       run: chain => chain.insertContent([{ type: 'mention', attrs: { name: person.name, id: person.id ?? null } }, { type: 'text', text: ' ' }]) })),
     ...works.map(({ id, title, kind }): Entry => { const Icon = kindIcons[kind]; return { id: 'work' + id, title, hint: '插入这件作品的链接', group: '作品', sign: <Icon size={16} strokeWidth={1.75} />,
-      run: chain => chain.insertContent([{ type: 'text', text: '《' + title + '》', marks: [{ type: 'link', attrs: { href: location.origin + '/room/' + id } }] }, { type: 'text', text: ' ' }]) } }),
+      run: chain => chain.insertContent([{ type: 'work', attrs: { id, title, kind } }, { type: 'text', text: ' ' }]) } }),
     ...(query ? dayCommands(query) : ['今天', '明天'].flatMap(dayCommands)).map(entry),
   // People arrive after the menu opens. Their list is new on every render, so its length and names stand in for it.
   ], [session, naming, query, connectors, works, people.map(person => person.name).join('\n')])

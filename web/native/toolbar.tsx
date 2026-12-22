@@ -94,6 +94,17 @@ export function usePeers(awareness?: Awareness, includePointer = false) {
   return peers
 }
 
+/** Saving takes a moment after every key. Only a wait long enough to wonder about is worth showing. */
+function useLasting(now: boolean, wait = 2000) {
+  const [lasting, show] = useState(false)
+  useEffect(() => {
+    if (!now) return show(false)
+    const timer = setTimeout(() => show(true), wait)
+    return () => clearTimeout(timer)
+  }, [now, wait])
+  return now && lasting
+}
+
 export function TopBar({ workspace, children, menu, onPeer, following }: {
   workspace: Workspace
   children?: ReactNode
@@ -102,7 +113,7 @@ export function TopBar({ workspace, children, menu, onPeer, following }: {
   onPeer?: (id: number) => void
   following?: number
 }) {
-  const { project, awareness, connection, pending, readOnly, actions } = workspace
+  const { project, awareness, connection, readOnly, actions } = workspace, pending = useLasting(workspace.pending)
   const seats = usePeers(awareness)
   useEffect(() => { publishSeats(seats) }, [seats])
   useEffect(() => () => publishSeats([]), [])
