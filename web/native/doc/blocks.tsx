@@ -1,27 +1,22 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight'
 import { common, createLowlight } from 'lowlight'
-import { Check, ChevronDown, Copy, GripVertical, Info, Lightbulb, Pencil, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, CodeXml, Copy, GripVertical, Info, Lightbulb, Trash2, TriangleAlert } from 'lucide-react'
 import type { Project } from '../../../src/domain'
 import { Preview } from '../../Preview'
 import { Callout, Embed, type Tone } from '../model'
 import { Tool, type Workspace } from '../toolbar'
 import { action } from './action'
+import { Diagram, type FlowEdit } from './Flowchart'
+import { fresh } from './fresh'
+import { changed } from './merge'
+import { useLiveText, writeWords } from './words'
 
 type Surroundings = { manifest?: string; publishedId?: string; room?: Workspace['room']; editing: boolean; dark: boolean
   /** Uploads files and puts them where the caret is, or at a position. */
   place?: (files: File[], at?: number) => void }
 export const DocumentContext = createContext<Surroundings>({ editing: false, dark: false })
-
-const example = `<style>
-body { margin: 0; padding: 22px; color: #1a1b1e; font: 15px system-ui }
-label { display: flex; justify-content: space-between; margin-bottom: 18px }
-input { accent-color: #1a1b1e; width: 100% }
-</style>
-<label for="days">旅行天数 <output id="value">5 天</output></label>
-<input id="days" type="range" min="1" max="14" value="5"
-  oninput="document.querySelector('output').value = this.value + ' 天'">`
 
 export function EmbedPreview({ html, height, demo }: { html: string; height: number; demo?: boolean }) {
   const { manifest, publishedId, room } = useContext(DocumentContext)
@@ -49,44 +44,35 @@ export function Dialog({ label, close, children }: { label: string; close: () =>
   </dialog>
 }
 
-type Block = { html: string; height: number }
 const clampHeight = (value: number) => Math.max(80, Math.min(1600, Math.round(value) || 220))
 
-export function EmbedDialog({ initial, apply, close }: { initial?: Block; apply: (block: Block) => void; close: () => void }) {
-  const [html, setHtml] = useState(initial?.html ?? example)
-  const [preview, setPreview] = useState(html)
-  const [height, setHeight] = useState(String(initial?.height ?? 118))
+/** The snippet's source, typed or pasted in place. */
+function Source({ html, save, finish, remove }: { html: string; save: (html: string) => void; finish: () => void; remove: () => void }) {
+  const [draft, change, box] = useLiveText<HTMLTextAreaElement>(html, save)
+  useLayoutEffect(() => { const area = box.current!; area.style.height = '0'; area.style.height = Math.min(area.scrollHeight + 2, 320) + 'px' }, [draft])
   useEffect(() => {
-    const timeout = setTimeout(() => setPreview(html), 300)
-    return () => clearTimeout(timeout)
-  }, [html])
-  return <Dialog label={initial ? '编辑网页片段' : '插入网页片段'} close={close}>
-    <form onSubmit={e => {
-      e.preventDefault()
-      apply({ html, height: Number(height) })
-      close()
-    }}>
-      <label>HTML 代码
-        <textarea aria-label="HTML 代码" spellCheck={false} required value={html} autoFocus
-          onChange={e => setHtml(e.target.value)} />
-      </label>
-      <div className="ink-preview-label">预览
-        <label>高度 <input type="number" required min={80} max={1600} aria-label="高度" value={height}
-          onChange={e => setHeight(e.target.value)} /> 像素</label>
-      </div>
-      <EmbedPreview html={preview} height={clampHeight(Number(height))} demo />
-      <footer><button type="button" onClick={close}>取消</button>
-        <button type="submit" disabled={!html.trim()}>{initial ? '应用' : '插入'}</button>
-      </footer>
-    </form>
-  </Dialog>
+    // Freshly put in, so the next thing is to paste.
+    if (!fresh.embed) return
+    fresh.embed = false
+    box.current!.focus({ preventScroll: true })
+  }, [])
+  return <textarea ref={box} className="ink-embed-source" aria-label="HTML" placeholder="粘贴一段 HTML" spellCheck={false} maxLength={60_000} value={draft}
+    onChange={event => change(event.target.value)} onKeyDown={event => {
+      event.stopPropagation()
+      if (event.nativeEvent.isComposing) return
+      if (event.key === 'Escape' || event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); finish() }
+      if (event.key === 'Backspace' && !draft) { event.preventDefault(); remove() }
+    }} />
 }
 
-function EmbedNode({ node, editor, updateAttributes, deleteNode }: ReactNodeViewProps) {
+function EmbedNode({ node, editor, updateAttributes, deleteNode, getPos }: ReactNodeViewProps) {
   const { editing } = useContext(DocumentContext)
-  const [open, setOpen] = useState(false)
-  const html = typeof node.attrs.html === 'string' ? node.attrs.html : ''
+  const html = node.childCount ? node.textContent : String(node.attrs.html ?? '')
   const height = clampHeight(Number(node.attrs.height))
+  const [coding, code] = useState(() => !html)
+  // The frame starts again for each version, so it waits for a pause in the typing.
+  const [preview, show] = useState(html)
+  useEffect(() => { const timer = setTimeout(() => show(html), 300); return () => clearTimeout(timer) }, [html])
   const [dragged, drag] = useState<number>()
   const start = useRef(0)
   function resize(event: PointerEvent<HTMLDivElement>) {
@@ -103,23 +89,28 @@ function EmbedNode({ node, editor, updateAttributes, deleteNode }: ReactNodeView
       drag(undefined)
     }
   }
+  // An empty block means nothing to someone reading.
+  if (!editing && !html) return <NodeViewWrapper hidden />
+  const source = editing && (coding || !html)
   return <NodeViewWrapper contentEditable={false} className="ink-embed" data-resizing={dragged !== undefined || undefined}>
     {editing && <div className="ink-embed-actions">
       <span data-drag-handle="" title="拖动网页片段"><GripVertical size={15} />网页片段</span>
-      <Tool icon={Pencil} label="编辑网页片段" onClick={() => setOpen(true)} />
+      <Tool icon={CodeXml} label="网页片段的代码" active={source} onClick={() => code(!source)} />
       <Tool icon={Trash2} label="删除网页片段" onClick={() => action(editor, deleteNode)} />
     </div>}
-    <EmbedPreview html={html} height={dragged ?? height} />
-    {editing && <div className="ink-embed-size" role="separator" aria-orientation="horizontal" aria-label="拖动改变大小"
-      aria-valuenow={dragged ?? height} aria-valuemin={80} aria-valuemax={1600} tabIndex={0}
-      onPointerDown={resize} onPointerMove={resize} onPointerUp={resize} onPointerCancel={() => drag(undefined)}
-      onKeyDown={event => {
-        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-        event.preventDefault()
-        action(editor, () => updateAttributes({ height: clampHeight(height + (event.key === 'ArrowDown' ? 20 : -20)) }))
-      }} />}
-    {open && <EmbedDialog initial={{ html, height }} close={() => setOpen(false)}
-      apply={attrs => action(editor, () => updateAttributes(attrs))} />}
+    {source && <Source html={html} save={next => writeWords(editor, getPos(), next)} finish={() => { code(false); editor.commands.focus(getPos()! + node.nodeSize + 1) }}
+      remove={() => { action(editor, deleteNode); editor.commands.focus() }} />}
+    {!!preview.trim() && <>
+      <EmbedPreview html={preview} height={dragged ?? height} />
+      {editing && <div className="ink-embed-size" role="separator" aria-orientation="horizontal" aria-label="拖动改变大小"
+        aria-valuenow={dragged ?? height} aria-valuemin={80} aria-valuemax={1600} tabIndex={0}
+        onPointerDown={resize} onPointerMove={resize} onPointerUp={resize} onPointerCancel={() => drag(undefined)}
+        onKeyDown={event => {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+          event.preventDefault()
+          action(editor, () => updateAttributes({ height: clampHeight(height + (event.key === 'ArrowDown' ? 20 : -20)) }))
+        }} />}
+    </>}
   </NodeViewWrapper>
 }
 
@@ -149,50 +140,7 @@ const languages: [string, string][] = [
 const aliases: Record<string, string> = { js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript', py: 'python',
   sh: 'bash', shell: 'bash', zsh: 'bash', html: 'xml', yml: 'yaml', md: 'markdown', rs: 'rust', toml: 'ini' }
 
-let drawing: Promise<unknown> = Promise.resolve()
-let serial = 0
-// The renderer keeps global settings, so drawings queue instead of overlapping.
-function drawDiagram(source: string, dark: boolean): Promise<string> {
-  const result = drawing.then(async () => {
-    const { default: mermaid } = await import('mermaid')
-    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
-      suppressErrorRendering: true, theme: 'base', fontFamily: 'system-ui, "PingFang SC", sans-serif',
-      themeVariables: dark ? { darkMode: true, background: '#1b1a18', primaryColor: '#2b2926', primaryTextColor: '#ece8df', primaryBorderColor: '#6f6a60', lineColor: '#a39d90', textColor: '#ece8df' }
-        : { background: '#ffffff', primaryColor: '#f5f5f7', primaryTextColor: '#1a1b1e', primaryBorderColor: '#b4b7bd', lineColor: '#6d7076', textColor: '#1a1b1e' } })
-    const { svg } = await mermaid.render('ink-diagram-' + ++serial, source)
-    const image = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement
-    const [, , width, height] = (image.getAttribute('viewBox') ?? '').split(/[\s,]+/).map(Number)
-    if (width && height) {
-      image.setAttribute('width', String(Math.ceil(width)))
-      image.setAttribute('height', String(Math.ceil(height)))
-    }
-    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(image))
-  })
-  drawing = result.catch(() => {})
-  return result
-}
-
-function Diagram({ source }: { source: string }) {
-  const { dark } = useContext(DocumentContext)
-  const [image, show] = useState('')
-  const [failed, fail] = useState(false)
-  useEffect(() => {
-    let current = true
-    const timer = setTimeout(() => {
-      if (!source.trim()) { show(''); fail(false); return }
-      drawDiagram(source, dark).then(url => { if (current) { show(url); fail(false) } }, () => { if (current) fail(true) })
-    }, 250)
-    return () => { current = false; clearTimeout(timer) }
-  }, [source, dark])
-  // An image cannot run scripts or reach the page, whatever the diagram text contains.
-  return <div className="ink-diagram" data-stale={failed || undefined}>
-    {image && <img src={image} alt="流程图" draggable={false} />}
-    {failed && <p role="status">流程图写法有误，改好后会重新画出。</p>}
-    {!image && !failed && <p role="status">正在画图…</p>}
-  </div>
-}
-
-function CodeNode({ node, editor, updateAttributes, getPos }: ReactNodeViewProps) {
+function CodeNode({ node, editor, updateAttributes, getPos, deleteNode }: ReactNodeViewProps) {
   const { editing } = useContext(DocumentContext)
   const [copied, mark] = useState(false)
   const [source, reveal] = useState(false)
@@ -213,19 +161,32 @@ function CodeNode({ node, editor, updateAttributes, getPos }: ReactNodeViewProps
     return () => { editor.off('selectionUpdate', update) }
   }, [diagram, editor, getPos])
   const code = !diagram || source || (editing && inside)
+  const flow: FlowEdit = {
+    read: () => { const pos = getPos(); return pos === undefined ? '' : editor.state.doc.nodeAt(pos)?.textContent ?? '' },
+    write(next) {
+      const pos = getPos()
+      if (pos === undefined) return
+      // Only the letters that differ are replaced, so what others type elsewhere in the text stays.
+      const { from, to, text } = changed(flow.read(), next)
+      action(editor, () => editor.view.dispatch(editor.state.tr.insertText(text, pos + 1 + from, pos + 1 + to)))
+    },
+    undo: redo => { if (redo) editor.commands.redo(); else editor.commands.undo() },
+    leave: () => { const pos = getPos(); if (pos !== undefined) editor.commands.focus(pos + editor.state.doc.nodeAt(pos)!.nodeSize + 1) },
+    remove: () => { action(editor, deleteNode); editor.commands.focus() },
+  }
   return <NodeViewWrapper className="ink-code" data-diagram={diagram || undefined}>
     <div className="ink-code-bar" contentEditable={false}>
       {editing ? <label><select aria-label="代码语言" value={language} onChange={event => action(editor, () => updateAttributes({ language: event.target.value || null }))}>
         {!languages.some(([id]) => id === language) && <option value={language}>{language}</option>}
         {languages.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select><ChevronDown size={12} /></label> : <span>{languages.find(([id]) => id === language)?.[1] ?? language}</span>}
-      {diagram && <button type="button" onClick={() => reveal(!source)} aria-pressed={source}>{source ? '收起文字' : editing ? '编辑文字' : '查看文字'}</button>}
+      </select></label> : <span>{languages.find(([id]) => id === language)?.[1] ?? language}</span>}
+      {diagram && editing && <button type="button" onClick={() => reveal(!source)} aria-pressed={source}>代码</button>}
       <button type="button" aria-label="复制代码" title="复制代码" onClick={() => {
         void navigator.clipboard?.writeText(node.textContent).then(() => { mark(true); setTimeout(() => mark(false), 1400) }, () => {})
       }}>{copied ? <Check size={14} /> : <Copy size={14} />}</button>
     </div>
     <pre spellCheck={false} hidden={!code}><NodeViewContent<'code'> as="code" /></pre>
-    {diagram && <div contentEditable={false}><Diagram source={node.textContent} /></div>}
+    {diagram && <div contentEditable={false}><Diagram source={node.textContent} edit={editing ? flow : undefined} /></div>}
   </NodeViewWrapper>
 }
 
