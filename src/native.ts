@@ -187,8 +187,8 @@ function element(name: string, children: Inline[] = [], attrs: Record<string, st
 
 /** The format version that first had each kind of node. Released pages are version 1 and need no entry.
  * An editor deletes a node it does not know, for everyone, so the room turns that page away instead. */
-export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, calendar: 5, calendarItem: 5, ...Object.fromEntries(reviewTypes.map(name => [name, 2])),
-  ...Object.fromEntries(['compare', 'compareTitle', 'compareOption', 'compareName', 'compareBody', 'verify', 'verifyClaim', 'verifyReason', 'verifyShot', 'verifyText', 'verifyEvidence', 'speakerNotes'].map(name => [name, 4])), image: 4, file: 4, words: 4 }
+export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, calendar: 6, calendarItem: 6, ...Object.fromEntries(reviewTypes.map(name => [name, 2])),
+  ...Object.fromEntries(['compare', 'compareTitle', 'compareOption', 'compareName', 'compareBody', 'verify', 'verifyClaim', 'verifyReason', 'verifyShot', 'verifyText', 'verifyEvidence', 'speakerNotes'].map(name => [name, 4])), words: 5 }
 export const documentFormat = Math.max(1, ...Object.values(nodeFormats))
 
 const elements = (doc: Y.Doc) => doc.getXmlFragment('default').createTreeWalker(node => node instanceof Y.XmlElement) as Iterable<Y.XmlElement>
@@ -220,9 +220,10 @@ const words = (text: string) => element('words', text ? [new Y.XmlText(text)] : 
 
 /** The version a page needs before it may edit this document. */
 export function formatNeeded(doc: Y.Doc) {
-  let needed = 1
+  // A page from before these changes shows the old value and would write it back.
+  let needed = fieldChanges(doc).size ? 5 : 1
   // A page that does not know a poll is anonymous would drop that as it edits, and later votes would carry names.
-  for (const node of elements(doc)) needed = Math.max(needed, node.nodeName === 'poll' && node.getAttribute('anonymous') ? 4 : nodeFormats[node.nodeName] ?? 1)
+  for (const node of elements(doc)) needed = Math.max(needed, node.nodeName === 'poll' && node.getAttribute('anonymous') ? 4 : node.getAttribute('alt') !== undefined || node.getAttribute('width') !== undefined || node.getAttribute('name') !== undefined ? 5 : nodeFormats[node.nodeName] ?? 1)
   return needed
 }
 

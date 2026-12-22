@@ -105,7 +105,7 @@ export function Chart({ chart, bare }: { chart: Data; bare?: boolean }) {
           {at !== undefined && (form === 'bar' ? <rect className="ink-band" x={size.left + band * at} y={size.top} width={band} height={plot.height} />
             : <line className="ink-cross" x1={middle(at)} x2={middle(at)} y1={size.top} y2={size.top + plot.height} />)}
           {series.map((item, order) => <g key={item.name} data-series={order + 1}>
-            {form === 'line' ? <><path className="ink-plot" d={line(item)} />
+            {form === 'line' ? <><path className="ink-curve" d={line(item)} />
               {item.values.map((value, index) => value !== null && (index === at || x.length === 1 || item.values[index - 1] == null && item.values[index + 1] == null)
                 && <circle key={index} cx={middle(index)} cy={y(value)} r={4.5} />)}</>
               : item.values.map((value, index) => value !== null && value !== 0 && <path key={index} className="ink-column" d={bar(value, index, order)} />)}
