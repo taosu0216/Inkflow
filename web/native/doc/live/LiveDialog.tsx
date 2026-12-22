@@ -23,7 +23,7 @@ function Operations({ operations, choose }: { operations: Operation[]; choose: (
   const word = query.trim().toLowerCase()
   // What the service says changes data has no place in a document, so it is not listed at all.
   const usable = operations.filter(item => item.live !== 'never')
-  const found = usable.filter(item => [item.name, item.title, item.description].join(' ').toLowerCase().includes(word))
+  const found = usable.filter(item => [item.name, item.title, item.note, item.description].join(' ').toLowerCase().includes(word))
   // A large service shows its most used few until something is typed.
   const top = word ? [] : found.filter(item => item.featured)
   const shown = top.length ? top : found
@@ -32,7 +32,7 @@ function Operations({ operations, choose }: { operations: Operation[]; choose: (
     <div className="ink-live-operations">
       {shown.map(item => <button key={item.id} type="button" onClick={() => choose(item)}>
         <span>{item.title || item.description || item.name}</span>
-        <small>{[item.live !== 'yes' && '需要确认只查询', item.description].filter(Boolean).join(' · ')}</small>
+        <small>{[item.live !== 'yes' && '需要确认只查询', item.note || item.description].filter(Boolean).join(' · ')}</small>
       </button>)}
       {shown.length < found.length && <p className="ink-live-empty">另有 {found.length - shown.length} 项，输入名字可以搜到。</p>}
       {!found.length && <p className="ink-live-empty">{word ? '没有找到。' : '没有能放进文档的操作。'}</p>}
