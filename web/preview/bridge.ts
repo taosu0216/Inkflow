@@ -1,5 +1,6 @@
 import type { Manifest, Room } from '../../src/domain'
 import { createMemoryStore, type Row } from '../../src/records'
+import { isReference } from '../../src/review'
 
 function viewerFor(id: string) {
   const key = 'inkflow:viewer:' + id
@@ -48,7 +49,10 @@ async function request<T = unknown>(path: string, data: unknown, session?: Room 
   return response.json() as Promise<T>
 }
 
-type Host = {room?:Room; onPage?:(path:string)=>void; review?:(request:URL|File)=>void}
+/** Values a reviewer settles on inside a page. Absent on a published page, where controls still work but record nothing. */
+export type Settled={get(name:string):Promise<unknown>;set(name:string,value:unknown):Promise<unknown>}
+export type Place={selector:string;text:string;x:number;y:number}
+type Host = {room?:Room; onPage?:(path:string)=>void; review?:(request:URL|File)=>void; values?:()=>Settled|undefined; focused?:()=>boolean}
 
 function exportFile(name:string, content:unknown) {
   if(!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._()-]{0,100}\.(?:csv|tsv|json|txt|md|ics|png|jpe?g|webp|pdf)$/iu.test(name))
@@ -105,6 +109,27 @@ export function createBridge(access: Manifest, publishedId: string | undefined, 
     }
   }
 
+  // A slider reports every step, and a script could report without end. One write at a time, with a pause,
+  // and only the newest value of each name waits.
+  const waiting = new Map<string, {value:unknown; done:(saved:unknown)=>void}>()
+  let writing = false
+  async function write(values: Settled) {
+    writing = true
+    for (const [name, {value, done}] of waiting) {
+      waiting.delete(name)
+      done(await values.set(name, value).catch(() => false))
+      await new Promise(resolve => setTimeout(resolve, 200))
+    }
+    writing = false
+  }
+  function settle(values: Settled, name: string, value: unknown) {
+    return new Promise(done => {
+      waiting.get(name)?.done(true)
+      waiting.set(name, {value, done})
+      if (!writing) void write(values)
+    })
+  }
+
   async function run(method: string, args: unknown[]) {
     if (!Array.isArray(args)) throw failure('invalid_command')
     if (method === 'exitPresentation' && !publishedId) {
@@ -131,6 +156,16 @@ export function createBridge(access: Manifest, publishedId: string | undefined, 
       return rows
     }
     if (typeof args[0] !== 'string') throw failure('invalid_command')
+    if (method==='value'||method==='settle') {
+      const values=host?.values?.()
+      if(!isReference(args[0])) throw failure('invalid_command')
+      if(method==='value') return await values?.get(args[0])??null
+      if(!values) return null
+      // A value is recorded in the visitor's name, so the visitor must just have done something, and done it in this page.
+      // A page that left its injected script behind still cannot use a click made elsewhere.
+      if(!navigator.userActivation?.isActive||host?.focused?.()===false) return false
+      return await settle(values,args[0],args[1]??null)??null
+    }
     if((method==='link'||method==='download')&&host?.review) {
       if(!navigator.userActivation?.isActive)throw failure('forbidden')
       if(method==='download')return host.review(exportFile(args[0],args[1]))
@@ -175,11 +210,17 @@ export function createBridge(access: Manifest, publishedId: string | undefined, 
 }
 
 // Transfer one private port directly to this frame. No global message listener.
-export function attachBridge(target: Window, access: Manifest, publishedId: string|undefined, host:Host) {
+export function attachBridge(target: Window, access: Manifest, publishedId: string|undefined, host:Host,
+  onPlaces?:(places:[string,{x:number;y:number;hidden:boolean}|null][])=>void) {
   const { port1, port2 } = new MessageChannel()
-  const bridge = createBridge(access, publishedId, collection => port1.postMessage({ collection }),host)
-  let pending = 0
+  // The focused element here is the frame itself while the person is working inside it.
+  const focused = () => (document.activeElement as HTMLIFrameElement | null)?.contentWindow === target
+  const bridge = createBridge(access, publishedId, collection => port1.postMessage({ collection }),{...host,focused})
+  let pending = 0, questions = 0
+  const captures = new Map<number,(place:Place|null)=>void>()
   port1.onmessage = async ({ data }) => {
+    if (Array.isArray(data?.places)) { onPlaces?.(data.places); return }
+    if (data?.captured !== undefined) { captures.get(data.captured)?.(data.value); captures.delete(data.captured); return }
     if (!Number.isSafeInteger(data?.id)) return
     const { id, method, args } = data
     pending++
@@ -194,5 +235,18 @@ export function attachBridge(target: Window, access: Manifest, publishedId: stri
     } finally { pending-- }
   }
   target.postMessage('inkflow:ready', '*', [port2])
-  return () => { port1.close(); bridge.close() }
+  return {
+    close() { port1.close(); bridge.close(); captures.forEach(done => done(null)) },
+    capture(x:number,y:number) {
+      const id=++questions
+      return new Promise<Place|null>(resolve=>{
+        captures.set(id,resolve)
+        // A page that never answers must not block the comment.
+        setTimeout(()=>{ if(captures.delete(id)) resolve(null) },800)
+        port1.postMessage({place:{capture:{id,x,y}}})
+      })
+    },
+    watch(items:({key:string}&Place)[]) { port1.postMessage({place:{watch:items}}) },
+    reveal(item:Place) { port1.postMessage({place:{reveal:item}}) },
+  }
 }

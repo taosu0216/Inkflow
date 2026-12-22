@@ -9,6 +9,7 @@ import { registerAnchors, selectionAnchor, type ContentAnchor, type Marker } fro
 import { unfoldAll } from './doc/folding'
 import { bounds, fromScreen, toScreen, type Point, type View } from './geometry'
 import type { BoardShape } from './model'
+import { isReviewType } from '../../src/review'
 
 function reference(position: Y.RelativePosition) {
   return btoa(String.fromCharCode(...Y.encodeRelativePosition(position)))
@@ -49,7 +50,7 @@ export function documentAnchors(editor: Editor, epoch: string) {
   const page = view.dom.closest<HTMLElement>('.ink-page')
   if (!page) return
   function locate(anchor: ContentAnchor): Marker | null | undefined {
-    if (anchor.kind === 'board' || anchor.epoch !== epoch) return null
+    if (anchor.kind === 'board' || anchor.kind === 'element' || anchor.epoch !== epoch) return null
     const binding = ySyncPluginKey.getState(editor.state)?.binding
     if (!binding || editor.isDestroyed) return
     try {
@@ -71,9 +72,9 @@ export function documentAnchors(editor: Editor, epoch: string) {
       let point: Marker
       if (anchor.kind === 'embed') {
         const node = view.nodeDOM(pos)
-        const frame = node instanceof Element && node.querySelector('iframe')
-        if (!frame) return null
-        const box = frame.getBoundingClientRect()
+        const area = node instanceof Element && (node.querySelector('.ink-embed iframe') ?? node.querySelector('.ink-review'))
+        if (!area) return null
+        const box = area.getBoundingClientRect()
         point = { x: box.left + box.width * anchor.x, y: box.top + box.height * anchor.y }
       } else {
         const rect = view.coordsAtPos(pos, -1)
@@ -102,11 +103,12 @@ export function documentAnchors(editor: Editor, epoch: string) {
       const binding = ySyncPluginKey.getState(editor.state)?.binding
       const target = document.elementFromPoint(x, y)
       if (!binding || !target || !page.contains(target)) return
-      if (target.matches('iframe')) {
-        const box = target.getBoundingClientRect()
+      const area = target.closest('.ink-review') ?? (target.matches('iframe') ? target : null)
+      if (area) {
+        const box = area.getBoundingClientRect()
         let position = ''
         editor.state.doc.forEach((node, pos, index) => {
-          if (node.type.name === 'embed' && view.nodeDOM(pos)?.contains(target)) {
+          if ((node.type.name === 'embed' || isReviewType(node.type.name)) && view.nodeDOM(pos)?.contains(target)) {
             position = reference(Y.createRelativePositionFromTypeIndex(binding.type, index))
           }
         })

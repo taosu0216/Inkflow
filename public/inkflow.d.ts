@@ -36,6 +36,13 @@ export interface InkflowBrowser extends InkflowService {
     /** Invalidation only. Re-read the collection after connecting and after each notification. */
     subscribe(collection:string,onChange:()=>void):()=>void
   }
+  /** Values a reviewer settles on in a draft. They reach the agent with the review. */
+  values:{
+    /** Null when nothing is recorded, and always on a published page. */
+    get<Value=Json>(name:string):Promise<Value|null>
+    /** True once saved, false without permission or when saving fails. Null on a published page. A null value clears it. */
+    set(name:string,value:Json):Promise<boolean|null>
+  }
   run<Result=unknown>(path:string,input?:Json):Promise<Result>
   /** Available in ZIP projects. Resolve relative to the active page, or start at dist/ with /. */
   asset?(path:string):string

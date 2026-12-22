@@ -13,12 +13,4 @@
 
 ## 自己改一份
 
-编辑[正文](document.mjs)、[选择题](src/decision.html)或[手机预览](src/phone.html)。用 Node.js 24 在仓库根目录运行以下命令。检查使用模拟记录，覆盖保存冲突、网络失败、过时的读取结果和窄屏操作。
-
-```sh
-npm ci
-npx playwright install chromium
-node examples/review/verify.mjs
-```
-
-按[开发指南](../../docs/SDK.md)设置站点地址、空间凭证和目标项目。运行 `node examples/review/create.mjs` 会创建一份新草稿。打开输出的网址需要相应空间的编辑权限。其他人的邀请由作品所有者生成。
+编辑[正文](document.mjs)、[选择题](src/decision.html)或[手机预览](src/phone.html)。用 Node.js 24 在仓库根目录运行 `npm ci`，再按[开发指南](../../docs/SDK.md)设置站点地址、空间凭证和目标项目。运行 `node examples/review/create.mjs` 会创建一份新草稿。打开输出的网址需要相应空间的编辑权限。其他人的邀请由作品所有者生成。

@@ -35,8 +35,15 @@ export function useDiscussion(session: StudioProps) {
     }
   }
 
-  const names = useMemo(() => Array.from(new Set([...session.names, ...(comments ?? []).map(item => item.author)]))
-    .filter(name => name !== author && /^[\p{L}\d_-]+$/u.test(name)), [session.names, comments, author])
+  const [members, know] = useState<string[]>([])
+  useEffect(() => {
+    if (!room || session.access === 'read') return
+    let current = true
+    client.people(room).then(({ people }) => { if (current) know(people.map(person => person.name)) }, () => { /* People already here can still be named. */ })
+    return () => { current = false }
+  }, [room, session.access])
+  const names = useMemo(() => Array.from(new Set([...members, ...session.names, ...(comments ?? []).map(item => item.author)]))
+    .filter(name => name !== author && /^[\p{L}\d_-]+$/u.test(name)), [members, session.names, comments, author])
 
   return {
     comments, error, pending, names,
@@ -45,6 +52,12 @@ export function useDiscussion(session: StudioProps) {
       change(() => client.comment(room!, text, { author, parentId: to.parentId, anchor: to.anchor || undefined })),
     resolve: (item: RoomComment) => change(() => client.resolve(room!, item.id, !item.resolved)),
   }
+}
+
+/** The name being typed after an @, and the people it may mean. An address such as a@b is not a name. */
+export function naming(text: string, names: string[]) {
+  const typed = /(?:^|[^\w.+-])@([\p{L}\d_-]*)$/u.exec(text)?.[1]
+  return typed === undefined ? undefined : { typed, people: names.filter(name => name.toLowerCase().includes(typed.toLowerCase()) && name !== typed).slice(0, 6) }
 }
 
 export function when(time: string) {

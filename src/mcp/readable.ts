@@ -19,6 +19,7 @@ function inline(value: unknown): string {
   if (!Array.isArray(value)) return ''
   return value.map((run: Fields) => run.break ? '\n' : run.choice
     ? run.choice.answer ?? '（待选：' + run.choice.options.join(' / ') + '）'
+    : run.mention ? '@' + run.mention.name : run.date ? run.date
     : run.href ? run.text + '（' + run.href + '）' : run.text ?? '').join('')
 }
 
@@ -37,7 +38,20 @@ function blocks(input: Fields[], depth = 0): Part[] {
       case 'code': return [{ type: 'code', text, language: block.language ?? '' }]
       case 'callout': case 'quote': return [{ type: 'quote', text: blocks(block.blocks).map(part => 'text' in part ? part.text : '').join('\n') }]
       case 'embed': return markup(block.html)
-      case 'divider': return []
+      case 'divider': case 'notes': return []
+      case 'gallery': return [{ type: 'heading', level: 4, text: block.question },
+        ...block.options.map((option: Fields): Part => ({ type: 'item', depth: 0, mark: '-', text: option.label + (block.recommend === option.id ? '（推荐）' : '') + [option.note, option.text].filter(Boolean).map(text => '。' + text).join('') }))]
+      case 'check': return [{ type: 'item', depth: 0, mark: '-', text: block.claim + '（' + ({ person: '请人判断', agent: '助手已验证', gap: '没有验证' } as Fields)[block.by] + '）' + (block.reason ? '。' + block.reason : '') },
+        ...block.evidence ? [{ type: 'code', language: '', text: block.evidence } as Part] : []]
+      case 'records': return [...block.title ? [{ type: 'heading', level: 4, text: block.title } as Part] : [],
+        { type: 'table', rows: [block.columns.map((column: Fields) => column.label), ...block.rows.map((row: Fields) => block.columns.map((column: Fields) => flat(String(row[column.id] ?? ''))))] }]
+      case 'chart': return [...block.title ? [{ type: 'heading', level: 4, text: block.title + (block.unit ? '（' + block.unit + '）' : '') } as Part] : [],
+        { type: 'table', rows: [['', ...block.series.map((item: Fields) => item.name)], ...block.x.map((label: string, index: number) => [label, ...block.series.map((item: Fields) => String(item.values[index] ?? ''))])] },
+        ...block.note ? [{ type: 'paragraph', text: block.note } as Part] : []]
+      case 'image': return [{ type: 'paragraph', text: '［图片：' + block.alt + '］' + (block.caption ?? '') }]
+      case 'file': return [{ type: 'paragraph', text: '［文件：' + block.name + '］' + (block.caption ?? '') }]
+      // The answer belongs to whoever asks. A plain reader gets the question's name only.
+      case 'live': return [{ type: 'paragraph', text: '［实时数据：' + (block.title ?? block.connection) + '］' }]
       default: return [{ type: 'paragraph', text }]
     }
   })

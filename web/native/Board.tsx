@@ -825,7 +825,7 @@ export default function Whiteboard(workspace: Workspace) {
     : writing.type === 'frame' ? { x: writing.x, y: writing.y - 30, w: writing.w, h: 26 } : writing)
 
   return <>
-    <TopBar workspace={workspace} onPeer={follow}>
+    <TopBar workspace={workspace} onPeer={id => follow(old => old === id ? undefined : id)} following={following}>
       <Toolbar mode={mode} compact={compact} choose={choose} popover={popover} open={open} />
       {area?.layout === 'short' && <><i />{history}</>}
     </TopBar>

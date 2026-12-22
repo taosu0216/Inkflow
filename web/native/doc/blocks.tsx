@@ -7,6 +7,8 @@ import type { Project } from '../../../src/domain'
 import { Preview } from '../../Preview'
 import { Callout, Choice, Embed, type Tone } from '../model'
 import { Tool, type Workspace } from '../toolbar'
+import { ReviewContext } from '../../review'
+import { stands } from '../../../src/feedback'
 import { action } from './action'
 
 type Surroundings = { manifest?: string; publishedId?: string; room?: Workspace['room']; editing: boolean; dark: boolean }
@@ -21,7 +23,7 @@ input { accent-color: #1a1b1e; width: 100% }
 <input id="days" type="range" min="1" max="14" value="5"
   oninput="document.querySelector('output').value = this.value + ' 天'">`
 
-function EmbedPreview({ html, height, demo }: { html: string; height: number; demo?: boolean }) {
+export function EmbedPreview({ html, height, demo }: { html: string; height: number; demo?: boolean }) {
   const { manifest, publishedId, room } = useContext(DocumentContext)
   const project = useMemo<Project>(() => {
     const files: Project['files'] = { 'index.html': html }
@@ -174,7 +176,13 @@ function ChoiceNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
   const [rewriting, rewrite] = useState(false)
   const [other, write] = useState('')
   const root = useRef<HTMLElement>(null)
-  const { answer, recommend } = node.attrs as { answer: string | null; recommend: string | null }
+  const { answer: written, recommend, id } = node.attrs as { answer: string | null; recommend: string | null; id: string | null }
+  const review = useContext(ReviewContext)
+  const said = id ? review.entry(id) : undefined
+  const answer = typeof said?.value === 'string' && stands(said, written) ? said.value : written
+  const canPick = editing || !!id && review.canDecide
+  const { track } = review, unanswered = review.loaded && !answer
+  useEffect(() => id && review.canDecide ? track(id, unanswered) : undefined, [id, unanswered, track, review.canDecide])
   const options = String(node.attrs.options).split('\n').filter(Boolean)
   useEffect(() => {
     if (!open) return
@@ -183,7 +191,9 @@ function ChoiceNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
     return () => document.removeEventListener('pointerdown', outside)
   }, [open])
   function pick(value: string | null) {
-    action(editor, () => updateAttributes({ answer: value }))
+    // An editor writes into the text, where it can be undone. Anyone else's answer stays beside it.
+    if (editing) action(editor, () => updateAttributes({ answer: value }))
+    if (id && review.canDecide) void review.decide(id, 'answer', value, undefined, editing ? value : written)
     toggle(false)
     write('')
   }
@@ -192,11 +202,11 @@ function ChoiceNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
       event.stopPropagation()
       if (event.key === 'Escape') toggle(false)
     }}>
-    {editing ? <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={answer ? '已选：' + answer : '待选择'}
+    {canPick ? <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={answer ? '已选：' + answer : '待选择'}
       onClick={() => toggle(!open)}>
       {answer ? <Check size={13} strokeWidth={2.4} /> : <CircleHelp size={13} strokeWidth={2} />}{answer || '待选择'}<ChevronDown size={13} />
     </button> : <b>{answer || '待选择'}</b>}
-    {open && editing && <span className="ink-menu ink-options" role="group" aria-label="选项">
+    {open && canPick && <span className="ink-menu ink-options" role="group" aria-label="选项">
       {options.map(option => <button type="button" key={option} className="ink-item" aria-pressed={option === answer} onClick={() => pick(option)}>
         <span>{option}</span>{option === recommend && <em>推荐</em>}{option === answer && <Check size={15} />}
       </button>)}
@@ -204,8 +214,8 @@ function ChoiceNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
         <input aria-label="其他答案" placeholder="其他答案，按回车确认" value={other} maxLength={200} onChange={event => write(event.target.value)} />
       </form>
       <span className="ink-options-more">
-        {answer && <button type="button" onClick={() => pick(null)}>清除选择</button>}
-        <button type="button" onClick={() => { toggle(false); rewrite(true) }}>编辑选项</button>
+        {answer && (editing || answer !== written) && <button type="button" onClick={() => pick(null)}>清除选择</button>}
+        {editing && <button type="button" onClick={() => { toggle(false); rewrite(true) }}>编辑选项</button>}
       </span>
     </span>}
     {rewriting && <ChoiceDialog initial={{ options: options.join('\n'), recommend }} close={() => rewrite(false)}
@@ -306,6 +316,7 @@ const lowlight = createLowlight(common)
 
 export const richNodes = [
   Embed.extend({ addNodeView: () => ReactNodeViewRenderer(EmbedNode) }),
+
   Callout.extend({ addNodeView: () => ReactNodeViewRenderer(CalloutNode) }),
   Choice.extend({ addNodeView: () => ReactNodeViewRenderer(ChoiceNode) }),
   CodeBlockLowlight.extend({ addNodeView: () => ReactNodeViewRenderer(CodeNode) })

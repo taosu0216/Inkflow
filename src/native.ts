@@ -1,6 +1,9 @@
 import * as Y from 'yjs'
 import { ContentError } from './errors.ts'
 import { parseProject, validateProject, type Project } from './domain.ts'
+import { assetsIn, isDay, isReviewType, readReviewBlock, reviewTypes, uniqueReviewIds } from './review.ts'
+
+export { isDay }
 
 export const boardShapeTypes = ['note', 'text', 'rect', 'ellipse', 'diamond', 'triangle', 'hexagon', 'star', 'cloud',
   'frame', 'icon', 'arrow', 'line', 'pen'] as const
@@ -180,6 +183,51 @@ function element(name: string, children: Inline[] = [], attrs: Record<string, st
   return node
 }
 
+/** The format version that first had each kind of node. Released pages are version 1 and need no entry.
+ * An editor deletes a node it does not know, for everyone, so the room turns that page away instead. */
+export const nodeFormats: Record<string, number> = { mention: 2, date: 2, ...Object.fromEntries(reviewTypes.map(name => [name, 2])) }
+export const documentFormat = Math.max(1, ...Object.values(nodeFormats))
+
+const elements = (doc: Y.Doc) => doc.getXmlFragment('default').createTreeWalker(node => node instanceof Y.XmlElement) as Iterable<Y.XmlElement>
+
+/** The version a page needs before it may edit this document. */
+export function formatNeeded(doc: Y.Doc) {
+  let needed = 1
+  for (const node of elements(doc)) needed = Math.max(needed, nodeFormats[node.nodeName] ?? 1)
+  return needed
+}
+
+/** What a document offers to decide on. It reads only those parts, so one odd paragraph cannot stop every decision. */
+export function decisionBlocks(project: Project): unknown[] {
+  if (project.kind !== 'document') return []
+  return Array.from(elements(openNative(project))).flatMap((node): unknown[] => {
+    const type = node.nodeName
+    if (type === 'choice') return [{ choice: { id: node.getAttribute('id'), options: String(node.getAttribute('options') ?? '').split('\n') } }]
+    if (!isReviewType(type)) return []
+    try { return [readReviewBlock({ type, ...JSON.parse(String(node.getAttribute('data'))) })] } catch { return [] }
+  })
+}
+
+/** The draft holds words for the speaker only. Every copy a reader can reach goes through here. */
+export function publicProject(project: Project): Project {
+  if (project.kind !== 'document') return project
+  const doc = openNative(project), fragment = doc.getXmlFragment('default')
+  const notes = Array.from(elements(doc)).filter(node => node.nodeName === 'notes')
+  if (!notes.length) return project
+  for (const node of notes) remove(node)
+  if (!fragment.length) fragment.insert(0, [element('paragraph')])
+  return saveNative(project, doc)
+}
+
+function remove(node: Y.XmlElement) {
+  const parent = node.parent as Y.XmlElement
+  parent.delete(parent.toArray().indexOf(node))
+  if (parent.length || !(parent instanceof Y.XmlElement)) return
+  // A container needs something inside. A cell keeps its place in the grid, anything else goes too.
+  if (parent.nodeName === 'tableCell' || parent.nodeName === 'tableHeader') parent.insert(0, [element('paragraph')])
+  else remove(parent)
+}
+
 const marks = ['bold', 'italic', 'underline', 'strike', 'code', 'highlight']
 export const documentThemes = ['ink', 'paper', 'pine', 'night'] as const
 export type DocumentTheme = typeof documentThemes[number]
@@ -228,6 +276,23 @@ function inline(input: unknown): Inline[] {
       nodes.push(choice(run.choice))
       continue
     }
+    if (run.mention !== undefined) {
+      only(run, 'mention')
+      const person = fields(run.mention)
+      only(person, 'name', 'id')
+      const name = string(person.name, true).trim()
+      check(name.length <= 60 && !/[\r\n]/.test(name), 'mention.name 最多 60 个字。')
+      flush()
+      nodes.push(element('mention', [], { name, ...person.id === undefined ? {} : { id: string(person.id, true).slice(0, 64) } }))
+      continue
+    }
+    if (run.date !== undefined) {
+      only(run, 'date')
+      check(isDay(run.date), 'date 请写成 2026-01-31，' + received(run.date) + '。')
+      flush()
+      nodes.push(element('date', [], { value: run.date }))
+      continue
+    }
     only(run, 'text', 'marks', 'href')
     const attributes: Fields = {}
     if (run.href !== undefined) attributes.link = { href: href(run.href), ...linkDefaults }
@@ -262,6 +327,15 @@ function choice(input: unknown) {
   // A reader may write an answer that the author did not list.
   if (item.answer !== undefined) attrs.answer = string(item.answer, true)
   return element('choice', [], attrs)
+}
+
+/** The answer each inline choice holds in the text. */
+export function writtenAnswers(project: Project) {
+  const found = new Map<string, string | null>()
+  if (project.kind !== 'document') return found
+  const choices = openNative(project).getXmlFragment('default').createTreeWalker(node => node instanceof Y.XmlElement && node.nodeName === 'choice')
+  for (const node of choices as Iterable<Y.XmlElement>) found.set(String(node.getAttribute('id')), node.getAttribute('answer') ?? null)
+  return found
 }
 
 function alignment(block: Fields): Record<string, string> {
@@ -370,8 +444,11 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
       only(block, 'type', 'text', 'language')
       const attrs: Record<string, string> = block.language === undefined ? {} : { language: string(block.language) }
       blocks.push(element('codeBlock', inline(string(block.text)), attrs))
+    } else if (isReviewType(type)) {
+      const { type: _, ...data } = readReviewBlock(block)
+      blocks.push(element(type, [], { data: JSON.stringify(data) }))
     } else {
-      check(type === 'divider', 'type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、embed、divider，' + received(type) + '。')
+      check(type === 'divider', 'type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、embed、divider、' + reviewTypes.join('、') + '，' + received(type) + '。')
       only(block, 'type')
       blocks.push(element('horizontalRule'))
     }
@@ -388,6 +465,16 @@ function readInline(parent: Y.XmlElement): string | Fields[] {
         const { options, ...attrs }: Fields = node.getAttributes()
         only(attrs, 'id', 'recommend', 'answer')
         runs.push({ choice: { ...attrs, options: string(options).split('\n') } })
+        continue
+      }
+      if (node.nodeName === 'mention') {
+        const { name, id, ...rest }: Fields = node.getAttributes()
+        only(rest)
+        runs.push({ mention: { name: string(name), ...id !== undefined && id !== null && { id } } })
+        continue
+      }
+      if (node.nodeName === 'date') {
+        runs.push({ date: string(node.getAttribute('value')) })
         continue
       }
       check(node.nodeName === 'hardBreak' && !node.length)
@@ -470,6 +557,10 @@ function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 0): Fie
       check(!node.length)
       only(attrs, ...(type === 'embed' ? ['html', 'height'] : []))
       blocks.push({ type: type === 'embed' ? type : 'divider', ...attrs })
+    } else if (isReviewType(type)) {
+      check(!node.length)
+      only(attrs, 'data')
+      blocks.push(readReviewBlock({ type, ...fields(JSON.parse(string(attrs.data))) }) as unknown as Fields)
     } else if (type === 'blockquote') {
       only(attrs)
       blocks.push({ type: 'quote', blocks: readBlocks(node.toArray(), depth + 1) })
@@ -613,8 +704,9 @@ function validateNative(project: Project): asserts project is Project & {kind: '
   check(!problem, problem)
 }
 
-/** Build an editable draft from JSON. The result has a new collaboration history. */
-export function composeNative(input: unknown): Project {
+/** Build an editable draft from JSON. The result has a new collaboration history.
+ * `replaced` holds the blocks this draft takes the place of. */
+export function composeNative(input: unknown, replaced?: unknown): Project {
   const data = fields(input)
   const { kind } = data
   check(kind === 'board' || kind === 'document', 'kind 可用 document 或 board，' + received(kind) + '。')
@@ -627,6 +719,7 @@ export function composeNative(input: unknown): Project {
     draft = createBoard(normalizedShapes(data.shapes), title)
   } else {
     const doc = new Y.Doc()
+    uniqueReviewIds(data.blocks, replaced)
     const blocks = writeBlocks(data.blocks)
     doc.getXmlFragment('default').insert(0, blocks.length ? blocks : [element('paragraph')])
     if (data.theme !== undefined) {
@@ -670,6 +763,11 @@ export function describeNative(project: Project) {
   return { ...common, kind, shapes }
 }
 
+/** Pictures a draft or a publication may show. */
+export function nativeAssets(project: Project) {
+  return project.kind === 'document' ? assetsIn((describeNative(project) as Fields).blocks) : new Set<string>()
+}
+
 function rawShapes(doc: Y.Doc) {
   return Array.from(boardItems(doc), ([id, item]) => {
     check(item instanceof Y.Map && item.get('id') === id)
@@ -706,6 +804,7 @@ function patchBlocks(doc: Y.Doc, edits: Fields[]) {
   // Public indices count each list item, whereas the editor stores a list as one parent.
   const parts: Part[] = nodes.flatMap((node, parent) =>
     readBlocks([node]).map((block, child) => ({ block, parent, child })))
+  const before = parts.map(part => part.block)
   edits.forEach((edit, step) => locate('changes[' + step + ']', () => {
     check(edit.op === 'splice', '修改文档请用 {"op":"splice","index":0,"deleteCount":0,"blocks":[]}，收到 op ' + shown(edit.op) + '。')
     only(edit, 'op', 'index', 'deleteCount', 'blocks')
@@ -715,6 +814,7 @@ function patchBlocks(doc: Y.Doc, edits: Fields[]) {
     writeBlocks(inserted)
     parts.splice(index, count, ...inserted.map(value => ({ block: fields(value) })))
   }))
+  uniqueReviewIds(parts.map(part => part.block), before)
   if (!parts.length) parts.push({ block: { type: 'paragraph', text: '' } })
 
   const groups: Group[] = []
@@ -820,6 +920,7 @@ export function commentPlace(project: Project, anchor?: string): Fields | undefi
   if (!anchor.startsWith('ink:1:')) return { quote: anchor }
   try {
     const place = JSON.parse(anchor.slice(6)) as Fields
+    if (place.kind === 'element') return { ...(place.page !== undefined && { page: place.page }), ...(place.source !== undefined && { source: place.source }), element: place.selector, text: place.text }
     const quote = typeof place.quote === 'string' ? { quote: place.quote } : {}
     if (project.kind !== 'document' && project.kind !== 'board' || place.epoch !== nativeData(project).epoch) return { ...quote, removed: true }
     const doc = openNative(project)
@@ -841,6 +942,10 @@ export function commentPlace(project: Project, anchor?: string): Fields | undefi
     const isList = (item: unknown) => item instanceof Y.XmlElement && Object.values(listNames).some(name => name === item.nodeName)
     const size = (item: typeof nodes[number]) => isList(item) ? (item as Y.XmlElement).length : 1
     const element = nodes[top] as Y.XmlElement
+    if (isReviewType(element.nodeName)) {
+      const { id, question, claim, title, alt, name } = JSON.parse(String(element.getAttribute('data'))) as Fields
+      return { block: nodes.slice(0, top).reduce((sum, item) => sum + size(item), 0), type: element.nodeName, id, text: question ?? claim ?? title ?? alt ?? name }
+    }
     const row = isList(element) ? Math.max(0, element.toArray().findIndex(item => item === child)) : 0
     return { block: nodes.slice(0, top).reduce((sum, item) => sum + size(item), 0) + row, ...quote,
       text: excerpt([isList(element) ? element.get(row) : element]) }

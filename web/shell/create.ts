@@ -11,7 +11,7 @@ const page = `<!doctype html>
   body { margin: 0; padding: 8vw; font: 16px/1.7 system-ui; }
 </style>
 <h1>写下标题</h1>
-<p>点右下角的 inkFlow，选「编辑源码」，或让 agent 来写这一页。</p>
+<p>点左侧栏的「编辑源码」，或让 agent 来写这一页。</p>
 </html>
 `
 const app = `import React, { useState } from 'react'

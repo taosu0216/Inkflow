@@ -26,7 +26,7 @@ export type RoomComment = {
 }
 
 export type LiveEvent = {
-  event: 'presence' | 'save' | 'publish' | 'restore' | 'comment' | 'history'
+  event: 'presence' | 'save' | 'publish' | 'restore' | 'comment' | 'history' | 'feedback'
   /** Only a collaboration update changed this revision. Title and access did not change. */
   incremental?: true
   peers: number

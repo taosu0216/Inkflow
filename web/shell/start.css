@@ -13,6 +13,7 @@
 .ink-start .quick { margin-top: 40px }
 .ink-start main > p { margin-top: 16px }
 .ink-start [role=alert] { color: var(--if-seal) }
+.ink-start .ink-tabs { margin-bottom: 14px }
 .ink-start .ink-list a { color: var(--if-ink) }
 .ink-start section {
   margin-top: 32px;

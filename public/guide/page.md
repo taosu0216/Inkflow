@@ -27,8 +27,35 @@
 - 普通的 https 链接可以点。站点会让读者确认后再打开。脚本里用 await inkflow.openLink(url)。
 - 读者点击按钮后，用 await inkflow.download('行程.csv', text) 下载文件，最大 4 MiB。后缀可用 csv、tsv、json、txt、md、ics、png、jpg、jpeg、webp、pdf。
 - 预览草稿时 inkflow.demo 是 true，草稿和公开版的数据分开保存。
+- 让评审的人调参数，用 inkflow.values，见下一节。
 
 类型声明在 /inkflow.d.ts。
+
+## 让评审的人调参数
+
+动画时长、间距、颜色这类要用眼睛定的值，做成页面上的控件，用 inkflow.values 记下用户调到的值。
+
+```html
+<!doctype html>
+<title>弹簧手感</title>
+<label>硬度 <input type="range" min="0" max="10" value="3"></label> <output></output>
+<script>
+  const input = document.querySelector('input'), show = () => { document.querySelector('output').textContent = input.value }
+  inkflow.values.get('stiffness').then(value => { if (value !== null) input.value = value; show() })
+  input.oninput = show
+  input.onchange = () => inkflow.values.set('stiffness', Number(input.value))
+</script>
+```
+
+| 调用 | 结果 |
+| --- | --- |
+| inkflow.values.get(name) | 上次记下的值，没有时是 null |
+| inkflow.values.set(name, value) | 记下 JSON 值。只能在用户刚点过或按过页面时调用，例如事件处理函数里，加载时调用返回 false。true 表示已保存，false 表示没有权限或保存失败。value 传 null 清除 |
+
+- name 用 1 至 40 个字母、数字、横线或下划线，以字母或数字开头。同一件作品里同名就是同一个值。
+- 每个值最多 2 KiB。在松手时保存（change 事件），不要拖动中连续写。
+- 网页改版后值还在。用户按「提交给助手」，你用 inkflow review 读到 name 和 value。
+- 只在草稿页记录。公开页上控件照常能用，get 和 set 都返回 null。定下来的值要写回代码再发布。
 
 ## 交付前检查
 

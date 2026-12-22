@@ -1,5 +1,6 @@
 import { accountInfo, authorization, cookie, currentProject, editable, issue, type Identity } from './identity'
 import { digest, forbidden, invalid, json, label, missing, payload } from './http'
+import { notices } from './mentions'
 import type { Database, RoomSummary, Statement } from './platform'
 
 const uuid = () => crypto.randomUUID()
@@ -46,6 +47,26 @@ async function join(db:Database,user:Identity,code:unknown) {
   return json({ok:true,workspace:invite.workspace})
 }
 
+/** The words around a match, so a result explains itself. */
+function around(body:string,query:string) {
+  const at=body.toLowerCase().indexOf(query.toLowerCase())
+  if(at<0) return
+  const start=Math.max(0,at-24)
+  return (start?'…':'')+body.slice(start,at+query.length+60).replace(/[\s#|*`>-]+/g,' ').trim()+(at+query.length+60<body.length?'…':'')
+}
+
+export async function searchRooms(db:Database,user:Identity,query:string,project?:string|null) {
+  // D1 limits a LIKE pattern to 50 bytes, about 16 Chinese characters. A plain substring has no such limit.
+  const word=query.toLowerCase()
+  const found=await db.all<RoomSummary&{body:string|null}>(
+    'SELECT a.id, a.project AS projectId,a.title,a.kind,a.updated AS updatedAt,a.revision,a.publication AS publishedRevision,t.body '+
+    'FROM artifacts a JOIN projects p ON p.id=a.project JOIN members m ON p.workspace=m.workspace LEFT JOIN work_text t ON t.id=a.id WHERE m.person=? '+
+    'AND (? IS NULL OR m.workspace=?) AND (? IS NULL OR a.project=?) AND (instr(lower(a.title),?)>0 OR instr(lower(t.body),?)>0) '+
+    'ORDER BY instr(lower(a.title),?)>0 DESC, a.updated DESC LIMIT 50',
+    user.id,user.scope,user.scope,project||null,project||null,word,word,word)
+  return found.map(({body,...room})=>({...room,...(body&&around(body,query)?{excerpt:around(body,query)}:{})}))
+}
+
 export async function listRooms(db:Database,user:Identity,project?:string|null) {
   return db.all<RoomSummary>(
     'SELECT a.id, a.project AS projectId,a.title,a.kind,a.updated AS updatedAt,a.revision,a.publication AS publishedRevision '+
@@ -75,7 +96,9 @@ export async function account(req:Request,{db,user,disconnect}:Options):Promise<
   if(!user) return forbidden()
   if(route==='session'&&!id&&(method==='GET'||method==='POST')) return json(await accountInfo(db,user))
   if(route==='rooms'&&method==='GET'&&!id) {
-    return json({rooms:await listRooms(db,user,url.searchParams.get('project'))})
+    const query=url.searchParams.get('q')?.trim(), project=url.searchParams.get('project')
+    if(query&&query.length>100) return invalid('搜索内容最多 100 个字。')
+    return json({rooms:query?await searchRooms(db,user,query,project):await listRooms(db,user,project)})
   }
   if(route==='projects'&&method==='POST'&&!id) {
     if(!name||typeof data.workspace!=='string') return invalid()
@@ -119,6 +142,7 @@ export async function account(req:Request,{db,user,disconnect}:Options):Promise<
     }
     if(id==='join'&&method==='POST') return join(db,user,data.code)
   }
+  if(route==='mentions') return notices(db,user,method,id)
   if(route==='workspaces') {
     if(!id&&method==='POST') {
       if(!name) return invalid()

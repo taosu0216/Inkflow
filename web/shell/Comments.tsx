@@ -8,7 +8,7 @@ import Close from 'kubai-icons-react/line/icons/x'
 import Mention from 'kubai-icons-react/line/icons/at-sign'
 import type { RoomComment } from '../../src/room/types'
 import type { StudioProps } from '../session'
-import { useDiscussion } from './discussion'
+import { naming, useDiscussion } from './discussion'
 import { anchorPoint } from './geometry'
 import { captureAnchor, observeAnchors, parseAnchor, resolveAnchor, type Marker } from './anchors'
 import './anchors.css'
@@ -29,6 +29,7 @@ export default function Comments({ session, picking, pick, selection }: Props) {
   const [parent, reply] = useState<RoomComment>()
   const [anchor, locate] = useState('')
   const [mentioning, suggest] = useState(false)
+  const typing = naming(text, names)
   const entry = useRef<HTMLTextAreaElement>(null)
   const threadRefs = useRef(new Map<string, HTMLElement>())
   const [active, select] = useState('')
@@ -86,7 +87,7 @@ export default function Comments({ session, picking, pick, selection }: Props) {
     if (!anchor) return
     const ref = parseAnchor(anchor)
     if (!ref && !anchorPoint(anchor)) return <blockquote>{anchor}</blockquote>
-    const excerpt = ref?.kind === 'text' && ref.quote
+    const excerpt = ref?.kind === 'text' ? ref.quote : ref?.kind === 'element' ? ref.text : undefined
     return <>
       {excerpt && <blockquote>{excerpt}</blockquote>}
       {points.get(id) === null ? <small>原内容已删除或替换</small>
@@ -155,9 +156,9 @@ export default function Comments({ session, picking, pick, selection }: Props) {
           <Send trigger="auto" size={15} />发送
         </button>
       </div>
-      {mentioning && <div className="if-inline">
-        {names.map(name => <button className="if-quiet" key={name} onClick={() => {
-          write(value => (value + '@' + name + ' ').slice(0, 2000))
+      {(mentioning || !!typing?.people.length) && <div className="if-inline">
+        {(typing?.people ?? names).map(name => <button className="if-quiet" key={name} onClick={() => {
+          write(value => (typing ? value.slice(0, value.length - typing.typed.length) + name + ' ' : value + '@' + name + ' ').slice(0, 2000))
           suggest(false)
           entry.current?.focus()
         }}>@{name}</button>)}
@@ -209,9 +210,11 @@ export default function Comments({ session, picking, pick, selection }: Props) {
       {picking && <div className="if-pick" onClick={e => {
         // Let the native renderer hit-test the content underneath this click layer.
         e.currentTarget.style.pointerEvents = 'none'
-        locate(captureAnchor(surface(), { x: e.clientX, y: e.clientY }))
-        pick(false)
-        requestAnimationFrame(() => entry.current?.focus())
+        void captureAnchor(surface(), { x: e.clientX, y: e.clientY }).then(place => {
+          locate(place)
+          pick(false)
+          requestAnimationFrame(() => entry.current?.focus())
+        })
       }}>
         <div className="if-inline" onClick={e => e.stopPropagation()}>
           点选当前画面的位置

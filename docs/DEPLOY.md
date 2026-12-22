@@ -11,7 +11,7 @@ npm run dev
 
 访问 [本机站点](http://127.0.0.1:8787)。`npm run dev` 生成本机密钥、构建静态文件、应用本机数据库变更并启动 Wrangler。密钥已存在时会保留。程序改动后端时，Wrangler 会重新加载。改动前端后，运行 `npm run build` 并刷新网页。
 
-改完代码后，用 `npm run check` 检查类型和浏览器运行代码。
+改完后运行 `npm run check` 检查类型和浏览器运行代码，再打开本机站点实际操作一遍。
 
 ## AEL 规格检查
 
@@ -87,11 +87,23 @@ curl -fsS "https://$INKFLOW_DOMAIN/api/health"
 
 `INKFLOW_LOADER=off` 使用 QuickJS 运行每份作品的服务端代码。只有账户具备 [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/pricing/) 使用条件且你决定启用时，才设置 `on`。选择运行方式不会自动升级套餐。
 
-## 先在独立测试站试用
+### 这一版的数据库变更
 
-按上面的步骤为测试站准备独立资源，使用 `inkflow-test`、测试子域名、另一套数据库、存储桶和密钥，运行 `npm run deploy:test`。
+这一版新增 `migrations/0006_work_text.sql`，建一张保存作品正文的表，供搜索使用。`0007_mentions.sql` 建一张记录谁被点名的表，供「提到我的」使用。`0008_work_files.sql` 随文件上传功能合入，记录每件作品有哪些上传文件，用来算空间总量。新代码上线前必须先应用它们，否则搜索、点名和上传会报错。
 
-用两个独立浏览器打开同一件作品，分别操作草稿和公开版。检查未登录访问、成员身份、断线重连、撤销授权和更新后原链接的行为。做过的检查见[验收记录](ACCEPTANCE.md)。
+`npm run deploy:test` 和 `npm run deploy:prod` 会在上传代码前自动应用。不用脚本手动发布时，先执行下面的命令。本机的 `npm run dev` 会应用到本机数据库。
+
+```sh
+npx cf d1 migrations apply "$INKFLOW_DB_ID" --dir migrations
+```
+
+部署前就有的作品还没有正文记录，按正文搜不到。再编辑并保存一次后就能搜到。按标题搜索不受影响。
+
+## 先发布到测试站
+
+**请另开终端，加载测试站自己的配置。** 按上面的步骤为测试站准备独立资源，使用 `inkflow-test`、测试子域名、另一套数据库、存储桶和密钥，运行 `npm run deploy:test`。
+
+再用两个独立浏览器打开同一件作品，分别操作草稿和公开版。检查未登录访问、成员身份、断线重连、撤销授权和更新后原链接的行为。
 
 ## 发布命令行工具
 
