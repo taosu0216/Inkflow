@@ -22,6 +22,8 @@ export default function Settings({ part: first, roomId, close }: { part: Setting
     task().catch(error => report(error instanceof Error ? error.message : '没有成功，请重试。')).finally(() => wait(false))
   }
   const refresh = async () => know(await api<WorkspaceInfo>('session', 'POST', {}))
+  // Signing in has a window of its own. Two on top of each other say nothing more.
+  useEffect(() => { addEventListener('inkflow:account', close); return () => removeEventListener('inkflow:account', close) }, [close])
   useEffect(() => {
     const node = dialog.current!
     node.showModal()

@@ -48,7 +48,7 @@ export default function SignIn({ next, message, taken }: Props) {
   }
   // Reached from Google, the choice is made by going there again.
   const byGoogle = step === 'taken' && !code
-  const title = step === 'taken' ? '这个邮箱已有账户' : temporary ? '绑定邮箱' : '登录'
+  const title = step === 'taken' ? '这个邮箱已有账户' : temporary ? '绑定邮箱' : '登录 inkFlow'
 
   if (ways && !ways.any) return <div className="if-stack"><h2 id="ink-account-title">登录</h2><p>这个站点还没有配置登录方式。</p></div>
   return <div className="if-stack" aria-busy={busy}>
