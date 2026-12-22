@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type MouseEvent as ReactMouse, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Code2, Eye, Redo2, Undo2 } from 'lucide-react'
+import { Code2, Eye, Redo2, Undo2, X } from 'lucide-react'
+import type { Project } from '../../src/domain'
+import { Popover } from '../shell/Popover'
 import { allowedStyle } from '../../src/edit'
 import { rgba } from './color'
-import type { PageLink } from './link'
+import { holding, type PageLink } from './link'
 import { nameOf } from './names'
 import Panel, { type Styles } from './Panel'
 import { readReport, type Box, type Detail, type Ref, type Report, type Tokens } from './reports'
@@ -11,7 +13,7 @@ import { changed, current, forPage, useTrials, type Item } from './trials'
 import './edit.css'
 
 type State = Extract<Report, { type: 'state' }>
-type Answer = Extract<Report, { type: 'ref' }>
+type Answer = Extract<Report, { type: 'ref' | 'where' }>
 type Typing = { ref: Ref; index: number; start: string | null; base: string; draft: string }
 const narrow = () => innerWidth < 600
 // How long a second click of a double click can take.
@@ -21,7 +23,7 @@ const twice = 500
 function upsert(items: Item[], ref: Ref, detail: Detail, width: number, edit: (item: Item) => void) {
   const at = items.findIndex(item => item.selector === ref.selector)
   const item: Item = at >= 0 ? structuredClone(items[at]!)
-    : { ...ref, name: nameOf(detail), words: detail.words, all: false, count: detail.alike, width, css: {}, runs: {} }
+    : { ...ref, name: nameOf(detail), words: detail.words, trail: detail.trail, link: detail.link, all: false, count: detail.alike, width, css: {}, runs: {} }
   const before = JSON.stringify(item)
   edit(item)
   if (JSON.stringify(item) === before) return items
@@ -29,10 +31,21 @@ function upsert(items: Item[], ref: Ref, detail: Detail, width: number, edit: (i
   return at >= 0 ? items.map((other, i) => i === at ? item : other) : [...items, item]
 }
 
+const labels: Record<string, string> = {
+  'font-size': '字号', 'font-weight': '粗细', 'line-height': '行距', 'letter-spacing': '字距', 'text-align': '对齐', color: '颜色',
+  width: '宽', height: '高', translate: '位置', 'padding-top': '内边距上', 'padding-right': '内边距右', 'padding-bottom': '内边距下', 'padding-left': '内边距左',
+  'margin-top': '外边距上', 'margin-right': '外边距右', 'margin-bottom': '外边距下', 'margin-left': '外边距左',
+  'row-gap': '上下间隔', 'column-gap': '左右间隔', 'flex-direction': '方向', 'justify-content': '横向靠齐', 'justify-items': '横向靠齐', 'align-items': '纵向靠齐',
+  'border-radius': '圆角', 'background-color': '背景', 'border-width': '边框粗细', 'border-color': '边框颜色', opacity: '不透明度',
+}
+const words: Record<string, string> = {
+  left: '左', center: '中', right: '右', row: '横排', column: '竖排', 'flex-start': '靠前', start: '靠前', 'flex-end': '靠后', end: '靠后', transparent: '无', normal: '自动', auto: '自动', none: '无',
+}
+const plain = (value: string) => words[value] ?? value.replace(/px/g, '')
 const place = ({ x, y, w, h }: Box): CSSProperties => ({ left: x, top: y, width: w, height: h })
 const itemFor = (list: Item[], ref: Ref) => list.find(item => item.selector === ref.selector)
 
-export default function Editor({ link, active, slot, done, source, count }: {
+export default function Editor({ link, active, slot, done, source, count, text, write }: {
   link: PageLink
   active: boolean
   /** Where the buttons of this mode go, in the bar above the page. */
@@ -40,6 +53,9 @@ export default function Editor({ link, active, slot, done, source, count }: {
   done: () => void
   source: () => void
   count: (changes: number) => void
+  /** The page's source, to tell beforehand what cannot be written into it. */
+  text: string
+  write: (make: (project: Project) => Project | undefined) => Promise<boolean>
 }) {
   const trials = useTrials()
   const [picked, pick] = useState<Ref[]>([])
@@ -56,6 +72,12 @@ export default function Editor({ link, active, slot, done, source, count }: {
   const [hidden, hide] = useState(false)
   const panel = useRef<HTMLElement>(null), later = useRef<ReturnType<typeof setTimeout>>(undefined)
   const pressed = useRef<{ x: number; y: number }>(undefined)
+  const [refused, refuse] = useState<Record<string, string>>({})
+  const [saving, hold] = useState(false)
+  const [listing, list] = useState(false)
+  const counter = useRef<HTMLButtonElement>(null)
+  // While the saved page is on its way, the old one keeps what it shows. `back` is where its reader was.
+  const leaving = useRef<{ back?: { x: number; y: number } }>(null)
   const root = useRef<HTMLDivElement>(null), canvas = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null)
   // Levels gone into, so Escape can step back out one at a time.
   const trail = useRef<Ref[][]>([])
@@ -64,10 +86,15 @@ export default function Editor({ link, active, slot, done, source, count }: {
   const waiting = useRef(new Map<number, (answer: Answer | null) => void>())
 
   useEffect(() => link.listen(data => {
-    if ((data as { type?: unknown }).type === 'attached') return reload(n => n + 1)
+    if ((data as { type?: unknown }).type === 'attached') {
+      const back = leaving.current?.back
+      leaving.current = null
+      if (back) link.send({ type: 'return', ...back })
+      return reload(n => n + 1)
+    }
     const report = readReport(data)
     if (report?.type === 'tokens') learn(report)
-    else if (report?.type === 'ref') { waiting.current.get(report.id)?.(report); waiting.current.delete(report.id) }
+    else if (report?.type === 'ref' || report?.type === 'where') { waiting.current.get(report.id)?.(report); waiting.current.delete(report.id) }
     else if (report?.type === 'state' && report.seq === seq.current) {
       show(report)
       know(new Map(watching.current.flatMap((ref, i) => report.picked[i] ? [[ref.selector, report.picked[i]!] as const] : [])))
@@ -85,14 +112,57 @@ export default function Editor({ link, active, slot, done, source, count }: {
   }
 
   useEffect(() => { link.send({ type: 'mode', on: active }) }, [active, page])
-  useEffect(() => { link.send({ type: 'trial', items: forPage(trials.items), before }) }, [trials.items, before, page])
+  useEffect(() => { if (!leaving.current) link.send({ type: 'trial', items: forPage(trials.items), before }) }, [trials.items, before, page])
   useEffect(() => {
     watching.current = picked
     link.send({ type: 'watch', seq: ++seq.current, hover, picked, writing: typing && { ...typing.ref, index: typing.index } })
   }, [picked, hover, typing?.ref, typing?.index, page, active])
 
-  const total = trials.items.filter(changed).length
+  const tried = trials.items.filter(changed), total = tried.length
   useEffect(() => { count(total) }, [total])
+  // Closing the page or moving to another work would drop what was tried.
+  useEffect(() => {
+    holding.unsaved = total > 0
+    if (!total) return
+    const ask = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true }
+    addEventListener('beforeunload', ask)
+    return () => { holding.unsaved = false; removeEventListener('beforeunload', ask) }
+  }, [total > 0])
+  // Say what cannot be written before anyone presses save. The code for it is fetched when there is something to write.
+  useEffect(() => {
+    if (!total) return refuse({})
+    let late = false
+    const wait = setTimeout(() => void import('./write').then(({ writeInto }) => { if (!late) refuse(writeInto(text, trials.items).refused) }), 200)
+    return () => { late = true; clearTimeout(wait) }
+  }, [trials.items, text])
+  const savable = tried.filter(item => !refused[item.selector]).length
+
+  async function save() {
+    if (saving || !total) return
+    hold(true)
+    try {
+      const { writeInto } = await import('./write')
+      const where = await ask({ type: 'where' })
+      let written: ReturnType<typeof writeInto> | undefined
+      const done = await write(project => {
+        written = writeInto(project.files['index.html']!, trials.items)
+        if (!written.saved.length) return
+        leaving.current = { back: where?.type === 'where' ? where : undefined }
+        return { ...project, files: { ...project.files, 'index.html': written.html } }
+      })
+      if (written) refuse(written.refused)
+      if (done && written) {
+        clear()
+        show(undefined)
+        trials.saved(written.saved)
+        if (Object.keys(written.refused).length) list(true)
+      } else leaving.current = null
+      // Should the new page never arrive, the old one goes on taking changes.
+      setTimeout(() => { if (leaving.current) { leaving.current = null; reload(n => n + 1) } }, 5000)
+    } finally {
+      hold(false)
+    }
+  }
 
   const clear = () => { trail.current = []; turn.current++; pick([]); point(null); type(null); trials.settle() }
   useEffect(() => {
@@ -255,6 +325,7 @@ export default function Editor({ link, active, slot, done, source, count }: {
     const target = event.target as HTMLElement
     if (event.defaultPrevented || event.isComposing || target.closest?.('input, textarea, dialog, [contenteditable="true"]')) return
     const took = () => { event.preventDefault(); event.stopPropagation() }
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && total) { took(); return void save() }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { took(); return event.shiftKey ? trials.redo() : trials.undo() }
     if (event.metaKey || event.ctrlKey || document.querySelector('.if-edit-float')) return
     if (event.key === 'Escape') {
@@ -355,8 +426,37 @@ export default function Editor({ link, active, slot, done, source, count }: {
     onKeyUp: () => compare(false),
   }
 
-  if (!active) return null
-  return <div className="if-ui if-edit" ref={root}>
+  // What one change says in the list.
+  const lines = (item: Item) => [
+    ...Object.entries(item.css).filter(([name]) => labels[name]).map(([name, { before, after }]) => labels[name] + ' ' + plain(before) + ' → ' + plain(after)),
+    ...Object.values(item.runs).map(({ after }) => '文字改为「' + after + '」'),
+  ]
+  async function visit(item: Item) {
+    list(false)
+    if (!active) return
+    const ref = { selector: item.selector, said: item.said }
+    link.send({ type: 'reveal', ref, block: 'center' })
+    choose([ref])
+  }
+  const saves = slot && createPortal(<>
+    {total > 0 && <>
+      <button type="button" ref={counter} className="is-share is-line" aria-haspopup="dialog" aria-expanded={listing} aria-label={'看试改的 ' + total + ' 处'} title="看改了什么" onClick={() => list(!listing)}>{total} 处</button>
+      <button type="button" className="is-share is-solid" disabled={saving || !savable} title={savable ? '写进源码 ⌘S' : '这些改动写不进源码'} onClick={() => void save()}>保存</button>
+    </>}
+    {listing && total > 0 && <Popover anchor={counter} close={() => list(false)} label="试改的地方" role="group">
+      <div className="if-edit-changes">{tried.map(item => <div key={item.selector}>
+        <button type="button" className="if-edit-what" onClick={() => void visit(item)}>
+          <strong>{item.name}{item.all && ' · ' + item.count + ' 个一起'}</strong><span>{item.words}</span>
+          {lines(item).map(line => <small key={line}>{line}</small>)}
+          {refused[item.selector] && <em>保存不了：{refused[item.selector]}</em>}
+        </button>
+        <button type="button" className="if-edit-drop" aria-label={'撤掉' + item.name + item.words} title="撤掉这一处"
+          onClick={() => trials.change('drop', items => items.filter(other => other.selector !== item.selector))}><X size={14} /></button>
+      </div>)}</div>
+    </Popover>}
+  </>, slot)
+  if (!active) return saves || null
+  return <><div className="if-ui if-edit" ref={root}>
     <div ref={canvas} className="if-edit-canvas" role="application" tabIndex={0} aria-label="编辑页面。回车选中第一块，再按回车进入里面，方向键挪动，Esc 退出"
       onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={() => { down.current = null }} onPointerCancel={() => { down.current = null }}
       onPointerLeave={() => point(null)} onClick={click} />
@@ -378,13 +478,14 @@ export default function Editor({ link, active, slot, done, source, count }: {
       <Panel details={order.map(i => chosen[i]!)} items={order.map(i => itemFor(trials.items, picked[i]!))} tokens={tokens} set={set} reset={reset}
         settle={trials.settle} all={all} parent={() => void walk('parent')} close={() => { clear(); canvas.current?.focus() }} />
     </aside>}
+  </div>
     {slot && createPortal(<>
       <button type="button" className="is-talk" aria-label="撤销" title="撤销 ⌘Z" disabled={!trials.canUndo} onClick={trials.undo}><Undo2 size={16} /></button>
       <button type="button" className="is-talk" aria-label="重做" title="重做 ⇧⌘Z" disabled={!trials.canRedo} onClick={trials.redo}><Redo2 size={16} /></button>
       <button type="button" className="is-talk" aria-label="按住看修改前" title="按住看修改前" aria-pressed={before} disabled={!total} {...holding}><Eye size={17} /></button>
       <button type="button" className="is-talk" aria-label="源码" title="源码" onClick={source}><Code2 size={17} /></button>
-      <button type="button" className="is-share is-solid" onClick={done}>完成</button>
+      <button type="button" className="is-share is-line" onClick={done}>完成</button>
     </>, slot)}
-  </div>
+    {saves}
+  </>
 }
-

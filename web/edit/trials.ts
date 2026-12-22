@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react'
 import { allowedStyle } from '../../src/edit'
 import { hex } from './color'
-import type { Detail, Ref } from './reports'
+import type { Detail, Ref, Step } from './reports'
 
 /** What has been tried on one element. Nothing here has touched the work yet. */
 export type Change = { before: string; after: string }
 export type Item = Ref & {
   name: string; words: string
+  /** Where the element stood when first picked, and its address if it has one, to find it in the source. */
+  trail: Step[]; link: string
   /** Every element built the same way takes the values too. */
   all: boolean; count: number
   /** How wide the page was while trying, since a value can suit one width only. */
@@ -82,5 +84,10 @@ export function useTrials() {
     settle: () => { gesture.current = { tag: '', at: 0 } },
     undo: () => travel(true), redo: () => travel(false),
     canUndo: history.past.length > 0, canRedo: history.future.length > 0,
+    /** What is now in the source is no longer on trial, and a saved version is not undone from here. */
+    saved: (selectors: string[]) => {
+      gesture.current = { tag: '', at: 0 }
+      set(({ now }) => ({ now: now.filter(item => changed(item) && !selectors.includes(item.selector)), past: [], future: [] }))
+    },
   }
 }

@@ -8,6 +8,7 @@ import { templates } from './templates'
 import { createRoom, messageFor, readPreference, writePreference } from './shell/api'
 import { reconcile, type Revision } from './shell/reconcile'
 import { commitDrafts, safeToLeave, type Left } from './shell/leaving'
+import { holding } from './edit/link'
 import { go, readdress } from './shell/router'
 
 export const client = new InkflowClient(location.origin)
@@ -117,6 +118,8 @@ export type StudioProps = State & {
   change: (project: Project) => void
   reload: () => void
   save: () => Promise<boolean>
+  /** Writes a change worked out from the source, as one version. */
+  rewrite: (make: (project: Project) => Project | undefined) => Promise<boolean>
   publish: () => Promise<boolean>
   usingCreationGrant: boolean
   create: (project: Project, projectId?: string) => Promise<void>
@@ -390,6 +393,37 @@ export function useSession(id?: string, from?: { key: string; opened?: Opened })
     }
   }
 
+  // Someone may have saved since the source was read. The change is then worked out again from theirs.
+  async function rewrite(make: (project: Project) => Project | undefined) {
+    const now = current.current
+    if (now.access !== 'edit' || now.busy || now.conflict || now.dirty || pending) return false
+    if (!now.room) {
+      const next = make(now.draft)
+      if (next) update({ draft: next, dirty: true, error: '' })
+      return !!next
+    }
+    update({ busy: true, error: '' })
+    try {
+      for (let attempt = 0; ; attempt++) {
+        const latest = await client.read(now.room)
+        const next = make(latest.draft)
+        if (!next) return false
+        try {
+          const { revision } = await client.save(now.room, next, latest.revision)
+          update({ draft: next, revision, latest: Math.max(current.current.latest, revision), dirty: false })
+          return true
+        } catch (error) {
+          if (attempt > 1 || !(error instanceof RequestError) || error.status !== 409) throw error
+        }
+      }
+    } catch (error) {
+      update({ error: messageFor(error) })
+      return false
+    } finally {
+      finish()
+    }
+  }
+
   // Only the user's own room receives automatic saves. A local example is
   // anonymous until the visitor explicitly creates, saves or publishes a copy.
   useEffect(() => {
@@ -432,6 +466,8 @@ export function useSession(id?: string, from?: { key: string; opened?: Opened })
       }
       quiet = 0
       if (now.busy) continue
+      // Changes on trial in a web page are only here. The browser asks before they are dropped.
+      if (holding.unsaved && !now.dirty && !unsent.current) return 'page'
       if (!navigator.onLine) return 'stuck'
       if (!now.dirty) continue
       if (now.conflict || now.access !== 'edit') return 'stuck'
@@ -489,6 +525,7 @@ export function useSession(id?: string, from?: { key: string; opened?: Opened })
       if (now.room) void sync(now.room, now.draft)
     }, [sync]),
     save: () => persist(false),
+    rewrite,
     publish: () => persist(true),
     /** One person keeps one name: in the space's member list, on the page and in comments. */
     known: (account) => {

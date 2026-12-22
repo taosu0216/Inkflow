@@ -268,7 +268,7 @@ export default function Studio(session: StudioProps) {
         threads={threads} onThread={picking ? undefined : id => { setFocus({ id }); open('comments') }} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
         onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} /></InspectContext.Provider>
       {directed && directable && <Suspense fallback={null}><DirectEdit link={link} active={directing && !presenting} slot={bar} count={count}
-        done={() => direct(false)} source={() => { direct(false); edit(true) }} /></Suspense>}
+        done={() => direct(false)} source={() => { direct(false); edit(true) }} text={draft.files['index.html'] ?? ''} write={session.rewrite} /></Suspense>}
     </main></div>
     <div className="if-ui">
       {presenting ? <button className="if-exit" title="退出演示" aria-label="退出演示" onClick={exitPresentation}>
