@@ -7,7 +7,6 @@ import {
   type Cell, type Chart as ChartData, type Check, type Column, type Gallery, type Attachment, type Image, type Live, type Notes, type Option, type Picture, type Records, type ReviewBlock, type ReviewType,
 } from '../../../src/review'
 import type { FeedbackEntry } from '../../../src/feedback'
-import { recordsFromCsv } from '../../../src/csv'
 import { client } from '../../session'
 import { ReviewContext } from '../../review'
 import { reviewNodes } from '../model'
@@ -17,6 +16,7 @@ import { Dialog, DocumentContext, EmbedPreview } from './blocks'
 import { FileView } from './FileView'
 import { LiveView } from './LiveView'
 import { Chart } from './Chart'
+import { DataDialog } from './forms'
 
 const cache = new Map<string, Promise<string>>()
 /** Pictures need the same permission as the work, so they are fetched rather than linked. */
@@ -69,51 +69,25 @@ function findGallery(editor: Editor, id?: string) {
 
 const signed = (entry: FeedbackEntry) => entry.author + (entry.round === undefined ? ' · 还没提交' : '')
 
-export function DataDialog({ type, initial, apply, close }: { type: ReviewType; initial: object; apply: (data: string) => void; close: () => void }) {
-  const [text, write] = useState(() => JSON.stringify(initial, null, 2))
-  const [error, report] = useState('')
-  return <Dialog label={'编辑' + titles[type]} close={close}>
-    <form onSubmit={event => {
-      event.preventDefault()
-      try {
-        const { type: _, ...data } = readReviewBlock({ type, ...JSON.parse(text) })
-        apply(JSON.stringify(data))
-        close()
-      } catch (error) { report(error instanceof SyntaxError ? '内容格式有误，请检查引号、逗号和括号。' : (error as Error).message) }
-    }}>
-      {type === 'records' && <label className="ink-file">从 CSV 导入，替换现有的行
-        <input type="file" accept=".csv,text/csv" onChange={event => {
-          const file = event.target.files?.[0]
-          if (file) void file.text().then(source => {
-            const now = JSON.parse(text)
-            write(JSON.stringify({ ...now, ...recordsFromCsv(source, now.columns, now.rows) }, null, 2))
-            report('')
-          }).catch(error => report(error instanceof SyntaxError ? '请先改好下面的内容，再导入。' : (error as Error).message))
-        }} /></label>}
-      <label>内容
-        <textarea aria-label="内容" className="ink-data" spellCheck={false} required autoFocus value={text} onChange={event => write(event.target.value)} />
-      </label>
-      {error && <p role="alert">{error}</p>}
-      <footer><button type="button" onClick={close}>取消</button><button type="submit">应用</button></footer>
-    </form>
-  </Dialog>
-}
+export { DataDialog }
 
 export const titles: Record<ReviewType, string> = { gallery: '方案组', check: '验收项', records: '数据表', chart: '图表', image: '图片', notes: '演讲者备注', file: '文件', live: '实时数据' }
 
 function Shell({ type, view, label, children }: { type: ReviewType; view: ReactNodeViewProps; label: string; children: ReactNode }) {
   const { editing } = useContext(DocumentContext)
-  const [open, setOpen] = useState(false)
+  // What the block held when its form opened. Someone else may change it meanwhile.
+  const [base, open] = useState<string>()
   const { node, editor, updateAttributes, deleteNode } = view
   return <NodeViewWrapper contentEditable={false} className={'ink-review ink-' + type} role="group" aria-label={label}
     onKeyDown={(event: React.KeyboardEvent) => { if ((event.target as HTMLElement).matches('input,select,textarea')) event.stopPropagation() }}>
     {editing && <div className="ink-embed-actions">
       <span data-drag-handle="" title={'拖动' + titles[type]}><GripVertical size={15} />{titles[type]}</span>
-      <Tool icon={Pencil} label={'编辑' + titles[type]} onClick={() => setOpen(true)} />
+      {/* Live data edits itself: its settings sit beside its numbers. */}
+      {type !== 'live' && <Tool icon={Pencil} label={'编辑' + titles[type]} onClick={() => open(node.attrs.data)} />}
       <Tool icon={Trash2} label={'删除' + titles[type]} onClick={() => action(editor, deleteNode)} />
     </div>}
     {children}
-    {open && <DataDialog type={type} initial={JSON.parse(node.attrs.data)} close={() => setOpen(false)} apply={data => action(editor, () => updateAttributes({ data }))} />}
+    {base !== undefined && <DataDialog type={type} initial={JSON.parse(base)} changed={node.attrs.data !== base} reload={() => open(node.attrs.data)} close={() => open(undefined)} apply={data => action(editor, () => updateAttributes({ data }))} />}
   </NodeViewWrapper>
 }
 const Broken = () => <p role="alert" className="ink-missing">这一块的内容无法读取。</p>
