@@ -59,7 +59,7 @@ export const blockCommands: BlockCommand[] = [
     active: editor => editor.isActive('table'), run: chain => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
   { id: 'callout', title: '提示框', hint: '点图标可以换成建议或注意', icon: Info, keys: 'callout note tip warning tishi ts shuoming jianyi zhuyi', group: '插入', active: editor => editor.isActive('callout'),
     run: chain => chain.insertContent({ type: 'callout', attrs: { tone: 'note' }, content: [{ type: 'paragraph' }] }) },
-  { id: 'person', title: '提到某人', hint: '对方会在侧边栏「提到我的」里看到', icon: AtSign, keys: 'mention at person tidao td chengyuan', group: '插入', mark: '@', run: chain => chain.insertContent('@') },
+  { id: 'person', title: '提到某人', hint: '对方会在侧边栏「Inbox」里看到', icon: AtSign, keys: 'mention at person tidao td chengyuan', group: '插入', mark: '@', run: chain => chain.insertContent('@') },
   { id: 'date', title: '日期', hint: '插入后可以在日历里改。也可以直接输入「/明天」或「/12月25日」', icon: CalendarDays, keys: 'date day riqi rq jintian', group: '插入',
     run: chain => insertDay(chain, dayText(new Date()), true) },
   { id: 'mermaid', title: '流程图', hint: '用几行文字描述，自动画出来', icon: Workflow, keys: 'mermaid diagram flow liuchengtu lct', group: '插入',

@@ -5,7 +5,10 @@ import type { Room } from '../sdk/client'
 import type { Project } from '../src/domain'
 import type { RoomSummary } from '../src/platform'
 import { roleName, workspaceApi as api, type WorkspaceInfo, type RunTask } from './workspace-api'
-import WorkspaceMembers from './WorkspaceMembers'
+import WorkspaceAssistants from './WorkspaceMembers'
+import { Account } from './shell/settings/Account'
+import { People } from './shell/settings/People'
+import './shell/settings.css'
 import Connections from './Connections'
 import Upload from './bundle/Upload'
 import { destinationFor, rememberDestination } from './shell/api'
@@ -64,7 +67,8 @@ export default function WorkspacePanel(props:Props){
   if(!space||!info) return <div className="ink-space">{error?<><p role="alert">{error}</p><button onClick={()=>run(async()=>{await refresh()})}>重试</button></>:<p role="status">正在打开空间…</p>}</div>
   const canEdit=space.role==='owner'||space.role==='edit'
   return <div className="ink-space" aria-busy={busy}>
-    <div className="ink-line">
+    {/* Beside a work, the sidebar already says which project this is. */}
+    {!props.close&&<div className="ink-line">
       <select aria-label="当前空间与项目" disabled={busy} value={current} onChange={e=>{
         const activeProject=e.target.value
         setSwitching(true)
@@ -85,7 +89,7 @@ export default function WorkspacePanel(props:Props){
         </optgroup>)}
       </select>
       <small>{roleName[space.role]}</small>
-    </div>
+    </div>}
     {error&&<p role="alert">{error}</p>}
     {notice&&<p role="status">{notice}</p>}
     {switching?<p role="status">正在切换项目…</p>:tab==='works'?<>
@@ -112,7 +116,7 @@ export default function WorkspacePanel(props:Props){
       })}>复制当前作品到此项目</button>}
       {canEdit&&props.close&&<Upload room={props.room} project={props.project} close={props.close} projectId={current}/>}
     </>:tab==='connections'?<Connections key={space.id} {...props} {...{space,run,busy}}/>:
-      <WorkspaceMembers key={current+'-'+tab} {...{info,space,run,busy}} agents={tab==='agents'} refresh={refresh}
-        roomId={rooms?.find(item=>item.projectId===current&&item.id===props.room?.id)?.id}/>}
+      tab==='people'?<><People {...{info,space,run,busy}}/><Account {...{info,run,busy,refresh}}/></>:
+      <WorkspaceAssistants {...{info,space,run,busy}} roomId={rooms?.find(item=>item.projectId===current&&item.id===props.room?.id)?.id}/>}
   </div>
 }

@@ -45,7 +45,7 @@ npm install -g https://github.com/taosu0216/Inkflow/releases/latest/download/ink
 
 ## 外部数据和点名
 
-要在文档里显示订单、指标这类外部数据时，用 live 内容块，连接器由用户添加和授权。要提醒某位同事，在正文里用 mention，对方只在站内的「提到我的」看到。写法见 inkflow guide document。
+要在文档里显示订单、指标这类外部数据时，用 live 内容块，连接器由用户添加和授权。要提醒某位同事，在正文里用 mention，对方只在站内的「Inbox」看到。写法见 inkflow guide document。
 
 ## 处理评论
 

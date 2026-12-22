@@ -33,7 +33,7 @@ inkflow push plan.json
 
 文档里还能做这些事，写法都在 [/guide/document.md](/guide/document.md)：
 
-- 用 {mention} 点名空间成员，用 {date} 写日期。成员只在站内的「提到我的」看到提醒。
+- 用 {mention} 点名空间成员，用 {date} 写日期。成员只在站内的「Inbox」看到提醒。
 - 用户在正文里写「@AI 助手」时，review 返回 asked，做完把那个 @ 从正文里去掉。
 - 用 live 内容块显示连接器取来的数据。先查能用哪些操作。连接器由用户添加和授权。
 - JSON 里引用的本机图片、附件和 CSV 放在 JSON 所在目录里。目录外的文件要用户同意后加 --allow-outside。
