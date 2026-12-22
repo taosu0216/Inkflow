@@ -21,6 +21,8 @@ export type RoomComment = {
   mentions: string[]
   createdAt: string
   revision: number
+  /** Written by an agent rather than by a person. */
+  agent?: true
 }
 
 export type LiveEvent = {
@@ -32,4 +34,6 @@ export type LiveEvent = {
   revision: number
   published: boolean
   comment?: RoomComment
+  /** The agent whose request caused this event. */
+  by?: string
 }

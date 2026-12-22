@@ -1,4 +1,4 @@
-import {build} from 'esbuild'
+import {build,transform} from 'esbuild'
 import {createHash} from 'node:crypto'
 import {chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
@@ -45,29 +45,52 @@ const docs=order.flatMap(([group,names,path])=>names.map(name=>{
 }))
 const unlisted=readdirSync('public/guide').filter(file=>!docs.some(doc=>doc.name+'.md'===file))
 if(unlisted.length) throw Error('文档目录缺少 '+unlisted)
-const index='# 墨流文档\n\n墨流是人和 AI 助手一起做网页、文档和白板的工具。\n\n'+order.map(([group])=>'## '+group+'\n\n'+
+const index='# inkFlow 文档\n\ninkFlow 是人和 AI 助手一起做网页、文档和白板的工具。\n\n'+order.map(([group])=>'## '+group+'\n\n'+
   docs.filter(doc=>doc.group===group).map(doc=>'- ['+doc.title+'](/docs/'+doc.name+')：'+doc.description).join('\n')).join('\n\n')+
   '\n\n助手请先读 [/llms.txt](/llms.txt)。HTTP 接口见 [/openapi.json](/openapi.json)。\n'
-const css=`:root{color-scheme:light dark;--ink:light-dark(#1c1d20,#e8e8ea);--sub:light-dark(#5d6068,#a3a6ae);--line:light-dark(#e3e4e7,#34363b);--wash:light-dark(#f5f6f7,#212327);--link:light-dark(#2456a6,#8db4f0)}
-*{box-sizing:border-box}body{margin:0;background:light-dark(#fff,#17181b);color:var(--ink);font:16px/1.75 "Hanken Grotesk",system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
-a{color:var(--link);text-underline-offset:3px}header{display:flex;gap:20px;align-items:center;padding:14px clamp(18px,4vw,40px);border-bottom:1px solid var(--line)}header a{color:inherit;text-decoration:none}header a:first-child{display:flex;gap:9px;align-items:center;font-weight:650;margin-right:auto}
-.page{display:grid;grid-template-columns:200px minmax(0,44rem);gap:clamp(28px,6vw,80px);padding:36px clamp(18px,4vw,40px) 80px;max-width:1080px;margin:auto}nav b{display:block;margin:18px 0 6px;color:var(--sub);font-size:13px;font-weight:500}nav b:first-child{margin-top:4px}nav a{display:block;padding:5px 10px;margin-left:-10px;border-radius:7px;color:inherit;text-decoration:none;font-size:15px}nav a:hover,nav [aria-current]{background:var(--wash)}nav [aria-current]{font-weight:600}
-h1{font-size:2rem;line-height:1.3;margin:0 0 1.2rem}h2{font-size:1.3rem;margin:2.6rem 0 .8rem}pre{background:var(--wash);border-radius:10px;padding:14px 16px;overflow:auto;font-size:14px;line-height:1.6}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}:not(pre)>code{background:var(--wash);border-radius:5px;padding:2px 5px;overflow-wrap:anywhere}
-.table{overflow-x:auto}table{border-collapse:collapse;min-width:100%;font-size:15px}td,th{border-bottom:1px solid var(--line);padding:9px 14px 9px 0;text-align:left;vertical-align:top}th{color:var(--sub);font-weight:500}li{margin:.3em 0}footer{border-top:1px solid var(--line);padding:20px clamp(18px,4vw,40px) 40px;color:var(--sub);font-size:14px;display:flex;flex-wrap:wrap;gap:6px 20px}footer a{color:inherit}
-@media(max-width:720px){.page{display:block;padding-top:22px}nav{display:flex;gap:4px;overflow-x:auto;margin:0 -18px 26px;padding:0 18px}nav b{display:none}nav a{white-space:nowrap;margin:0}h1{font-size:1.65rem}}`
-const html=({name,title,description,source})=>`<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escape(title)} · Inkflow 墨流</title><meta name="description" content="${escape(description)}"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">
+// The page's script and layout are written as normal files. The script is served next to the pages, the layout goes into each one.
+const compact=async(file,loader,target='es2022')=>(await transform(readFileSync('web/shell/'+file,'utf8'),{loader,minify:true,target,legalComments:'none'})).code.trim()
+const css=await compact('docs.css','css')
+// The front page. The server sends its markup and its layout in the first response.
+const {home}=await import('../web/shell/home/markup.mjs')
+put('src/mcp/home.generated.json',JSON.stringify({html:home(),css:await compact('home/entries.css','css')+await compact('home/home.css','css')+await compact('home/ade.css','css')+await compact('home/phone.css','css',['safari15.4','chrome108'])}))
+put('public/docs/page.js','{'+await compact('docs.js','js')+'}\n')
+
+/** Give the headings addresses and list them for the outline. */
+function article(source) {
+  const outline=[], used=new Set()
+  const body=marked.parse(source).replaceAll('<table>','<div class="table"><table>').replaceAll('</table>','</table></div>').replace(/<h([23])>(.*?)<\/h\1>/g,(_,level,inner)=>{
+    const text=inner.replace(/<[^>]+>/g,'')
+    let id=text.replace(/&[^;]+;/g,' ').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-|-$/g,'')
+    while(used.has(id)) id+='-'
+    used.add(id)
+    outline.push({level,id,text})
+    return `<h${level} id="${id}">${inner}</h${level}>`
+  })
+  return {body,outline}
+}
+const front={name:'index',title:'inkFlow 文档',description:'连接 AI 助手、写法说明、接口和容量限制。',source:index}
+const pages=[front,...docs], address=doc=>doc===front?'/docs':'/docs/'+doc.name
+const html=(doc,number)=>{
+  const {name,title,description,source}=doc, {body,outline}=article(source), next=pages[number+1]
+  const before=number?{href:address(pages[number-1]),title:pages[number-1].title}:{href:'/',title:'inkFlow 首页'}
+  return `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${escape(title)} · inkFlow</title><meta name="description" content="${escape(description)}"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">
 <link rel="icon" type="image/svg+xml" href="/inkflow.svg"><link rel="alternate" type="text/markdown" href="/docs/${name}.md"><link rel="alternate" type="text/plain" href="/llms.txt"><link rel="ai-catalog" href="/.well-known/ai-catalog.json">
-<script type="application/ld+json">${JSON.stringify({'@context':'https://schema.org','@type':'TechArticle',headline:title,description,inLanguage:'zh-CN',about:{'@type':'WebApplication',name:'Inkflow 墨流'}}).replaceAll('<','\\u003c')}</script>
-<style>${css}</style></head><body>
-<header><a href="/"><img src="/inkflow.svg" alt="" width="26" height="26">墨流</a><a href="/docs">文档</a><a href="https://github.com/taosu0216/Inkflow">GitHub</a></header>
-<div class="page"><nav aria-label="文档目录">${order.map(([group])=>'<b>'+group+'</b>'+docs.filter(doc=>doc.group===group).map(doc=>`<a href="/docs/${doc.name}"${doc.name===name?' aria-current="page"':''}>${escape(doc.title)}</a>`).join('')).join('')}</nav>
-<main>${marked.parse(source).replaceAll('<table>','<div class="table"><table>').replaceAll('</table>','</table></div>')}</main></div>
+<script type="application/ld+json">${JSON.stringify({'@context':'https://schema.org','@type':'TechArticle',headline:title,description,inLanguage:'zh-CN',about:{'@type':'WebApplication',name:'inkFlow'}}).replaceAll('<','\\u003c')}</script>
+<style>${css}</style><script src="/docs/page.js" defer></script></head><body>
+<div class="slot"><header class="top"><a href="/"><img src="/inkflow.svg" alt="" width="26" height="26">inkFlow</a><a href="/docs">文档</a><a href="https://github.com/taosu0216/Inkflow">GitHub</a></header></div>
+<div class="page"><div class="side list"><nav aria-label="文档目录">${order.map(([group])=>'<b>'+group+'</b>'+docs.filter(item=>item.group===group).map(item=>`<a href="/docs/${item.name}"${item===doc?' aria-current="page"':''}>${escape(item.title)}</a>`).join('')).join('')}</nav></div>
+<main>${body}
+<section class="help" aria-labelledby="help"><div><h2 id="help">还没解决？</h2><p>写下你做了什么、看到了什么。也可以把这一页交给你的 agent。</p></div><span><a href="https://github.com/taosu0216/Inkflow/issues/new">到 GitHub 提问</a><a href="/docs/${name}.md">给 agent 看的版本</a></span></section>
+<nav class="turn" aria-label="前后页面"><a rel="prev" href="${before.href}"><small>上一页</small>${escape(before.title)}</a>${next?`<a rel="next" href="${address(next)}"><small>下一页</small>${escape(next.title)}</a>`:''}</nav></main>
+${outline.length?`<div class="side outline"><nav aria-label="本页内容"><b>本页内容</b>${outline.map(({level,id,text})=>`<a href="#${id}"${level==='3'?' class="sub"':''}>${text}</a>`).join('')}</nav></div>`:''}</div>
 <footer><a href="/llms.txt">llms.txt</a><a href="/openapi.json">OpenAPI</a><a href="/.well-known/ai-catalog.json">AI 入口清单</a><a href="/docs/agents">MCP 与命令行</a><a href="/docs/pricing">费用与限制</a></footer>
 </body></html>
 `
-for(const doc of [...docs,{name:'index',title:'墨流文档',description:'连接 AI 助手、写法说明、接口和容量限制。',source:index}]) {
-  put('public/docs/'+doc.name+'.html',html(doc))
+}
+for(const [number,doc] of pages.entries()) {
+  put('public/docs/'+doc.name+'.html',html(doc,number))
   put('public/docs/'+doc.name+'.md',doc.source)
 }

@@ -62,11 +62,15 @@ type State = Revision & Access & {
   connected: boolean
   peers: number
   names: string[]
+  /** An agent just changed this work, in words. Shown for a few seconds. */
+  visit?: string
   publishedUrl: string | null
   error: string
   reviewTick: number
   commentsTick: number
 }
+
+const visits: Record<string, string> = { save: ' 更新了作品', publish: ' 更新了公开版', restore: ' 恢复了旧版本' }
 
 export type StudioProps = State & {
   change: (project: Project) => void
@@ -158,6 +162,7 @@ export function useSession(id?: string): StudioProps {
     let incremental = 0
     let received: { revision: number; content: string } | undefined
     let refresh: number | undefined
+    let farewell: number | undefined
 
     // The two sockets can arrive in either order. Only combine a complete
     // acknowledged editor snapshot with consecutive content-only saves.
@@ -204,6 +209,11 @@ export function useSession(id?: string): StudioProps {
         let info: LiveEvent
         try { info = JSON.parse(event.data) } catch { return }
         const now = current.current
+        if (info.by && !info.incremental && info.event in visits) {
+          clearTimeout(farewell)
+          farewell = window.setTimeout(() => update({ visit: undefined }), 6000)
+          update({ visit: info.by + visits[info.event] })
+        }
         update({
           peers: info.peers, names: info.names || [],
           publishedUrl: info.published ? client.publicUrl(room.id) : null,
@@ -245,6 +255,7 @@ export function useSession(id?: string): StudioProps {
     return () => {
       stopped = true
       clearTimeout(refresh)
+      clearTimeout(farewell)
       receiveSnapshot.current = undefined
       clearTimeout(retry)
       socket.current?.close()

@@ -1,5 +1,5 @@
 import { indexRoom } from './account'
-import { forbidden, json, missing } from './http'
+import { forbidden, json, label, missing } from './http'
 import { accessFor, authorization, bearer, currentProject, editable, type Identity } from './identity'
 import type { Metadata } from './platform'
 import type { Services, RequestScope } from './services'
@@ -15,6 +15,16 @@ function roomHeaders(req:Request) {
   return headers
 }
 
+/** The program at work, shown beside its owner. A name grants nothing, so an agent may state its own. */
+function agentName(req:Request,user:Identity) {
+  if(!user.scope||!user.agent) return
+  try {
+    const stated=label(decodeURIComponent(req.headers.get('X-Inkflow-Agent')??''),32)
+    if(stated) return stated
+  } catch {/* Not a valid header. The sign-in label remains. */}
+  return Array.from(user.agent.split(' · ')[0]).slice(0,32).join('')
+}
+
 export async function scopeFor(req:Request,services:Services,user:Identity|null,id:string,reader:boolean):Promise<RequestScope> {
   const headers=roomHeaders(req)
   const key=bearer(req)
@@ -26,7 +36,9 @@ export async function scopeFor(req:Request,services:Services,user:Identity|null,
     if(member?.role==='owner'&&!user.scope) headers.set('x-inkflow-invite','1')
     headers.set('x-inkflow-user',user.id+':'+user.pass)
     if(member&&user.expires) headers.set('x-inkflow-expires',String(user.expires))
-    headers.set('x-inkflow-actor',encodeURIComponent(user.name))
+    const agent=agentName(req,user)
+    if(agent) headers.set('x-inkflow-agent',encodeURIComponent(agent))
+    headers.set('x-inkflow-actor',encodeURIComponent(agent?agent+'（'+Array.from(user.name).slice(0,24).join('')+'）':user.name))
   }
   const meta=async()=>{
     const trusted=new Headers(headers)
@@ -62,7 +74,10 @@ export async function makeRoom(req:Request,services:Services,permit:NonNullable<
   id:string,project:unknown) {
   const headers=new Headers({'Content-Type':'application/json','x-inkflow-room':id})
   if(permit.projectId) headers.set('x-inkflow-project',permit.projectId)
-  if(permit.user) headers.set('x-inkflow-actor',encodeURIComponent(permit.user.name))
+  if(permit.user) {
+    const agent=agentName(req,permit.user)
+    headers.set('x-inkflow-actor',encodeURIComponent(agent?agent+'（'+Array.from(permit.user.name).slice(0,24).join('')+'）':permit.user.name))
+  }
   const create=new Request(new URL('/api/rooms',req.url),{method:'POST',body:JSON.stringify(project),headers})
   const response=await services.rooms.dispatch(id,'create',create)
   if(!response.ok||!permit.projectId||!services.db) return response

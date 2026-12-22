@@ -41,7 +41,7 @@ export class Subscriptions {
     if (method === 'GET') {
       if (!headers.has('Upgrade')) return json(identity)
       return this.sockets.connect(request,
-        { channel: 'live', inviteId: grant.inviteId, name: 'AI 助手', session: key.hash }, undefined, topics)
+        { channel: 'live', inviteId: grant.inviteId, name: decodeURIComponent(headers.get('x-inkflow-agent') ?? '') || 'AI 助手', session: key.hash }, undefined, topics)
     }
     if (method === 'DELETE') {
       this.sql.exec('DELETE FROM subscriptions WHERE session = ?', key.hash)

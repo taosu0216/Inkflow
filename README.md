@@ -1,8 +1,12 @@
-# Inkflow · 墨流
+# inkFlow
 
 **把一个本地项目变成别人能打开、能操作、能共同修改的作品。** 你和 AI 助手可以写网页、做交互原型、画白板、合写文档。需要保存订单、核对身份或调用外部服务时，给作品加上数据权限和一段服务端代码。更新作品，读者沿用原链接。
 
-[打开墨流](https://inkflow.page) · [作品导览](https://inkflow.page/p/80fd9a48-f5a4-44d9-9763-68944c1a0731) · [给助手的说明](https://inkflow.page/llms.txt) · [开发指南](docs/SDK.md) · [部署](docs/DEPLOY.md) · [验收记录](docs/ACCEPTANCE.md)
+[打开 inkFlow](https://inkflow.page) · [作品导览](https://inkflow.page/p/80fd9a48-f5a4-44d9-9763-68944c1a0731) · [给助手的说明](https://inkflow.page/llms.txt) · [开发指南](docs/SDK.md) · [部署](docs/DEPLOY.md) · [验收记录](docs/ACCEPTANCE.md)
+
+![首页。左边是标题和新建按钮，右边是一颗转动的地球，16,957 颗卫星按真实轨道飞。](docs/media/home.webp)
+
+首页展示的白板、文档和网页都是真的作品，[源文件和数据来源](examples/overhead/README.md)在仓库里。
 
 ![两位同伴正在修改同一份活动方案。评论排在正文右侧，和被选中的句子对齐。](docs/media/document.png)
 
@@ -15,7 +19,7 @@
 
 ![机器人行业地图的关系网络。选中一家投资方，图上亮起它投过的公司，右侧列出每笔融资的来源。](docs/media/network.png)
 
-后两张截图来自示例[机器人行业地图](examples/robotics-atlas/README.md)。它收录 140 家公司和 176 笔融资，每笔都附原文链接。
+最后两张截图来自示例[机器人行业地图](examples/robotics-atlas/README.md)。它收录 140 家公司和 176 笔融资，每笔都附原文链接。
 
 ## 和另一人一起试
 
@@ -31,10 +35,10 @@
 
 ## 打开第一件作品
 
-- **试用首页**　打开[墨流](https://inkflow.page)，切换路线、修改出发时间。点右下角的「墨流」，选「保存到我的空间」或「新建作品」。首页示例的修改不会影响其他人。
+- **从首页新建**　打开 [inkFlow](https://inkflow.page)，点「写文档」「画白板」或「做网页」，马上得到一份空白作品。下次打开首页，「接着写」里有你最近改过的三件。
 - **选择项目**　新建作品或导入草稿时，核对「保存到项目」。另一个窗口切换空间不会改变这里选定的位置。
 - **邀请同事**　从「成员」选择只读、评论或编辑权限。想共同维护多件作品，进入「空间与项目」，邀请团队成员。修改邀请权限后，请生成新链接。原链接保留原权限，直到用过、过期或撤销。
-- **交给助手**　对 Claude Code、Codex、Cursor 这类助手说「请阅读 https://inkflow.page/llms.txt ，用墨流做一份方案」。助手会运行命令行工具，给你网址和短码。你在浏览器里点「批准」，它就能写草稿、读评论和修改。想让它接着改某件作品，打开作品后在「空间与项目 → Agent」复制说明。[全部连接方式](docs/MCP.md)
+- **交给助手**　对 Claude Code、Codex、Cursor 这类助手说「请阅读 https://inkflow.page/llms.txt ，用 inkFlow 做一份方案」。助手会运行命令行工具，给你网址和短码。你在浏览器里点「批准」，它就能写草稿、读评论和修改。想让它接着改某件作品，打开作品后在「空间与项目 → Agent」复制说明。[全部连接方式](docs/MCP.md)
 - **发给读者**　确认发布后，分享公开网址。草稿和公开版各有一份数据，测试订单不会进入公开版。恢复旧版会新增一份草稿，读者提交的数据保留。
 
 个人空间依赖浏览器登录状态。换设备前，在「空间与项目 → 成员」生成个人登录链接，或下载作品留存。作品导览中的预约和维修工单只供体验，请填写虚构资料。
@@ -76,15 +80,7 @@ npm ci
 npm run dev
 ```
 
-打开 [本机页面](http://127.0.0.1:8787)。首次运行会生成本机密钥、创建数据库并构建前端。改动网页后，运行 `npm run build` 刷新静态文件。
-
-```sh
-npx playwright install chromium webkit
-npm run verify -- --portable
-npm run verify -- --webkit
-```
-
-每次验收使用独立数据库和临时密钥。加 `--external` 会访问真实外部测试服务。另见[正式站部署和排错](docs/DEPLOY.md)。
+打开 [本机页面](http://127.0.0.1:8787)。首次运行会生成本机密钥、创建数据库并构建前端。改动网页后，运行 `npm run build` 刷新静态文件。另见[正式站部署和排错](docs/DEPLOY.md)。
 
 ## 了解设计选择
 
@@ -92,6 +88,6 @@ npm run verify -- --webkit
 - [架构](docs/ARCHITECTURE.md)说明作品房间、版本、数据、外部授权和云服务替换方式。
 - [开发工具](docs/SDK.md)给出从空目录创作、让另一位助手接手、检测并发冲突的例子。
 - [可运行的项目](examples/README.md)包含带计算器和白板的活动手册、支持多人处理的维修工单。
-- [验收记录](docs/ACCEPTANCE.md)列出用户路径、自动测试、独立创作试用与未验证的边界。
+- [验收记录](docs/ACCEPTANCE.md)列出正式站检查、独立创作试用与未验证的边界。
 
 代码许可见 [LICENSE](LICENSE)。界面使用 [Kubai Icons](https://github.com/kubai087/kubai-icons)、[Lucide](https://lucide.dev/)。文档编辑使用 [Tiptap](https://tiptap.dev/) 和 [Yjs](https://yjs.dev/)，白板使用原生 SVG 和 Yjs。流程图使用 [Mermaid](https://mermaid.js.org/)，代码高亮使用 [lowlight](https://github.com/wooorm/lowlight)，拉丁字体使用 [Hanken Grotesk](https://fontsource.org/fonts/hanken-grotesk)。

@@ -1,6 +1,6 @@
 export const modernVersion = '2026-07-28'
 export const legacyVersions = ['2025-11-25', '2025-06-18', '2025-03-26']
-export const serverInfo = { name: 'inkflow', title: '墨流', version: '1.1.0' }
+export const serverInfo = { name: 'inkflow', title: 'inkFlow', version: '1.1.0' }
 
 /** Each topic is one page under /guide, so an agent reads only what the task needs. */
 export const topics = {
@@ -14,7 +14,7 @@ export const topics = {
   sdk: 'JavaScript SDK、浏览器检查草稿和 HTTP 接口',
 } as const
 
-export const instructions = `墨流让人和助手一起做网页、文档和白板。每件作品有草稿和公开版，草稿改动不影响读者。
+export const instructions = `inkFlow 让人和助手一起做网页、文档和白板。每件作品有草稿和公开版，草稿改动不影响读者。
 
 怎么开始：
 - 新建前先调用 guide，选对应主题。它写明可用的内容和限制，照着写能一次通过检查。

@@ -1,8 +1,8 @@
-# Inkflow CLI
+# inkFlow CLI
 
-[墨流](https://inkflow.page)的命令行工具。墨流是人和 AI 助手一起做网页、文档和白板的站点。
+[inkFlow](https://inkflow.page)的命令行工具。inkFlow 是人和 AI 助手一起做网页、文档和白板的站点。
 
-Command-line tool for [Inkflow](https://inkflow.page), where people and AI agents make web pages, documents and whiteboards together.
+Command-line tool for [inkFlow](https://inkflow.page), where people and AI agents make web pages, documents and whiteboards together.
 
 ```sh
 npm install -g https://github.com/taosu0216/Inkflow/releases/latest/download/inkflow.tgz

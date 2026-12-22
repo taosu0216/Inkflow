@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>头顶</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-look="photo">
+<canvas aria-label="地球和 16,957 颗正在工作的卫星。拖动可以转，滚轮可以放大，点一颗看它叫什么"></canvas>
+<svg class="wire" hidden aria-hidden="true"><path/></svg>
+<header><h1>头顶</h1><p class="clock"><b>2026-12-22 19:25</b><span>北京时间</span></p>
+  <div class="seg" role="group" aria-label="快慢"><button type="button" data-speed="1" aria-pressed="false">实时</button><button type="button" data-speed="60" aria-pressed="true">60 倍</button><button type="button" data-speed="600" aria-pressed="false">600 倍</button></div></header>
+<main><p class="count">16,957</p><p class="sub">颗卫星，此刻都在天上</p><button type="button" class="go">跟着天宫飞</button></main>
+<ul class="kinds" aria-label="显示哪些卫星">
+  <li><button type="button" data-kind="0" aria-pressed="true"><i></i>星链<b>11,138</b></button></li>
+  <li><button type="button" data-kind="4" aria-pressed="true"><i></i>科研遥感<b>3,251</b></button></li>
+  <li><button type="button" data-kind="1" aria-pressed="true"><i></i>其他宽带<b>1,834</b></button></li>
+  <li><button type="button" data-kind="3" aria-pressed="true"><i></i>静止轨道<b>551</b></button></li>
+  <li><button type="button" data-kind="2" aria-pressed="true"><i></i>导航<b>167</b></button></li>
+</ul>
+<div class="seg looks" role="group" aria-label="画法"><button type="button" data-look="photo" aria-pressed="true">夜景</button><button type="button" data-look="print" aria-pressed="false">网点</button><button type="button" data-look="poster" aria-pressed="false">海报</button></div>
+<article class="card" hidden aria-live="polite"><button type="button" class="close" aria-label="关闭">×</button><b></b><span class="c-kind"></span><dl><div><dt>高度</dt><dd class="c-high"></dd></div><div><dt>每秒飞</dt><dd class="c-fast"></dd></div><div><dt>飞一圈</dt><dd class="c-lap"></dd></div><div><dt>发射</dt><dd class="c-year"></dd></div></dl></article>
+<footer>轨道 CelesTrak，2026 年 12 月 22 日。地面、灯光和云图 NASA。</footer>
+<script src="app.js"></script>
+</body>
+</html>

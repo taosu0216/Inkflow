@@ -1,10 +1,10 @@
 ---
 name: inkflow
-description: 用墨流（Inkflow）做可以分享、评论和多人编辑的网页、文档和白板。用户说「用墨流」「做成 Inkflow」，给出墨流作品网址，要处理墨流上的评论，或想把方案、报告、流程图、小工具变成一个能发给别人的链接时使用。用户只要对话里的回答或本地文件时不用。
+description: 用 inkFlow 做可以分享、评论和多人编辑的网页、文档和白板。用户说「用 inkFlow」「做成 inkFlow」，给出 inkFlow 作品网址，要处理 inkFlow 上的评论，或想把方案、报告、流程图、小工具变成一个能发给别人的链接时使用。用户只要对话里的回答或本地文件时不用。
 license: MIT
 ---
 
-# 墨流
+# inkFlow
 
 站点是 https://inkflow.page。命令行工具是 `inkflow`，需要 Node.js 22 或更高版本。
 
@@ -30,6 +30,8 @@ npm install -g https://github.com/taosu0216/Inkflow/releases/latest/download/ink
 - 用户给了网址，先执行 inkflow show 网址，或用 inkflow pull 网址 路径 取到本地。
 - 文档和白板的小改动用 inkflow patch，不会打断正在编辑的人。
 - 退出码是 3 表示有人先改过。先取最新内容，合并后再提交。
+
+改动文档和白板时，打开作品的人会看到你的名字和光标。只改几处时用 inkflow patch，别人正在写的内容不会被打断。
 
 ## 处理评论
 

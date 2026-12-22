@@ -75,7 +75,7 @@ export default function NewWork({ session }: { session: StudioProps }) {
       else if (candidate) select(candidate, true)
       else setError('草稿缺少必要文件或超出大小限制。')
     } catch {
-      if (request === ticket.current) setError('无法读取草稿。请选择墨流导出的 JSON 文件。')
+      if (request === ticket.current) setError('无法读取草稿。请选择 inkFlow 导出的 JSON 文件。')
     } finally {
       if (request === ticket.current) setImporting(false)
     }
@@ -108,8 +108,8 @@ export default function NewWork({ session }: { session: StudioProps }) {
     </div>
     <label className="if-secondary if-upload" data-kubai-trigger>
       {importing ? <Check trigger="auto" size={16} /> : <Upload trigger="auto" size={16} />}
-      {importing ? '正在读取…' : '导入墨流草稿'}
-      <input aria-label="导入墨流草稿" type="file" accept=".json,application/json"
+      {importing ? '正在读取…' : '导入 inkFlow 草稿'}
+      <input aria-label="导入 inkFlow 草稿" type="file" accept=".json,application/json"
         onChange={e => {
           const source = e.target.files?.[0]
           if (source) void importFile(source)

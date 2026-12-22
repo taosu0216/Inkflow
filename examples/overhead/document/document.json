@@ -1,0 +1,151 @@
+{
+ "title": "天上有多少颗卫星",
+ "kind": "document",
+ "theme": "ink",
+ "blocks": [
+  {
+   "type": "heading",
+   "level": 1,
+   "text": "天上每三颗卫星，有两颗是星链"
+  },
+  {
+   "type": "paragraph",
+   "text": [
+    {
+     "text": "到今天，有 "
+    },
+    {
+     "text": "16,957",
+     "marks": [
+      "bold"
+     ]
+    },
+    {
+     "text": " 颗卫星还在工作。一个点就是一颗，换一种排法试试。"
+    }
+   ]
+  },
+  {
+   "type": "embed",
+   "html": "document/chart.html",
+   "height": 372
+  },
+  {
+   "type": "heading",
+   "level": 2,
+   "text": "十颗里有九颗，是 2020 年以后发射的"
+  },
+  {
+   "type": "paragraph",
+   "text": "2019 年底以前发射、现在还在工作的，一共 1,337 颗。之后发射的有 15,620 颗，其中 2025 年一年就有 4,283 颗。"
+  },
+  {
+   "type": "table",
+   "rows": [
+    [
+     "归属",
+     "还在工作",
+     "占比"
+    ],
+    [
+     "星链",
+     "11,138",
+     "65.7%"
+    ],
+    [
+     "科研、遥感和其他",
+     "3,251",
+     "19.2%"
+    ],
+    [
+     "其他宽带星座",
+     "1,834",
+     "10.8%"
+    ],
+    [
+     "地球静止轨道",
+     "551",
+     "3.2%"
+    ],
+    [
+     "导航",
+     "167",
+     "1.0%"
+    ],
+    [
+     "空间站和飞船",
+     "16",
+     "0.1%"
+    ]
+   ]
+  },
+  {
+   "type": "heading",
+   "level": 2,
+   "text": "大多挤在同一层"
+  },
+  {
+   "type": "paragraph",
+   "text": "450 到 600 公里这一层有一万一千多颗，比国际空间站高一点。这个高度的卫星大约 94 分钟绕地球一圈，一天能绕 15 圈。"
+  },
+  {
+   "type": "heading",
+   "level": 2,
+   "text": "网页做成什么样"
+  },
+  {
+   "type": "paragraph",
+   "text": [
+    {
+     "text": "三个 agent 各做了一版，都用同一份数据。我建议用夜景，城市的灯光能让人马上找到自己在哪。首页用："
+    },
+    {
+     "choice": {
+      "options": [
+       "夜景",
+       "网点地图",
+       "橙色海报"
+      ],
+      "recommend": "夜景"
+     }
+    }
+   ]
+  },
+  {
+   "type": "task",
+   "text": "打开城市灯光",
+   "checked": true
+  },
+  {
+   "type": "task",
+   "text": "标出天宫空间站",
+   "checked": true
+  },
+  {
+   "type": "task",
+   "text": "每天更新一次轨道",
+   "checked": false
+  },
+  {
+   "type": "callout",
+   "tone": "note",
+   "blocks": [
+    {
+     "type": "paragraph",
+     "text": [
+      {
+       "text": "轨道数据来自 "
+      },
+      {
+       "text": "CelesTrak",
+       "href": "https://celestrak.org/NORAD/elements/"
+      },
+      {
+       "text": "，2026 年 12 月 22 日下载。没有公开轨道的卫星不在里面。"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 import type { Access, Database, Role, Statement } from './platform'
 import { digest, forbidden, json, randomCode } from './http'
 
-export type Identity = { id:string; name:string; active:string; scope:string|null; pass:string; expires?:number; preview?:string }
+export type Identity = { id:string; name:string; active:string; scope:string|null; pass:string; expires?:number; preview?:string; agent?:string }
 export type Resource = { workspace:string; role:Role; projectId:string }
 export const editable = (role?:Role) => role === 'owner' || role === 'edit'
 export const accessFor = (role:Role):Access => role === 'owner' ? 'edit' : role
@@ -20,7 +20,7 @@ export async function identify(db:Database, request:Request):Promise<Identity|nu
   }
   const token = agent ? key : request.headers.get('Cookie')?.match(/(?:^|;\s*)ink_session=([\w-]{43})(?:;|$)/)?.[1]
   if(!token) return null
-  return db.one<Identity>('SELECT people.id,name,active,workspace AS scope,passes.id AS pass,expires FROM passes JOIN people ON people.id=person WHERE digest=? AND purpose=? AND expires>unixepoch()',
+  return db.one<Identity>('SELECT people.id,name,active,workspace AS scope,passes.id AS pass,expires,passes.label AS agent FROM passes JOIN people ON people.id=person WHERE digest=? AND purpose=? AND expires>unixepoch()',
     await digest(token), agent?'agent':'session')
 }
 

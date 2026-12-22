@@ -46,7 +46,7 @@ export function validateAction(entry:unknown,origin?:string):entry is Action {
 }
 
 export function credentials(action:Pick<Action,'token'|'header'>) {
-  const headers=new Headers({Accept:'application/json','User-Agent':'Inkflow/1.0'})
+  const headers=new Headers({Accept:'application/json','User-Agent':'inkFlow/1.0'})
   if(action.token) headers.set(action.header||'Authorization',(action.header==='X-API-Key'?'':'Bearer ')+action.token)
   return headers
 }

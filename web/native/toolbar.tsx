@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import type { Awareness } from 'y-protocols/awareness'
 import type { Doc } from 'yjs'
 import { BookOpen as Book, CloudCheck, CloudOff, FileText as File, PenTool as Board, Redo2 as Redo, RefreshCw as CloudSync, Undo2 as Undo } from 'lucide-react'
+import { agentLogo } from './logos'
 import type { Project } from '../../src/domain'
 import type { Connection } from './session'
 import type { Point } from './geometry'
@@ -58,7 +59,14 @@ export function identity(id: number, nickname?: string) {
   return { id, name: name?.trim().slice(0, 32) || names[id % names.length] + ' ' + (id % 90 + 10), color: colors[id % colors.length] }
 }
 
-type Peer = { id: number; name: string; color: string; pointer?: Point }
+/** An agent without a known logo gets two letters, because several share an initial. */
+export function AgentMark({ name }: { name: string }) {
+  const logo = agentLogo(name)
+  return logo ? <img src={logo} alt="" draggable={false} /> : <>{[...name.replace(/\s/g, '')].slice(0, 2).join('')}</>
+}
+
+type Peer = { id: number; name: string; color: string; pointer?: Point; agent: boolean; doing?: string }
+const activity: Record<string, string> = { read: '正在看', edit: '正在改', comment: '正在看评论' }
 
 export function usePeers(awareness?: Awareness, includePointer = false) {
   const [peers, setPeers] = useState<Peer[]>([])
@@ -71,12 +79,13 @@ export function usePeers(awareness?: Awareness, includePointer = false) {
         people.push({
           id,
           name: user.name.slice(0, 20),
+          agent: user.agent === true, doing: activity[user.doing],
           color: /^#[a-f0-9]{6}$/i.test(user.color) ? user.color : identity(id).color,
           pointer: includePointer && Number.isFinite(pointer?.x) && Number.isFinite(pointer?.y) ? pointer : undefined,
         })
       })
       setPeers(old => !includePointer && people.length === old.length &&
-        people.every((p, i) => old[i].id === p.id && old[i].name === p.name && old[i].color === p.color) ? old : people)
+        people.every((p, i) => old[i].id === p.id && old[i].name === p.name && old[i].color === p.color && old[i].doing === p.doing) ? old : people)
     }
     refresh()
     awareness.on('change', refresh)
@@ -93,7 +102,7 @@ export function TopBar({ workspace, children, menu, onPeer }: {
   onPeer?: (id: number) => void
 }) {
   const { project, awareness, connection, pending, readOnly, actions } = workspace
-  const peers = usePeers(awareness)
+  const present = usePeers(awareness), peers = present.filter(p => !p.agent), agents = present.filter(p => p.agent)
   if (readOnly && workspace.publishedId) return <header className="ink-top ink-public">
     <details className="ink-read-status"
       onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}
@@ -120,6 +129,13 @@ export function TopBar({ workspace, children, menu, onPeer }: {
           : <span key={p.id} style={{ backgroundColor: p.color }}>{p.name[0]}</span>)}
         {peers.length > 3 && <span>+{peers.length - 3}</span>}
         {peers.length > 1 && <small>{peers.length + 1} 人</small>}
+      </span>}
+      {agents.length > 0 && <span className="ink-peers ink-agents" role="group" aria-label={agents.map(p => p.name + (p.doing ?? '')).join('、')}>
+        {agents.slice(0, 3).map(p => {
+          const label = p.name + (p.doing ?? '')
+          return onPeer ? <button type="button" key={p.id} style={{ backgroundColor: p.color }} onClick={() => onPeer(p.id)} title={label} aria-label={label}><AgentMark name={p.name} /></button>
+            : <span key={p.id} style={{ backgroundColor: p.color }} title={label}><AgentMark name={p.name} /></span>
+        })}
       </span>}
       {connection && !readOnly && <span className="ink-connection" title={status}>
         <Status size={15} strokeWidth={1.75} />

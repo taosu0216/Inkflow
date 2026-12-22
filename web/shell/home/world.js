@@ -1,0 +1,422 @@
+import { root, $, $$, frames, F, still, clamp, lerp, at, on, bell, follow } from './core.js'
+import { drawFlow, measure, redraw } from './flow.js'
+import { lines, paint } from './lines.js'
+import { animate } from 'kubai-icons/runtime'
+import globeIcon from 'kubai-icons/icons/globe'
+import shapes from 'kubai-icons/icons/shapes'
+import fileText from 'kubai-icons/icons/file-text'
+import terminal from 'kubai-icons/icons/terminal'
+import layers from 'kubai-icons/icons/layers'
+import plug from 'kubai-icons/icons/plug'
+import rocket from 'kubai-icons/icons/rocket'
+const ICONS = { hero: globeIcon, board: shapes, doc: fileText, web: terminal, pick: layers, agents: plug, close: rocket }
+const NAV = 64,
+  stage = $('.stage'),
+  world = $('.world'),
+  ground = $('.ground'),
+  g = ground.getContext('2d'),
+  spacer = $('.spacer'),
+  flow = $('.links-flow'),
+  isle = $('.isle')
+/* Each begins just behind the edge of one work and ends just behind the edge of the next. */
+const ROUTES = [
+  [[1290, 500], [1420, 560], [1540, 470], [1690, 440]],
+  [[2950, 590], [3080, 610], [3210, 460], [3350, 430]],
+  [[3950, 770], [3990, 910], [4150, 1080], [4140, 1330]],
+  [[3290, 1560], [3170, 1570], [3080, 1680], [2950, 1690]],
+  [[1690, 1690], [1560, 1690], [1440, 1570], [1290, 1560]],
+  [[1030, 1810], [1040, 1960], [1290, 2140], [1300, 2350]],
+].map(points => lines(points, 15))
+
+export const cam = { x: 660, y: 390, z: 1, r: 0 }
+export let shots = [],
+  canvasMode = false,
+  phone = false, // stacked, narrow and free to move
+  vw = innerWidth,
+  vh = innerHeight,
+  dpr = 1
+const glide = { x: scrollY, v: 0 } // where the camera is along the scroll
+let lastDrawn = '',
+  dots = null
+const union = (a, b) => {
+  const x = Math.min(a.x, b.x),
+    y = Math.min(a.y, b.y)
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }
+}
+const fit = (b, pad = 26, max = 1.25) => Math.min((vw - pad * 2) / b.w, (vh - NAV - pad * 2) / b.h, max)
+const NAMES = { hero: '首页', board: '白板', doc: '文档', web: '网页', pick: '挑方案', agents: '连接 agent', close: '开一张新的' }
+function buildShots() {
+  let y = 0
+  const list = [
+    ['hero', 0.28, 1],
+    ['board', 0.8, 1],
+    ['doc', 0.8, 0.95],
+    ['web', 0.9, 1],
+    ['pick', 2.2, 1],
+    ['agents', 0.55, 1.05],
+    ['close', 0.12, 0],
+  ]
+  shots = list.map(([id, hold, move]) => {
+    const f = F[id],
+      s = { id, name: NAMES[id], box: f, start: y * vh, hold: hold * vh, move: move * vh, cx: f.x + f.w / 2, cy: f.y + f.h / 2, z: fit(f, id === 'close' ? 14 : 28, 1.2) }
+    y += hold + move
+    return s
+  })
+  // A move starts softly inside the stop before it and ends softly inside the one after. Nothing starts or stops at once.
+  shots.forEach((s, i) => {
+    const next = shots[i + 1]
+    if (!next) return
+    s.from = s.start + s.hold - Math.min(s.hold * 0.3, vh * 0.24)
+    s.to = next.start + Math.min(next.hold * (next.id === 'pick' ? 0.06 : 0.3), vh * 0.24)
+  })
+  spacer.style.height = `${Math.round(y * vh + vh)}px`
+}
+export const shotY = (id, into = 0.5) => {
+  const s = shots.find(s => s.id === id)
+  return s ? Math.round(s.start + s.hold * into) : 0
+}
+const DOLLY = 0.022 // while it rests, the camera still creeps closer as the page scrolls
+const rest = (s, sy) => {
+  const p = clamp((sy - s.start) / (s.hold || 1), 0, 1)
+  return { p, z: s.z * (1 + (s.id === 'pick' ? 0.3 : 1) * DOLLY * (p - 0.5)) }
+}
+function cameraAt(sy) {
+  let i = 0
+  while (i < shots.length - 1 && sy >= shots[i].to) i++
+  const a = shots[i],
+    b = shots[i + 1],
+    { p, z: za } = rest(a, sy)
+  if (!b || sy <= a.from) return { x: a.cx, y: a.cy, z: za, r: 0, i, t: 0, p }
+  const e = bell((sy - a.from) / (a.to - a.from)),
+    zb = rest(b, sy).z,
+    mid = Math.min(za, zb, Math.max(fit(union(a.box, b.box), 40), Math.min(za, zb) * 0.42)),
+    ctrl = 2 * Math.log(mid) - (Math.log(za) + Math.log(zb)) / 2,
+    z = Math.exp((1 - e) ** 2 * Math.log(za) + 2 * e * (1 - e) * ctrl + e * e * Math.log(zb))
+  return { x: lerp(a.cx, b.cx, e), y: lerp(a.cy, b.cy, e), z, r: Math.sin(Math.PI * e) * (b.cx >= a.cx ? -0.7 : 0.7), i, t: e, p }
+}
+/* Left halfway between two scenes, the camera finishes the move by itself, in the direction it was going. */
+const HANDS = ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown']
+let quiet = 0,
+  lastY = scrollY,
+  heading = 1,
+  pull = null
+for (const n of HANDS)
+  addEventListener(
+    n,
+    () => {
+      quiet = performance.now()
+      pull = null
+    },
+    { passive: true, capture: true },
+  )
+function settle(now, y, dt) {
+  if (y !== lastY) {
+    if (!pull) {
+      heading = Math.sign(y - lastY)
+      quiet = now
+    }
+    lastY = y
+  }
+  if (pull) {
+    const at = follow(pull, pull.to, dt, 7)
+    if (Math.abs(at - pull.to) < 0.6 && Math.abs(pull.v) < 8) pull = null
+    else {
+      lastY = Math.round(at)
+      scrollTo({ top: lastY, behavior: 'instant' })
+    }
+    return
+  }
+  if (now - quiet < 110) return
+  const { i, t } = cameraAt(y)
+  if (t < 0.015 || t > 0.985) return
+  const a = shots[i],
+    on = heading > 0 ? t > 0.22 : t > 0.78
+  // it keeps the speed it had
+  pull = { x: y, v: on === heading > 0 ? glide.v : 0, to: on ? a.to + 2 : a.from - 2 }
+}
+const sx = x => vw / 2 + (x - cam.x) * cam.z,
+  sy = y => NAV + (vh - NAV) / 2 + (y - cam.y) * cam.z
+function placeFrames(settled, stories, here) {
+  at.zoom = cam.z
+  const snap = v => (settled ? Math.round(v * dpr) / dpr : v),
+    counter = cam.z < 0.72 ? 0.72 / cam.z : 1
+  for (const f of frames) {
+    if (f.el.hidden) continue
+    const x = sx(f.x),
+      y = sy(f.y),
+      w = f.w * cam.z,
+      h = f.h * cam.z,
+      seen = x < vw + 60 && x + w > -60 && y < vh + 60 && y + h > -60,
+      near = seen || Math.abs(shots.findIndex(s => s.id === f.id) - here) < 2
+    if (near === f.el.hasAttribute('data-off')) f.el.toggleAttribute('data-off', !near)
+    f.active = seen && Math.min(x + w, vw) - Math.max(x, 0) > vw * 0.08 && Math.min(y + h, vh) - Math.max(y, 0) > vh * 0.12
+    if (!near) continue
+    f.el.style.transform = `translate3d(${snap(x)}px,${snap(y)}px,0) scale(${cam.z.toFixed(4)})`
+    for (const k of Object.values(stories[f.id]?.cursors || {}))
+      if (k.k !== counter) {
+        k.k = counter
+        k.draw()
+      }
+  }
+  world.style.transform = Math.abs(cam.r) > 0.01 ? `rotate(${cam.r.toFixed(3)}deg)` : ''
+}
+function makeDots() {
+  const t = document.createElement('canvas')
+  t.width = t.height = 60
+  const x = t.getContext('2d')
+  x.fillStyle = 'rgba(18,21,26,.17)'
+  x.beginPath()
+  x.arc(30, 30, 1.9, 0, 7)
+  x.fill()
+  dots = g.createPattern(t, 'repeat')
+}
+function drawGround(now, resting) {
+  const whole = v => Math.round(v * dpr) / dpr, // an edge between two pixels would leave a trace each time
+    near = ROUTES.map(r => [r, whole(Math.max(0, sx(r.box[0]))), whole(Math.max(0, sy(r.box[1]))), whole(Math.min(vw, sx(r.box[2]))), whole(Math.min(vh, sy(r.box[3])))]).filter(([, x0, y0, x1, y1]) => x1 > x0 && y1 > y0),
+    spans = resting && Math.abs(cam.r) < 0.001 ? near.map(([, x0, y0, x1, y1]) => [x0, y0, x1 - x0, y1 - y0]) : [[0, 0, vw, vh]]
+  if (!spans.length) return
+  g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  g.save()
+  g.beginPath()
+  spans.forEach(b => g.rect(...b))
+  g.clip()
+  spans.forEach(b => g.clearRect(...b))
+  // the finer dots fade out as they crowd together, so the grid never jumps
+  let step = 32
+  while (step * cam.z < 22) step *= 2
+  const fine = clamp((step * cam.z - 22) / 9, 0, 1)
+  for (const [s, alpha] of [
+    [step, fine],
+    [step * 2, 1 - fine],
+  ]) {
+    if (alpha < 0.02) continue
+    const k = (s * cam.z) / 60
+    dots.setTransform(new DOMMatrix([k, 0, 0, k, sx(0) - (s * cam.z) / 2, sy(0) - (s * cam.z) / 2]))
+    g.globalAlpha = alpha
+    g.fillStyle = dots
+    spans.forEach(b => g.fillRect(...b))
+  }
+  g.globalAlpha = 1
+  g.translate(vw / 2, vh / 2)
+  g.rotate((cam.r * Math.PI) / 180)
+  g.translate(-cam.x * cam.z, NAV / 2 - cam.y * cam.z)
+  g.scale(cam.z, cam.z)
+  near.forEach(([r]) => paint(g, r, now / 1000, 1 / cam.z))
+  g.restore()
+}
+
+/* The island: a pill that says where you are. It opens into a map while the camera travels, and closes again at rest. */
+const map = $('.isle-map', isle),
+  lens = $('.lens', isle),
+  name = $('.isle-name', isle),
+  ring = $('.isle-ring circle:last-child', isle),
+  glyph = $('.isle-icon', isle)
+let M = 1,
+  mo = [0, 0],
+  stops = [],
+  here = '',
+  closing = 0,
+  naming = 0,
+  icon = null,
+  over = false
+const W = 252,
+  H = 164
+function buildIsle() {
+  const all = frames.filter(f => !f.el.hidden).reduce((a, f) => (a ? union(a, f) : f), null)
+  M = Math.min((W - 28) / all.w, (H - 28) / all.h)
+  mo = [(W - all.w * M) / 2 - all.x * M, (H - all.h * M) / 2 - all.y * M]
+  $$('button', map).forEach(b => {
+    const s = shots.find(s => s.id === b.dataset.stop)
+    b.hidden = !s
+    if (!s) return
+    b.style.cssText = `left:${(s.box.x * M + mo[0]).toFixed(1)}px;top:${(s.box.y * M + mo[1]).toFixed(1)}px;width:${(s.box.w * M).toFixed(1)}px;height:${(s.box.h * M).toFixed(1)}px`
+    b.onclick = () => scrollTo({ top: shotY(s.id), behavior: 'smooth' })
+  })
+  stops = $$('button', map)
+  const ways = ROUTES.map(({ centre }) => centre.map(([x, y], n) => `${n ? 'L' : 'M'}${(x * M + mo[0]).toFixed(1)} ${(y * M + mo[1]).toFixed(1)}`).join(''))
+  $('.isle-lines', map).innerHTML = ways.map(d => `<path class="base" d="${d}"/>`).join('') + ways.map(d => `<path data-link pathLength="1" d="${d}"/>`).join('')
+}
+export function arrive(id) {
+  // the icon of the place acts out what it is, the way the icon set intends
+  if (id === here) return
+  const first = !here
+  here = id
+  stops.forEach(b => on(b, b.dataset.stop === id))
+  icon?.ctl.destroy()
+  const data = ICONS[id],
+    uid = 'isle' + id
+  glyph.setAttribute('viewBox', data.viewBox || '0 -3 31 31')
+  glyph.innerHTML = data.markup.replace(/__K__/g, uid)
+  icon = { ctl: animate(glyph, data) }
+  const next = document.createElement('b'),
+    was = name.lastElementChild
+  next.textContent = NAMES[id]
+  name.append(next)
+  if (was) {
+    was.className = 'out'
+    setTimeout(() => was.remove(), 420)
+  }
+  if (!first) next.className = 'in'
+  isle.style.setProperty('--iw', next.offsetWidth + 68 + 'px')
+  if (still) return
+  if (!first) {
+    glyph.classList.remove('pop')
+    void glyph.getBoundingClientRect()
+    glyph.classList.add('pop')
+  }
+  const { ctl } = icon
+  setTimeout(() => ctl.hover(true), first ? 1500 : 160)
+  setTimeout(() => ctl.hover(false), first ? 2700 : 1500)
+}
+function drawIsle(shot, next, moving, now, resting) {
+  if (shot.id !== here) naming = now + (here ? 2600 : 3200)
+  arrive(shot.id)
+  if (moving || over) {
+    closing = now + 620
+    naming = Math.max(naming, now + 2200)
+  }
+  const open = now < closing,
+    pill = open || now < naming
+  if (open !== isle.classList.contains('open')) on(isle, open, 'open')
+  if (pill !== isle.classList.contains('pill')) on(isle, pill, 'pill')
+  if (resting) return
+  const w = (vw / cam.z) * M,
+    h = ((vh - NAV) / cam.z) * M
+  lens.style.transform = `translate(${(cam.x * M + mo[0] - w / 2).toFixed(1)}px,${(cam.y * M + mo[1] - h / 2).toFixed(1)}px)`
+  lens.style.width = w.toFixed(1) + 'px'
+  lens.style.height = h.toFixed(1) + 'px'
+  const total = shots.at(-1).start || 1
+  ring.style.strokeDashoffset = (1 - clamp(glide.x / total, 0, 1)).toFixed(3)
+  $$('path[data-link]', map).forEach((p, i) => (p.style.strokeDashoffset = i < next.i ? 0 : i > next.i ? 1 : 1 - next.t))
+}
+isle.addEventListener('pointerenter', () => (over = true))
+isle.addEventListener('pointerleave', () => (over = false))
+isle.addEventListener('focusin', () => (over = true))
+isle.addEventListener('focusout', () => (over = false))
+
+let movingUntil = 0,
+  groundAt = 0
+/** Once a display frame. Says whether the camera is on its way, so that the scenes can hold still and leave it the machine. */
+export function step(now, dt, stories) {
+  const target = scrollY
+  settle(now, target, dt)
+  follow(glide, target, dt, 9.5)
+  if (Math.abs(target - glide.x) < 0.3 && Math.abs(glide.v) < 4) Object.assign(glide, { x: target, v: 0 })
+  else movingUntil = now + 120
+  const next = cameraAt(glide.x),
+    moving = now < movingUntil,
+    travelling = moving && next.t > 0.02 && next.t < 0.98
+  Object.assign(cam, next)
+  if (moving !== root.classList.contains('moving')) {
+    on(root, moving, 'moving')
+    lastDrawn = ''
+  }
+  const key = `${next.x.toFixed(2)},${next.y.toFixed(2)},${next.z.toFixed(4)},${next.r.toFixed(3)}`,
+    still = key === lastDrawn
+  if (!still) {
+    lastDrawn = key
+    placeFrames(!moving, stories, next.i)
+  }
+  at.zoom = cam.z
+  // at rest only the strokes on the lines move, and those need few frames
+  if (!still || now - groundAt > 32) {
+    groundAt = now
+    drawGround(now, still)
+  }
+  const shot = shots[next.i],
+    after = shots[next.i + 1]
+  drawIsle(next.t > 0.5 && after ? after : shot, next, travelling, now, still)
+  const pi = shots.findIndex(s => s.id === 'pick')
+  stories.pick?.at(next.i < pi ? (next.i === pi - 1 && next.t > 0.8 ? 0 : -1) : next.i > pi || next.t > 0.02 ? 99 : next.p)
+  return travelling
+}
+
+let seen = null,
+  size = ''
+export function layout(stories) {
+  // A phone's browser bars come and go while scrolling. Only a new width is a new layout.
+  const now = innerWidth + (innerWidth > 760 ? 'x' + innerHeight : '')
+  if (now === size && phone) return false
+  size = now
+  const next = !still && innerWidth >= 1000 && innerHeight >= 560
+  vw = document.documentElement.clientWidth
+  vh = innerHeight
+  dpr = Math.min(1.6, devicePixelRatio || 1)
+  const changed = next !== canvasMode
+  canvasMode = next
+  phone = !next && !still && innerWidth <= 760 && innerHeight > 460
+  on(root, canvasMode, 'is-canvas')
+  on(root, phone, 'is-phone')
+  seen?.disconnect()
+  if (canvasMode) {
+    for (const f of frames) f.el.style.cssText = `width:${f.w}px;height:${f.h}px`
+    ground.width = Math.round(vw * dpr)
+    ground.height = Math.round(vh * dpr)
+    if (!dots) makeDots()
+    buildShots()
+    buildIsle()
+    lastDrawn = ''
+    Object.assign(glide, { x: scrollY, v: 0 })
+    const first = cameraAt(glide.x)
+    Object.assign(cam, first)
+    placeFrames(true, stories, first.i)
+    flow.textContent = ''
+  } else {
+    at.zoom = 1
+    spacer.style.height = '0px'
+    world.style.transform = ''
+    for (const f of frames) {
+      f.el.style.cssText = ''
+      f.el.removeAttribute('data-off')
+      for (const k of Object.values(stories[f.id]?.cursors || {})) {
+        k.k = 1
+        k.draw()
+      }
+    }
+    seen = new IntersectionObserver(
+      list => {
+        for (const e of list) frames.find(f => f.el === e.target).active = e.isIntersecting
+      },
+      { threshold: 0.08 },
+    )
+    frames.forEach(f => seen.observe(f.el))
+  }
+  requestAnimationFrame(() => {
+    for (const s of Object.values(stories)) s?.resize?.()
+    if (!canvasMode) {
+      measure(phone)
+      drawFlow()
+    }
+    if (changed || still) for (const [id, s] of Object.entries(stories)) if (still || !F[id].started) s?.pose?.()
+  })
+  return changed
+}
+new ResizeObserver(() => {
+  if (!canvasMode) redraw()
+}).observe(stage)
+export function navigation() {
+  root.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="#"]')
+    if (!a || !canvasMode) return
+    const id = a.getAttribute('href').slice(1)
+    if (!F[id]) return
+    e.preventDefault()
+    history.pushState(null, '', '#' + id)
+    scrollTo({ top: shotY(id), behavior: 'smooth' })
+  })
+  let pointer = false
+  addEventListener('pointerdown', () => (pointer = true), true)
+  addEventListener('keydown', () => (pointer = false), true)
+  stage.addEventListener('focusin', e => {
+    if (!canvasMode || pointer) return
+    const f = frames.find(f => f.el.contains(e.target))
+    if (f && shots[cameraAt(scrollY).i].id !== f.id) {
+      scrollTo({ top: shotY(f.id), behavior: 'instant' })
+      Object.assign(glide, { x: scrollY, v: 0 })
+    }
+  })
+  addEventListener('hashchange', () => {
+    const id = location.hash.slice(1)
+    if (canvasMode && F[id]) scrollTo({ top: shotY(id) })
+  })
+}

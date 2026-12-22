@@ -4,6 +4,7 @@ import * as sync from 'y-protocols/sync'
 import * as encoding from 'lib0/encoding'
 import * as decoding from 'lib0/decoding'
 import { fromBase64, toBase64 } from 'lib0/buffer'
+import { agentSeats } from './agents'
 
 export type Connection = 'connecting' | 'online' | 'offline' | 'uncached' | 'replaced' | 'limit' | 'revoked' | 'error'
 export type RoomEvents = {
@@ -91,6 +92,7 @@ export function connectRoom(options: RoomOptions) {
   let delay = 750
   let socket: WebSocket
   const remote = Symbol('server')
+  const agents = agentSeats(doc, awareness, remote)
   onPending?.(pending)
 
   function sendCursor() {
@@ -129,6 +131,7 @@ export function connectRoom(options: RoomOptions) {
         if (uncached) onStatus('online')
         uncached = false
       }
+      if (message.event === 'agent') agents.visit(message)
       if (message.event === 'flushed' || message.event === 'saved') onSaved?.(message.revision)
       return
     }
@@ -211,6 +214,7 @@ export function connectRoom(options: RoomOptions) {
     clearTimeout(retry)
     doc.off('update', edit)
     awareness.off('update', cursor)
+    agents.leave()
     window.removeEventListener('online', online)
     window.removeEventListener('offline', pause)
     socket.close()

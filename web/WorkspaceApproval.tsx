@@ -41,10 +41,10 @@ export default function AgentApproval() {
       setState(error instanceof RequestError && error.status === 404 ? 'expired' : 'failed')
     }
   }
-  const title = { approved: '已批准', refused: '已拒绝', expired: '这次登录已失效', failed: '暂时无法确认' }[state as 'approved'] ?? '允许助手使用墨流？'
+  const title = { approved: '已批准', refused: '已拒绝', expired: '这次登录已失效', failed: '暂时无法确认' }[state as 'approved'] ?? '允许助手使用 inkFlow？'
   return <main className="ink-join if-ui">
     <section className="ink-space">
-      <img alt="墨流" src="/inkflow.svg" width="36" height="36" />
+      <img alt="inkFlow" src="/inkflow.svg" width="36" height="36" />
       <h1>{title}</h1>
       {state === 'loading' && <p role="status">正在读取…</p>}
       {request && (state === 'ready' || state === 'busy') && <>
@@ -69,7 +69,7 @@ export default function AgentApproval() {
       {state === 'refused' && <p role="status">助手没有得到任何权限。</p>}
       {state === 'expired' && <p role="alert">短码 10 分钟内有效，只能用一次。请让助手重新登录。</p>}
       {state === 'failed' && <><p role="alert">请检查网络后重试。</p><button className="ink-accent" onClick={() => void load()}>重试</button></>}
-      <a href="/">打开墨流</a>
+      <a href="/">打开 inkFlow</a>
     </section>
   </main>
 }

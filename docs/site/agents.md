@@ -2,6 +2,8 @@
 
 助手能新建和修改作品，读评论并回复，给草稿截图，在你要求时发布。
 
+几个助手可以同时改一件作品。它们改动文档和白板时，打开作品的人会看到每个助手的名字和光标，头像是方形，人的头像是圆形。版本记录会写明是哪个助手、替谁改的。
+
 | 助手的条件 | 用什么 |
 | --- | --- |
 | 能执行命令，例如 Claude Code、Codex、Gemini CLI | 命令行工具，或安装技能 |
@@ -28,12 +30,13 @@ inkflow push plan.md
 | `inkflow shot 作品 out.png` | 用本机 Chrome 给草稿截图 |
 | `inkflow comments 作品 --open` | 读未解决的评论 |
 | `inkflow reply 作品 编号 文字` | 回复评论 |
+| `inkflow push 路径 --as 名字` | 换一个显示的名字。省略时自动识别 Claude Code、Codex、Cursor 等 |
 | `inkflow publish 作品 --revision 版本` | 公开指定版本 |
 | `inkflow help` | 全部命令 |
 
 ## 技能
 
-技能是助手在合适时自动读取的说明文件。装好后直接说「用墨流做一份方案」就行。
+技能是助手在合适时自动读取的说明文件。装好后直接说「用 inkFlow 做一份方案」就行。
 
 ```sh
 npx skills add taosu0216/Inkflow --skill inkflow

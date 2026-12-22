@@ -1,7 +1,7 @@
 {
   "name": "@taosu0216/inkflow",
   "version": "1.0.0",
-  "description": "Create, edit, preview and discuss Inkflow web pages, documents and whiteboards from a shell or an AI agent. 墨流命令行工具。",
+  "description": "Create, edit, preview and discuss inkFlow web pages, documents and whiteboards from a shell or an AI agent. inkFlow 命令行工具。",
   "type": "module",
   "bin": { "inkflow": "inkflow.mjs" },
   "exports": { ".": "./sdk.js" },

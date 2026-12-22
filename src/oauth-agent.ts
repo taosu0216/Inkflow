@@ -117,7 +117,7 @@ const problem = (error: string, status = 400) => json({ error }, status)
 
 export function oauthMetadata(origin: string, path: string) {
   if (/^\/\.well-known\/oauth-protected-resource(?:\/mcp)?$/.test(path)) {
-    return json({ resource: origin + '/mcp', authorization_servers: [origin], bearer_methods_supported: ['header'], resource_name: '墨流', resource_documentation: origin + '/llms.txt' })
+    return json({ resource: origin + '/mcp', authorization_servers: [origin], bearer_methods_supported: ['header'], resource_name: 'inkFlow', resource_documentation: origin + '/llms.txt' })
   }
   if (path === '/.well-known/oauth-authorization-server' || path === '/.well-known/oauth-authorization-server/mcp') return json({
     issuer: origin, authorization_endpoint: origin + '/oauth/authorize', token_endpoint: origin + '/oauth/token',

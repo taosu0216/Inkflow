@@ -72,17 +72,24 @@ export class RoomSockets {
     for (const socket of this.connections(channel, except)) send(socket, payload)
   }
 
-  nativeSaved(packet: Uint8Array, revision: number, except?: WebSocket) {
+  nativeSaved(packet: Uint8Array, revision: number, except?: WebSocket, agent?: string) {
     this.broadcast('collab', packet, except)
+    // Editors place the agent where the update above just landed, so the order matters.
+    if (agent) this.visit(agent, 'edit')
     this.broadcast('collab', JSON.stringify({ event: 'saved', revision }))
-    this.live({ event: 'save', incremental: true })
+    this.live({ event: 'save', incremental: true, by: agent })
   }
 
-  notify(event: LiveEvent['event'], comment?: RoomComment, except?: WebSocket) {
-    this.live({ event, comment }, except)
+  /** An agent sends requests and keeps no socket open. Tell the people editing that it is here. */
+  visit(name: string, doing: 'read' | 'edit' | 'comment') {
+    this.broadcast('collab', JSON.stringify({ event: 'agent', name, doing }))
   }
 
-  private live(change: Pick<LiveEvent, 'event' | 'comment' | 'incremental'>, except?: WebSocket) {
+  notify(event: LiveEvent['event'], comment?: RoomComment, except?: WebSocket, by?: string) {
+    this.live({ event, comment, by }, except)
+  }
+
+  private live(change: Pick<LiveEvent, 'event' | 'comment' | 'incremental' | 'by'>, except?: WebSocket) {
     const sockets = this.connections('live', except)
     if (!sockets.length) return
     const { revision, publishedRevision } = this.store.head()!
