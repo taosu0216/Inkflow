@@ -8,7 +8,7 @@ export type Offer = {
 export type Field = { name: string; label: string; secret: boolean; optional?: boolean; help?: string; link?: string }
 export type Ability = { id: string; name: string; title: string; description: string; reads: boolean; agent: boolean; inputs: Record<string, unknown> }
 export type Service = {
-  id: string; service: string; name: string; slug: string; account?: string; host?: string
+  id: string; service: string; name: string; account?: string; host?: string
   sign: Offer['sign']; expired: boolean; closing: boolean; shared: boolean; fields?: Field[]; actions: Ability[]
 }
 export type Listing = { canShare: boolean; alone: boolean; services: Service[]; offers: Offer[] }

@@ -1,8 +1,9 @@
 import { indexRoom } from './account'
 import { adoptOwn, filesOf } from './assets'
+import { Gone } from './errors'
 import { forbidden, invalid, json, label, missing, payload } from './http'
 import { accessFor, authorization, bearer, currentProject, editable, type Identity } from './identity'
-import { place, workOrder, type Placed } from './order'
+import { place, workKey, workOrder, type Placed } from './order'
 import type { Metadata } from './platform'
 import type { Services, RequestScope } from './services'
 import type { Project } from './domain'
@@ -50,6 +51,7 @@ export async function scopeFor(req:Request,services:Services,user:Identity|null,
     trusted.set('x-inkflow-internal','1')
     trusted.delete('Upgrade')
     const response=await services.rooms.dispatch(id,'meta',new Request(new URL('/api/rooms/'+id+'/meta',req.url),{headers:trusted}))
+    if(response.status===410) throw new Gone()
     return response.ok?response.json() as Promise<Metadata>:null
   }
   return {req,services,user,id,reader,headers,meta}
@@ -109,6 +111,10 @@ export async function forward(scope:RequestScope,op:string,body?:Uint8Array|null
   return response
 }
 
+/** A change the gateway has already decided on, passed to the room. */
+export const tell=(services:Services,req:Request,id:string,op:string,body?:unknown)=>services.rooms.dispatch(id,op,
+  new Request(new URL('/api/rooms/'+id+'/'+op,req.url),{method:'POST',headers:{'x-inkflow-internal':'1'},body:body?JSON.stringify(body):undefined}))
+
 /**
  * A work moves to a place in a project of the same space, its own included. Access follows the space, so nobody gains or loses it.
  * The catalog decides what everyone reads. The room keeps its own copy, written first so that a failure changes nothing seen.
@@ -119,12 +125,11 @@ export async function move(scope:RequestScope) {
   const [from,to]=await Promise.all([authorization(services.db,user,'room',id),authorization(services.db,user,'project',project)])
   if(!editable(from?.role)||!to) return forbidden()
   if(from!.workspace!==to.workspace) return invalid('作品只能移到同一个空间里的项目。')
-  const kept=await services.rooms.dispatch(id,'move',new Request(new URL('/api/rooms/'+id+'/move',req.url),
-    {method:'POST',headers:{'x-inkflow-internal':'1'},body:JSON.stringify({project:to.projectId})}))
+  const kept=await tell(services,req,id,'move',{project:to.projectId})
   if(!kept.ok) return kept
   await services.db.run('UPDATE artifacts SET project=? WHERE id=?',to.projectId,id)
   const others=await services.db.all<Placed>('SELECT a.id,a.position FROM artifacts a WHERE a.project=? AND a.deleted IS NULL AND a.id<>? ORDER BY '+workOrder,to.projectId,id)
-  await place(services.db,'artifacts',others,id,before)
+  await place(services.db,workKey,others,id,before)
   return json({id,projectId:to.projectId})
 }
 
@@ -133,7 +138,7 @@ export async function clone(scope:RequestScope,copyBundle:(scope:RequestScope,dr
   const destination=await creation(req,services,user)
   if(!destination) return forbidden()
   const data=await services.rooms.dispatch(id,'read',new Request(new URL('/api/rooms/'+id,req.url),{headers}))
-  if(!data.ok) return missing()
+  if(!data.ok) return data.status===410?data:missing()
   const {draft}=await data.json() as {draft:Project}
   if(draft.kind==='bundle') return copyBundle(scope,draft)
   // Creating the copy lists its files too: whoever may clone is a member of the source's space.

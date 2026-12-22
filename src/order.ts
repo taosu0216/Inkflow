@@ -23,8 +23,8 @@ export type Placed = { id: string; position: string | null }
  * last when `before` is null or no longer there, and first when nothing is said.
  * Only the moved row is written, and any neighbour that had no key of its own yet.
  */
-export async function place(db: Database, table: 'artifacts' | 'projects', others: Placed[], id: string, before: unknown) {
-  const writes: Statement[] = [], key = (position: string, row: string): Statement => [`UPDATE ${table} SET position=? WHERE id=?`, position, row]
+export async function place(db: Database, key: (position: string, row: string) => Statement, others: Placed[], id: string, before: unknown) {
+  const writes: Statement[] = []
   let last = ''
   const keys = others.map((row, index) => {
     let position = row.position
@@ -39,6 +39,9 @@ export async function place(db: Database, table: 'artifacts' | 'projects', other
   writes.push(key(between(keys[at - 1], keys[at]), id))
   await db.batch(writes)
 }
+
+export const workKey = (position: string, id: string): Statement => ['UPDATE artifacts SET position=? WHERE id=?', position, id]
+export const projectKey = (position: string, id: string): Statement => ['UPDATE projects SET position=? WHERE id=?', position, id]
 
 /** The order works are listed in within a project. `a` is the table of works. */
 export const workOrder = 'a.position IS NOT NULL,a.position,a.rowid DESC'

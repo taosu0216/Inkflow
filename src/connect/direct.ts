@@ -7,7 +7,7 @@ import { digest, json, label, object, randomCode } from '../http'
 import type { Identity } from '../identity'
 import { unwrap } from '../live'
 import { finish, oauth, renew } from '../oauth'
-import { authorizationUrl, binding, ClientRejected, exchange, type Provider } from '../oauth-provider'
+import { authorizationUrl, binding, ClientRejected, exchange, revoke, type Provider, type Tokens } from '../oauth-provider'
 import { Refused, remoteMcp, responseBody, type Sender } from '../remote'
 import type { Services } from '../services'
 import { vault } from '../vault'
@@ -16,10 +16,18 @@ import { callbackFor, challengeOf, discover, guarded, register, type Client, typ
 import { SourceProblem, type Ability, type Account, type Owner, type ServiceSource } from './source'
 
 type Scheme = 'Authorization' | 'X-API-Key' | 'bare'
-/** `app` marks a provider whose client secret comes from the site's settings, never from the account. */
-type Config = { url: string; kind: 'mcp' | 'api'; token?: string; header?: Scheme; provider?: Provider; app?: App }
+/** `app` marks a provider whose client secret comes from the site's settings, never from the account.
+ * `fresh` is an account whose first sign-in is not finished, `who` what the service has said about it so far
+ * and `identity` what that adds up to. */
+type Config = {
+  url: string; kind: 'mcp' | 'api'; token?: string; header?: Scheme; provider?: Provider; app?: App
+  fresh?: boolean; who?: Who; identity?: string
+}
+/** Who signed in, and in which workspace or organization, where the service keeps several apart. */
+type Who = { person?: string; place?: string }
 type Row = {
   id: string; owner: string; service: string; config: string; grant_id: string | null; name: string; label: string | null
+  request: string | null
   outcome: number; reason: string | null; expires: number
 }
 export type Identified =
@@ -51,12 +59,42 @@ function nameFor(url: string) {
 
 const spoken = (name: string) => { const words = name.replace(/[_.-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim(); return words.charAt(0).toUpperCase() + words.slice(1) }
 
+const idToken = (answer: Record<string, unknown>) => {
+  try {
+    const claims: unknown = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(String(answer.id_token).split('.')[1].replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0))))
+    return object(claims) ? claims : {}
+  } catch { return {} /* Most give none. */ }
+}
+const first = (...values: unknown[]) => label(values.find(value => typeof value === 'string' && value || typeof value === 'number'), 200)
+
 /** Which account was approved, when the answer to the code exchange happens to say. */
 function whose(answer: Record<string, unknown>) {
-  let claims: unknown
-  try { claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(String(answer.id_token).split('.')[1].replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0)))) } catch { /* Most give none. */ }
-  const id = object(claims) ? claims : {}
+  const id = idToken(answer)
   return label(id.email, 80) ?? label(answer.email, 80) ?? label(answer.workspace_name, 80)
+}
+/** The parts of the same answer which tell accounts apart. A name is never one of them. */
+function told(answer: Record<string, unknown>): Who {
+  const id = idToken(answer)
+  return { person: first(id.sub, id.email, answer.email), place: first(answer.workspace_id, answer.workspace_name, answer.team_id) }
+}
+/** Only a person who is known apart, wherever they are, makes two sign-ins comparable. */
+const identified = ({ person, place }: Who) => person ? JSON.stringify([person, place ?? '']) : undefined
+
+/** Asks the service to take tokens back. False while it cannot hear: a refusal is as good as done. */
+export async function heard(send: Sender, provider: Provider, tokens: Tokens) {
+  let unheard = false
+  await revoke(async (url, options) => {
+    try {
+      const response = await send(url, options)
+      if (response.status >= 500 || response.status === 429) unheard = true
+      return response
+    } catch (error) {
+      // An address this site will not call stays that way. Anything else may pass.
+      if (!(error instanceof SourceProblem)) unheard = true
+      throw error
+    }
+  }, provider, tokens)
+  return !unheard
 }
 
 export function direct(services: Services, origin: string, transport?: Sender) {
@@ -64,7 +102,7 @@ export function direct(services: Services, origin: string, transport?: Sender) {
   const box = () => vault(cipher)
   const find = (id: string) => db.one<Row>('SELECT * FROM direct_accounts WHERE id=?', id)
   const open = async (row: Row) => (await box()).open<Config>(row.id, row.config)
-  const account = (row: Row, config: Config): Account => ({
+  const described = (row: Row, config: Config): Account => ({
     id: row.id, service: row.service, name: row.name, host: new URL(config.url).hostname, label: row.label ?? undefined,
     sign: config.provider ? 'approve' : config.token ? 'paste' : 'none',
   })
@@ -123,7 +161,7 @@ export function direct(services: Services, origin: string, transport?: Sender) {
       await db.run('INSERT INTO direct_accounts(id,owner,service,address,config,name,ready,expires) VALUES(?,?,?,?,?,?,1,unixepoch())',
         id, owner, service, await place(owner, url, id), sealed, name)
     }
-    return account((await find(id))!, config)
+    return described((await find(id))!, config)
   }
   const at = async (owner: string, url: string) =>
     db.one<Row>('SELECT * FROM direct_accounts WHERE owner=? AND address=?', owner, await digest(new URL(url).href))
@@ -152,7 +190,7 @@ export function direct(services: Services, origin: string, transport?: Sender) {
     if (known) await db.run('UPDATE direct_accounts SET request=?,outcome=0,reason=NULL,expires=? WHERE id=?', request, later(), id)
     else {
       await db.run('INSERT INTO direct_accounts(id,owner,service,address,config,name,request,expires) VALUES(?,?,?,?,?,?,?,?)',
-        id, owner.person, service, await place(owner.person, url, id), await (await box()).lock(id, { url, kind: 'mcp' }), name, request, later())
+        id, owner.person, service, await place(owner.person, url, id), await (await box()).lock(id, { url, kind: 'mcp', fresh: true }), name, request, later())
     }
     const { issuer, tokenUrl, revokeUrl } = found.server
     const authorize = new URL(found.server.authorizationUrl)
@@ -219,7 +257,10 @@ export function direct(services: Services, origin: string, transport?: Sender) {
       'ON CONFLICT(owner,provider) DO UPDATE SET binding=excluded.binding,credentials=excluded.credentials,expires=excluded.expires,renewable=excluded.renewable,refreshing=0',
     grant, user.id, provider.id, await binding(provider), sealed, result.expires, result.tokens.refresh ? 1 : 0)
     await db.run('UPDATE direct_accounts SET config=?,grant_id=?,outcome=1,ready=1,reason=NULL,label=COALESCE(?,label) WHERE id=?',
-      await (await box()).lock(row.id, { url: provider.resource, kind: 'mcp', app, provider: app ? { ...provider, clientSecret: undefined } : provider }),
+      await (await box()).lock(row.id, {
+        url: provider.resource, kind: 'mcp', app, provider: app ? { ...provider, clientSecret: undefined } : provider,
+        fresh: (await open(row)).fresh, who: told(result.answer),
+      } satisfies Config),
       grant, whose(result.answer) ?? null, row.id)
     return answer(200, '授权成功')
   }
@@ -233,9 +274,39 @@ export function direct(services: Services, origin: string, transport?: Sender) {
       const way = tool && await entry(row, config)
       if (!way || way instanceof Response) return
       const data = unwrap(await remoteMcp(config.url, way.headers, tool.name as string, {}, way.send), 'MCP')
-      const found = object(data) ? object(data.user) ? data.user : data : {}
-      return label(found.email, 80) ?? label(found.login, 80) ?? label(found.name, 80)
+      const whole = object(data) ? data : {}, found = object(whole.user) ? whole.user : whole
+      const place = [whole.workspace, whole.organization, found.workspace, found.organization].find(object)
+      return {
+        label: label(found.email, 80) ?? label(found.login, 80) ?? label(found.name, 80),
+        who: { person: first(found.id, found.email, found.login), place: first(place?.id, place?.name) } as Who,
+      }
     } catch { return }
+  }
+
+  /** The account already there for the same sign-in, when the service says enough to be sure. */
+  async function twin(row: Row, config: Config) {
+    const others = await db.all<Row>('SELECT * FROM direct_accounts WHERE owner=? AND service=? AND id<>? AND ready=1', row.owner, row.service, row.id)
+    for (const other of others) {
+      const held = await open(other)
+      if (held.url === config.url && held.identity === config.identity) return other
+    }
+  }
+
+  /** The same account signed in a second time: the one already there takes the new sign-in and keeps its
+   * id, so documents and ticks go on working. The older approval is not revoked, which could end the new one. */
+  async function join(old: Row, row: Row, config: Config) {
+    const provider = { ...config.provider!, id: 's-' + old.id }, waits = 'EXISTS(SELECT 1 FROM direct_accounts WHERE id=?)'
+    // The same approval may be asked about twice at once, so everything is done only while the new row is there.
+    await db.batch([
+      ['DELETE FROM oauth_grants WHERE owner=? AND provider=? AND ' + waits, old.owner, provider.id, row.id],
+      ['UPDATE oauth_grants SET provider=?,binding=? WHERE id=? AND owner=? AND ' + waits, provider.id, await binding(provider), row.grant_id, row.owner, row.id],
+      // The request too, so that asking about this approval again still finds its account.
+      ['UPDATE direct_accounts SET config=?,grant_id=?,request=?,outcome=1,ready=1,reason=NULL,label=COALESCE(?,label) WHERE id=? AND ' + waits,
+        await (await box()).lock(old.id, { ...config, provider }), row.grant_id, row.request, row.label, old.id, row.id],
+      ['DELETE FROM direct_accounts WHERE id=?', row.id],
+    ])
+    const kept = (await find(old.id))!
+    return described(kept, await open(kept))
   }
 
   /** `into` is the account to write to: by default the one at this address, and none for a further one. */
@@ -244,12 +315,13 @@ export function direct(services: Services, origin: string, transport?: Sender) {
     const listed = listedAt(url)
     const known = into === undefined ? await at(owner.person, url) : into
     const service = known?.service ?? listed?.service ?? nameFor(url)
-    if (listed?.app) {
+    if (listed?.app && services.apps?.[listed.app]) {
       if (key) throw new SourceProblem('这个服务要在授权页上同意，不用密钥。')
       return { state: 'approve', ...await begin(owner, listed.url, known, service, known?.name ?? listed.label) }
     }
-    // Google's servers list their tools to anyone, so an unlisted one would look open and then refuse every call.
-    if (/mcp\.googleapis\.com$/.test(new URL(url).hostname)) throw new SourceProblem('这个 Google 服务还不能连接。')
+    // Google's servers list their tools to anyone, so without the application, or unlisted, one would look
+    // open and then refuse every call.
+    if (listed?.app || /mcp\.googleapis\.com$/.test(new URL(url).hostname)) throw new SourceProblem('这个 Google 服务还不能连接。')
     let challenge: string | undefined
     for (const scheme of schemes(key)) {
       try {
@@ -298,6 +370,18 @@ export function direct(services: Services, origin: string, transport?: Sender) {
     return { state: 'key', message: '这个地址需要密钥，贴在下面。' }
   }
 
+  /** Withdraws the approval at the service, where it offers that. It throws while the service cannot hear,
+   * so that nothing is thrown away and the panel asks again later. A refusal is as good as done. */
+  async function withdraw(row: Row) {
+    const grant = await db.one<{ id: string; provider: string; binding: string; credentials: string }>(
+      'SELECT id,provider,binding,credentials FROM oauth_grants WHERE id=? AND owner=?', row.grant_id, row.owner)
+    const provider = grant && await discovered(grant.provider)
+    if (!grant || !provider || grant.binding !== await binding(provider)) return
+    if (!await heard(send, provider, await (await box()).open<Tokens>(grant.id, grant.credentials))) {
+      throw new SourceProblem('对方暂时没有回应，稍后会自动再试。', 502)
+    }
+  }
+
   /** Whether revoking this account could end another one: of the same person, or of the same sign-in. */
   const shares = async (row: Row, app: App) => !!await db.one(
     'SELECT 1 AS found FROM direct_accounts WHERE id<>?1 AND ready=1 AND service IN (SELECT value FROM json_each(?2)) AND (owner=?3 OR label=?4) ' +
@@ -325,17 +409,31 @@ export function direct(services: Services, origin: string, transport?: Sender) {
       if (row.outcome < 0) return { state: 'failed' as const, reason: row.reason ?? undefined }
       if (!row.outcome) return { state: 'waiting' as const }
       const config = await open(row)
-      if (!row.label) {
-        row.label = await introduce(row, config) ?? null
-        if (row.label) await db.run('UPDATE direct_accounts SET label=? WHERE id=?', row.label, row.id)
+      const self = !row.label || !config.who?.person ? await introduce(row, config) : undefined
+      if (!row.label && self?.label) {
+        row.label = self.label
+        await db.run('UPDATE direct_accounts SET label=? WHERE id=?', row.label, row.id)
       }
-      return { state: 'connected' as const, account: account(row, config) }
+      const fresh = config.fresh
+      config.identity = identified({ person: config.who?.person ?? self?.who.person, place: config.who?.place ?? self?.who.place }) ?? config.identity
+      config.fresh = undefined
+      const old = fresh && config.identity ? await twin(row, config) : undefined
+      if (old) return { state: 'connected' as const, account: await join(old, row, config) }
+      await db.run('UPDATE direct_accounts SET config=? WHERE id=?', await (await box()).lock(row.id, config), row.id)
+      return { state: 'connected' as const, account: described(row, config) }
     },
 
     /** Only a new key for an account that already exists. A first key arrives with its address. */
     async paste(owner: Owner, _service: string, values: Record<string, string>, account?: Account, another?: boolean) {
       if (!account || !values.key) throw new SourceProblem('请填写密钥。')
       const { row, config } = await own(account.id)
+      // The same key pasted as a further account is the account which already has it.
+      if (another) {
+        for (const other of await db.all<Row>('SELECT * FROM direct_accounts WHERE owner=? AND service=? AND ready=1', row.owner, row.service)) {
+          const held = await open(other)
+          if (held.url === config.url && held.token === values.key) return described(other, held)
+        }
+      }
       const result = await address(owner, config.url, values.key, row.name, another ? null : row)
       if (result.state !== 'connected') throw new SourceProblem('对方不接受这个密钥。', 401)
       return result.account
@@ -356,7 +454,7 @@ export function direct(services: Services, origin: string, transport?: Sender) {
           const name = tool.name as string, known = common.get(name)
           return {
             name, title: known?.title ?? label(tool.title, 80) ?? label(hints.title, 80) ?? spoken(name).slice(0, 80),
-            description: known?.description ?? (typeof tool.description === 'string' ? tool.description : ''), inputs: tool.inputSchema,
+            description: typeof tool.description === 'string' ? tool.description : '', note: known?.description, inputs: tool.inputSchema,
             reads: hints.readOnlyHint === true, writes: hints.readOnlyHint === false || hints.destructiveHint === true, featured: !!known,
           }
         })
@@ -384,14 +482,16 @@ export function direct(services: Services, origin: string, transport?: Sender) {
     async disconnect({ id }: Account) {
       const row = await find(id)
       if (!row) return
-      // Withdraws the approval at the service too, where it offers that. Google takes back everything an
-      // application holds for one person at once, so only the last connection using it asks for that.
-      const app = catalog.find(item => item.service === row.service)?.app
-      if (row.grant_id && app && await shares(row, app)) await db.run('DELETE FROM oauth_grants WHERE id=? AND owner=?', row.grant_id, row.owner)
-      else if (row.grant_id) await grants().remove({ id: row.owner } as Identity, 's-' + row.id)
+      if (row.grant_id) {
+        // Google takes back everything an application holds for one person at once, so only the last
+        // connection using it asks for that.
+        const app = catalog.find(item => item.service === row.service)?.app
+        if (!(app && await shares(row, app))) await withdraw(row)
+        await db.run('DELETE FROM oauth_grants WHERE id=? AND owner=?', row.grant_id, row.owner)
+      }
       await db.run('DELETE FROM direct_accounts WHERE id=?', id)
     },
 
-    address, callback,
+    address, callback, discovered,
   } satisfies ServiceSource & Record<string, unknown>
 }

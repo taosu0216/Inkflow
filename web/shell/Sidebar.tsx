@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent as Press, type ReactNode, type RefObject } from 'react'
 import {
   ArrowDown, ArrowUp, Bot, Check, ChevronDown, ChevronRight, Ellipsis, FolderInput, FolderPlus, Inbox, LayoutTemplate, PanelLeftClose, PanelLeftOpen,
-  Pencil, Plug, Plus, Search, Settings2, Trash2, Upload, X, type LucideIcon,
+  Pencil, Pin, PinOff, Plug, Plus, Search, Settings2, Trash2, Upload, X, type LucideIcon,
 } from 'lucide-react'
 import Folder from 'kubai-icons-react/icons/folder'
 import FolderOpen from 'kubai-icons-react/icons/folder-open'
@@ -11,6 +11,9 @@ import { readPreference, writePreference } from './api'
 import { create, type Kind } from './create'
 import { when } from './discussion'
 import { useDrag } from './drag'
+import { leaveWork } from './leaving'
+import { go } from './router'
+import { offerUndo, restore, Trash } from './trash'
 import { latestFace, useFace, type Face } from './face'
 import { kindIcons } from './kinds'
 import { tint } from '../native/mark'
@@ -62,7 +65,7 @@ function Naming({ label, value = '', done }: { label: string; value?: string; /*
 const focusSoon = (target: RefObject<HTMLElement | null>) => requestAnimationFrame(() => target.current?.focus())
 
 /** The mark and the space in one place. Pressing it changes which space the list shows. */
-function Spaces({ info, space, pick, addSpace }: { info: WorkspaceInfo; space?: Space; pick: Directory['pick']; addSpace: Directory['addSpace'] }) {
+function Spaces({ info, space, pick, addSpace, deleted }: { info: WorkspaceInfo; space?: Space; pick: Directory['pick']; addSpace: Directory['addSpace']; /** Opens what was deleted here. */ deleted?: () => void }) {
   const [open, toggle] = useState(false)
   const [adding, add] = useState(false)
   const [error, report] = useState('')
@@ -84,6 +87,7 @@ function Spaces({ info, space, pick, addSpace }: { info: WorkspaceInfo; space?: 
         {adding ? <form onSubmit={make}><input name="name" autoFocus required maxLength={60} aria-label="空间名称" placeholder="空间名称，按回车创建" /></form>
           : <button type="button" className="is-more" onClick={() => add(true)}><Plus size={14} /><span>新建空间</span></button>}
         {error && <p role="alert">{error}</p>}
+        {deleted && <button type="button" onClick={() => { close(); trigger.current?.focus(); deleted() }}><Trash2 size={14} /><span>最近删除</span></button>}
         <a href="/">返回首页</a>
       </div>
     </Popover>}
@@ -137,6 +141,15 @@ type WorkProps = {
   move: (project: string) => void
   steps?: Steps
   grab?: (event: Press<HTMLElement>) => void
+  /** Whether it is pinned, and how to change that. */
+  pin?: { on: boolean; toggle: () => void }
+  /** This row is the one among the pins. */
+  pinned?: boolean
+  /** Deletes it. Left out for someone who may not. */
+  discard?: () => void
+  published?: boolean
+  /** A plain press on the row that opens it. */
+  opened?: () => void
   rail: boolean
   /** Opens the narrow strip, where a name cannot be written. */
   expand: () => void
@@ -145,14 +158,15 @@ type WorkProps = {
 }
 
 /** One work in the list. The one on screen is the same row, so nothing is redrawn when another is opened. */
-function Work({ item, face, current, quiet, elsewhere, move, steps, grab, rail, expand, leave }: WorkProps) {
-  const [menu, show] = useState<'actions' | 'move'>()
+function Work({ item, face, current, quiet, elsewhere, move, steps, grab, pin, pinned, discard, published, opened, rail, expand, leave }: WorkProps) {
+  const [menu, show] = useState<'actions' | 'move' | 'sure'>()
   const [naming, name] = useState(false)
   const [did, say] = useState('')
   const link = useRef<HTMLAnchorElement>(null), dots = useRef<HTMLButtonElement>(null)
   const title = (face?.title ?? item.title) || '未命名', Icon = kindIcons[face?.kind ?? item.kind]
   const rename = face?.rename, actions = face?.actions ?? []
-  const more = !!rename || actions.length > 0 || elsewhere.length > 0 || !!steps
+  const more = !!rename || actions.length > 0 || elsewhere.length > 0 || !!steps || !!pin || !!discard
+  const remove = () => { finish(); discard!() }
   // One row is marked: a view or a panel that is open takes the mark from the work.
   const deeper = !!quiet || !!face?.rows.some(row => row.id === face.active)
   const mark = current && !deeper || undefined
@@ -175,7 +189,7 @@ function Work({ item, face, current, quiet, elsewhere, move, steps, grab, rail, 
     if (next && next !== title) latestFace()?.rename?.(next)
     if (key) focusSoon(link)
   }
-  return <div className="is-entry" data-work={item.projectId && item.id} data-current={current || undefined}>
+  return <div className="is-entry" data-work={!pinned && item.projectId ? item.id : undefined} data-pin={pinned ? item.id : undefined} data-current={current || undefined}>
     <div className="is-work" data-current={current || undefined}>
       {naming && !rail ? <div className="is-row" data-active><Icon size={17} strokeWidth={1.75} /><Naming label="作品名称" value={face?.title} done={renamed} /></div>
         : <a ref={link} className="is-row" href={item.id ? address(item.id, face?.room?.key) : location.href} data-active={mark} aria-current={current ? 'page' : undefined}
@@ -183,17 +197,20 @@ function Work({ item, face, current, quiet, elsewhere, move, steps, grab, rail, 
           onDoubleClick={() => rename && name(true)} onClick={event => {
             // In the narrow strip there are no dots, so the icon of the open work holds its list.
             if (rail && face && more) { event.preventDefault(); show(menu ? undefined : 'actions') }
-            else if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !current) leave()
+            else if (!event.metaKey && !event.ctrlKey && !event.shiftKey) { opened?.(); if (!current) leave() }
           }}><Icon size={17} strokeWidth={1.75} /><span>{title}</span></a>}
       {more && !rail && !naming && <button type="button" ref={dots} className="is-dots" aria-label={'更多操作：' + title} title="更多操作" aria-haspopup="menu" aria-expanded={!!menu} onClick={() => menu ? close() : show('actions')}><Ellipsis size={16} /></button>}
-      {menu && <Popover anchor={anchor} beside={rail} close={close} label={menu === 'move' ? '移到' : '更多操作'}>
-        {menu === 'move' ? <><small>移到</small>{elsewhere.map(project => <button type="button" role="menuitem" key={project.id} onClick={() => { finish(); move(project.id) }}><span>{project.name}</span></button>)}</>
+      {menu && <Popover anchor={anchor} beside={rail} close={close} label={menu === 'move' ? '移到' : menu === 'sure' ? '删除' : '更多操作'}>
+        {menu === 'sure' ? <><p role="status">公开链接会一起失效。</p><button type="button" role="menuitem" onClick={remove}><Trash2 size={15} strokeWidth={1.75} /><span>删除</span></button></>
+          : menu === 'move' ? <><small>移到</small>{elsewhere.map(project => <button type="button" role="menuitem" key={project.id} onClick={() => { finish(); move(project.id) }}><span>{project.name}</span></button>)}</>
           : <>
             {rename && <button type="button" role="menuitem" onClick={() => { close(); if (rail) expand(); name(true) }}><Pencil size={15} strokeWidth={1.75} /><span>重命名</span></button>}
             {actions.map(action => { const Mark = did === action.label ? Check : action.icon; return <button type="button" role="menuitem" key={action.label} onClick={choose(action)}>
               <Mark size={15} strokeWidth={1.75} /><span aria-live="polite">{did === action.label ? action.done : action.label}</span></button> })}
             {elsewhere.length > 0 && <button type="button" role="menuitem" onClick={() => show('move')}><FolderInput size={15} strokeWidth={1.75} /><span>移到…</span></button>}
+            {pin && <button type="button" role="menuitem" onClick={() => { finish(); pin.toggle() }}>{pin.on ? <PinOff size={15} strokeWidth={1.75} /> : <Pin size={15} strokeWidth={1.75} />}<span>{pin.on ? '取消置顶' : '置顶'}</span></button>}
             {steps && <StepItems steps={steps} take={step => { finish(); step(); focusSoon(dots) }} />}
+            {discard && <div><button type="button" role="menuitem" onClick={() => published ? show('sure') : remove()}><Trash2 size={15} strokeWidth={1.75} /><span>删除</span></button></div>}
           </>}
       </Popover>}
     </div>
@@ -265,6 +282,10 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
   const [adding, add] = useState(false)
   const [making, tell] = useState<{ text: string; failed?: boolean }>()
   const [said, announce] = useState('')
+  const [binned, openBin] = useState(false)
+  // Which of a pinned work's two rows it was opened from.
+  const [viaPin, pressPin] = useState<string>()
+  useEffect(() => pressPin(old => old === id ? old : undefined), [id])
   const panel = useRef<HTMLElement>(null), body = useRef<HTMLDivElement>(null)
   const { narrow, toggle } = side, rail = !side.open, fresh = notices.filter(item => !item.seen).length
   // What went wrong belongs to the work it happened on.
@@ -317,8 +338,26 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
     const at = items.findIndex(item => item.id === id)
     return { up: at > 0 ? () => to(items[at - 1].id) : undefined, down: at >= 0 && at < items.length - 1 ? () => to(items[at + 2]?.id ?? null) : undefined }
   }
+  const pins = tree.pinned
+  function reorderPin(room: RoomSummary, before: string | null) {
+    const others = pins.filter(other => other.id !== room.id), at = before === null ? others.length : others.findIndex(other => other.id === before)
+    announce(`「${room.title || '未命名'}」移到第 ${at + 1} 个，共 ${others.length + 1} 个`)
+    void tree.pin(room.id, before)
+  }
+  async function discard(room: RoomSummary) {
+    const current = room.id === id
+    // What is still being written goes in first, so that restoring brings it back.
+    if (current && await leaveWork() === 'stuck') return tell({ text: '还有改动没有存上，先不删除。', failed: true })
+    const next = inside(room.projectId).filter(other => other.id !== room.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+    const done = await tree.remove(room.id, current ? () => go(next ? '/room/' + next.id : '/new') : undefined)
+    if (done) offerUndo(room.title || '未命名', async () => { await restore(room.id); if (current) void go('/room/' + room.id) })
+  }
   const drag = useDrag(body, (item, at) => {
     if (item.kind === 'project') return reorderProject(item.id, at.before ?? null)
+    if (item.kind === 'pin') {
+      const room = pins.find(other => other.id === item.id)
+      return room && reorderPin(room, at.before ?? null)
+    }
     const room = list?.rooms.find(other => other.id === item.id)
     if (room) reorder(room, at.project!, at.before)
   }, project => fold(project, true))
@@ -346,14 +385,22 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
     <Icon size={17} strokeWidth={1.75} /><span>{label}</span>{note && <small>{note}</small>}{note && <i />}</button>
   const writable = canEdit(space)
   const expand = () => toggle(true)
-  const work = (item: RoomSummary) => <Work key={item.id} item={item} current={item.id === id} quiet={!!aside} face={item.id === id ? face : undefined} rail={rail} expand={expand} leave={leave}
-    elsewhere={writable ? space!.projects.filter(other => other.id !== item.projectId) : []} move={to => void move(item.id, to)}
-    steps={writable && !rail ? steps(inside(item.projectId), item.id, before => reorder(item, item.projectId, before)) : undefined}
-    grab={writable && !rail ? event => drag.grab(event, { kind: 'work', id: item.id, label: item.title || '未命名' }) : undefined} />
+  // Only one of the two rows of a pinned work is marked and holds its views.
+  const fromPin = viaPin === id && pins.some(item => item.id === id)
+  const work = (item: RoomSummary, pinned = false) => {
+    const current = item.id === id && pinned === fromPin, kind = pinned ? 'pin' : 'work'
+    return <Work key={item.id} item={item} pinned={pinned} current={current} quiet={!!aside} face={current ? face : undefined} rail={rail} expand={expand} leave={leave}
+      opened={() => pressPin(pinned ? item.id : undefined)}
+      elsewhere={writable ? space!.projects.filter(other => other.id !== item.projectId) : []} move={to => void move(item.id, to)}
+      pin={{ on: !!item.pin, toggle: () => void (item.pin ? tree.unpin(item.id) : tree.pin(item.id)) }}
+      discard={writable ? () => void discard(item) : undefined} published={item.publishedRevision != null || item.id === id && !!face?.published}
+      steps={rail ? undefined : pinned ? steps(pins, item.id, before => reorderPin(item, before)) : writable ? steps(inside(item.projectId), item.id, before => reorder(item, item.projectId, before)) : undefined}
+      grab={!rail && (pinned || writable) ? event => drag.grab(event, { kind, id: item.id, label: item.title || '未命名' }) : undefined} />
+  }
   // A work with no place in the list stands above it: a local draft, someone else's link, or another space than the one chosen.
   const alone = face && face.title && !here && (info === null || !!list && list.read === id)
   const header = <header>
-    {side.open ? <>{info ? <Spaces info={info} space={space} pick={tree.pick} addSpace={tree.addSpace} />
+    {side.open ? <>{info ? <Spaces info={info} space={space} pick={tree.pick} addSpace={tree.addSpace} deleted={canEdit(space) ? () => openBin(true) : undefined} />
       : <a href="/" aria-label="inkFlow 首页"><img src="/inkflow.svg" width="26" height="26" alt="" /><strong>inkFlow</strong></a>}
       <New className="if-icon" size={18} label="新建" make={kind => void make(kind)} more={more} />
       <button type="button" ref={knob} className="if-icon" aria-label="收起侧边栏" title="收起侧边栏 · ⌘ / Ctrl \\" onClick={flip}>
@@ -381,6 +428,7 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
             : <p role="status">没有找到「{query.trim()}」。</p>}</section> : <>
           {info && <section>{panelRow('mentions', 'Inbox', Inbox, fresh ? String(fresh) : undefined)}</section>}
           {alone && <section><Work item={{ id: id ?? '', title: face.title, kind: face.kind }} current quiet={!!aside} face={face} elsewhere={[]} move={() => {}} rail={rail} expand={expand} leave={leave} /></section>}
+          {pins.length > 0 && <section aria-label="置顶" data-pins><h2>置顶</h2><div className="is-works is-flat">{pins.map(room => work(room, true))}</div></section>}
           {space && <section aria-label="项目">
             <div className="is-head"><h2>项目</h2>{canEdit(space) && <button type="button" className="is-dots" aria-label="新建项目" title="新建项目" onClick={addProject}><Plus size={15} strokeWidth={1.75} /></button>}</div>
             {space.projects.map(item => {
@@ -392,7 +440,7 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
                 rename={name => void tree.renameProject(item.id, name)} remove={() => void tree.removeProject(item.id)}
                 steps={canEdit(space) && space.projects.length > 1 ? steps(space.projects, item.id, before => reorderProject(item.id, before)) : undefined}
                 grab={writable && !rail ? event => drag.grab(event, { kind: 'project', id: item.id, label: item.name }) : undefined}>
-                {list ? inside(item.id).map(work) : null}
+                {list ? inside(item.id).map(room => work(room)) : null}
               </Project>
             })}
             {adding && <div className="is-row"><FolderPlus size={15} /><Naming label="项目名称" done={name => { add(false); if (name) void tree.addProject(name) }} /></div>}
@@ -408,6 +456,7 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
     </aside>
     {drag.held && <div ref={drag.ghost} className="if-ui is-ghost" aria-hidden="true">{drag.held.item.label}</div>}
     {aim?.line && <div className="is-insert" aria-hidden="true" style={aim.line} />}
+    {binned && space && <Trash workspace={space.id} close={() => openBin(false)} />}
   </>
 }
 

@@ -44,8 +44,9 @@ export type Account = { id: string; service: string; label?: string; name?: stri
 /** `session` is the browser session asking, so that an approval can only be finished in it. */
 export type Owner = { person: string; session?: string }
 /** `writes` is set when the source says outright that it changes data, so nobody is asked whether it only queries.
- * `featured` marks the few most used ones. They come first, and a long list shows only them until searched. */
-export type Ability = { name: string; title: string; description: string; inputs: unknown; reads: boolean; writes?: boolean; featured?: boolean }
+ * `featured` marks the few most used ones. They come first, and a long list shows only them until searched.
+ * `note` is the panel's own sentence about one of those. `description` stays the service's, for assistants. */
+export type Ability = { name: string; title: string; description: string; inputs: unknown; reads: boolean; writes?: boolean; featured?: boolean; note?: string }
 
 /** A refusal with a sentence for the person who asked. */
 export class SourceProblem extends Error {

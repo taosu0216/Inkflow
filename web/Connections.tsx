@@ -76,8 +76,8 @@ export default function Connections({run,busy,space,room,project,change}:Props) 
     {name&&<div className="ink-second" key={open} style={{minHeight:height}}>
       {/* Beside a work the panel's own title is the way back. */}
       {!heading&&<button type="button" className="ink-quiet ink-return" autoFocus onClick={back}><ChevronLeft size={16} strokeWidth={1.75}/>{name}</button>}
-      {service&&<ServicePage service={service} canShare={data.canShare} alone={data.alone} workspace={space.id} reload={load} enter={enter} allow={allow}/>}
-      {mine&&<CustomPage item={mine} {...{run,busy,space,room,project,change,notify}} providers={data.providers} links={data.links} reload={load}/>}
+      {service&&<ServicePage key={service.id} service={service} canShare={data.canShare} alone={data.alone} workspace={space.id} reload={load} enter={enter} allow={allow}/>}
+      {mine&&<CustomPage key={mine.id} item={mine} {...{run,busy,space,room,project,change,notify}} providers={data.providers} links={data.links} reload={load}/>}
     </div>}
   </>
 }

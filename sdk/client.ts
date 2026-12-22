@@ -82,7 +82,7 @@ export class InkflowClient {
     })
     if(!response.ok) {
       const detail=await response.json().catch(()=>({})) as {message?:string;error?:string}
-      if(([400,413].includes(response.status)||detail.error==='needs_person')&&typeof detail.message==='string') throw new RequestError(response.status,detail.message)
+      if(([400,410,413].includes(response.status)||detail.error==='needs_person')&&typeof detail.message==='string') throw new RequestError(response.status,detail.message)
       if((path.endsWith('/composition')||path.startsWith('/api/compose'))&&[400,413].includes(response.status)){
         throw new RequestError(response.status,response.status===413?'内容超出容量。请拆分改动或缩小文档。'
           :'请检查文档段落、白板图形与引用，或重新读取作品后核对修改位置。')

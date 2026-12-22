@@ -24,6 +24,8 @@ export type Role = Access | 'owner'
 export type RoomSummary = {
   id: string; projectId: string; title: string; kind: Project['kind']
   revision: number; publishedRevision: number|null; updatedAt: string
+  /** Where it stands among what the person asking has pinned. Only a directory listing says. */
+  pin?: string|null
 }
 export type Bundle = { id: string; files: number; bytes: number; server: boolean }
 export type Metadata = RoomSummary & {
