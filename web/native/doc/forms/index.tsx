@@ -10,10 +10,15 @@ import { CheckForm, type Design } from './check'
 import { ChartForm } from './chart'
 import { RecordsForm } from './records'
 import { ImageForm, NotesForm } from './simple'
-import { finish, fromData, parseRaw, problems, toData, type Draft, type Drafts, type FormType } from './model'
+import { finish, fromData, parseRaw, problems, toData, withoutSpares, type Draft, type Drafts, type FormType } from './model'
 import './forms.css'
 
-type Props = { type: ReviewType; initial: object; apply: (data: string) => void; close: () => void; changed?: boolean; reload?: () => void }
+type Props = {
+  type: ReviewType; initial: object; apply: (data: string) => void; close: () => void
+  /** The block is not in the document yet. */
+  inserting?: boolean
+  changed?: boolean; reload?: () => void
+}
 
 /** The dialog leaves the editor's own element, so keys, drags and pastes inside it never reach the text below. */
 export function DataDialog(props: Props) {
@@ -65,7 +70,7 @@ function open(type: FormType, initial: object) {
   }
 }
 
-function FormDialog({ type, initial, apply, close, changed, reload, host }: Omit<Props, 'type'> & { type: FormType; host: HTMLElement }) {
+function FormDialog({ type, initial, apply, close, inserting, changed, reload, host }: Omit<Props, 'type'> & { type: FormType; host: HTMLElement }) {
   const dialog = useRef<HTMLDialogElement>(null), alive = useRef(false)
   const [first] = useState(() => open(type, initial))
   const [state, setState] = useState<{ draft: Draft; raw: string | null; problem: string }>(first)
@@ -96,7 +101,8 @@ function FormDialog({ type, initial, apply, close, changed, reload, host }: Omit
     if (problem) { show(true); fail('先改好「高级」里的内容，再应用。'); return }
     setTried(number => number + 1)
     if (Object.keys(problems(type, draft as Drafts[typeof type])).length) return
-    const result = finish(type, toData(type, draft as Drafts[typeof type]))
+    const written = toData(type, draft as Drafts[typeof type])
+    const result = finish(type, inserting && type === 'records' ? withoutSpares(written) : written)
     if ('problem' in result) { fail(result.problem); return }
     if (changed && !anyway) return
     apply(result.data)
@@ -131,7 +137,7 @@ function FormDialog({ type, initial, apply, close, changed, reload, host }: Omit
     else if (event.key === 'Enter' && (event.target as HTMLElement).matches('input[type="checkbox"], input[type="radio"]')) event.preventDefault()
   }
 
-  const label = '编辑' + titles[type]
+  const verb = inserting ? '插入' : '应用', label = (inserting ? '插入' : '编辑') + titles[type]
   return <dialog ref={dialog} className="ink-dialog ink-form-dialog" data-type={type} aria-label={label} tabIndex={-1} onKeyDown={press}
     // A cancelled file picker sends the same event from its input.
     onCancel={event => { event.stopPropagation(); if (event.target !== event.currentTarget) return; event.preventDefault(); quit() }}
@@ -166,7 +172,7 @@ function FormDialog({ type, initial, apply, close, changed, reload, host }: Omit
         {changed ? <>
           <button type="button" disabled={!reload} onClick={reload}>载入最新内容</button>
           <button type="button" className="ink-main" onClick={() => submit(true)}>仍然应用</button>
-        </> : <button type="submit" disabled={sending > 0}>应用</button>}
+        </> : <button type="submit" disabled={sending > 0}>{verb}</button>}
       </footer>}
     </form>
   </dialog>

@@ -43,6 +43,8 @@ await client.publish(room, saved.revision)
 
 并发保存冲突时，先读取新版本再合并。每次发布使用同一 /p/ 地址。变更草稿不会改变公开版。client.history(room) 查看历史，client.version(room,n) 读取旧稿，client.restore(room,from,revision) 生成新草稿。client.unpublish(room,revision) 撤下。client.rooms(projectId) 列出作品，可省略项目。client.comments(room)、client.comment(room,text,{author,parentId,anchor})、client.resolve(room,id) 处理讨论。
 
+client.search(关键词) 按标题和正文找作品。client.people(room) 返回能在文档里点名的空间成员，凭链接访问时是空列表。
+
 版本可以命名。调用 client.renameVersion(room,n,'交付稿',existingLabel) 时，最后一项传入读取历史时的原名，未命名时传空字符串。其他人抢先改名会返回冲突，重新读取后再确认。把新名称设为空字符串可删除名称。
 
 ## 文档和白板

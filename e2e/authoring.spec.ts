@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test'
 import {InkflowClient,pack,uploadBundle} from '../sdk/public'
+import { manageSpaces, side } from './side'
 
 test('交给助手的说明指向当前作品和项目，切换项目不夹带旧作品或访问凭证',async({page,baseURL})=>{
   await page.setViewportSize({width:360,height:800})
@@ -12,10 +13,9 @@ test('交给助手的说明指向当前作品和项目，切换项目不夹带�
   const {activeProject}=await (await page.request.post('/api/session',{data:{}})).json()
   const {id}=await (await page.request.post('/api/rooms',{data:{title:'采购单',kind:'html',files:{'index.html':'<h1>三月</h1>'}}})).json()
   await page.goto('/room/'+id)
-  await click('展开 inkFlow 菜单')
-  await click('空间与项目')
-  await expect(page.getByRole('link',{name:/采购单/})).toBeVisible()
-  await click('Agent')
+  await manageSpaces(page)
+  await expect(page.getByRole('dialog').getByRole('link',{name:/采购单/})).toBeVisible()
+  await side(page,'连接 AI 助手')
   await page.getByLabel('Agent 名称').fill('小组助手')
   await click('生成凭证')
   const token=await page.getByLabel(/访问凭证只显示一次/).inputValue()
@@ -32,13 +32,13 @@ test('交给助手的说明指向当前作品和项目，切换项目不夹带�
   await click('撤销')
   await click('确认撤销')
   await expect(page.getByLabel(/访问凭证只显示一次/)).toHaveCount(0)
-  await click('作品')
+  await manageSpaces(page)
   await click('新建项目')
   await page.getByLabel('名称',{exact:true}).fill('远行')
   await click('创建')
   await expect(page.getByText('这个项目还没有作品')).toBeVisible()
   const target=await page.getByLabel('当前空间与项目').inputValue()
-  await click('Agent')
+  await side(page,'连接 AI 助手')
   const next=await instructions()
   expect(next).toContain('INKFLOW_PROJECT='+target)
   expect(next).not.toContain(id)
@@ -58,7 +58,6 @@ test('作者确认发布前能看见服务端专用集合及外部操作',async(
     const room=await uploadBundle(new InkflowClient(baseURL!,token),bundle,{title:'调度台'})
     await page.goto('/room/'+room.id)
     const click=(name:string)=>page.getByRole('button',{name,exact:true}).click()
-    await click('展开 inkFlow 菜单')
     await click('发布')
     await expect(page.getByText(/orders/)).toBeVisible()
     await expect(page.getByText(/ticker/)).toBeVisible()

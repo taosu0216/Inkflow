@@ -11,8 +11,8 @@ export function ChartForm({ draft, update }: { draft: ChartDraft; update: Update
   const [refused, refuse] = useState('')
   const now = useRef(draft)
   now.current = draft
-  const columns = useMemo((): SheetColumn[] => [{ key: 'x', name: '横轴', type: 'text' },
-    ...draft.series.map((item): SheetColumn => ({ key: item.key, name: item.name, type: 'number' }))], [draft.series])
+  const columns = useMemo((): SheetColumn[] => [{ key: 'x', name: '横轴', type: 'text', hint: '例如：第 1 周' },
+    ...draft.series.map((item): SheetColumn => ({ key: item.key, name: item.name, type: 'number', hint: '例如：120' }))], [draft.series])
   const set = useCallback((key: string, column: string, value: Value) =>
     update(old => ({ ...old, rows: old.rows.map(row => row.key === key ? { ...row, cells: { ...row.cells, [column]: value } } : row) })), [update])
   const remove = useCallback((key: string) => update(old => ({ ...old, rows: old.rows.filter(row => row.key !== key) })), [update])
@@ -28,7 +28,7 @@ export function ChartForm({ draft, update }: { draft: ChartDraft; update: Update
   const shown = useMemo(() => preview(draft), [draft])
   return <>
     <div className="ink-fields">
-      <Field label="标题（可不填）" at="title">{control => <input {...control} data-autofocus value={draft.title}
+      <Field label="标题（可不填）" at="title">{control => <input {...control} data-autofocus value={draft.title} placeholder="例如：每周访问"
         onChange={event => { const title = event.target.value; update(old => ({ ...old, title })) }} />}</Field>
       <div className="ink-field"><span aria-hidden="true">图表类型</span>
         <Segments label="图表类型" value={draft.form} options={[['line', '折线'], ['bar', '柱状']]} choose={form => update(old => ({ ...old, form }))} /></div>
@@ -40,7 +40,7 @@ export function ChartForm({ draft, update }: { draft: ChartDraft; update: Update
         <Sheet label="图表数据" columns={columns} rows={draft.rows} errors={errors} set={set} remove={remove} add={add}
           paste={(row, column, table) => replace(() => pasteChart(now.current, row, column, table))}
           head={(column, index) => index === 0 ? <span className="ink-head-x" tabIndex={0} data-r="-1" data-c="0">横轴</span> : <>
-            <input data-r="-1" data-c={index} aria-label={'第 ' + index + ' 列数值的名称'} aria-invalid={!!errors['series.' + (index - 1)] || undefined} value={column.name}
+            <input data-r="-1" data-c={index} aria-label={'第 ' + index + ' 列数值的名称'} aria-invalid={!!errors['series.' + (index - 1)] || undefined} value={column.name} placeholder="例如：访问量"
               onChange={event => { const name = event.target.value; update(old => ({ ...old, series: old.series.map(item => item.key === column.key ? { ...item, name } : item) })) }} />
             <button type="button" className="ink-icon" aria-label={'删除列 ' + (column.name || index)} title={draft.series.length === 1 ? '至少留一列' : '删除这一列'} disabled={draft.series.length === 1}
               onClick={() => update(old => ({ ...old, series: old.series.filter(item => item.key !== column.key) }))}><Trash2 size={14} /></button>

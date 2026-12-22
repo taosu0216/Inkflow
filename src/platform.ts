@@ -12,6 +12,8 @@ export interface RoomProvider {
 }
 export interface BlobStore {
   get(key: string): Promise<Uint8Array<ArrayBuffer>|null>
+  /** Reads without holding the file in memory, all of it or one range. */
+  open(key: string, range?: { offset: number; length: number }): Promise<ReadableStream<Uint8Array>|null>
   put(key: string, bytes: Uint8Array): Promise<void>
   delete(key: string): Promise<void>
 }

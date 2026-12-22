@@ -6,7 +6,7 @@ import { ContentError } from './errors'
 import { CommandError } from './records'
 import { conflict, forbidden as denied, invalid, json, label as nameOf, missing, randomCode as newKey } from './http'
 import { nativeState, nativeUpdate, replaceNative } from './room/native'
-import { patchNative, writtenAnswers } from './native'
+import { nativeAssets, patchNative, writtenAnswers } from './native'
 import { noteMentions } from './mentions'
 import { readable } from './mcp/readable'
 import { RoomSockets } from './room/sockets'
@@ -56,6 +56,7 @@ function bundle(project: Project | null) {
 
 export class ArtifactRoom extends DurableObject<Env> {
   private indexing=false
+  private shown?: { revision: number; names: Set<string> }
   private readonly store = new RoomStore(this.ctx.storage)
   private readonly sockets = new RoomSockets(this.ctx, this.store)
   private readonly subscriptions = new Subscriptions(this.ctx.storage.sql, this.sockets)
@@ -115,10 +116,10 @@ export class ArtifactRoom extends DurableObject<Env> {
       this.sockets.disconnect(body.userId)
       return json({ disconnected: true })
     }
-    if (!reader && route === 'asset' && !child && method === 'POST' && headers.get('x-inkflow-internal') === '1') {
-      if (!canEdit) return denied()
-      return this.store.keepAsset(String(body.hash), Number(body.bytes), assetLimits) ? json({ kept: true })
-        : json({ error: 'limit_exceeded', message: '每件作品最多 300 张图片，合计 100 MiB。' }, 413)
+    // Only the gateway reaches this. Readers come through here too, and are limited to what is public.
+    if (route === 'asset' && !child && method === 'POST' && headers.get('x-inkflow-internal') === '1') {
+      // A member's role comes without an invitation, so there is nothing an address could be tied to.
+      return this.assets(body, head, reader, grant || undefined, !validAccess(access))
     }
     if (!reader && !grant) return denied()
     if (child && route !== 'history' && route !== 'comments' && route !== 'invite' && route !== 'feedback') return missing()
@@ -240,6 +241,35 @@ export class ArtifactRoom extends DurableObject<Env> {
       return response
     }
     return missing()
+  }
+
+  /** A file is readable when this work lists it and the caller reaches the work. Knowing its address is not enough. */
+  private assets(body: Body, head: Head, reader: boolean, grant: Grant | undefined, invited: boolean) {
+    if (body.op === 'keep') {
+      if (reader || grant?.access !== 'edit') return denied()
+      return this.store.keepAssets(body.files as { hash: string; bytes: number }[], assetLimits) ? json({ kept: true })
+        : json({ error: 'limit_exceeded', message: '每件作品最多 300 个文件，合计 100 MiB。' }, 413)
+    }
+    const names = body.names as string[]
+    let visible: Set<string> | undefined
+    if (reader) {
+      if (!head.publishedRevision) return missing()
+      visible = this.publicFiles(head.publishedRevision)
+    } else if (!grant && !(body.op === 'find' && typeof body.ticket === 'string' && names.length === 1 &&
+      this.store.ticketed(body.ticket, names[0].slice(0, 64)))) return denied()
+    const files = names.flatMap(name => {
+      const bytes = !visible || visible.has(name) ? this.store.assetBytes(name.slice(0, 64)) : undefined
+      return bytes === undefined ? [] : [{ name, bytes }]
+    })
+    if (body.op === 'find') return json({ files })
+    if (reader || !files.length) return missing()
+    return json({ ticket: invited ? this.store.ticket(names[0].slice(0, 64), grant!.inviteId, newKey()) : '' })
+  }
+
+  /** Every picture a reader loads asks this. The list is kept until the public version changes, not read from the whole document again. */
+  private publicFiles(revision: number) {
+    if (this.shown?.revision !== revision) this.shown = { revision, names: nativeAssets(this.store.project(revision)!) }
+    return this.shown.names
   }
 
   private update(head: Head, route: string | undefined, body: Body, actor: string, agent?: string) {

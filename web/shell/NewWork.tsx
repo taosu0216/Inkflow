@@ -137,6 +137,8 @@ export function CopyPublished({ project, close }: { project: Project; close: () 
       const collections = Object.fromEntries(Object.entries(manifest(project).collections).filter(([, scope]) => scope !== 'server'))
       if (Object.keys(collections).length) files['inkflow.json'] = JSON.stringify({ collections })
       const room = await createRoom(client, { title, kind: project.kind, files }, '', projectId)
+      // The copy is made on the public page, so its address names the source of the files.
+      if (project.kind === 'document') await client.copyAssets(room, location.pathname.split('/')[2])
       location.assign(client.inviteUrl(room))
     } catch (error) {
       setError(messageFor(error))

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { members, side } from './side'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
@@ -8,11 +9,9 @@ async function account(page: Page, name: string) {
   return response.json()
 }
 
-async function members(page: Page) {
+async function openMembers(page: Page) {
   await page.goto('/new')
-  await button(page, '展开 inkFlow 菜单').click()
-  await button(page, '空间与项目').click()
-  await button(page, '成员').click()
+  await side(page, members)
 }
 
 async function retry(page: Page) {
@@ -24,7 +23,7 @@ async function retry(page: Page) {
 
 test('团队邀请遇到断网或服务中断时可以重试，加入团队保留原账户和个人空间', async ({ page, browser }) => {
   const owner = await account(page, '邀请者')
-  await members(page)
+  await openMembers(page)
   await page.getByLabel('邀请权限').selectOption('read')
   await button(page, '生成团队邀请').click()
   const invite = await page.getByLabel(/团队邀请链接/).inputValue()
@@ -51,7 +50,7 @@ test('团队邀请遇到断网或服务中断时可以重试，加入团队保�
 
 test('个人登录链接遇到断网时不切换账户，用户重试后切换，已用链接失效', async ({ page, browser }) => {
   const owner = await account(page, '原设备')
-  await members(page)
+  await openMembers(page)
   await page.getByText('在另一台设备登录').click()
   await button(page, '生成登录链接').click()
   const link = await page.getByLabel(/个人登录链接/).inputValue()

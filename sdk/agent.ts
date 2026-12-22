@@ -216,8 +216,8 @@ function readLocal(composition: any, root: string, tables?: Tables) {
   }
   const picture = (value: unknown) => {
     if (typeof value !== 'string' || /^(?:asset|data):/.test(value)) return value
-    const data = localFile(value, root, 4 * 1024 * 1024), type = pictureType(data)
-    if (!type) stop('图片 ' + value + ' 需要是 PNG、JPEG、WebP 或 GIF，最大 4 MiB。')
+    const data = localFile(value, root, 25 * 1024 * 1024), type = pictureType(data)
+    if (!type) stop('图片 ' + value + ' 需要是 PNG、JPEG、WebP 或 GIF，最大 25 MiB。其他文件请用 file 块。')
     return address(data, type, true)
   }
   const shown = (item: any) => item?.image === undefined ? item : { ...item, image: picture(item.image) }
@@ -574,7 +574,7 @@ async function preview(address?: string) {
   const name = 'preview:' + upstream.host, api = await client()
   let id = flag('work') ? target(flag('work')) : works()[name]?.origin === origin() ? works()[name].id : undefined
   if (!id) {
-    const made = await api.create({ title: '本机页面的评论 · ' + upstream.host, kind: 'markdown', files: { 'index.md': '# 本机页面的评论\n\n这里保存对 ' + upstream.host + ' 的评论。打开右下角菜单里的「评论」查看。\n' } }, undefined, flag('project') || process.env.INKFLOW_PROJECT)
+    const made = await api.create({ title: '本机页面的评论 · ' + upstream.host, kind: 'markdown', files: { 'index.md': '# 本机页面的评论\n\n这里保存对 ' + upstream.host + ' 的评论。点右上角的评论按钮查看。\n' } }, undefined, flag('project') || process.env.INKFLOW_PROJECT)
     id = made.id
     store(ledger, { ...works(), [name]: { origin: origin(), id, revision: made.revision } })
   }

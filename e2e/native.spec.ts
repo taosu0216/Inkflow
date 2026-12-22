@@ -1,4 +1,5 @@
 import { test as base, expect, type Page } from '@playwright/test'
+import { side } from './side'
 
 const test = base.extend<{ peer: Page }>({
   peer: async ({ browser }, use) => {
@@ -14,8 +15,8 @@ const reader = (page: Page) => page.getByRole('document', { name: '文档正文'
 const block = (page: Page) => page.frameLocator('iframe[title="作品预览"]')
 
 async function create(page: Page, kind: '文档' | '白板') {
-  await page.goto('/')
-  await button(page, '新建作品').click()
+  await page.goto('/new')
+  await side(page, '新建作品')
   await button(page, kind).click()
   await page.getByLabel('作品名称').fill('周末计划')
   await button(page, '创建并打开').click()
@@ -24,13 +25,8 @@ async function create(page: Page, kind: '文档' | '白板') {
   await saved(page)
 }
 
-async function menu(page: Page, item: string) {
-  await button(page, '展开墨流菜单').click()
-  await button(page, item).click()
-}
-
 async function invite(page: Page, peer: Page, role: '可编辑' | '可评论' | '仅查看') {
-  await menu(page, '成员')
+  await button(page, '邀请协作').click()
   await button(page, role).click()
   await button(page, '生成邀请链接').click()
   const link = await page.getByLabel('编辑链接', { exact: true }).inputValue()
@@ -42,7 +38,7 @@ async function invite(page: Page, peer: Page, role: '可编辑' | '可评论' | 
 
 async function publish(page: Page) {
   await saved(page)
-  await menu(page, '发布')
+  await button(page, '发布').click()
   await button(page, '确认发布').click()
   const url = await page.getByLabel('公开链接', { exact: true }).inputValue()
   await button(page, '关闭面板').click()
@@ -95,7 +91,7 @@ test('两人编辑标题和待办，读者可操作交互块，恢复草稿不�
     await page.keyboard.insertText('新草稿')
     await expect(body(peer)).toContainText('新草稿')
     await saved(page)
-    await menu(page, '版本')
+    await side(page, '版本')
     const published = page.locator('.if-version').filter({ hasText: '已发布' })
     await published.getByRole('button', { name: '预览' }).click()
     await expect(reader(page)).not.toContainText('新草稿')
@@ -144,13 +140,14 @@ test('评论权限支持标记、回复和解决，查看权限只读', async ({
   await create(page, '文档')
   await invite(page, peer, '可评论')
   await expect(body(peer)).toHaveCount(0)
-  await menu(peer, '评论')
+  await button(peer, '查看评论').click()
   await button(peer, '标记位置').click()
-  await peer.mouse.click(220, 210)
+  const text = (await peer.locator('main.if-surface').boundingBox())!
+  await peer.mouse.click(text.x + 220, text.y + 210)
   await expect(peer.getByText('已标记画面位置')).toBeVisible()
   await peer.getByLabel('评论内容').fill('@编辑 何时集合？')
   await button(peer, '发送').click()
-  await menu(page, '评论')
+  await button(page, '查看评论').click()
   await expect(page.getByText('@编辑 何时集合？')).toBeVisible()
   await button(page, '查看位置 1').click()
   await button(page, '回复').click()
@@ -161,7 +158,7 @@ test('评论权限支持标记、回复和解决，查看权限只读', async ({
   await expect(page.getByText('还没有留言。')).toBeVisible()
   await button(page, '关闭面板').click()
   await invite(page, peer, '仅查看')
-  await menu(peer, '评论')
+  await button(peer, '查看评论').click()
   await button(peer, '已解决').click()
   await expect(peer.getByText('八点')).toBeVisible()
   await expect(peer.getByLabel('评论内容')).toHaveCount(0)
@@ -270,8 +267,10 @@ test.describe('手机触屏', () => {
     for (const width of [375, 320]) {
       await page.setViewportSize({ width, height: 700 })
       const controls = await page.getByRole('toolbar', { name: '画布视图' }).boundingBox()
-      const dock = await button(page, '展开墨流菜单').boundingBox()
-      expect(controls!.x + controls!.width).toBeLessThan(dock!.x)
+      // The menu button sits in the top bar now, clear of the controls at the bottom.
+      const entry = await button(page, '展开 inkFlow 菜单').boundingBox()
+      expect(controls!.y).toBeGreaterThan(entry!.y + entry!.height)
+      expect(controls!.x + controls!.width).toBeLessThanOrEqual(width)
       await button(page, '查看全部').tap()
       await expect(button(page, '实际大小')).toHaveText('100%')
     }
@@ -374,7 +373,7 @@ test('同伴离线写作期间恢复历史版本，未同步文字可下载为�
   await body(peer).click()
   await peer.keyboard.press('End')
   await peer.keyboard.insertText('离线补充')
-  await menu(page, '版本')
+  await side(page, '版本')
   const original = page.locator('.if-version').filter({ has: page.getByText('版本 1', { exact: true }) })
   await original.getByRole('button', { name: '恢复此版本' }).click()
   await button(page, '确认恢复').click()
@@ -391,7 +390,7 @@ test('同伴离线写作期间恢复历史版本，未同步文字可下载为�
   const parts = []
   for await (const chunk of await copy.createReadStream()) parts.push(chunk)
   await button(peer, '新建作品').click()
-  await peer.getByLabel('导入墨流草稿').setInputFiles({
+  await peer.getByLabel('导入 inkFlow 草稿').setInputFiles({
     name: copy.suggestedFilename(), mimeType: 'application/json', buffer: Buffer.concat(parts),
   })
   await button(peer, '创建并打开').click()

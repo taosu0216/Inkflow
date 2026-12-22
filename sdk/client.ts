@@ -1,4 +1,6 @@
 import { RequestError } from '../src/errors.ts'
+import { pictureType } from '../src/picture.ts'
+import { filePattern } from '../src/review.ts'
 export { RequestError }
 import type { Project, Snapshot, Room } from '../src/domain.ts'
 import type { NativeEdit } from '../src/native.ts'
@@ -34,6 +36,12 @@ function apiError(status:number,creating:boolean) {
     : status===400 || status===413 ? '请检查入口、权限声明和文件大小。作品最多 32 个文件，合计 96 KiB。'
     : '请求失败，请稍后重试。'
   return new RequestError(status,message)
+}
+
+function assetPath(src:string) {
+  const [,hash,type]=filePattern.exec(src)??[]
+  if(!hash) throw new RequestError(400,'文件地址无效。')
+  return hash+'-'+type
 }
 
 function validId(id:string) {
@@ -195,18 +203,29 @@ export class InkflowClient {
   receiveFeedback(room:Room,round:number){
     return this.request<FeedbackRound>('/api/rooms/'+validId(room.id)+'/feedback/'+Number(round),room.key,'PATCH',{received:true})
   }
-  /** PNG, JPEG, WebP or GIF up to 4 MiB. Put the returned src in an image block or an option. */
-  async uploadImage(room:Room,data:Uint8Array){
+  /** Any file up to 25 MiB. The server names it by its contents, so `src` also says what kind of file it is. */
+  async uploadAsset(room:Room,bytes:Uint8Array):Promise<{src:string;bytes:number}>{
     const headers=new Headers({'Content-Type':'application/octet-stream'}), token=room.key||this.#workspace
     if(token) headers.set('Authorization','Bearer '+token)
-    const response=await fetch(this.origin+'/api/rooms/'+validId(room.id)+'/assets',{method:'POST',headers,body:data as Uint8Array<ArrayBuffer>,
-      cache:'no-store',credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(45000)})
+    const response=await fetch(this.origin+'/api/rooms/'+validId(room.id)+'/assets',{method:'POST',headers,body:bytes as Uint8Array<ArrayBuffer>,
+      cache:'no-store',credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(300000)})
     const result=await response.json().catch(()=>({})) as {src?:string;bytes?:number;message?:string}
     if(!response.ok||!result.src) throw result.message?new RequestError(response.status,result.message):apiError(response.status,false)
     return {src:result.src,bytes:Number(result.bytes)}
   }
-  /** Temporary until the files branch: the server decides the type from the bytes. */
-  uploadAsset(room:Room,bytes:Uint8Array):Promise<{src:string;bytes:number}>{return this.uploadImage(room,bytes)}
+  /** PNG, JPEG, WebP or GIF. Put the returned src in an image block or an option. */
+  async uploadImage(room:Room,data:Uint8Array){
+    if(!pictureType(data)) throw new RequestError(400,'请上传 PNG、JPEG、WebP 或 GIF 图片。')
+    return this.uploadAsset(room,data)
+  }
+  /** An address a player or a download link can use without headers. With an invitation it works for one file, for an hour. */
+  assetLink(room:Room,src:string){
+    return this.request<{url:string}>('/api/rooms/'+validId(room.id)+'/assets/'+assetPath(src),room.key,'POST')
+  }
+  /** A copy made from a public work brings its files with this. Nothing private comes along. */
+  copyAssets(room:Room,from:string){
+    return this.request<{adopted:true}>('/api/rooms/'+validId(room.id)+'/assets/adopt',room.key,'POST',{from:validId(from)})
+  }
   /** The picture behind an asset address. Published pictures are fetched without credentials. */
   async image(room:Room,src:string,published=false){
     const [,hash,type]=/^asset:([a-f0-9]{64})\.(png|jpg|webp|gif)$/.exec(src)??[]

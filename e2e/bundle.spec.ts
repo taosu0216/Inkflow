@@ -7,15 +7,12 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { strToU8, unzipSync, zipSync } from 'fflate'
 import { build } from 'vite'
+import { manageSpaces, side } from './side'
 
 const require = createRequire(import.meta.url)
 const exec = promisify(execFile)
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const frame = (page: Page) => page.frameLocator('iframe[title="作品预览"]')
-const open = async (page: Page, item: string) => {
-  await button(page, '展开墨流菜单').click()
-  await button(page, item).click()
-}
 
 async function viteApp(root: string) {
   mkdirSync(join(root, 'src'))
@@ -55,8 +52,10 @@ test('上传多页 React 作品，运行分包，发布后只公开前端，更�
   const viewer = await browser.newPage()
   try {
     const file = await viteApp(dir)
-    await page.goto('/')
-    await open(page, '空间与项目')
+    // Only someone with an account has a space to upload into.
+    await page.request.post('/api/session', { data: {} })
+    await page.goto('/new')
+    await manageSpaces(page)
     await page.getByLabel('上传 ZIP 作品包').setInputFiles(file)
     await page.getByLabel('作品包名称').fill('旅行清单')
     await button(page, '创建并打开').click()
@@ -72,17 +71,17 @@ test('上传多页 React 作品，运行分包，发布后只公开前端，更�
     await app.getByRole('link', { name: '回到首页' }).click()
     await expect(app.getByText('海上旅行')).toBeVisible()
 
-    await open(page, '空间与项目')
+    await manageSpaces(page)
     const download = page.waitForEvent('download')
     await button(page, '下载当前作品包和源码').click()
     expect(readFileSync(await (await download).path()).equals(readFileSync(file))).toBe(true)
     await button(page, '关闭面板').click()
-    await open(page, '发布')
+    await button(page, '发布').click()
     await button(page, '确认发布').click()
     const publicUrl = await page.getByLabel('公开链接').inputValue()
     await viewer.goto(publicUrl)
     await expect(frame(viewer).getByText('海上旅行')).toBeVisible()
-    await expect(button(viewer, '展开墨流菜单')).toHaveCount(0)
+    await expect(viewer.getByRole('complementary', { name: 'inkFlow' })).toHaveCount(0)
     const publicZip = publicUrl.replace('/p/', '/api/p/') + '/bundle'
     const response = await viewer.request.get(publicZip)
     expect(response.ok()).toBeTruthy()
@@ -92,7 +91,7 @@ test('上传多页 React 作品，运行分包，发布后只公开前端，更�
     expect((await viewer.request.get(publicZip + '?source=1')).status()).toBe(403)
 
     await button(page, '关闭面板').click()
-    await open(page, '空间与项目')
+    await manageSpaces(page)
     await page.getByLabel('上传 ZIP 作品包').setInputFiles({
       name: 'update.zip', mimeType: 'application/zip',
       buffer: Buffer.from(zipSync({ 'dist/index.html': strToU8('<h1>新的草稿</h1>') })),
@@ -102,7 +101,7 @@ test('上传多页 React 作品，运行分包，发布后只公开前端，更�
     await expect(frame(page).getByText('新的草稿')).toBeVisible()
     await viewer.reload()
     await expect(frame(viewer).getByText('海上旅行')).toBeVisible()
-    await open(page, '版本')
+    await side(page, '版本')
     await page.locator('.if-version').filter({ hasText: '已发布' }).getByRole('button', { name: '预览' }).click()
     await expect(page.frameLocator('.if-history iframe').getByText('海上旅行')).toBeVisible()
   } finally {

@@ -40,7 +40,7 @@ inkflow push plan.md
 
 `preview` 只能在运行它的那台电脑上用，源码行号只支持 React 开发模式。
 
-用 Claude Code 时，可以执行 `inkflow install --agent claude-code --hooks`，让它下次开始对话就看到你还没被处理的反馈。这条命令会改 `~/.claude/settings.json`，原文件留一份备份。
+用 Claude Code 时，可以执行 `inkflow install --agent claude-code --hooks`，让它下次开始对话就看到你还没被处理的反馈。这条命令会改 `~/.claude/settings.json`（设置了 `CLAUDE_CONFIG_DIR` 时改那个目录里的），原文件留一份备份。
 
 ## 请你评审
 
@@ -50,6 +50,12 @@ inkflow push plan.md
 2. 点「提交给助手」。提交前可以随时改，助手读取前可以撤回。
 
 能评论的人就能选和提交。公开页的读者不能选。
+
+想让助手处理文档里的某一段，在那一行输入 `@`，选「AI 助手」。它下次读取这件作品时会看到。
+
+## 让文档显示外部数据
+
+文档里的「连接器数据」块每次打开时去取最新结果。连接器由你添加和授权，助手只能选用，不能替你授权。见[连接器说明](https://github.com/taosu0216/Inkflow/blob/main/docs/CONNECTORS.md)。
 
 ## 技能
 

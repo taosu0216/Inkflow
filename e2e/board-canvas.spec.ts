@@ -26,8 +26,7 @@ async function open(page: Page, shapes: object[], prefix = '') {
   await saved(page)
 }
 async function join(page: Page, peer: Page) {
-  await button(page, '展开 inkFlow 菜单').click()
-  await button(page, '成员').click()
+  await button(page, '邀请协作').click()
   await button(page, '可编辑').click()
   await button(page, '生成邀请链接').click()
   await peer.goto(await page.getByLabel('编辑链接', { exact: true }).inputValue())

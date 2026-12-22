@@ -27,9 +27,9 @@ inkflow review plan.json --wait 3600
 | `changes 作品 --since 版本` | 列出文档或白板从那个版本以来的变化 |
 | `refresh 文档.json` | 运行旁边 `sources` 目录里的脚本，更新图表和数据表。脚本只在本机运行 |
 | `preview http://localhost:端口` | 给本机正在运行的网页加评论按钮。只能在本机用，源码行号只支持 React 开发模式 |
-| `install --hooks` | 改 `~/.claude/settings.json`，让 Claude Code 开始对话时看到没处理的反馈。原文件留备份 |
+| `install --hooks` | 改 `~/.claude/settings.json`（设置了 `CLAUDE_CONFIG_DIR` 时改那个目录里的），让 Claude Code 开始对话时看到没处理的反馈。原文件留备份 |
 
-`push` 文档时，图片字段可以写本地路径，`records` 可以用 `csv` 字段指向 CSV 文件。完整步骤见[处理评审和评论](../public/guide/comments.md)。
+`push` 文档时，图片字段和附件块的 `src` 可以写本地路径，`records` 可以用 `csv` 字段指向 CSV 文件。这些文件要在 JSON 所在目录里，目录外的要加 `--allow-outside`，只在用户同意后用。随作品下载来的取数脚本，`refresh` 要加 `--trust` 才运行。完整步骤见[处理评审和评论](../public/guide/comments.md)。
 
 技能是助手在合适时自动读取的说明文件。用 `npx skills add taosu0216/Inkflow --skill inkflow` 安装后，直接说「用 inkFlow 做一份方案」就可以。`inkflow help` 列出全部命令。
 
@@ -81,14 +81,14 @@ MCP 是助手调用工具、读取文件和接收变化通知的协议。客户�
 | 删除草稿文件 | `remove_file` 接收 `path` 和 `revision` |
 | 查询或恢复版本 | `list_history` 列出版本，`read_version` 接收旧版号 `revision`。`restore_version` 接收旧版号 `from` 和当前版号 `revision`，生成新草稿，保留发布内容和数据 |
 | 撤下公开页面 | `unpublish` 接收当前版号 `revision` |
-| 读评审 | `read_feedback` 返回还没处理的几轮，并标记收到。`peek` 为 `true` 时只看 |
+| 读评审 | `read_feedback` 返回还没处理的几轮，并标记收到。`peek` 为 `true` 时只看。`asked` 是正文里 @AI 助手 的几行 |
 | 等评审 | `wait_feedback` 最长等 50 秒，用户提交后返回。`submitted` 为 `false` 时再调一次 |
 | 看用户改了什么 | `list_changes` 接收你上次保存后的版本号 `since`，只支持文档和白板 |
 | 上传图片 | `upload_image` 接收 `data`（图片的 base64，最大约 700 KiB），返回 `src` |
 | 查可用的连接器 | `list_connections` 返回每个操作的 `id`、`inputs`、能否做成实时数据（`live`）和已授权的范围（`linked`）。助手不能代为授权 |
 | 读实时数据 | `read_live` 返回文档里 `live` 内容块现在取到的数据，可用 `id` 只读一块。取不到时返回原因。空间凭证读不到个人连接器 |
 | 等新评论 | `wait_comments` 最长等 50 秒，有新评论就返回 |
-| 读评论和提及 | 返回值里的 `place` 说明评论指向哪个段落、图形或屏幕位置。`list_comments` 可填 `open` 只看未解决的讨论。`list_comments`、`list_mentions` 可填 `after`，取上次读到的评论编号之后的新消息。`list_mentions` 可填 `name` 按提及对象筛选 |
+| 读评论和提及 | `list_mentions` 只读评论里的提及。正文里的 @AI 助手 用 `read_feedback` 读。返回值里的 `place` 说明评论指向哪个段落、图形或屏幕位置。`list_comments` 可填 `open` 只看未解决的讨论。`list_comments`、`list_mentions` 可填 `after`，取上次读到的评论编号之后的新消息。`list_mentions` 可填 `name` 按提及对象筛选 |
 | 给版本命名 | `label_version` 传入 `revision`、`label` 和 `expected`。先读版本列表，把原名填到 `expected`，无名称时用空字符串。`label` 为空会移除名称，其他人的修改会触发冲突。 |
 | 评论和回复 | `add_comment` 接收 `text`，可用 `@名字` 提及成员。`anchor` 表示讨论位置，`parentId` 表示要回复的首条评论 |
 | 处理讨论 | `resolve_comment` 接收首条评论的 `id`。`resolved` 取 `true` 表示解决，取 `false` 表示重新打开 |

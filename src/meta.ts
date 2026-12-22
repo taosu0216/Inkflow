@@ -1,4 +1,5 @@
 import { indexRoom } from './account'
+import { adoptOwn, filesOf } from './assets'
 import { forbidden, json, label, missing } from './http'
 import { accessFor, authorization, bearer, currentProject, editable, type Identity } from './identity'
 import type { Metadata } from './platform'
@@ -83,6 +84,8 @@ export async function makeRoom(req:Request,services:Services,permit:NonNullable<
   if(!response.ok||!permit.projectId||!services.db) return response
   const {title,kind}=project as Project
   await indexRoom(services.db,{id,title,kind,projectId:permit.projectId,updatedAt:new Date().toISOString(),revision:1,publishedRevision:null})
+  // An imported draft names files by address. The ones its creator can already read come with it.
+  if(permit.user) await adoptOwn(services,req,permit.user,id,filesOf(project as Project))
   // Members authenticate with their own session. An editor cannot keep a permanent room key after removal.
   return json({id,key:'',revision:1},201)
 }
@@ -108,5 +111,6 @@ export async function clone(scope:RequestScope,copyBundle:(scope:RequestScope,dr
   if(!data.ok) return missing()
   const {draft}=await data.json() as {draft:Project}
   if(draft.kind==='bundle') return copyBundle(scope,draft)
+  // Creating the copy lists its files too: whoever may clone is a member of the source's space.
   return makeRoom(req,services,destination,crypto.randomUUID(),{...draft,title:draft.title.slice(0,114)+' · 副本'})
 }

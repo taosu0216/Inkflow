@@ -49,7 +49,9 @@ describe.skipIf(!origin)('decisions on a running Worker', () => {
   it('shows a picture to readers only while the published version uses it', async () => {
     const { room, id, key, comment } = await setup()
     expect((await call(room + '/assets', 'POST', comment, png)).status).toBe(403)
-    expect((await call(room + '/assets', 'POST', key, new TextEncoder().encode('<svg/>'))).status).toBe(400)
+    // An SVG can run scripts, so it is stored as text and is never a picture.
+    const svg = await (await call(room + '/assets', 'POST', key, new TextEncoder().encode('<svg/>'))).json() as { src: string }
+    expect(svg.src).toMatch(/\.txt$/)
     const { src } = await (await call(room + '/assets', 'POST', key, png)).json() as { src: string }
     const address = '/assets/' + src.slice(6).replace('.', '-')
     const seen = await call(room + address, 'GET', comment)

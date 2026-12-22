@@ -1,0 +1,30 @@
+import { useRef, useState } from 'react'
+import { useUrl, type Address } from './address'
+
+export const Missing = ({ children }: { children: string }) => <p role="status" className="ink-attach-note">{children}</p>
+
+export function Media({ kind, name, address }: { kind: 'image' | 'video' | 'audio'; name: string; address: Address }) {
+  const { url, failed, reload, fail } = useUrl(address)
+  const [sound, soundOnly] = useState(false)
+  const resume = useRef({ tried: '', at: 0 })
+  if (failed) return <Missing>{kind === 'image' ? '图片读取失败。' : '这个浏览器放不了这个文件，请下载后打开。'}</Missing>
+  if (!url) return <Missing>正在读取…</Missing>
+  if (kind === 'image') return <img className="ink-attach-picture" src={url} alt={name} draggable={false} onError={fail} />
+  /* An address lasts an hour. A long pause gets one more, and carries on from the same place. */
+  const retry = (player: HTMLMediaElement) => {
+    if (resume.current.tried === url) return fail()
+    resume.current = { tried: url, at: player.currentTime }
+    // A new address loads by itself. The same one has to be asked for again.
+    void reload().then(next => { if (next === url) player.load() })
+  }
+  const common = {
+    controls: true, preload: 'metadata', 'aria-label': name,
+    onError: (event: React.SyntheticEvent<HTMLMediaElement>) => retry(event.currentTarget),
+  }
+  // A time in the address makes iOS show the first frame instead of an empty box.
+  return kind === 'video' && !sound ? <video {...common} playsInline src={url + '#t=0.001'} onLoadedMetadata={event => {
+    const player = event.currentTarget
+    if (!player.videoWidth) soundOnly(true)
+    else if (resume.current.at) player.currentTime = resume.current.at
+  }} /> : <audio {...common} src={url} onLoadedMetadata={event => { if (resume.current.at) event.currentTarget.currentTime = resume.current.at }} />
+}

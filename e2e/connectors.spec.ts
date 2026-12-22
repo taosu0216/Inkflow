@@ -1,11 +1,10 @@
 import {expect,test,type Page} from '@playwright/test'
+import { side } from './side'
 
 const btn=(page:Page,name:string)=>page.getByRole('button',{name,exact:true})
 const preview=(page:Page)=>page.frameLocator('iframe[title="作品预览"]')
 async function openConnections(page:Page) {
-  await btn(page,'展开 inkFlow 菜单').click()
-  await btn(page,'空间与项目').click()
-  await btn(page,'连接器').click()
+  await side(page,'连接器')
   await expect(btn(page,'添加操作')).toBeVisible()
 }
 const html='<button id="send">核对数量</button><p role="status"></p><script>document.querySelector("button").onclick=async()=>{const status=document.querySelector("p");status.textContent="处理中";try{const data=await inkflow.call("shipment.echo",{qty:17});status.textContent="数量 "+data.json.qty}catch(e){status.textContent=e.code}}</script>'
@@ -60,15 +59,13 @@ test.describe('真实外部服务',()=>{
     await btn(page,'保存操作').click()
     await btn(page,'供团队使用').click()
     await expect(page.getByText(/已关联 · 空间成员/)).toBeVisible()
-    await btn(page,'返回菜单').click()
-    await expect(page.getByText('已保存',{exact:true})).toBeVisible()
+    await btn(page,'关闭面板').click()
+    await expect(page.locator('.if-top [role=status]')).toHaveText('已保存')
     await expect.poll(async()=>{
       const {draft}=await (await page.request.get('/api/rooms/'+id)).json()
       return JSON.parse(draft.files['inkflow.json']||'{}').connections
     }).toContain('shipment.echo')
-    await btn(page,'关闭面板').click()
     await call(page,'数量 17')
-    await btn(page,'展开 inkFlow 菜单').click()
     await btn(page,'发布').click()
     await btn(page,'确认发布').click()
     await expect(page.getByLabel('公开链接')).toBeVisible()
@@ -98,6 +95,7 @@ test.describe('真实外部服务',()=>{
     }
   })
   test('从云端查找 MCP 工具，读取输入格式并试用',async({page})=>{
+    await page.request.post('/api/session',{data:{}})
     await page.goto('/new')
     await openConnections(page)
     await btn(page,'添加操作').click()

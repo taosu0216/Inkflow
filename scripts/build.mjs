@@ -19,6 +19,12 @@ async function bundle(entry,outputs,format,platform='browser') {
   for(const output of outputs) put(output,result.outputFiles[0].contents)
 }
 put('src/engine.generated.wasm',readFileSync(require.resolve('@jitl/quickjs-wasmfile-release-sync/wasm')))
+// The PDF reader asks for these by name, so they keep their names and are served from this site.
+const pdf=dirname(require.resolve('pdfjs-dist/package.json'))
+for(const [from,to] of [['cmaps','cmaps'],['standard_fonts','fonts'],['wasm','wasm'],['iccs','iccs']]) {
+  // quickjs runs scripts inside a PDF, which the viewer never does.
+  for(const file of readdirSync(pdf+'/'+from)) if(!/quickjs/i.test(file)) put('public/pdfjs/'+to+'/'+file,readFileSync(pdf+'/'+from+'/'+file))
+}
 await Promise.all([
   bundle('web/preview/runtime.ts',['web/preview/runtime.generated.js'],'iife'),
   bundle('sdk/public.ts',['public/sdk.js','packages/cli/sdk.js'],'esm'),

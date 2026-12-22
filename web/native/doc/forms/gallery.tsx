@@ -47,12 +47,12 @@ export function GalleryForm({ draft, update }: { draft: GalleryDraft; update: Up
           </header>
           <div className="ink-card-body">
             <div>
-              <Field label="名称" at={'options.' + index + '.label'}>{control => <input {...control} value={option.label}
+              <Field label="名称" at={'options.' + index + '.label'}>{control => <input {...control} value={option.label} placeholder={['例如：左侧导航', '例如：顶部标签'][index] ?? '方案名称'}
                 onChange={event => { const label = event.target.value; change(option.key, old => ({ ...old, label })) }} />}</Field>
               <Field label="说明（可不填）" at={'options.' + index + '.note'}>{control => <textarea {...control} rows={2} value={option.note}
                 placeholder="好处和代价" onChange={event => { const note = event.target.value; change(option.key, old => ({ ...old, note })) }} />}</Field>
             </div>
-            <PictureField name="内容" at={'options.' + index + '.content'} draft={option.picture}
+            <PictureField name="内容" hint="写下这个方案的做法" at={'options.' + index + '.content'} draft={option.picture}
               set={edit => change(option.key, old => ({ ...old, picture: edit(old.picture) }))} />
           </div>
         </li>
@@ -62,6 +62,6 @@ export function GalleryForm({ draft, update }: { draft: GalleryDraft; update: Up
     {errors.options === undefined && draft.recommend && !draft.options.some(option => option.id === draft.recommend) &&
       <p className="ink-form-error">推荐的方案已经不在了。<button type="button" onClick={() => update(old => ({ ...old, recommend: '' }))}>取消推荐</button></p>}
     <button type="button" className="ink-add" disabled={draft.options.length >= limits.options}
-      onClick={() => update(old => ({ ...old, options: [...old.options, newOption('方案' + (old.options.length + 1))] }))}><Plus size={15} />添加方案</button>
+      onClick={() => update(old => ({ ...old, options: [...old.options, newOption()] }))}><Plus size={15} />添加方案</button>
   </>
 }

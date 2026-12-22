@@ -6,6 +6,7 @@ import { randomCode } from '../src/http'
 import { identify } from '../src/identity'
 import type { Services } from '../src/services'
 import { memoryDatabase } from '../tests/memory-db'
+import { side, sidebar } from './side'
 
 // Only the frontend is loaded from the selected deployment. No account or provider call leaves this test.
 test('外部账户授权、团队写入、撤销和取消授权',async({page,context,baseURL})=>{
@@ -52,9 +53,7 @@ test('外部账户授权、团队写入、撤销和取消授权',async({page,con
   })
   const button=(name:string)=>page.getByRole('button',{name,exact:true})
   await page.goto('/new')
-  await button('展开 inkFlow 菜单').click()
-  await button('空间与项目').click()
-  await button('连接器').click()
+  await side(page,'连接器')
   async function consent(allow:boolean) {
     const launched=context.waitForEvent('page')
     await button('授权测试库存').click()
@@ -104,7 +103,12 @@ test('窄屏的作品菜单避开底栏，读者可移动入口、关联个人�
   await page.goto('/room/'+id)
   const menu=page.getByRole('button',{name:'展开 inkFlow 菜单'})
   await expect(menu).toBeVisible()
-  await expect(page.getByRole('button',{name:'新建作品',exact:true})).toBeVisible()
+  // The list stays closed until asked for, so it covers none of the work.
+  await expect(sidebar(page)).toHaveCount(0)
+  await menu.click()
+  await expect(sidebar(page).getByRole('button',{name:'新建作品',exact:true})).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sidebar(page)).toHaveCount(0)
   const box=await menu.boundingBox()
   expect(box!.y+box!.height).toBeLessThan(size.height-72)
   const bottom=page.frameLocator('iframe[title="作品预览"]').getByRole('button')
@@ -166,10 +170,9 @@ test('服务暂时不可用时保留输入，读取工具和调用均由用户�
     await route.fulfill({json:{done:true}})
   })
   const button=(name:string)=>page.getByRole('button',{name,exact:true})
+  await page.request.post('/api/session',{data:{}})
   await page.goto('/new')
-  await button('展开 inkFlow 菜单').click()
-  await button('空间与项目').click()
-  await button('连接器').click()
+  await side(page,'连接器')
   await button('添加操作').click()
   await page.getByLabel('操作方式').selectOption('MCP')
   await page.getByLabel('服务地址').fill('https://api.example.org/mcp')

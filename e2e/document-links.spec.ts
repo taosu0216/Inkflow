@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { side } from './side'
 
 test('文档链接区分网址和邮箱，下载草稿再导入后读者仍能看到邮件链接', async ({ page }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
@@ -45,21 +46,18 @@ test('文档链接区分网址和邮箱，下载草稿再导入后读者仍能�
   await expect(saved).toBeVisible()
   await page.reload()
   await expect(link).toHaveAttribute('href', mailto)
-  await button('展开 inkFlow 菜单').click()
-  await button('设置').click()
+  await side(page, '设置')
   const download = page.waitForEvent('download')
   await button('下载草稿').click()
   const file = await (await download).path()
   await button('关闭面板').click()
-  await button('展开 inkFlow 菜单').click()
-  await button('新建作品').click()
+  await side(page, '新建作品')
   await page.getByLabel('导入 inkFlow 草稿').setInputFiles(file)
   await expect(page.getByLabel('作品名称')).toHaveValue('联系卡片')
   await button('创建并打开').click()
   await page.waitForURL(url => url.href !== source && url.pathname.startsWith('/room/'))
   await expect(link).toHaveAttribute('href', mailto)
-  await button('展开 inkFlow 菜单').click()
-  await button('演示').click()
+  await side(page, '演示')
   const reader = page.getByRole('document', { name: '文档正文' })
   await expect(reader.getByRole('link', { name: '联系我们' })).toHaveAttribute('href', mailto)
 })
