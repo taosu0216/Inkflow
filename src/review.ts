@@ -95,7 +95,8 @@ function picture(value: unknown, field: string, required: boolean): Picture {
   if (required) check(['image', 'html', 'text'].filter(filled).length === 1, field + ' 请在 image、html、text 里选填一种。')
   else check(['image', 'html', 'text'].some(filled) && !(filled('image') && filled('html')), field + ' 请填写 image、html 或 text。image 和 html 只能选一种，text 可以和它们一起写。')
   return {
-    ...optional(item, 'label', 200), ...started(item, 'text', 2000), ...optional(item, 'html', 60_000),
+    // An option of a comparison reads its own label, which may still be empty.
+    ...!required && optional(item, 'label', 200), ...started(item, 'text', 2000), ...optional(item, 'html', 60_000),
     ...item.image === undefined ? {} : { image: source(item.image, field + '.image') },
   }
 }
