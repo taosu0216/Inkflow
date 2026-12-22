@@ -138,6 +138,11 @@ async function handle(input:Request,services:Services):Promise<Response> {
   }
   // A client opens the consent address from another site. Its other two calls come from outside a browser page.
   const consent=path==='/oauth/authorize'
+  // An approval page of the connector gateway comes back here from the other service's site.
+  if(path==='/oauth/callback'&&services.gateway) {
+    const {user,cookies}=await identify(services,input)
+    return carry(await services.gateway.returned(input,user),cookies)
+  }
   if(!path.startsWith('/api/')&&path!=='/mcp'&&!/^\/oauth\/(?:authorize|token|register)$/.test(path)) return serve(input,services,r=>handle(r,services))
   const origin=input.headers.get('Origin')
   if(origin&&origin!==url.origin) return forbidden()

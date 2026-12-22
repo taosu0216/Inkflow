@@ -29,6 +29,7 @@ impl.Bind(ref.component("cloudflare")) {
         impl.glob("src/cloudflare.ts"), impl.glob("src/env.ts"), impl.glob("src/d1.ts"),
         impl.glob("src/functions.ts"), impl.glob("cloudflare.config.ts"), impl.glob("wrangler.config.ts"),
         impl.glob("scripts/local.mjs"), impl.glob("scripts/account.mjs"), impl.glob("scripts/deploy.mjs"),
+        impl.glob("scripts/connectors.mjs"), impl.glob("connectors/**"),
     ]
 }
 impl.Bind(ref.component("studio")) {
