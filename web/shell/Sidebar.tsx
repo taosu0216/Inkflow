@@ -8,6 +8,7 @@ import FolderOpen from 'kubai-icons-react/icons/folder-open'
 import type { RoomSummary } from '../../src/platform'
 import { workspaceApi as api, type Space, type WorkspaceInfo } from '../workspace-api'
 import { readPreference, writePreference } from './api'
+import { commands } from './commands'
 import { create, type Kind } from './create'
 import { when } from './discussion'
 import { useDrag } from './drag'
@@ -18,6 +19,7 @@ import { latestFace, useFace, type Face } from './face'
 import { kindIcons } from './kinds'
 import { tint } from '../native/mark'
 import { useWays } from '../login/open'
+import { openPalette, shortcut, usePalette, visited } from './summon'
 import { Popover } from './Popover'
 import { useDirectory, type Directory, type Notice } from './space'
 import './sidebar.css'
@@ -25,7 +27,6 @@ import './sidebar.css'
 export type Row = { id: string; label: string; icon: LucideIcon; note?: string; alert?: boolean; disabled?: boolean; run: () => void }
 /** With `done`, the list stays for a moment to say it worked, unless `run` fails. */
 export type Action = { label: string; icon: LucideIcon; done?: string; run: () => unknown }
-type Found = RoomSummary & { excerpt?: string }
 export type { Notice }
 /** What the list opens that is about the space rather than one work. */
 export type Aside = 'mentions' | 'connections' | 'agents'
@@ -277,8 +278,7 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
   const { info, space, list, here, project, notices, fold, change, move } = tree
   const ways = useWays()
   const unbound = !!info?.user.temporary && !!ways?.any
-  const [query, search] = useState('')
-  const [found, show] = useState<Found[]>()
+  const [Palette, closePalette] = usePalette()
   const [adding, add] = useState(false)
   const [making, tell] = useState<{ text: string; failed?: boolean }>()
   const [said, announce] = useState('')
@@ -293,13 +293,7 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
   // One person keeps one name, in the member list and on the page.
   useEffect(() => { if (info) latestFace()?.known(info.user.name) }, [info?.user.name, !!face])
   useEffect(() => { if (face?.title) change(face.room?.id ?? '', { title: face.title, kind: face.kind }) }, [face?.title, face?.kind])
-  useEffect(() => {
-    show(undefined)
-    if (!query.trim()) return
-    let current = true
-    const timer = setTimeout(() => api<{ rooms: Found[] }>('rooms?q=' + encodeURIComponent(query.trim())).then(result => { if (current) show(result.rooms) }, () => { if (current) show([]) }), 220)
-    return () => { current = false; clearTimeout(timer) }
-  }, [query])
+  useEffect(() => { if (id && face?.title) visited({ id, title: face.title, kind: face.kind }) }, [id, face?.title, face?.kind])
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key === '\\') { event.preventDefault(); toggle() }
@@ -376,10 +370,13 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
     clearTimeout(slow)
     if (!failed) { tell(undefined); leave() }
   }
-  const addProject = () => { if (rail) toggle(true); search(''); add(true) }
+  const addProject = () => { if (rail) toggle(true); add(true) }
   const more = { project: canEdit(space) ? addProject : undefined, templates: face?.create ? () => { leave(); latestFace()?.create?.() } : undefined }
 
-  if (narrow && !side.open) return null
+  // Drawn whether or not the list is, so ⌘K works over a closed drawer too.
+  const palette = Palette && <Palette works={list?.rooms} current={id} leave={leave} close={closePalette} commands={commands({ face, make: kind => void make(kind), leave,
+    addProject: more.project, open: info ? name => run(() => openAside(name))() : undefined, settings: info ? run(() => latestFace()?.settings()) : undefined })} />
+  if (narrow && !side.open) return <>{palette}</>
   const panelRow = (name: Aside, label: string, Icon: LucideIcon, note?: string) => <button type="button" className="is-row" data-alert={!!note || undefined} aria-label={label} title={rail ? label : undefined}
     aria-description={note ? note + ' 条未读' : undefined} aria-haspopup="dialog" data-active={name === aside || undefined} onClick={run(() => openAside(name))}>
     <Icon size={17} strokeWidth={1.75} /><span>{label}</span>{note && <small>{note}</small>}{note && <i />}</button>
@@ -414,18 +411,12 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
     <aside ref={panel} tabIndex={-1} className="if-ui if-side" data-rail={rail || undefined} data-drawer={narrow || undefined} aria-label="inkFlow">
       <span className="is-heard" role="status">{said}</span>
       {header}
-      {/* Closed, the plus takes the place of the search field, so nothing below has to move. */}
-      {rail ? <New className="is-row" size={17} beside label="新建" make={kind => void make(kind)} more={more} />
-        : info && <label className="is-find"><Search size={16} strokeWidth={1.75} />
-        <input type="search" aria-label="搜索作品" placeholder="搜索" maxLength={100} value={query} onChange={event => search(event.target.value)}
-          onKeyDown={event => { if (event.key === 'Escape' && query) { event.stopPropagation(); search('') } }} /></label>}
+      {info && <button type="button" className="is-find" aria-label="搜索" title={rail ? '搜索 · ' + shortcut : undefined} aria-keyshortcuts="Meta+K Control+K" aria-haspopup="dialog" onClick={openPalette}>
+        <Search size={16} strokeWidth={1.75} /><span>搜索</span><kbd>{shortcut}</kbd></button>}
+      {rail && <New className="is-row" size={17} beside label="新建" make={kind => void make(kind)} more={more} />}
       {(making || tree.error) && !rail && <p className="is-say" role={making?.failed || tree.error ? 'alert' : 'status'}>{making?.text ?? tree.error}</p>}
       <div className="is-body" ref={listed}>
-        {query.trim() ? <section aria-label="搜索结果"><h2>搜索结果</h2>
-          {!found ? <p role="status">正在搜索…</p> : found.length ? found.map(item => { const Icon = kindIcons[item.kind]; return <a key={item.id} className="is-row" href={address(item.id)}
-            data-active={item.id === id || undefined} aria-current={item.id === id ? 'page' : undefined} onClick={leave}>
-            <Icon size={17} strokeWidth={1.75} /><span>{item.title}{item.excerpt && <em>{item.excerpt}</em>}</span>{!item.excerpt && <small>{when(item.updatedAt)}</small>}</a> })
-            : <p role="status">没有找到「{query.trim()}」。</p>}</section> : <>
+        <>
           {info && <section>{panelRow('mentions', 'Inbox', Inbox, fresh ? String(fresh) : undefined)}</section>}
           {alone && <section><Work item={{ id: id ?? '', title: face.title, kind: face.kind }} current quiet={!!aside} face={face} elsewhere={[]} move={() => {}} rail={rail} expand={expand} leave={leave} /></section>}
           {pins.length > 0 && <section aria-label="置顶" data-pins><h2>置顶</h2><div className="is-works is-flat">{pins.map(room => work(room, true))}</div></section>}
@@ -445,7 +436,7 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
             })}
             {adding && <div className="is-row"><FolderPlus size={15} /><Naming label="项目名称" done={name => { add(false); if (name) void tree.addProject(name) }} /></div>}
           </section>}
-        </>}
+        </>
       </div>
       {info && <footer>
         {panelRow('connections', '连接器', Plug)}
@@ -454,6 +445,7 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
           <b aria-hidden="true" style={{ background: tint(info.user.name) }}>{Array.from(info.user.name)[0]}</b><span>{info.user.name}</span>{unbound && <small>未绑定</small>}<Settings2 size={16} strokeWidth={1.75} /></button>
       </footer>}
     </aside>
+    {palette}
     {drag.held && <div ref={drag.ghost} className="if-ui is-ghost" aria-hidden="true">{drag.held.item.label}</div>}
     {aim?.line && <div className="is-insert" aria-hidden="true" style={aim.line} />}
     {binned && space && <Trash workspace={space.id} close={() => openBin(false)} />}
