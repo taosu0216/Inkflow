@@ -21,7 +21,6 @@ export interface Services {
   gateway?: Gateway
   runtime?: RunFunction
   assets: (req:Request)=>Promise<Response>
-  /** Work that may finish after the answer has left. */
   mcp?: (req:Request,call:(req:Request)=>Promise<Response>)=>Promise<Response>
 }
 
