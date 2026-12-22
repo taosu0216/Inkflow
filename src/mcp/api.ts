@@ -60,7 +60,8 @@ export class Api {
     return identifier(this.bound ?? id)
   }
 
-  async send(path: string, method = 'GET', body?: unknown, websocket = false) {
+  /** For answers where the refusal itself is what the caller needs to read. */
+  request(path: string, method = 'GET', body?: unknown, websocket = false) {
     const headers = new Headers(this.headers)
     const raw = body instanceof Uint8Array
     if (body !== undefined) headers.set('Content-Type', raw ? 'application/octet-stream' : 'application/json')
@@ -68,9 +69,13 @@ export class Api {
       headers.set('Upgrade', 'websocket')
       headers.set('Sec-WebSocket-Protocol', 'inkflow')
     }
-    const response = await this.call(new Request(this.origin + path, {
+    return this.call(new Request(this.origin + path, {
       method, headers, body: raw ? body as Uint8Array<ArrayBuffer> : JSON.stringify(body), redirect: 'manual',
     }))
+  }
+
+  async send(path: string, method = 'GET', body?: unknown, websocket = false) {
+    const response = await this.request(path, method, body, websocket)
     if (!response.ok && !(websocket && response.webSocket)) {
       failed(response.status, await response.json().catch(() => ({})) as { message?: string; revision?: number })
     }

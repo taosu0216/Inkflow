@@ -1193,6 +1193,131 @@
     }
    }
   },
+  "/api/rooms/{id}/live/{block}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    },
+    {
+     "name": "block",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     },
+     "description": "live 内容块的 id"
+    }
+   ],
+   "post": {
+    "operationId": "readLiveBlock",
+    "summary": "读取草稿里 live 内容块的数据。输入写在内容块里，请求不能改",
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "fresh": {
+          "type": "boolean",
+          "description": "刷新时传 true，几秒内的结果仍会共用"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "按内容块设置整理过的结果",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveAnswer"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "内容块的输入和连接器的要求不一致",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveProblem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "连接器需要重新授权",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveProblem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "没有授权给这件作品、当前的人不能看，或操作可能改动数据",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveProblem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "找不到作品、内容块或连接器",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveProblem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "返回的内容和内容块的设置对不上",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveProblem"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "外部服务返回错误",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveProblem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "外部服务超时",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveProblem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/rooms/{id}/assets": {
    "parameters": [
     {
@@ -1707,6 +1832,132 @@
      },
      "404": {
       "$ref": "#/components/responses/NotFound"
+     }
+    },
+    "security": []
+   }
+  },
+  "/api/p/{id}/live/{block}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    },
+    {
+     "name": "block",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     },
+     "description": "live 内容块的 id"
+    }
+   ],
+   "post": {
+    "operationId": "readPublishedLiveBlock",
+    "summary": "读取公开版里 live 内容块的数据。按连接器的授权范围决定能否查看",
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "fresh": {
+          "type": "boolean",
+          "description": "刷新时传 true，几秒内的结果仍会共用"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "按内容块设置整理过的结果",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveAnswer"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "内容块的输入和连接器的要求不一致",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveProblem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "连接器需要重新授权",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveProblem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "没有授权给这件作品、当前的人不能看，或操作可能改动数据",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveProblem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "找不到作品、内容块或连接器",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveProblem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "返回的内容和内容块的设置对不上",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveProblem"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "外部服务返回错误",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveProblem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "外部服务超时",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveProblem"
+        }
+       }
+      }
      }
     },
     "security": []
@@ -2317,6 +2568,106 @@
       "items": {
        "$ref": "#/components/schemas/FeedbackRound"
       }
+     }
+    }
+   },
+   "LiveAnswer": {
+    "type": "object",
+    "required": [
+     "shown",
+     "at",
+     "source"
+    ],
+    "properties": {
+     "shown": {
+      "type": "object",
+      "required": [
+       "view"
+      ],
+      "properties": {
+       "view": {
+        "enum": [
+         "table",
+         "value",
+         "bar",
+         "line",
+         "text"
+        ]
+       }
+      },
+      "description": "table 带 columns、rows、total。value 带 value、label。bar、line 带 x、series、total。text 带 text"
+     },
+     "at": {
+      "type": "integer",
+      "description": "向外部服务取到结果的时间，毫秒"
+     },
+     "source": {
+      "type": "string",
+      "description": "连接器名称"
+     },
+     "label": {
+      "type": "string",
+      "description": "连接器用途"
+     },
+     "audience": {
+      "enum": [
+       "personal",
+       "team",
+       "public"
+      ],
+      "description": "只在草稿接口返回"
+     },
+     "of": {
+      "type": "string",
+      "description": "整理结果时用的内容块设置指纹"
+     }
+    }
+   },
+   "LiveProblem": {
+    "type": "object",
+    "required": [
+     "error"
+    ],
+    "properties": {
+     "error": {
+      "enum": [
+       "not_linked",
+       "forbidden",
+       "gone",
+       "writes_data",
+       "oauth_required",
+       "provider_account",
+       "input_mismatch",
+       "timeout",
+       "provider_error",
+       "shape",
+       "unavailable",
+       "not_found"
+      ]
+     },
+     "message": {
+      "type": "string",
+      "description": "给用户看的说明"
+     },
+     "fix": {
+      "type": "array",
+      "items": {
+       "enum": [
+        "personal",
+        "team",
+        "public"
+       ]
+      },
+      "description": "当前用户可以用 POST /api/rooms/{id}/links 授予的范围"
+     },
+     "source": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "of": {
+      "type": "string"
      }
     }
    }

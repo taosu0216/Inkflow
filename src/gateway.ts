@@ -4,7 +4,7 @@ import { assets } from './assets'
 import { actorEndpoint } from './actor'
 import { compose, composition } from './compose'
 import { upload, download, runBundle, copyBundle } from './bundle'
-import { connectors, links, invoke as callConnection } from './connections'
+import { connectors, links, liveBlock, invoke as callConnection } from './connections'
 import { packageLimits } from './archive'
 import type { Metadata } from './platform'
 import { forbidden, invalid, json, missing, payload, readBytes, tooLarge, unavailable } from './http'
@@ -158,8 +158,10 @@ async function handle(input:Request,services:Services):Promise<Response> {
   const [,group,id,route='',child]=match
   const reader=group==='p'
   if(!route&&method!=='GET'&&(reader||method!=='PUT')) return missing()
-  if(reader&&!['','data','changes','invoke','bundle','run','links','actor','assets'].includes(route)) return missing()
+  if(reader&&!['','data','changes','invoke','bundle','run','links','actor','assets'].includes(route)&&!(route==='live'&&child)) return missing()
   const scope=await scopeFor(req,services,user,id,reader)
+  // Without a block id, live is the editor's notification socket.
+  if(route==='live'&&child) return method==='POST'?liveBlock(scope,child):missing()
   if(route==='actor'&&!child&&method==='POST') return actorEndpoint(scope)
   if(route==='browser'&&!reader&&!child&&method==='POST'&&services.db) return preparePreview(services.db,user,req,id)
   if(route==='composition'&&!reader&&!child&&(method==='GET'||method==='PUT')) return composition(scope)
