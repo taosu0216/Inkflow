@@ -1,7 +1,8 @@
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {createPortal} from 'react-dom'
 import { manifest, type Project, type Room } from '../src/domain'
-import { compileHtml, prelude } from './preview/prelude'
+import { compileEditable, compileHtml, prelude } from './preview/prelude'
+import { InspectContext } from './edit/link'
 import { attachBridge, type Settled } from './preview/bridge'
 import { pageAnchors } from './preview/places'
 import { ReviewContext } from './review'
@@ -35,15 +36,17 @@ export function Frame({html,scripts=true,project,publishedId,room,onPage}:FrameP
   const access=manifest(project)
   const connection=useRef<ReturnType<typeof attachBridge>|undefined>(undefined)
   const anchors=useRef<ReturnType<typeof pageAnchors>|undefined>(undefined)
+  const inspect=useContext(InspectContext)
   const mount=useCallback((frame:HTMLIFrameElement|null)=>{
     if(!frame) {
+      inspect?.detach()
       connection.current?.close()
       connection.current=undefined
       anchors.current?.dispose()
       anchors.current=undefined
     // A page inside a document is part of that document's own places.
     } else if(room&&!publishedId&&!frame.closest('.ink-native')) anchors.current=pageAnchors(frame)
-  },[room,publishedId])
+  },[room,publishedId,inspect])
   const review=useContext(ReviewContext)
   const latest=useRef(review)
   latest.current=review
@@ -57,8 +60,9 @@ export function Frame({html,scripts=true,project,publishedId,room,onPage}:FrameP
     onLoad={event=>{
       const frame=event.currentTarget.contentWindow
       if(!frame||!scripts||connection.current) return
-      connection.current=attachBridge(frame,access,publishedId,{room,onPage,review:ask,values},places=>anchors.current?.update(places))
+      connection.current=attachBridge(frame,access,publishedId,{room,onPage,review:ask,values,inspected:inspect?.receive},places=>anchors.current?.update(places))
       anchors.current?.connect(connection.current)
+      inspect?.attach(event.currentTarget,connection.current.inspect)
     }}
     style={{display:'block',width:'100%',height:'100%',border:0,background:'white'}}/>
     {destination&&createPortal(<dialog className="if-ui if-external" aria-label={destination instanceof File?'下载作品生成的文件':'打开外部链接'}
@@ -87,7 +91,7 @@ export function Frame({html,scripts=true,project,publishedId,room,onPage}:FrameP
   </>
 }
 
-function renderer(compile:typeof compileHtml,runtime='') {
+function renderer(compile:(project:Project,runtime:string,demo:boolean)=>{html:string;scripts:boolean},runtime='') {
   return function Compiled(props:PreviewProps) {
     const {project,publishedId}=props
     const result=useMemo(()=>{
@@ -100,6 +104,8 @@ function renderer(compile:typeof compileHtml,runtime='') {
 }
 
 const Html=renderer(compileHtml)
+// Fetched only for someone who may edit, so the script never reaches a public page.
+const EditableHtml=preloadable(async()=>({default:renderer(compileEditable,(await import('./preview/inspect.js?raw')).default)}))
 const Markdown=preloadable(async()=>({default:renderer((await import('./preview/markdown')).compileMarkdown)}))
 const ReactApp=preloadable(async()=>{
   const [compiler,runtime]=await Promise.all([import('./compiler'),import('./preview/runtime.generated.js?raw')])
@@ -111,6 +117,7 @@ export const preparePreview=async(kind:Project['kind'])=>{
 }
 
 export function Preview(props:PreviewProps) {
-  const App=props.project.kind==='react'?ReactApp:props.project.kind==='markdown'?Markdown:Html
+  const editable=useContext(InspectContext)
+  const App=props.project.kind==='react'?ReactApp:props.project.kind==='markdown'?Markdown:editable?EditableHtml:Html
   return <Suspense fallback={<p role="status">正在打开作品…</p>}><App {...props}/></Suspense>
 }
