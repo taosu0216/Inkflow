@@ -28,7 +28,7 @@ export async function goToGoogle(options: { intent: 'signin' | 'link' | 'switch'
 }
 
 /** Every page reads the account when it loads, so a change of account starts the page again. */
-export function arrive(next?: string) {
+export function arrive(next = location.pathname === '/' ? '/new?open=workspace' : undefined) {
   if (next) history.replaceState(null, '', next)
   location.reload()
 }
