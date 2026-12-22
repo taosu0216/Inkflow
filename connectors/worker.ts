@@ -59,19 +59,20 @@ function settings(env: Env): Env {
   const known = configured.get(env)
   if (known) return known
   unused ||= crypto.randomUUID() + crypto.randomUUID()
-  const next: Record<string, unknown> = { ...env }
+  // Applications and their permissions come only from the CONNECTORS_ settings and the list of
+  // services, so nothing set for another purpose can widen what a person is asked to approve.
+  const next: Record<string, unknown> = Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('OAUTH_')))
   const write = String(env.CONNECTORS_WRITE ?? '').split(/[\s,]+/)
   for (const item of services) {
     if (item.sign !== 'approve') continue
-    const name = 'OAUTH_' + item.service.toUpperCase()
     // One application at Google covers all of its services.
-    const app = 'OAUTH_' + item.app!.toUpperCase()
-    for (const part of ['_CLIENT_ID', '_CLIENT_SECRET']) {
-      if (!next[name + part] && env[app + part]) next[name + part] = env[app + part]
-    }
-    if (app !== name) { delete next[app + '_CLIENT_ID']; delete next[app + '_CLIENT_SECRET'] }
-    if (!next[name + '_CLIENT_ID']) continue
-    next[name + '_SCOPES'] ||= [...item.scopes!, ...(write.includes(item.service) ? item.write ?? [] : [])].join(' ')
+    const app = 'CONNECTORS_' + item.app!.toUpperCase()
+    const id = env[app + '_CLIENT_ID'], secret = env[app + '_CLIENT_SECRET']
+    if (!id || !secret) continue
+    const name = 'OAUTH_' + item.service.toUpperCase()
+    next[name + '_CLIENT_ID'] = id
+    next[name + '_CLIENT_SECRET'] = secret
+    next[name + '_SCOPES'] = [...item.scopes!, ...(write.includes(item.service) ? item.write ?? [] : [])].join(' ')
   }
   Object.assign(next, {
     TRANSIT_FILES: noFiles,

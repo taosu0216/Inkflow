@@ -138,3 +138,148 @@ OAuth 2.0 让用户在服务方页面确认权限。站点通过授权码取得�
 - `GET /api/connections/oauth` 列出服务和授权状态。`POST /api/connections/oauth/服务编号` 返回需在当前浏览器打开的授权页。`DELETE` 同一地址撤销授权。配置 `revokeUrl` 后，服务器也会请求服务方[撤销凭证](https://www.rfc-editor.org/rfc/rfc7009.html)。返回的 `remote` 为 `false` 表示需要去服务方检查授权状态。
 
 本项目使用模拟服务验证账户授权、取消、续期和撤销。使用真实服务前，请用测试账户检查回调、权限范围、请求参数和服务方的撤销结果。
+
+## 连接器网关（部署方，可选）
+
+GitHub、Google 日历/邮件/云盘/文档/表格、飞书、Slack、钉钉、企业微信和一批「填一个密钥」的服务，由一个自己部署的网关提供。不部署网关时，这些服务不出现，其他连接照常。
+
+网关是 [OpenConnector](https://github.com/oomol-lab/open-connector) 的固定版本 v1.12.1（提交 `919212a`），版本写在 `src/connect/openconnector-services.json`。本仓库不含它的源码，`scripts/connectors.mjs` 在用到时下载到 `.wrangler/connectors/`，不改它的任何文件，只加一个自己的入口 `connectors/worker.ts`。它使用[附加了条件的 Apache 2.0 许可](https://github.com/oomol-lab/open-connector/blob/main/LICENSE.txt)：可以嵌进自己的产品，不能把它本身做成连接器托管服务提供给第三方。
+
+网关的约束：
+
+- 没有公网地址，只有本站经服务绑定访问。控制台、MCP、文件、触发器和原样转发接口一律不应答。
+- 缺少加密密钥或管理密码时不启动。外部账户的凭证加密保存。运行记录不写入。
+- 每个人一个独立的访问范围，由网关在存储层限定。授权回跳只认发起它的那个浏览器登录。
+- 只带清单里的服务。压缩后约 1 MB，本机实测启动后第一个请求约 0.1 秒，内存约 35 MB。
+
+### 本机运行
+
+```sh
+npm run connectors dev   # 网关在 8813 端口，并把连接用的密码写进 .dev.vars
+npm run dev              # 另开一个终端启动站点
+```
+
+用 `http://127.0.0.1:8787` 打开站点。授权回跳地址按这个主机名登记，用 `localhost` 打开时会提示换地址。应用的编号和密钥写进 `.wrangler/connectors/dev/.dev.vars`，改完重启网关。站点端口不同，用 `--site` 和 `--vars` 指定。需要经 HTTP 代理才能上网的机器，本机网关访问不了真实服务。
+
+### 正式部署
+
+网关先部署，站点后部署。
+
+```sh
+npx cf d1 create --name inkflow-connectors     # 记下数据库编号
+```
+
+在仓库外建一个网关专用的密钥文件（权限 600）：
+
+```sh
+OOMOL_CONNECT_ENCRYPTION_KEY=用 openssl rand -base64 32 生成
+OOMOL_CONNECT_ADMIN_TOKEN=再生成一个
+CONNECTORS_GITHUB_CLIENT_ID=
+CONNECTORS_GITHUB_CLIENT_SECRET=
+CONNECTORS_GOOGLE_CLIENT_ID=
+CONNECTORS_GOOGLE_CLIENT_SECRET=
+CONNECTORS_FEISHU_CLIENT_ID=
+CONNECTORS_FEISHU_CLIENT_SECRET=
+CONNECTORS_SLACK_CLIENT_ID=
+CONNECTORS_SLACK_CLIENT_SECRET=
+```
+
+没用到的应用整两行删掉，对应的服务就不显示。**加密密钥请另存一份。** 丢失或直接替换后，已连接的账户全部要重新连接。
+
+```sh
+export INKFLOW_DOMAIN=example.com CONNECTORS_DB_ID=上面的编号
+export CONNECTORS_SECRETS_FILE=网关密钥文件 INKFLOW_SECRETS_FILE=站点密钥文件
+npm run connectors deploy -- --dry-run         # 只打包检查
+npm run connectors deploy                      # 建表并部署网关
+```
+
+然后在站点密钥文件里加一行 `CONNECTORS_TOKEN=`（值等于 `OOMOL_CONNECT_ADMIN_TOKEN`），设置 `INKFLOW_CONNECTORS=inkflow-connectors`，按[发布步骤](DEPLOY.md)发布站点。测试站和正式站各部署一个网关（用 `CONNECTORS_WORKER` 改名），不共用。
+
+### 默认权限和写操作
+
+默认每个服务只申请读取权限。要开写操作，在网关密钥文件里加 `CONNECTORS_WRITE=服务名,服务名`，例如 `github,googlecalendar`，重新部署后让用户重新授权。读写操作在面板里分开列出，会改数据的操作仍按[上面的规则](#在文档里放实时数据)限制。
+
+| 服务 | 默认能做什么 | 开写操作后增加的权限 |
+| --- | --- | --- |
+| `github` | 公开仓库的读取和搜索。**读不到私有仓库** | `repo`：读写所有私有和公开仓库。GitHub 没有「只读私有仓库」的权限，要读私有仓库只能开它 |
+| `googlecalendar` | 看日历、日程和空闲时间 | `calendar.events` |
+| `gmail` | 搜索和读邮件 | `gmail.modify` |
+| `googledrive` | 查找文件、看文件信息 | `drive` |
+| `googledocs` | 读文档 | `documents`、`drive.file` |
+| `googlesheets` | 读表格 | `spreadsheets`、`drive` |
+| `feishu` | 读文档、知识库、表格、多维表格、日程、任务 | 建和改文档、表格、记录、日程、任务 |
+| `slack` | 读公开和私有频道的消息、成员。不读私信 | `chat:write`、`reactions:write` |
+
+钉钉只有群机器人，只能往群里发消息。企业微信用智能机器人，能读它看得到的文档、日程、待办和消息。这两项和其余「填一个密钥」的服务（Tavily、Exa、Brave、Perplexity、Firecrawl、Jina、DeepL、Resend、Telegram、OpenWeather、高德）不需要部署方登记应用，用户在面板里自己填。
+
+### 登记 GitHub 应用
+
+1. GitHub 右上角头像 → Settings → 左栏最下面 Developer settings → OAuth Apps → New OAuth App。要归到组织名下，从组织的 Settings 进入同一位置。
+2. Application name 填用户在授权页上看到的名字；Homepage URL 填 `https://<你的域名>`；Authorization callback URL 填 `https://<你的域名>/oauth/callback`。
+3. Register application 后复制 Client ID，点 Generate a new client secret 复制密钥。
+4. 两个值填到 `CONNECTORS_GITHUB_CLIENT_ID`、`CONNECTORS_GITHUB_CLIENT_SECRET`。页面上不用勾权限，权限在授权时申请。
+
+一个 GitHub OAuth App 只能填一个回跳地址，本机调试另建一个（回跳填 `http://127.0.0.1:8787/oauth/callback`）。开了第三方应用限制的组织，需要组织管理员批准后才能读到它的仓库。
+
+### 登记 Google 应用
+
+**连接器必须单独建一个 Google Cloud 项目和应用，不要用「Google 登录」那个。** 登录应用已经是正式版，往上加邮件、网盘这类权限会触发审核，审核期间可能影响所有人登录。配置项也分开：登录用 `GOOGLE_CLIENT_ID`（站点密钥文件），连接器用 `CONNECTORS_GOOGLE_CLIENT_ID`（网关密钥文件）。部署脚本发现两者属于同一个项目时会停下。
+
+1. [Google Cloud 控制台](https://console.cloud.google.com/)顶部的项目选择器 → 新建项目，例如 `inkflow-connectors`。确认后续操作都在这个项目里。
+2. API 和服务 → 库，逐个启用 Google Calendar API、Gmail API、Google Drive API、Google Docs API、Google Sheets API。只用其中几个就只启用几个。
+3. Google Auth Platform → 开始：填应用名、支持邮箱。受众群体选「外部」。只给自己公司的 Google Workspace 账号用时选「内部」，不需要审核。
+4. 品牌塑造：填首页、隐私政策网址和已获授权的网域。
+5. 数据访问 → 添加或移除范围，加入下表里要用的权限。
+6. 目标对象：发布状态为「测试」时，把使用者的邮箱加进测试用户。
+7. 客户端 → 创建客户端 → Web 应用。已获授权的重定向 URI 填 `https://<你的域名>/oauth/callback`，本机调试再加 `http://127.0.0.1:8787/oauth/callback`。
+8. 客户端 ID 和密钥填到 `CONNECTORS_GOOGLE_CLIENT_ID`、`CONNECTORS_GOOGLE_CLIENT_SECRET`。密钥只在创建时完整显示。
+
+审核限制（以 Google 页面为准）：
+
+- 「测试」状态最多 100 个测试用户，**授权 7 天后失效**，需要重新授权。
+- 发布为正式版但没通过审核：用户看到「未经验证的应用」警告，总共最多 100 个用户。
+- 敏感权限需要提交审核。受限权限（邮件、云盘）审核外还要每年做一次第三方安全评估。
+
+实际申请的权限（隐私政策页据此填写）：
+
+| 权限 | 何时申请 | Google 分级 | 用在哪 |
+| --- | --- | --- | --- |
+| `openid`、`email` | 五个服务都申请 | 基本 | 认出连的是哪个账号 |
+| `profile` | 日历、云盘、文档、表格 | 基本 | 同上 |
+| `https://www.googleapis.com/auth/calendar.readonly` | 日历，默认 | 敏感 | 列出日历、查日程和空闲时间 |
+| `https://www.googleapis.com/auth/gmail.readonly` | 邮件，默认 | 受限 | 搜索、读取邮件和会话 |
+| `https://www.googleapis.com/auth/drive.readonly` | 云盘，默认 | 受限 | 列出和搜索文件、读文件信息和共享设置 |
+| `https://www.googleapis.com/auth/documents.readonly` | 文档，默认 | 敏感 | 读取文档内容 |
+| `https://www.googleapis.com/auth/spreadsheets.readonly` | 表格，默认 | 敏感 | 读取表格数据 |
+| `https://www.googleapis.com/auth/calendar.events` | 日历开写操作 | 敏感 | 新建、修改、删除日程 |
+| `https://www.googleapis.com/auth/gmail.modify` | 邮件开写操作 | 受限 | 发信、存草稿、改标签、移到回收站 |
+| `https://www.googleapis.com/auth/drive` | 云盘或表格开写操作 | 受限 | 新建、修改、删除文件和共享设置 |
+| `https://www.googleapis.com/auth/documents` | 文档开写操作 | 敏感 | 新建、修改文档 |
+| `https://www.googleapis.com/auth/drive.file` | 文档开写操作 | 基本 | 处理经本应用新建或打开的文件 |
+| `https://www.googleapis.com/auth/spreadsheets` | 表格开写操作 | 敏感 | 新建、修改表格 |
+
+读到的内容返回给发起操作的人、作品或这个人的 AI 助手，文档里的实时数据按该内容块的「谁能看到数据」展示，并缓存约 25 秒。网关不保存读到的内容，只加密保存授权凭证和账号标识。
+
+### 登记飞书应用
+
+1. [飞书开发者后台](https://open.feishu.cn/app) → 创建企业自建应用，填名称、描述、图标。
+2. 凭证与基础信息：复制 App ID、App Secret，填到 `CONNECTORS_FEISHU_CLIENT_ID`、`CONNECTORS_FEISHU_CLIENT_SECRET`。
+3. 安全设置 → 重定向 URL，添加 `https://<你的域名>/oauth/callback`（本机调试再加 `http://127.0.0.1:8787/oauth/callback`）。页面上有「刷新 user_access_token」开关时打开它。
+4. 权限管理 → 用户身份权限，开通下面这些：
+   `offline_access`、`auth:user.id:read`、`contact:user.base:readonly`、`contact:user.basic_profile:readonly`、`docx:document:readonly`、`wiki:node:read`、`wiki:node:retrieve`、`wiki:space:read`、`wiki:space:retrieve`、`drive:drive.metadata:readonly`、`space:document:retrieve`、`search:docs:read`、`sheets:spreadsheet:read`、`base:app:read`、`base:table:read`、`base:field:read`、`base:view:read`、`base:record:read`、`calendar:calendar.event:read`、`calendar:calendar.free_busy:read`、`task:task:read`、`task:tasklist:read`。
+   开写操作时再加 `docx:document:create`、`docx:document:write_only`、`sheets:spreadsheet:write_only`、`base:record:create`、`base:record:update`、`calendar:calendar.event:create`、`calendar:calendar.event:update`、`task:task:write`。
+5. 版本管理与发布 → 创建版本，设置可用范围后申请发布，等企业管理员审核通过。改了权限或开关要重新发版才生效。
+
+自建应用只能给本企业的飞书账号授权。给别的企业用需要做成商店应用并上架审核。
+
+### 登记 Slack 应用
+
+1. [api.slack.com/apps](https://api.slack.com/apps) → Create New App → From scratch，选工作区。
+2. OAuth & Permissions → Redirect URLs 添加 `https://<你的域名>/oauth/callback`。Slack 只接受 https，本机调不了。
+3. 同页 **User Token Scopes**（不是 Bot）添加 `channels:read`、`channels:history`、`groups:read`、`groups:history`、`users:read`；开写操作时加 `chat:write`、`reactions:write`。
+4. Basic Information 复制 Client ID、Client Secret，填到 `CONNECTORS_SLACK_CLIENT_ID`、`CONNECTORS_SLACK_CLIENT_SECRET`。
+5. 给别的工作区用时，在 Manage Distribution 里开启公开分发。
+
+### 升级网关版本
+
+改 `src/connect/openconnector-services.json` 里的 `version` 和 `commit`，跑 `npm run connectors build`，再用两个账号同时授权一次，确认互不影响。重点看上游的访问范围（`docs/scopes.md`）、运行记录的写法和动作清单有没有变。

@@ -78,7 +78,7 @@
     {
       "service": "wecom_bot", "label": "企业微信智能机器人", "group": "办公", "sign": "paste", "auth": "custom_credential",
       "fields": [
-        {"name": "botId", "label": "Bot ID", "secret": false, "help": "管理后台里智能机器人的 API 模式页面。"},
+        {"name": "botId", "label": "Bot ID", "secret": false, "help": "在企业微信里建一个 API 模式的智能机器人，复制它的 Bot ID 和 Secret。", "link": "https://open.work.weixin.qq.com/help2/pc/cat?doc_id=21677"},
         {"name": "secret", "label": "Secret", "secret": true}
       ],
       "hidden": ["call_tool", "download_message_media", "send_image_message", "send_markdown_message", "send_markdown_v2_message", "send_news_message", "send_text_message"]
