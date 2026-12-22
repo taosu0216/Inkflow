@@ -151,8 +151,8 @@ test('作者粘贴和选择图片，评论者与读者都能看到', async ({ pa
   await page.keyboard.type('/tupian')
   await page.keyboard.press('Enter')
   await page.locator('input[type="file"][accept*="image/png"]').setInputFiles({ name: '假的.png', mimeType: 'image/png', buffer: Buffer.from('<svg/>') })
-  await expect(page.locator('.ink-upload')).toContainText('PNG、JPEG')
-  await button(page, '知道了').click()
+  // The name and the declared type say PNG. The bytes are markup, so it arrives as a text file and nothing runs.
+  await expect(page.getByRole('group', { name: '假的.png' }).locator('code')).toHaveText('<svg/>')
   const { revision, composition } = await (await page.request.get('/api/rooms/' + id + '/composition')).json()
   expect(composition.blocks.filter((block: { type: string }) => block.type === 'image')).toHaveLength(1)
   await page.request.post('/api/rooms/' + id + '/publish', { data: { revision } })
