@@ -2,6 +2,7 @@ import { indexRoom } from './account'
 import { adoptOwn, filesOf } from './assets'
 import { forbidden, invalid, json, label, missing, payload } from './http'
 import { accessFor, authorization, bearer, currentProject, editable, type Identity } from './identity'
+import { place, workOrder, type Placed } from './order'
 import type { Metadata } from './platform'
 import type { Services, RequestScope } from './services'
 import type { Project } from './domain'
@@ -109,11 +110,11 @@ export async function forward(scope:RequestScope,op:string,body?:Uint8Array|null
 }
 
 /**
- * A work moves to another project of the same space. Access follows the space, so nobody gains or loses it.
+ * A work moves to a place in a project of the same space, its own included. Access follows the space, so nobody gains or loses it.
  * The catalog decides what everyone reads. The room keeps its own copy, written first so that a failure changes nothing seen.
  */
 export async function move(scope:RequestScope) {
-  const {req,services,user,id}=scope, {project}=await payload(req)
+  const {req,services,user,id}=scope, {project,before}=await payload(req)
   if(!services.db||typeof project!=='string') return invalid()
   const [from,to]=await Promise.all([authorization(services.db,user,'room',id),authorization(services.db,user,'project',project)])
   if(!editable(from?.role)||!to) return forbidden()
@@ -122,6 +123,8 @@ export async function move(scope:RequestScope) {
     {method:'POST',headers:{'x-inkflow-internal':'1'},body:JSON.stringify({project:to.projectId})}))
   if(!kept.ok) return kept
   await services.db.run('UPDATE artifacts SET project=? WHERE id=?',to.projectId,id)
+  const others=await services.db.all<Placed>('SELECT a.id,a.position FROM artifacts a WHERE a.project=? AND a.deleted IS NULL AND a.id<>? ORDER BY '+workOrder,to.projectId,id)
+  await place(services.db,'artifacts',others,id,before)
   return json({id,projectId:to.projectId})
 }
 

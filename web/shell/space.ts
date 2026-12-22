@@ -13,13 +13,11 @@ function unfolded(): Record<string, boolean> {
   try { return JSON.parse(readPreference('projects')) || {} } catch { return {} }
 }
 
-/** Rows keep their places while someone is here. Only what is new goes on top, so nothing moves under the pointer. */
-function settled(old: List | undefined, next: List) {
-  if (old?.space !== next.space) return next
-  const places = new Map(old.rooms.map((room, index) => [room.id, index]))
-  const rooms = [...next.rooms.filter(room => !places.has(room.id)),
-    ...next.rooms.filter(room => places.has(room.id)).sort((a, b) => places.get(a.id)! - places.get(b.id)!)]
-  return JSON.stringify([rooms, next.read]) === JSON.stringify([old.rooms, old.read]) ? old : { ...next, rooms }
+/** The one named goes in front of `before`, or last when that is null or not there. */
+function moved<T extends { id: string }>(items: T[], item: T, before: string | null) {
+  const rest = items.filter(other => other.id !== item.id), at = rest.findIndex(other => other.id === before)
+  rest.splice(at < 0 ? rest.length : at, 0, item)
+  return rest
 }
 
 /** The directory of a space: its projects and the works in them. Only someone with an account has one, and looking must not make one. */
@@ -56,7 +54,8 @@ export function useDirectory(roomId: string | undefined) {
       if (mine !== asked.current) return
       notify(mentions)
       const found: List = { space: shown.current = space.id, rooms, read: room }
-      show(old => settled(old, found))
+      // The same list again is not drawn again.
+      show(old => JSON.stringify(old) === JSON.stringify(found) ? old : found)
     } catch { know(old => old ?? null) }
   }, [])
 
@@ -100,13 +99,26 @@ export function useDirectory(roomId: string | undefined) {
     try { await task() } catch (error) { report((error as Error).message) }
     window.dispatchEvent(new Event('inkflow:space'))
   }
-  async function move(id: string, to: string) {
-    const from = list?.rooms.find(item => item.id === id)?.projectId
-    if (!from || from === to) return
+  /** To a place in a project: in front of `before`, at the end when it is null, at the top when nothing is said. */
+  async function move(id: string, to: string, before?: string | null) {
+    const item = list?.rooms.find(room => room.id === id)
+    if (!list || !item) return
+    const next = before === undefined ? list.rooms.find(room => room.projectId === to && room.id !== id)?.id ?? null : before
+    const rooms = moved(list.rooms, { ...item, projectId: to }, next)
+    const order = (all: RoomSummary[]) => all.filter(room => room.projectId === to).map(room => room.id).join()
+    if (item.projectId === to && order(rooms) === order(list.rooms)) return
     // A list fetched before the move would put the row back.
     asked.current++
-    change(id, { projectId: to })
-    await apply(() => api('rooms/' + id + '/project', 'PUT', { project: to }).catch(error => { change(id, { projectId: from }); throw error }))
+    show({ ...list, rooms })
+    await apply(() => api('rooms/' + id + '/project', 'PUT', { project: to, before }).catch(error => { show(list); throw error }))
+  }
+  async function orderProject(id: string, before: string | null) {
+    const at = info?.workspaces.find(space => space.projects.some(item => item.id === id))
+    const item = at?.projects.find(project => project.id === id)
+    if (!info || !at || !item) return
+    asked.current++
+    know({ ...info, workspaces: info.workspaces.map(space => space === at ? { ...space, projects: moved(space.projects, item, before) } : space) })
+    await apply(() => api('projects/' + id + '/position', 'PUT', { before }).catch(error => { know(info); throw error }))
   }
   async function pick(id: string) {
     const first = info?.workspaces.find(item => item.id === id)?.projects[0]?.id
@@ -117,7 +129,7 @@ export function useDirectory(roomId: string | undefined) {
   }
 
   return {
-    info, space, list, here, project, notices, error, open, fold, change, move, pick,
+    info, space, list, here, project, notices, error, open, fold, change, move, orderProject, pick,
     addProject: (name: string) => apply(async () => fold((await api<{ id: string }>('projects', 'POST', { name, workspace: space!.id })).id, true)),
     renameProject: (id: string, name: string) => apply(() => api('projects/' + id, 'PATCH', { name })),
     removeProject: (id: string) => apply(() => api('projects/' + id, 'DELETE')),
