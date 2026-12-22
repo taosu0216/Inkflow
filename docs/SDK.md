@@ -75,7 +75,7 @@ const versions = await client.history(target)
 | --- | --- | --- |
 | 列出作品 | `client.rooms(projectId)` | 返回该项目的作品列表 |
 | 识别站点能力 | `client.discover()` | 返回当前支持的接口及容量 |
-| 查看我的权限 | `client.readWithAccess(target)` | `access` 表示编辑、评论或阅读权限。只有 `canInvite` 为真时才能签发和撤销邀请 |
+| 查看我的权限 | `client.readWithAccess(target)` | `access` 表示编辑、评论或阅读权限。只有 `canInvite` 为真时才能签发和收回邀请 |
 | 邀请同伴编辑 | `client.inviteUrl(await client.grant(target, 'edit'))` | 得到同一份草稿的编辑邀请，也允许发布。仅交给共同创作者。省略权限时默认只允许评论 |
 | 收回邀请 | `client.invites(target)`、`client.revoke(target, inviteId)` | 按邀请编号收回该链接。其他邀请继续有效 |
 | 保存 | `client.save(target, draft, revision)` | 返回新的版本号，只改变草稿 |

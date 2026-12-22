@@ -363,7 +363,7 @@ export class ArtifactRoom extends DurableObject<Env> {
   private behind(headers: Headers, query: URLSearchParams, project: Project) {
     const format = Number(query.get('format')) || 1
     if (!headers.has('x-inkflow-browser') || format >= documentFormat) return
-    const state = project.kind === 'document' ? nativeState(project) : null
+    const state = nativeState(project)
     if (state && formatNeeded(state.doc) > format) return json({ error: 'reload_required', message: '页面版本旧了。请刷新整个页面再继续，没同步的改动保存在这台设备上。' }, 400)
   }
 

@@ -2,8 +2,6 @@
 export const dayText = (date: Date) => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
 export const dayOf = (value: string) => { const [year, month, day] = value.split('-').map(Number); return new Date(year, month - 1, day) }
 export const shift = (date: Date, days: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
-/** A date just added from the menu opens its calendar, because today is only a guess. Kept here so commands load without the editor. */
-export const guessed = { value: '' }
 const week = '日一二三四五六'
 export const weekday = (date: Date) => '周' + week[date.getDay()]
 

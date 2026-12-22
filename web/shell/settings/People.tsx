@@ -4,6 +4,7 @@ import { useWays } from '../../login/open'
 import { tint } from '../../native/mark'
 import { roleName, workspaceApi as api, type RunTask, type Space, type WorkspaceInfo } from '../../workspace-api'
 import { Link } from './Link'
+import { Pick } from '../Pick'
 
 type Member = { id: string; name: string; role: Role; temporary?: boolean | number }
 type Invitation = { id: string; role?: Role; expires: number; email?: string }
@@ -12,8 +13,8 @@ type Given = Exclude<Role, 'owner'>
 const given = ['edit', 'comment', 'read'] as const
 /** `owner` offers handing the space over as one more choice of the same list. */
 const Roles = ({ label, value, busy, change, owner }: { label: string; value: Role; busy: boolean; change: (role: Given) => void; owner?: () => void }) =>
-  <select aria-label={label} value={value} disabled={busy} onChange={event => event.target.value === 'owner' ? owner?.() : change(event.target.value as Given)}>
-    {given.map(role => <option key={role} value={role}>{roleName[role]}</option>)}{owner && <option value="owner">转让给对方…</option>}</select>
+  <Pick label={label} value={value} disabled={busy} change={next => next === 'owner' ? owner?.() : change(next as Given)}
+    choices={[...given.map(role => ({ value: role, label: roleName[role] })), ...owner ? [{ value: 'owner', label: '转让给对方…' }] : []]} />
 
 export function People({ info, space, run, busy }: { info: WorkspaceInfo; space: Space; run: RunTask; busy: boolean }) {
   const [members, list] = useState<Member[]>([])
@@ -100,7 +101,7 @@ export function People({ info, space, run, busy }: { info: WorkspaceInfo; space:
     {pending.length > 0 && <><h3>还没用的邀请</h3><ul>{pending.map(item => <li key={item.id}>
       <span>{item.email ?? roleName[item.role ?? 'read']}<small>{item.email && roleName[item.role ?? 'read'] + ' · '}{new Date(item.expires * 1000).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 失效</small></span>
       {item.email && ways?.email && <button type="button" className="if-quiet" disabled={busy} aria-label={'重发给 ' + item.email} onClick={() => invite(item.email!, item.role!)}>重发</button>}
-      {drop(item.email ? 'emails' : 'invitations', item.id, '撤销', item.email ?? '邀请')}
+      {drop(item.email ? 'emails' : 'invitations', item.id, '收回', item.email ?? '邀请')}
     </li>)}</ul></>}
     {/* The only owner hands the space over before leaving it. */}
     {(!owner || members.filter(member => member.role === 'owner').length > 1) && <div className="is-item">

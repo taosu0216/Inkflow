@@ -19,9 +19,11 @@ type Props = {
   picking: boolean
   pick: (active: boolean) => void
   selection?: { anchor: string; quote: string }
+  /** A thread to open, chosen on the board. */
+  focus?: { id: string }
 }
 
-export default function Comments({ session, picking, pick, selection }: Props) {
+export default function Comments({ session, picking, pick, selection, focus }: Props) {
   const { room } = session
   const { comments, error, pending, names, post, resolve, retry } = useDiscussion(session)
   const [text, write] = useState('')
@@ -42,10 +44,10 @@ export default function Comments({ session, picking, pick, selection }: Props) {
   const marker = points.get(active)
   const { top, bottom } = marker?.insets ?? { top: 18, bottom: 18 }
   const quote = selection?.anchor === anchor ? selection.quote : undefined
-  // Marked words are shaded where they stand. Other places get a number that stays with its thread.
+  // Marked words are shaded where they stand and a board keeps its own marks. Other places get a number that stays with its thread.
   const numbers = useMemo(() => new Map((comments ?? []).filter(item => {
     const ref = parseAnchor(item.anchor)
-    return !item.parentId && item.anchor && (anchorPoint(item.anchor) || (ref && ref.kind !== 'text'))
+    return !item.parentId && item.anchor && (anchorPoint(item.anchor) || (ref && ref.kind !== 'text' && ref.kind !== 'board'))
   }).map((item, i) => [item.id, i + 1])), [comments])
 
   useLayoutEffect(() => {
@@ -94,6 +96,14 @@ export default function Comments({ session, picking, pick, selection }: Props) {
     })
   }, [room, roots])
 
+  const opened = useRef<object>(undefined)
+  useEffect(() => {
+    if (!focus || !comments || opened.current === focus) return
+    opened.current = focus
+    filter(false)
+    openThread(focus.id)
+  }, [focus, comments])
+
   function openThread(id: string) {
     select(id)
     setLocating(false)
@@ -120,7 +130,7 @@ export default function Comments({ session, picking, pick, selection }: Props) {
             select(id)
             setLocating(true)
           }
-        }}><Pin trigger="auto" size={15} />{excerpt ? '查看原文' : '位置 ' + numbers.get(id)}</button>}
+        }}><Pin trigger="auto" size={15} />{numbers.has(id) ? '位置 ' + numbers.get(id) : excerpt ? '查看原文' : '查看位置'}</button>}
     </>
   }
 
@@ -199,12 +209,13 @@ export default function Comments({ session, picking, pick, selection }: Props) {
         {(typing?.people ?? names).map(person => <button className="if-quiet" key={person} onClick={() => name(person)}>@{person}</button>)}
       </div>}
     </div>}
-    <div className="if-tabs">
+    {!!comments?.length && <div className="if-tabs">
       <button aria-pressed={!resolved} onClick={() => filter(false)}>讨论中</button>
       <button aria-pressed={resolved} onClick={() => filter(true)}>已解决</button>
-    </div>
+    </div>}
     {error && <p role="alert">{error}<button className="if-quiet" onClick={retry}>重试</button></p>}
-    {!error && !roots.length && <p role="status">{!comments ? '正在读取评论…' : resolved ? '还没有已解决的讨论。' : '还没有留言。'}</p>}
+    {!error && !comments && <p role="status">正在读取评论…</p>}
+    {!!comments?.length && !roots.length && <p role="status">{resolved ? '还没有已解决的讨论。' : '都解决了。'}</p>}
     {roots.map(root => <article key={root.id} className={'if-thread' + (root.id === active ? ' is-active' : '')}
       ref={node => { if (node) threadRefs.current.set(root.id, node); else threadRefs.current.delete(root.id) }}>
       {threadAnchor(root)}
@@ -231,9 +242,11 @@ export default function Comments({ session, picking, pick, selection }: Props) {
     {createPortal(<div className="if-ui if-annotations">
       {roots.map(root => {
         const point = points.get(root.id), number = numbers.get(root.id)
-        if (picking || (target && root.id !== active) || !number) return
+        // A board place has no number. While it is being looked at, a ring shows the exact spot.
+        const ringed = target && target.id === root.id && !point?.range
+        if (picking || (target && root.id !== active) || !(number || ringed)) return
         return point && <button key={root.id} className={'if-pin' + (root.id === active ? ' is-active' : '')}
-          aria-label={'查看位置 ' + number} style={{ left: point.x, top: point.y }}
+          aria-label={number ? '查看位置 ' + number : '返回评论'} style={{ left: point.x, top: point.y }}
           onClick={() => openThread(root.id)}>{number}</button>
       })}
       {target && <button className="if-anchor-back" aria-label="返回评论" autoFocus

@@ -12,12 +12,9 @@ import { Photo } from '../review'
 import { findGallery, listGalleries } from '../reviewIndex'
 import { newId, signature, Zoom } from './Compare'
 import { blockOf } from './convert'
-import { around, fieldsOf, fresh, insertBlockNode, leave, moveCaret, pastedLines, place, removeBlock, step, takesFiles } from './edit'
+import { around, fieldsOf, fresh, leave, moveCaret, pastedLines, place, removeBlock, step } from './edit'
 import { Menu } from './Menu'
 import { Verify, VerifyClaim, VerifyEvidence, VerifyReason, VerifyShot, VerifyText } from './model'
-
-/** One line to fill in, with the two buttons beside it. Everything else is added when it is wanted. */
-export const insertCheck = insertBlockNode(schema => schema.nodes.verify.create({ id: newId('check'), by: 'person' }, schema.nodes.verifyClaim.create()))
 
 const results: Record<string, string> = { pass: '已通过', reject: '已驳回', waive: '已接受不验证' }
 const judges = [['person', '请人判断'], ['agent', '已经验证过'], ['gap', '没有验证']] as const
@@ -135,7 +132,7 @@ function CheckView({ node, editor, getPos, updateAttributes, deleteNode }: React
     if (by === 'agent' && !has('verifyEvidence') && !has('verifyShot', 'after')) add(nodes.verifyEvidence.create())
     if (by === 'gap' && !has('verifyReason')) add(nodes.verifyReason.create())
   }
-  return <NodeViewWrapper {...takesFiles(upload, () => getPos()! + 2)} as="section" className="ink-review ink-vf" data-result={stateOf(block, verdict)} data-by={block.by} data-editing={editing || undefined}
+  return <NodeViewWrapper as="section" className="ink-review ink-vf" data-result={stateOf(block, verdict)} data-by={block.by} data-editing={editing || undefined}
     data-folded={foldable && !open && !inside || undefined} aria-label={block.claim || '验收项'}>
     <Icon block={block} verdict={verdict} />
     <div className="ink-vf-main">
@@ -163,7 +160,7 @@ function ShotView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   const picker = useRef<HTMLInputElement>(null)
   const side = node.attrs.side === 'before' ? 'before' : 'after', html = node.attrs.html ? String(node.attrs.html) : undefined
   const title = node.attrs.label ? String(node.attrs.label) : side === 'before' ? '原来定的样子' : '实际结果'
-  return <NodeViewWrapper {...takesFiles(upload, () => getPos()! + 1)} as="figure" className="ink-vf-shot" data-side={side}>
+  return <NodeViewWrapper as="figure" className="ink-vf-shot" data-side={side}>
     <figcaption contentEditable={false}>{title}{editing && <>
       <button type="button" aria-label={'给' + title + '加图片'} title="加图片，也可以直接粘贴或拖进来" onClick={() => picker.current!.click()}><ImagePlus size={13} /></button>
       <button type="button" aria-label={'删除' + title} title="删除" onClick={() => action(editor, deleteNode)}><X size={13} /></button>
