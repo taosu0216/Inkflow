@@ -574,7 +574,7 @@ async function preview(address?: string) {
   const name = 'preview:' + upstream.host, api = await client()
   let id = flag('work') ? target(flag('work')) : works()[name]?.origin === origin() ? works()[name].id : undefined
   if (!id) {
-    const made = await api.create({ title: '本机页面的评论 · ' + upstream.host, kind: 'markdown', files: { 'index.md': '# 本机页面的评论\n\n这里保存对 ' + upstream.host + ' 的评论。打开右下角菜单里的「评论」查看。\n' } }, undefined, flag('project') || process.env.INKFLOW_PROJECT)
+    const made = await api.create({ title: '本机页面的评论 · ' + upstream.host, kind: 'markdown', files: { 'index.md': '# 本机页面的评论\n\n这里保存对 ' + upstream.host + ' 的评论。点右上角的评论按钮查看。\n' } }, undefined, flag('project') || process.env.INKFLOW_PROJECT)
     id = made.id
     store(ledger, { ...works(), [name]: { origin: origin(), id, revision: made.revision } })
   }

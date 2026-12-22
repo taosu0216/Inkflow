@@ -27,7 +27,7 @@ review --wait 在这几种情况下返回，--wait 最多 3600 秒：
 
 comments 每次都带全部未解决的讨论。读到哪里记在当前目录的 .inkflow 里，只凭作品编号执行时也记。
 
-wait_feedback 一次最多等 50 秒，只在用户提交后返回。用户可能只写评论不提交，所以还没提交时，用 list_comments 或 wait_comments 看一下。
+wait_feedback 一次最多等 50 秒，用户提交后立即返回。到时间还没提交，也会用 asked 带回正文里 @AI 助手 的几行。用户可能只写评论不提交，所以还没提交时，用 list_comments 或 wait_comments 看一下。
 
 读取就算收到：页面显示你已收到，用户不能再撤回这一轮。只想看一眼，命令行加 --peek，MCP 用 read_feedback 并传 peek:true。标记收到需要编辑权限。只有评论权限时，命令行照样返回内容，用 notMarked 说明页面上不会显示已收到，并在本机记下，下次不再返回这几轮。
 
