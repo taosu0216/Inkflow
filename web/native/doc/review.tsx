@@ -1,12 +1,13 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Component, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
-import type { Editor } from '@tiptap/core'
+import { Plugin } from '@tiptap/pm/state'
 import { Check as Tick, CircleAlert, CircleHelp, GripVertical, Maximize2, MicVocal, Pencil, RotateCcw, Trash2, X } from 'lucide-react'
 import {
   cellProblem, fingerprint, isReviewType, readReviewBlock,
   type Cell, type Chart as ChartData, type Check, type Column, type Gallery, type Attachment, type Image, type Live, type Notes, type Option, type Picture, type Records, type ReviewBlock, type ReviewType,
 } from '../../../src/review'
 import type { FeedbackEntry } from '../../../src/feedback'
+import { decidedCell, outdatedCell } from '../../../src/decisions'
 import { recordsFromCsv } from '../../../src/csv'
 import { client } from '../../session'
 import { ReviewContext } from '../../review'
@@ -17,6 +18,7 @@ import { Dialog, DocumentContext, EmbedPreview } from './blocks'
 import { FileView } from './FileView'
 import { LiveView } from './LiveView'
 import { Chart } from './Chart'
+import { findGallery, matching, renameCopies, show, tableText } from './reviewIndex'
 
 const cache = new Map<string, Promise<string>>()
 /** Pictures need the same permission as the work, so they are fetched rather than linked. */
@@ -54,29 +56,22 @@ function read<T extends ReviewBlock>(type: ReviewType, data: unknown): T | undef
   try { return readReviewBlock({ type, ...JSON.parse(String(data)) }) as T } catch { return }
 }
 
-/** The approved design may be a choice made earlier in the same document. */
-function findGallery(editor: Editor, id?: string) {
-  let found: Gallery | undefined
-  if (id) editor.state.doc.descendants(node => {
-    if (node.type.name === 'gallery' && !found) {
-      const block = read<Gallery>('gallery', node.attrs.data)
-      if (block?.id === id) found = block
-    }
-    return !found
-  })
-  return found
-}
-
 const signed = (entry: FeedbackEntry) => entry.author + (entry.round === undefined ? ' · 还没提交' : '')
 
-export function DataDialog({ type, initial, apply, close }: { type: ReviewType; initial: object; apply: (data: string) => void; close: () => void }) {
+/** `current` is the block's data as it is now, when the dialog edits one that is already in the document. */
+export function DataDialog({ type, initial, current, apply, close }: { type: ReviewType; initial: object; current?: string; apply: (data: string) => void; close: () => void }) {
   const [text, write] = useState(() => JSON.stringify(initial, null, 2))
   const [error, report] = useState('')
+  // The version this text started from, and a newer one the person has been warned about.
+  const [opened, reopen] = useState(current)
+  const [warned, warn] = useState<string>()
+  const changed = current !== opened
   return <Dialog label={'编辑' + titles[type]} close={close}>
     <form onSubmit={event => {
       event.preventDefault()
       try {
         const { type: _, ...data } = readReviewBlock({ type, ...JSON.parse(text) })
+        if (changed && current !== warned) return warn(current)
         apply(JSON.stringify(data))
         close()
       } catch (error) { report(error instanceof SyntaxError ? '内容格式有误，请检查引号、逗号和括号。' : (error as Error).message) }
@@ -94,7 +89,14 @@ export function DataDialog({ type, initial, apply, close }: { type: ReviewType; 
         <textarea aria-label="内容" className="ink-data" spellCheck={false} required autoFocus value={text} onChange={event => write(event.target.value)} />
       </label>
       {error && <p role="alert">{error}</p>}
-      <footer><button type="button" onClick={close}>取消</button><button type="submit">应用</button></footer>
+      {changed && warned !== undefined && <p role="alert">你编辑的时候，这一块被别人改过了。继续应用会盖掉对方的改动。
+        <button type="button" onClick={() => {
+          write(JSON.stringify(JSON.parse(current!), null, 2))
+          reopen(current)
+          warn(undefined)
+          report('')
+        }}>换成最新内容</button></p>}
+      <footer><button type="button" onClick={close}>取消</button><button type="submit">{changed && warned !== undefined ? '仍然应用我的' : '应用'}</button></footer>
     </form>
   </Dialog>
 }
@@ -113,7 +115,7 @@ function Shell({ type, view, label, children }: { type: ReviewType; view: ReactN
       <Tool icon={Trash2} label={'删除' + titles[type]} onClick={() => action(editor, deleteNode)} />
     </div>}
     {children}
-    {open && <DataDialog type={type} initial={JSON.parse(node.attrs.data)} close={() => setOpen(false)} apply={data => action(editor, () => updateAttributes({ data }))} />}
+    {open && <DataDialog type={type} initial={JSON.parse(node.attrs.data)} current={node.attrs.data} close={() => setOpen(false)} apply={data => action(editor, () => updateAttributes({ data }))} />}
   </NodeViewWrapper>
 }
 const Broken = () => <p role="alert" className="ink-missing">这一块的内容无法读取。</p>
@@ -125,14 +127,26 @@ function GalleryNode(view: ReactNodeViewProps) {
   const chosen = block && entry(block.id), id = block?.id, waiting = loaded && !chosen
   useEffect(() => id ? track(id, waiting) : undefined, [id, waiting, track])
   if (!block) return <Shell type="gallery" view={view} label="方案组"><Broken /></Shell>
+  const at = Math.max(0, block.options.findIndex(option => option.id === chosen?.value))
+  // A radio group is one stop for the Tab key. The arrows move inside it and choose.
+  function arrow(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+    if (!step) return
+    event.preventDefault()
+    event.stopPropagation()
+    const next = (index + step + block!.options.length) % block!.options.length
+    event.currentTarget.closest('[role="radiogroup"]')!.querySelectorAll<HTMLElement>('[role="radio"]')[next].focus()
+    void decide(block!.id, 'pick', block!.options[next].id)
+  }
   return <Shell type="gallery" view={view} label={block.question}>
     <header><h4>{block.question}</h4>{chosen && <small>{signed(chosen)}</small>}</header>
     <div className="ink-options-row" role={canDecide ? 'radiogroup' : undefined} aria-label={canDecide ? block.question : undefined}>
-      {block.options.map(option => {
+      {block.options.map((option, index) => {
         const picked = chosen?.value === option.id
         return <section key={option.id} className="ink-option" data-picked={picked || undefined}>
           <div className="ink-option-title">
-            {canDecide ? <button type="button" role="radio" aria-checked={picked} onClick={() => void decide(block.id, 'pick', picked ? null : option.id)}><i />{option.label}</button>
+            {canDecide ? <button type="button" role="radio" aria-checked={picked} tabIndex={index === at ? 0 : -1} onKeyDown={event => arrow(event, index)}
+              onClick={() => void decide(block.id, 'pick', picked ? null : option.id)}><i />{option.label}</button>
               : <b>{picked && <Tick size={15} />}{option.label}</b>}
             {block.recommend === option.id && <em>推荐</em>}
             <button type="button" className="ink-large" aria-label={'放大 ' + option.label} title="放大" onClick={() => enlarge(option)}><Maximize2 size={14} /></button>
@@ -154,7 +168,7 @@ function CheckNode(view: ReactNodeViewProps) {
   const [rejecting, reject] = useState(false)
   const [reason, write] = useState('')
   const verdict = block && entry(block.id), value = verdict?.value as { result: string; seen: string } | undefined
-  const gallery = block && findGallery(view.editor, block.design), picked = gallery && entry(gallery.id)?.value
+  const gallery = block && findGallery(view.editor.state.doc, block.design), picked = gallery && entry(gallery.id)?.value
   const stale = !!block && !!value && value.seen !== fingerprint(block, picked)
   const result = value && !stale ? value.result : undefined
   // A rejected claim stays with the person until new evidence arrives and passes.
@@ -199,8 +213,6 @@ function CheckNode(view: ReactNodeViewProps) {
   </Shell>
 }
 
-const show = (column: Column, value: Cell | undefined) => value === undefined || value === null ? '' : column.type === 'check' ? value ? '是' : '否'
-  : column.type === 'number' ? Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 4 }) : String(value)
 const totalNames = { sum: '合计', average: '平均', min: '最低', max: '最高', count: '条数' }
 function total(column: Column, values: (Cell | undefined)[]) {
   const filled = values.filter(value => value !== undefined && value !== null && value !== '')
@@ -233,29 +245,46 @@ function CellEditor({ column, value, label, save, cancel }: { column: Column; va
     }} />{problem && <small role="alert">{problem}</small>}</>
 }
 
+type Row = Records['rows'][number]
+/** A stored decision this column can show. Anything else is left out rather than drawn. */
+function decisionFor(entry: FeedbackEntry | undefined, column: Column) {
+  if (!entry || entry.kind !== 'cell' || !column.editable) return
+  const { value } = entry
+  return value === null || typeof value === 'object' || !cellProblem(column, value) ? entry : undefined
+}
+
 function RecordsNode(view: ReactNodeViewProps) {
   const block = useMemo(() => read<Records>('records', view.node.attrs.data), [view.node.attrs.data])
   const { canDecide, entry, decide } = useContext(ReviewContext)
   const [editing, edit] = useState('')
   const [order, sort] = useState<{ column: string; down: boolean }>()
   const [query, search] = useState('')
+  const decision = (row: string, column: Column) => decisionFor(entry(block!.id + '/' + row + '/' + column.id), column)
+  const cell = (row: Row, column: Column): Cell | undefined => {
+    const changed = decision(row.id, column)
+    return changed && changed.value !== null && !outdatedCell(changed, row[column.id] ?? null) ? decidedCell(changed.value) : row[column.id]
+  }
+  const sorted = useMemo(() => {
+    if (!block) return []
+    const sorting = order && block.columns.find(column => column.id === order.column)
+    if (!sorting) return block.rows
+    return [...block.rows].sort((a, b) => {
+      const [x, y] = [cell(a, sorting), cell(b, sorting)], empty = (value: unknown) => value === undefined || value === null
+      if (empty(x) || empty(y)) return Number(empty(x)) - Number(empty(y))
+      const by = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'zh-CN', { numeric: true })
+      return order!.down ? -by : by
+    })
+  }, [block, entry, order])
+  const text = useMemo(() => block && tableText(block.columns, block.rows, cell), [block, entry])
+  const outdated = useMemo(() => block ? block.rows.flatMap(row => block.columns.flatMap(column => {
+    const changed = decision(row.id, column)
+    return changed && outdatedCell(changed, row[column.id] ?? null) ? [{ row, column, changed }] : []
+  })) : [], [block, entry])
   if (!block) return <Shell type="records" view={view} label="数据表"><Broken /></Shell>
   const { columns, rows } = block
-  const decision = (row: string, column: string) => entry(block.id + '/' + row + '/' + column)
-  const cell = (row: Records['rows'][number], column: Column): Cell | undefined => {
-    const changed = decision(row.id, column.id)
-    return changed ? changed.value && typeof changed.value === 'object' ? null : changed.value as Cell : row[column.id]
-  }
-  const word = query.trim().toLowerCase()
-  const shown = rows.filter(row => !word || columns.some(column => show(column, cell(row, column)).toLowerCase().includes(word)))
-  const sorting = order && columns.find(column => column.id === order.column)
-  if (sorting) shown.sort((a, b) => {
-    const [x, y] = [cell(a, sorting), cell(b, sorting)], empty = (value: unknown) => value === undefined || value === null
-    if (empty(x) || empty(y)) return Number(empty(x)) - Number(empty(y))
-    const by = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'zh-CN', { numeric: true })
-    return order!.down ? -by : by
-  })
-  function save(row: Records['rows'][number], column: Column, value: Cell) {
+  const word = query.trim(), shown = matching(sorted, text!, query)
+  const name = (row: Row) => show(columns[0], row[columns[0].id]) || row.id
+  function save(row: Row, column: Column, value: Cell) {
     edit('')
     const original = row[column.id] ?? null, target = block!.id + '/' + row.id + '/' + column.id
     if (value === (cell(row, column) ?? null)) return
@@ -270,8 +299,9 @@ function RecordsNode(view: ReactNodeViewProps) {
         <button type="button" onClick={() => sort(order?.column !== column.id ? { column: column.id, down: false } : order.down ? undefined : { column: column.id, down: true })}>
           {column.label}{order?.column === column.id && (order.down ? ' ↓' : ' ↑')}</button></th>)}</tr></thead>
       <tbody>{shown.map(row => <tr key={row.id}>{columns.map(column => {
-        const key = row.id + '/' + column.id, value = cell(row, column), changed = decision(row.id, column.id), label = column.label + '，' + (show(columns[0], row[columns[0].id]) || row.id)
+        const key = row.id + '/' + column.id, value = cell(row, column), stored = decision(row.id, column), label = column.label + '，' + name(row)
         const open = canDecide && column.editable
+        const changed = stored && stored.value !== null && !outdatedCell(stored, row[column.id] ?? null) ? stored : undefined
         return <td key={column.id} data-number={column.type === 'number' || undefined} data-changed={!!changed || undefined} title={changed ? signed(changed) + '，原来是 ' + (show(column, row[column.id]) || '空') : undefined}>
           {open && column.type === 'check' ? <input type="checkbox" aria-label={label} checked={value === true} onChange={event => save(row, column, event.target.checked)} />
             : open && editing === key ? <CellEditor column={column} value={value} label={label} save={next => save(row, column, next)} cancel={() => edit('')} />
@@ -284,6 +314,10 @@ function RecordsNode(view: ReactNodeViewProps) {
         {column.total && <><small>{totalNames[column.total]}</small> {show({ ...column, type: 'number' }, total(column, shown.map(row => cell(row, column))))}</>}</td>)}</tr></tfoot>}
     </table></div>
     {!shown.length && <p role="status" className="ink-missing">{rows.length ? '没有符合的行。' : '还没有数据。'}</p>}
+    {outdated.length > 0 && <ul className="ink-outdated" role="status">{outdated.map(({ row, column, changed }) => <li key={row.id + '/' + column.id}>
+      {name(row)} 的{column.label}：作者后来写成了「{show(column, row[column.id]) || '空'}」，{changed.mine ? '你' : changed.author}之前改的「{show(column, decidedCell(changed.value)) || '空'}」不再生效。
+      {canDecide && <button type="button" onClick={() => void decide(block.id + '/' + row.id + '/' + column.id, 'cell', null)}>知道了</button>}
+    </li>)}</ul>}
   </Shell>
 }
 
@@ -312,7 +346,28 @@ function LiveNode(view: ReactNodeViewProps) {
 }
 
 const views: Record<ReviewType, (view: ReactNodeViewProps) => ReactNode> = { gallery: GalleryNode, check: CheckNode, records: RecordsNode, chart: ChartNode, image: ImageNode, notes: NotesNode, file: FileNode, live: LiveNode }
-export const richReviewNodes = reviewNodes.map(node => isReviewType(node.name) ? node.extend({ addNodeView: () => ReactNodeViewRenderer(views[node.name as ReviewType]) }) : node)
+/** One block that cannot be drawn must not take the page with it. It tries again when its data or the decisions change. */
+class Guard extends Component<{ reset: unknown; fallback: ReactNode; children: ReactNode }, { failed: boolean; reset: unknown }> {
+  state = { failed: false, reset: this.props.reset }
+  static getDerivedStateFromError() { return { failed: true } }
+  static getDerivedStateFromProps(props: { reset: unknown }, state: { reset: unknown }) {
+    return props.reset === state.reset ? null : { failed: false, reset: props.reset }
+  }
+  render() { return this.state.failed ? this.props.fallback : this.props.children }
+}
+function guarded(type: ReviewType) {
+  const View = views[type]
+  return function Guarded(view: ReactNodeViewProps) {
+    const review = useContext(ReviewContext)
+    const reset = useMemo(() => ({}), [view.node.attrs.data, review])
+    return <Guard reset={reset} fallback={<Shell type={type} view={view} label={titles[type]}><Broken /></Shell>}><View {...view} /></Guard>
+  }
+}
+export const richReviewNodes = reviewNodes.map((node, index) => node.extend({
+  addNodeView: () => ReactNodeViewRenderer(guarded(node.name as ReviewType)),
+  // One plugin serves every kind of block.
+  addProseMirrorPlugins: () => index ? [] : [new Plugin({ appendTransaction: (transactions, before, after) => renameCopies(transactions, before, after) })],
+}))
 
 const fresh = () => Math.random().toString(36).slice(2, 8)
 export const samples: Record<Exclude<ReviewType, 'image' | 'file' | 'live'>, () => object> = {

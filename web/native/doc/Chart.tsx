@@ -52,6 +52,13 @@ export function Chart({ chart }: { chart: Data }) {
     return () => node.removeEventListener('keydown', press)
   }, [last, table])
   const name = useId()
+  // A finger lifts right after it taps, so on touch the numbers stay until the next tap somewhere else.
+  useEffect(() => {
+    if (at === undefined) return
+    const away = (event: Event) => { if (!drawing.current?.contains(event.target as Node)) point(undefined) }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [at])
   const values = series.flatMap(item => item.values.filter(value => value !== null))
   if (!values.length) return <p role="status" className="ink-chart-empty">还没有数据。</p>
   const ticks = scale(values, form === 'bar'), low = ticks[0], high = ticks[ticks.length - 1]
@@ -88,7 +95,8 @@ export function Chart({ chart }: { chart: Data }) {
           const known = item.values.filter(value => value !== null)
           return item.name + '，最低 ' + amount(Math.min(...known)) + '，最高 ' + amount(Math.max(...known))
         }).join('；') + '。按左右方向键查看每个数值。'}
-          onPointerMove={hover} onPointerDown={hover} onPointerLeave={() => point(undefined)} onBlur={() => point(undefined)}>
+          onPointerMove={hover} onPointerDown={hover} onBlur={() => point(undefined)}
+          onPointerLeave={event => { if (event.pointerType === 'mouse') point(undefined) }}>
           {ticks.map(tick => <g key={tick}><line className="ink-grid" x1={size.left} x2={size.width - size.right} y1={y(tick)} y2={y(tick)} />
             <text x={size.left - 9} y={y(tick) + 4} textAnchor="end">{(high >= 10_000 ? short : full).format(tick)}</text></g>)}
           {x.map((label, index) => index % every === 0 && <text key={index} x={middle(index)} y={size.height - 9}

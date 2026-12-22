@@ -1,10 +1,15 @@
 import { parseProject, type Project } from '../domain'
 import { cursorMessage, initialSync, nativeState, readCursor, syncUpdate, type Cursor } from './native'
+import { documentFormat, formatNeeded } from '../native'
 import type { RoomStore } from './storage'
 import type { LiveEvent, RoomComment } from './types'
 
 type Channel = 'live' | 'collab' | 'preview' | 'published'
-type Peer = { channel: Channel; inviteId?: string; userId?: string; name?: string; cursor?: Cursor; session?: string; expires?:number }
+type Peer = {
+  channel: Channel; inviteId?: string; userId?: string; name?: string; cursor?: Cursor; session?: string; expires?:number
+  /** The newest kind of block an editor's page knows, and the code that closes it when a document holds a newer one. */
+  format?: number; outdated?: number
+}
 
 function peer(socket: WebSocket): Peer {
   return socket.deserializeAttachment()
@@ -54,6 +59,9 @@ export class RoomSockets {
     if (state) {
       if ((new URL(request.url).searchParams.get('epoch') ?? '') !== state.epoch) {
         server.close(4001, 'Reload document')
+      } else if ((info.format ?? 1) < documentFormat && formatNeeded(state.doc) > (info.format ?? 1)) {
+        // Nothing has been sent yet, so the page has nothing it could delete.
+        server.close(info.outdated, 'Reload page')
       } else {
         send(server, initialSync(state.doc))
         for (const other of this.connections('collab', server)) {
@@ -72,7 +80,16 @@ export class RoomSockets {
     for (const socket of this.connections(channel, except)) send(socket, payload)
   }
 
+  /** Close editors that would delete what was just added, before they hear of it. */
+  private turnAway(revision: number) {
+    const behind = this.connections('collab').filter(socket => (peer(socket).format ?? 1) < documentFormat)
+    if (!behind.length) return
+    const needed = formatNeeded(nativeState(this.store.project(revision)!)!.doc)
+    for (const socket of behind) if ((peer(socket).format ?? 1) < needed) socket.close(peer(socket).outdated, 'Reload page')
+  }
+
   nativeSaved(packet: Uint8Array, revision: number, except?: WebSocket, agent?: string) {
+    this.turnAway(revision)
     this.broadcast('collab', packet, except)
     // Editors place the agent where the update above just landed, so the order matters.
     if (agent) this.visit(agent, 'edit')

@@ -1,12 +1,16 @@
 import type { Manifest, Project, Snapshot } from '../domain'
 import { batch, execute, type RecordStore, type StoredRow } from '../records'
-import type { Feedback, FeedbackEntry, FeedbackRound } from '../feedback'
+import type { FeedbackEntry, FeedbackRound } from '../feedback'
 import type { HistoryEntry, RoomComment } from './types'
 import {encode} from '../http'
 import {replayNative} from './native'
 
 // A room that wakes from hibernation replays at most 31 updates. Old full snapshots remain valid.
 const checkpointInterval=32
+// A row holds about 2 MB at most, and one round can carry far more than that.
+const partBytes=1_000_000
+export type RoundHead = Omit<FeedbackRound, 'entries'>
+const recentRounds=5
 
 export type Grant = { inviteId: string; access: 'edit' | 'comment' | 'read' }
 export type Head = {
@@ -34,6 +38,10 @@ export class RoomStore {
       CREATE TABLE IF NOT EXISTS assets (hash TEXT PRIMARY KEY, bytes INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS feedback (target TEXT PRIMARY KEY, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS feedback_rounds (number INTEGER PRIMARY KEY, body TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS feedback_round_entries (number INTEGER NOT NULL, part INTEGER NOT NULL, body TEXT NOT NULL,
+        PRIMARY KEY(number, part));
+      CREATE TABLE IF NOT EXISTS feedback_told (target TEXT NOT NULL, number INTEGER NOT NULL, cleared INTEGER NOT NULL,
+        PRIMARY KEY(target, number));
       CREATE TABLE IF NOT EXISTS revision_labels(revision INTEGER PRIMARY KEY, label TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS records (bucket TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL,
         PRIMARY KEY(bucket, id));
@@ -150,10 +158,72 @@ export class RoomStore {
     return true
   }
 
-  feedback(): Feedback {
-    const read = <T>(query: string) => this.sql.exec<{ body: string }>(query).toArray().map(row => JSON.parse(row.body) as T)
-    return { entries: read<FeedbackEntry>('SELECT body FROM feedback ORDER BY rowid'),
-      rounds: read<FeedbackRound>('SELECT body FROM feedback_rounds ORDER BY number') }
+  entries(): FeedbackEntry[] {
+    return this.sql.exec<{ body: string }>('SELECT body FROM feedback ORDER BY rowid').toArray().map(row => JSON.parse(row.body))
+  }
+
+  entry(target: string): FeedbackEntry | undefined {
+    const row = this.sql.exec<{ body: string }>('SELECT body FROM feedback WHERE target = ?', target).toArray().at(0)
+    return row && JSON.parse(row.body)
+  }
+
+  entryCount(kind?: string) {
+    return this.sql.exec<{ count: number }>("SELECT COUNT(*) AS count FROM feedback WHERE ?1 IS NULL OR json_extract(body, '$.kind') = ?1", kind ?? null).one().count
+  }
+
+  private roundHeads(where = '1', ...values: number[]): RoundHead[] {
+    return this.sql.exec<{ body: string }>('SELECT body FROM feedback_rounds WHERE ' + where + ' ORDER BY number', ...values)
+      .toArray().map(row => JSON.parse(row.body))
+  }
+
+  private full(head: RoundHead): FeedbackRound {
+    const entries = this.sql.exec<{ body: string }>('SELECT body FROM feedback_round_entries WHERE number = ? ORDER BY part', head.number)
+      .toArray().flatMap(row => JSON.parse(row.body))
+    return { ...head, entries }
+  }
+
+  /** Without `all`: rounds still waiting for an agent, the last few, and the one a person can still withdraw. */
+  rounds(all: boolean): FeedbackRound[] {
+    return this.roundHeads(all ? '1' : `json_extract(body, '$.receivedAt') IS NULL AND json_extract(body, '$.withdrawnAt') IS NULL
+      OR number > (SELECT MAX(number) FROM feedback_rounds) - ${recentRounds}
+      OR number = (SELECT MAX(number) FROM feedback_rounds WHERE json_extract(body, '$.withdrawnAt') IS NULL)`)
+      .map(head => this.full(head))
+  }
+
+  round(number: number) {
+    const head = this.roundHeads('number = ?', number).at(0)
+    return head && this.full(head)
+  }
+
+  /** The newest round that still counts. */
+  lastRound(): RoundHead | undefined {
+    return this.roundHeads("number = (SELECT MAX(number) FROM feedback_rounds WHERE json_extract(body, '$.withdrawnAt') IS NULL)").at(0)
+  }
+
+  nextRound() {
+    return this.sql.exec<{ number: number }>('SELECT COALESCE(MAX(number), 0) + 1 AS number FROM feedback_rounds').one().number
+  }
+
+  /** An agent reads every waiting round together. */
+  receive(upTo: number, receivedAt: string, receivedBy: string) {
+    this.storage.transactionSync(() => {
+      const waiting = this.roundHeads("number <= ? AND json_extract(body, '$.receivedAt') IS NULL AND json_extract(body, '$.withdrawnAt') IS NULL", upTo)
+      for (const head of waiting) this.writeRound({ ...head, receivedAt, receivedBy })
+    })
+  }
+
+  private writeRound({ entries, ...head }: RoundHead & { entries?: unknown }) {
+    this.sql.exec('INSERT INTO feedback_rounds VALUES (?, ?) ON CONFLICT(number) DO UPDATE SET body = excluded.body', head.number, JSON.stringify(head))
+  }
+
+  /** Whether the newest round that still counts left the agent with a value, or with none. */
+  told(target: string): 'value' | 'cleared' | undefined {
+    const row = this.sql.exec<{ cleared: number }>('SELECT cleared FROM feedback_told WHERE target = ? ORDER BY number DESC LIMIT 1', target).toArray().at(0)
+    return row && (row.cleared ? 'cleared' : 'value')
+  }
+
+  toldTargets() {
+    return new Set(this.sql.exec<{ target: string }>('SELECT DISTINCT target FROM feedback_told').toArray().map(row => row.target))
   }
 
   decide(entry: FeedbackEntry) {
@@ -167,21 +237,33 @@ export class RoomStore {
 
   submit(round: FeedbackRound) {
     this.storage.transactionSync(() => {
-      this.sql.exec('INSERT INTO feedback_rounds VALUES (?, ?)', round.number, JSON.stringify(round))
+      this.writeRound(round)
+      const encoder = new TextEncoder()
+      let part: string[] = [], size = 0, index = 0
+      const write = () => {
+        if (part.length) this.sql.exec('INSERT INTO feedback_round_entries VALUES (?, ?, ?)', round.number, index++, '[' + part.join(',') + ']')
+        part = []
+        size = 0
+      }
       for (const entry of round.entries) {
+        const text = JSON.stringify(entry), bytes = encoder.encode(text).length + 1
+        if (size + bytes > partBytes) write()
+        part.push(text)
+        size += bytes
+        this.sql.exec('INSERT INTO feedback_told VALUES (?, ?, ?)', entry.target, round.number, entry.value === null ? 1 : 0)
         if (entry.value === null) this.forget(entry.target)
         else this.decide({ ...entry, round: round.number })
       }
+      write()
     })
   }
 
-  updateRound(round: FeedbackRound) {
+  withdraw(round: FeedbackRound, withdrawnAt: string) {
     this.storage.transactionSync(() => {
-      this.sql.exec('UPDATE feedback_rounds SET body = ? WHERE number = ?', JSON.stringify(round), round.number)
-      if (!round.withdrawnAt) return
-      const current = new Map(this.feedback().entries.map(entry => [entry.target, entry]))
+      this.writeRound({ ...round, withdrawnAt })
+      this.sql.exec('DELETE FROM feedback_told WHERE number = ?', round.number)
       for (const entry of round.entries) {
-        const now = current.get(entry.target)
+        const now = this.entry(entry.target)
         // A newer decision stands. Everything else becomes a draft again.
         if (!now || now.round === round.number) this.decide(entry)
       }

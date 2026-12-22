@@ -5,8 +5,9 @@ import * as encoding from 'lib0/encoding'
 import * as decoding from 'lib0/decoding'
 import { fromBase64, toBase64 } from 'lib0/buffer'
 import { agentSeats } from './agents'
+import { documentFormat } from '../../src/native'
 
-export type Connection = 'connecting' | 'online' | 'offline' | 'uncached' | 'replaced' | 'limit' | 'revoked' | 'error'
+export type Connection = 'connecting' | 'online' | 'offline' | 'uncached' | 'replaced' | 'limit' | 'revoked' | 'outdated' | 'error'
 export type RoomEvents = {
   onSaved?: (revision: number) => void
   onPending?: (pending: boolean) => void
@@ -74,12 +75,22 @@ function packet(type: 0 | 1, write: (encoder: encoding.Encoder) => void) {
   return encoding.toUint8Array(encoder).slice().buffer
 }
 
+/** The document holds blocks this page does not know. Reload once; a page that is still old then shows a notice. */
+function reloadPage() {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('inkflow.reloaded')) < 60_000) return
+    sessionStorage.setItem('inkflow.reloaded', String(Date.now()))
+    location.reload()
+  } catch { /* Without storage a loop cannot be prevented, so the person reloads. */ }
+}
+
 /** Synchronizes a Yjs document and per-editor presence until disconnect is called. */
 export function connectRoom(options: RoomOptions) {
   const { doc, awareness, room, epoch, onPending, onSaved, onStatus, onReload } = options
   const url = new URL('/api/rooms/' + encodeURIComponent(room.id) + '/collab', location.origin)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   url.searchParams.set('epoch', epoch)
+  url.searchParams.set('format', String(documentFormat))
 
   const cache = outbox('inkflow.pending:' + room.id + ':' + epoch + ':', doc)
   let pending = cache.restored
@@ -180,10 +191,11 @@ export function connectRoom(options: RoomOptions) {
       connected = false
       const peers = [...awareness.getStates().keys()].filter(id => id !== awareness.clientID)
       removeAwarenessStates(awareness, peers, remote)
-      if (code === 4001 || code === 4002 || code === 4003 || code === 4004) {
+      if (code >= 4001 && code <= 4005) {
         stopped = true
         if (code === 4001 && !pending) onReload?.()
-        onStatus(code === 4001 ? 'replaced' : code === 4003 ? 'limit' : code === 4004 ? 'revoked' : 'error')
+        if (code === 4005 && !pending) reloadPage()
+        onStatus(code === 4001 ? 'replaced' : code === 4003 ? 'limit' : code === 4004 ? 'revoked' : code === 4005 ? 'outdated' : 'error')
         return
       }
       onStatus(uncached ? 'uncached' : 'offline')

@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Project } from '../src/domain'
 import type { LiveEvent } from '../src/room/types'
+import { documentFormat } from '../src/native'
 import { InkflowClient, RequestError, type Room } from '../sdk/client'
 import { templates } from './templates'
 import { createRoom, messageFor, readPreference, writePreference } from './shell/api'
 import { reconcile, type Revision } from './shell/reconcile'
 
 export const client = new InkflowClient(location.origin)
+// The server hands a newer kind of block only to a page that says it can show it.
+const send = client['request'].bind(client)
+client['request'] = ((path, ...rest) => send(/^\/api\/rooms\/[\w-]+(?:\/restore|\?access=1)?$/.test(path)
+  ? path + (path.includes('?') ? '&' : '?') + 'format=' + documentFormat : path, ...rest)) as typeof send
 export { messageFor }
 export const loadPublished = (id: string) => client.loadPublished(id)
 const fragment = (name: string) => new URLSearchParams(location.hash.slice(1)).get(name) ?? ''

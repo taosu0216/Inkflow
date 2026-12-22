@@ -6,13 +6,13 @@ import { ContentError } from './errors'
 import { CommandError } from './records'
 import { conflict, forbidden as denied, invalid, json, label as nameOf, missing, randomCode as newKey } from './http'
 import { nativeState, nativeUpdate, replaceNative } from './room/native'
-import { patchNative, writtenAnswers } from './native'
+import { documentFormat, formatNeeded, patchNative, publicProject } from './native'
 import { readable } from './mcp/readable'
 import { RoomSockets } from './room/sockets'
 import { RoomStore, type Grant, type Head } from './room/storage'
 import { sessionKey, Subscriptions } from './room/subscriptions'
 import type { RoomComment } from './room/types'
-import { feedbackLimits, feedbackProblem, stands, type FeedbackEntry, type FeedbackKind, type FeedbackRound } from './feedback'
+import { RoomFeedback } from './room/feedback'
 
 type Body = Record<string, unknown>
 const hash = (value: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
@@ -55,9 +55,12 @@ function bundle(project: Project | null) {
 
 export class ArtifactRoom extends DurableObject<Env> {
   private indexing=false
+  // Every picture on a public page asks for the published work again.
+  private shared?: { revision: number; project: Project }
   private readonly store = new RoomStore(this.ctx.storage)
   private readonly sockets = new RoomSockets(this.ctx, this.store)
   private readonly subscriptions = new Subscriptions(this.ctx.storage.sql, this.sockets)
+  private readonly feedback = new RoomFeedback(this.store, this.sockets)
 
   async fetch(request: Request): Promise<Response> {
     const { pathname, searchParams } = new URL(request.url)
@@ -78,9 +81,10 @@ export class ArtifactRoom extends DurableObject<Env> {
     const viewer = route === 'data' && typeof body.viewer === 'string' &&
       /^[\w-]{16,128}$/.test(body.viewer) ? body.viewer : undefined
     // All reads, conditions and writes below share one synchronous turn of this room.
-    const [digest, issued, visitor, session] = await Promise.all([
+    const remembered = route === 'feedback' ? headers.get('x-inkflow-device') : null
+    const [digest, issued, visitor, session, device] = await Promise.all([
       token ? hash(token) : null, key ? hash(key) : null, viewer ? hash(viewer) : null,
-      route === 'mcp' ? sessionKey(request, body) : null,
+      route === 'mcp' ? sessionKey(request, body) : null, remembered ? hash(remembered) : null,
     ])
     const head = this.store.head()
     const actor = nameIn(request, 'x-inkflow-actor'), agent = nameIn(request, 'x-inkflow-agent')
@@ -122,7 +126,7 @@ export class ArtifactRoom extends DurableObject<Env> {
     if (!reader && !grant) return denied()
     if (child && route !== 'history' && route !== 'comments' && route !== 'invite' && route !== 'feedback') return missing()
     if (reader && !head.publishedRevision) return missing()
-    if (reader && !route && method === 'GET') return json(this.store.project(head.publishedRevision))
+    if (reader && !route && method === 'GET') return json(this.publicCopy(head.publishedRevision!))
 
     if (route === 'data' || route === 'changes') {
       if (!reader && !canEdit) return denied()
@@ -148,6 +152,8 @@ export class ArtifactRoom extends DurableObject<Env> {
     if (route === 'mcp') return this.subscriptions.handle(request, body, grant, head, session)
     if (!route && method === 'GET') {
       const snapshot = this.store.snapshot(head)
+      const behind = this.behind(headers, searchParams, snapshot.draft)
+      if (behind) return behind
       if (agent) this.sockets.visit(agent, 'read')
       return json(searchParams.get('access') === '1'
         ? { ...snapshot, access: grant.access, canInvite }
@@ -163,12 +169,16 @@ export class ArtifactRoom extends DurableObject<Env> {
       return this.discuss(method, child, body, head, actor, agent)
     }
     if (route === 'feedback') {
-      if (method === 'GET' && !child) {
-        if (agent) this.sockets.visit(agent, 'read')
-        return json(this.store.feedback())
-      }
-      if (grant.access === 'read') return denied()
-      return this.decide(method, child, body, head, actor || '协作者', canEdit, agent)
+      const user = headers.get('x-inkflow-user')?.split(':')[0]
+      const who = [user && 'user:' + user, device && 'device:' + btoa(String.fromCharCode(...new Uint8Array(device)))].filter(Boolean) as string[]
+      // Someone with no account is known by a cookie, or by their link while they have none.
+      const unknown = !who.length
+      if (unknown) who.push('invite:' + grant.inviteId)
+      const response = this.feedback.handle(method, child, body, head,
+        { who, author: actor || '协作者', canDecide: grant.access !== 'read', canEdit, agent }, searchParams)
+      if (unknown && method === 'GET') response.headers.append('Set-Cookie', 'ink_device=' + newKey() +
+        '; HttpOnly; SameSite=Lax; Path=/api/rooms/; Max-Age=31536000' + (request.url.startsWith('https:') ? '; Secure' : ''))
+      return response
     }
     if (!canEdit) return denied()
     if (route === 'composition' && method === 'PATCH') {
@@ -190,7 +200,9 @@ export class ArtifactRoom extends DurableObject<Env> {
       return json({ revision })
     }
     if (route === 'collab' && method === 'GET') {
-      return this.sockets.connect(request, { channel: 'collab', inviteId: grant.inviteId, name: actor },
+      // Pages from before this number existed send none.
+      const format = searchParams.get('format')
+      return this.sockets.connect(request, { channel: 'collab', inviteId: grant.inviteId, name: actor, format: Number(format) || 1, outdated: format ? 4005 : 4001 },
         this.store.project(head.revision)!)
     }
     if (route === 'invite') {
@@ -232,11 +244,19 @@ export class ArtifactRoom extends DurableObject<Env> {
       return json({ revision: head.revision })
     }
     if ((method === 'PUT' && !route) || (method === 'POST' && (route === 'publish' || route === 'restore'))) {
+      const restored = route === 'restore' && typeof body.from === 'number' && this.store.project(body.from)
+      const behind = restored && this.behind(headers, searchParams, restored)
+      if (behind) return behind
       const response = this.update(head, route, body, actor || '协作者', agent)
       if (response.ok && route !== 'publish') await this.index()
       return response
     }
     return missing()
+  }
+
+  private publicCopy(revision: number) {
+    if (this.shared?.revision !== revision) this.shared = { revision, project: publicProject(this.store.project(revision)!) }
+    return this.shared.project
   }
 
   private update(head: Head, route: string | undefined, body: Body, actor: string, agent?: string) {
@@ -297,76 +317,12 @@ export class ArtifactRoom extends DurableObject<Env> {
     return json(comment)
   }
 
-  /** Anyone who may comment may decide. A decision never changes the document or what readers see. */
-  private decide(method: string, id: string | undefined, body: Body, head: Head, actor: string, canEdit: boolean, agent?: string) {
-    const { entries, rounds } = this.store.feedback()
-    const author = nameOf(body.author) || actor, at = new Date().toISOString(), revision = head.revision
-    const done = (result: unknown) => {
-      this.sockets.notify('feedback', undefined, undefined, agent)
-      return json(result)
-    }
-    if (method === 'PUT' && !id) {
-      const { target, kind, value, note } = body
-      const problem = feedbackProblem(target, kind, value, note)
-      if (problem) return invalid(problem)
-      const prior = entries.find(entry => entry.target === target)
-      if (!prior && entries.length >= feedbackLimits.entries) return json({ error: 'limit_exceeded', message: '这件作品的反馈太多了，请新建一件作品继续。' }, 413)
-      if (value === null && prior?.round === undefined) {
-        this.store.forget(target as string)
-        return done({ target, value: null })
-      }
-      const entry: FeedbackEntry = { target: target as string, kind: kind as FeedbackKind, value,
-        ...(typeof note === 'string' && note.trim() && { note: note.trim() }), author, at, revision,
-        ...(kind === 'answer' && typeof body.text === 'string' && { text: body.text.slice(0, 200) }) }
-      this.store.decide(entry)
-      return done(entry)
-    }
-    if (method === 'POST' && !id) {
-      const note = typeof body.note === 'string' ? body.note.trim() : ''
-      if (note.length > feedbackLimits.note) return invalid('说明最多 ' + feedbackLimits.note + ' 个字。')
-      const waiting = this.current(entries.filter(entry => entry.round === undefined), rounds, head)
-      const last = rounds.findLast(round => !round.withdrawnAt)
-      const talked = this.store.comments().some(comment => !comment.agent && comment.createdAt > (last?.at ?? ''))
-      if (!waiting.length && !note && !talked) return invalid('还没有新的选择或评论，不用提交。')
-      const round: FeedbackRound = { number: (rounds.at(-1)?.number ?? 0) + 1, author, at, revision, ...(note && { note }), entries: waiting }
-      this.store.submit(round)
-      return done(round)
-    }
-    const round = rounds.find(item => String(item.number) === id)
-    if (!round) return missing()
-    if (round.withdrawnAt) return conflict()
-    if (method === 'DELETE') {
-      if (round.receivedAt || round !== rounds.at(-1)) return conflict()
-      const next = { ...round, withdrawnAt: at }
-      this.store.updateRound(next)
-      return done(next)
-    }
-    if (method === 'PATCH' && canEdit) {
-      if (round.receivedAt) return json(round)
-      // An agent reads every waiting round together.
-      const received = rounds.filter(item => item.number <= round.number && !item.receivedAt && !item.withdrawnAt)
-        .map(item => ({ ...item, receivedAt: at, receivedBy: agent || author }))
-      received.forEach(item => this.store.updateRound(item))
-      return done(received[received.length - 1])
-    }
-    return method === 'PATCH' ? denied() : missing()
-  }
-
-  /** Undo or a later edit may have replaced a chosen answer in the text. The agent hears what holds now. */
-  private current(waiting: FeedbackEntry[], rounds: FeedbackRound[], head: Head) {
-    if (!waiting.some(entry => entry.kind === 'answer')) return waiting
-    const written = writtenAnswers(this.store.project(head.revision)!)
-    const told = new Set(rounds.filter(round => !round.withdrawnAt).flatMap(round => round.entries.map(entry => entry.target)))
-    return waiting.flatMap(entry => {
-      const now = entry.kind === 'answer' ? written.get(entry.target) : undefined
-      if (now === undefined || stands(entry, now)) return [entry]
-      // Picked and taken back before anyone heard of it.
-      if (now === null && !told.has(entry.target)) {
-        this.store.forget(entry.target)
-        return []
-      }
-      return [{ ...entry, value: now, text: now }]
-    })
+  /** A tab opened before a kind of block existed deletes it for everyone once it loads it. A browser gets nothing to load. */
+  private behind(headers: Headers, query: URLSearchParams, project: Project) {
+    const format = Number(query.get('format')) || 1
+    if (!headers.has('x-inkflow-browser') || format >= documentFormat) return
+    const state = project.kind === 'document' ? nativeState(project) : null
+    if (state && formatNeeded(state.doc) > format) return json({ error: 'reload_required', message: '页面版本旧了。请刷新整个页面再继续，没同步的改动保存在这台设备上。' }, 400)
   }
 
   webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
