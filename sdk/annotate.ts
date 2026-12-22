@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http'
 import { connect } from 'node:net'
 import { SourceMap } from 'node:module'
 import type { InkflowClient, Room } from './client.ts'
@@ -158,7 +158,8 @@ async function sourceLine(upstream: URL, place: Report['place']) {
   if (!url || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return
   const file = decodeURIComponent(url.pathname).replace(/^\/@fs/, '').replace(process.cwd() + '/', '').replace(/^\//, '')
   try {
-    const module = await (await fetch(new URL(url.pathname + url.search, upstream), { signal: AbortSignal.timeout(4000), redirect: 'error' })).text()
+    // Joined as text. A path starting with // would otherwise name another host.
+    const module = await (await fetch(upstream.origin + url.pathname + url.search, { signal: AbortSignal.timeout(4000), redirect: 'error' })).text()
     const map = /\/\/# sourceMappingURL=data:application\/json;(?:charset=[\w-]+;)?base64,([A-Za-z0-9+/=]+)\s*$/.exec(module)
     const entry = map && new SourceMap(JSON.parse(Buffer.from(map[1], 'base64').toString())).findEntry(place.line! - 1, Math.max(0, (place.column ?? 1) - 1))
     if (entry && 'originalLine' in entry) return file + ':' + (entry.originalLine + 1)
@@ -171,6 +172,18 @@ const body = async (request: IncomingMessage) => {
   let size = 0
   for await (const part of request) { size += part.length; if (size > 64 * 1024) throw Error('内容太长。'); parts.push(part) }
   return JSON.parse(Buffer.concat(parts).toString()) as Report
+}
+
+const local = (host = '') => /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(host)
+/** A browser names the page that made the request. Anything but our own address is another site. */
+const foreign = ({ host, origin, 'sec-fetch-site': site }: IncomingHttpHeaders) =>
+  origin !== undefined && origin !== 'http://' + host && !(origin === 'null' && site === 'same-origin')
+/** The development server sees its own address, so its same-origin checks pass. Another site keeps its name and is judged by it. */
+function addressed(headers: IncomingHttpHeaders, upstream: URL) {
+  const own = 'http://' + headers.host, next: IncomingHttpHeaders = { ...headers, host: upstream.host }
+  if (headers.origin !== undefined && !foreign(headers)) next.origin = upstream.origin
+  if (headers.referer?.startsWith(own + '/')) next.referer = upstream.origin + headers.referer.slice(own.length)
+  return next
 }
 
 /** Serve someone's own development page with a comment button. The space credential stays in this process. */
@@ -198,9 +211,11 @@ export async function annotate({ upstream, client, room, port, place }: {
   }
   const server = createServer((request, response) => {
     // A name that resolves to this machine must not give another site's page a way in.
-    if (!/^(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(request.headers.host ?? '')) { response.writeHead(403).end(); return }
+    if (!local(request.headers.host)) { response.writeHead(403).end(); return }
+    // The dev server would take a forwarded write for its own page, so another site's writes stop here.
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method!) && foreign(request.headers)) { response.writeHead(403).end(); return }
     if (request.url === '/__inkflow/comments') { void comments(request, response); return }
-    const headers = { ...request.headers, host: upstream.host, 'accept-encoding': 'identity' }
+    const headers = { ...addressed(request.headers, upstream), 'accept-encoding': 'identity' }
     const forward = httpRequest({ hostname: upstream.hostname.replace(/^\[|\]$/g, ''), port: upstream.port || 80, path: request.url, method: request.method, headers }, answer => {
       if (!/text\/html/.test(answer.headers['content-type'] ?? '')) { response.writeHead(answer.statusCode!, answer.headers); answer.pipe(response); return }
       const parts: Buffer[] = []
@@ -217,8 +232,12 @@ export async function annotate({ upstream, client, room, port, place }: {
   })
   // Hot reload keeps working through the same address.
   server.on('upgrade', (request, socket, head) => {
+    socket.on('error', () => socket.destroy())
+    // Browsers let any page open a socket here and always say which page. Only our own may.
+    const { host, origin } = request.headers
+    if (!local(host) || origin !== 'http://' + host) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return }
     const peer = connect(Number(upstream.port || 80), upstream.hostname.replace(/^\[|\]$/g, ''), () => {
-      const headers = Object.entries({ ...request.headers, host: upstream.host, ...(request.headers.origin && { origin: upstream.origin }) }).map(([name, value]) => name + ': ' + value)
+      const headers = Object.entries(addressed(request.headers, upstream)).map(([name, value]) => name + ': ' + value)
       peer.write(request.method + ' ' + request.url + ' HTTP/1.1\r\n' + headers.join('\r\n') + '\r\n\r\n')
       peer.write(head)
       socket.pipe(peer).pipe(socket)
