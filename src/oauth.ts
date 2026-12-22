@@ -14,7 +14,7 @@ type Context={db:Database;cipher:string;config?:string;origin:string;send?:Sende
 const expired=(g:Grant)=>g.expires!==null&&g.expires<=Math.floor(Date.now()/1000)
 export const renew=()=>json({error:'oauth_required'},401)
 
-function finish(status:number,message:string) {
+export function finish(status:number,message:string) {
   const nonce=randomCode()
   // Do not include query parameters, tokens or third-party descriptions in the return page.
   return new Response('<!doctype html><html lang="zh"><meta charset="UTF-8">'+

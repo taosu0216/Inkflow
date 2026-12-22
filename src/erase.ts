@@ -30,6 +30,8 @@ export async function erase(services: Services, request: Request, user: Identity
   const first = await erasurePlan(db, person)
   if (first.blocked.length) return first.blocked
   const closing = JSON.stringify(first.remove.map(space => space.id))
+  // Accounts held outside this database go first: what is left of them could still be used.
+  await services.gateway?.forget(person)
   // Nobody may join a space while it is being removed.
   await db.batch([
     ["DELETE FROM passes WHERE purpose='join' AND workspace " + inList, closing],
