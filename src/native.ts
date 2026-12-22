@@ -1,9 +1,40 @@
 import * as Y from 'yjs'
 import { parseProject, validateProject, type Project } from './domain.ts'
 
-export type BoardShape = {
+export const boardShapeTypes = ['note', 'text', 'rect', 'ellipse', 'diamond', 'triangle', 'hexagon', 'star', 'cloud',
+  'frame', 'icon', 'arrow', 'line', 'pen'] as const
+
+/** Boards store a name from this list. Icon markup never travels in a shape. */
+export const boardIcons: readonly string[] = `
+  check x circle-check circle-x triangle-alert info circle-question-mark star heart thumbs-up thumbs-down smile
+  frown meh laugh party-popper flag bookmark tag map-pin map compass navigation globe house building-2 store
+  school hospital factory tent tree-pine trees leaf flower sprout sun moon cloud cloud-rain snowflake zap flame
+  droplet umbrella mountain waves car bus train-front bike plane ship truck rocket footprints user users
+  user-check baby bot brain hand handshake eye ear message-circle mail phone video mic bell megaphone send link
+  calendar clock alarm-clock hourglass file-text folder clipboard-check list-checks notebook-pen book-open
+  newspaper image camera film music headphones palette brush pencil scissors ruler lightbulb target trophy
+  medal gift cake coffee utensils pizza apple shopping-cart shopping-bag credit-card wallet banknote receipt
+  percent chart-column chart-line chart-pie trending-up trending-down database server cpu monitor laptop
+  smartphone printer wifi battery plug key lock lock-open shield-check bug wrench hammer settings package box
+  layers puzzle code terminal git-branch workflow network search funnel download upload refresh-cw play power
+  trash-2 arrow-right arrow-left arrow-up arrow-down plus minus dog cat bird fish paw-print stethoscope pill
+  dumbbell gamepad-2 ticket luggage bed glasses shirt gem crown ghost anchor
+`.trim().split(/\s+/)
+
+// An omitted style keeps the look of boards saved before the style existed.
+export const boardStyles = {
+  fill: ['none', 'semi', 'solid'],
+  stroke: ['draw', 'solid', 'dashed', 'dotted'],
+  size: ['s', 'm', 'l', 'xl'],
+  font: ['sans', 'hand', 'serif', 'mono'],
+  align: ['left', 'center', 'right'],
+  heads: ['end', 'both', 'none'],
+} as const
+type BoardStyle = { [Name in keyof typeof boardStyles]?: typeof boardStyles[Name][number] }
+
+export type BoardShape = BoardStyle & {
   id: string
-  type: 'note' | 'text' | 'rect' | 'ellipse' | 'arrow' | 'pen'
+  type: typeof boardShapeTypes[number]
   x: number
   y: number
   w: number
@@ -15,7 +46,30 @@ export type BoardShape = {
   /** An arrow can follow a shape at either end. */
   from?: string
   to?: string
+  /** How far a connector's middle sits from the straight line, to the left of its direction. */
+  bend?: number
+  /** Clockwise degrees around the centre of the shape. */
+  rotation?: number
+  opacity?: number
+  /** Shapes that share a name are selected and moved together. */
+  group?: string
+  icon?: string
   order?: number
+}
+
+export const isConnector = (shape: Pick<BoardShape, 'type'>) => shape.type === 'arrow' || shape.type === 'line'
+
+const outlined = ['rect', 'ellipse', 'diamond', 'triangle', 'hexagon', 'star', 'cloud']
+/** Which optional fields a kind of shape understands. Editors and imports share this list. */
+export function boardFields(type: BoardShape['type']): (keyof BoardShape)[] {
+  const common: (keyof BoardShape)[] = ['opacity', 'group']
+  if (type === 'pen') return [...common, 'points', 'stroke', 'size', 'rotation']
+  if (type === 'arrow' || type === 'line') {
+    return [...common, 'from', 'to', 'bend', 'stroke', 'size', 'font', ...(type === 'arrow' ? ['heads' as const] : [])]
+  }
+  if (type === 'icon') return [...common, 'icon', 'rotation', 'size']
+  if (type === 'frame') return common
+  return [...common, 'rotation', 'size', 'font', 'align', ...(outlined.includes(type) ? ['fill', 'stroke'] as const : [])]
 }
 
 type NativeData = { version: 1; epoch?: string; update: string }
@@ -115,7 +169,20 @@ function element(name: string, children: Inline[] = [], attrs: Record<string, st
   return node
 }
 
-const marks = ['bold', 'italic', 'underline', 'strike', 'code']
+const marks = ['bold', 'italic', 'underline', 'strike', 'code', 'highlight']
+export const documentThemes = ['ink', 'paper', 'pine', 'night'] as const
+export type DocumentTheme = typeof documentThemes[number]
+const tones = ['note', 'tip', 'warning']
+const alignments = ['center', 'right', 'justify']
+const tableLimit = { rows: 200, columns: 30 }
+
+/** Reading preferences live beside the body, so they sync and restore with it. */
+export const documentSettings = (doc: Y.Doc) => doc.getMap<unknown>('settings')
+
+export function documentTheme(doc: Y.Doc): DocumentTheme {
+  const theme = documentSettings(doc).get('theme')
+  return documentThemes.find(name => name === theme) ?? 'ink'
+}
 const linkDefaults = { target: '_blank', rel: 'noopener noreferrer nofollow', class: null, title: null }
 
 function href(value: unknown) {
@@ -144,6 +211,12 @@ function inline(input: unknown): Inline[] {
       nodes.push(element('hardBreak'))
       continue
     }
+    if (run.choice !== undefined) {
+      only(run, 'choice')
+      flush()
+      nodes.push(choice(run.choice))
+      continue
+    }
     only(run, 'text', 'marks', 'href')
     const attributes: Fields = {}
     if (run.href !== undefined) attributes.link = { href: href(run.href), ...linkDefaults }
@@ -158,6 +231,72 @@ function inline(input: unknown): Inline[] {
   }
   flush()
   return nodes
+}
+
+// The editor keeps options as one string. Two peers never see a half-replaced list.
+function choice(input: unknown) {
+  const item = fields(input)
+  only(item, 'id', 'options', 'recommend', 'answer')
+  const options = list(item.options).map(value => {
+    const option = string(value, true).trim()
+    check(option.length <= 80 && !/[\r\n]/.test(option), '每个选项最多 80 个字，不能换行。')
+    return option
+  })
+  check(options.length >= 2 && options.length <= 12 && new Set(options).size === options.length, '请提供 2 至 12 个不同的选项。')
+  const attrs: Record<string, string> = { id: item.id === undefined ? crypto.randomUUID() : string(item.id, true), options: options.join('\n') }
+  if (item.recommend !== undefined) {
+    check(options.includes(string(item.recommend)), '推荐项需要出现在选项中。')
+    attrs.recommend = string(item.recommend)
+  }
+  // A reader may write an answer that the author did not list.
+  if (item.answer !== undefined) attrs.answer = string(item.answer, true)
+  return element('choice', [], attrs)
+}
+
+function alignment(block: Fields): Record<string, string> {
+  if (block.align === undefined) return {}
+  check(alignments.includes(string(block.align)), '对齐方式可用 center、right 或 justify。')
+  return { textAlign: string(block.align) }
+}
+
+function tableCell(input: unknown, header: boolean, depth: number) {
+  const cell = input && typeof input === 'object' && !Array.isArray(input) ? fields(input) : { text: input }
+  only(cell, 'text', 'blocks', 'header', 'colspan', 'rowspan', 'widths')
+  check(cell.text === undefined || cell.blocks === undefined, '单元格请选用 text 或 blocks。')
+  check(cell.header === undefined || typeof cell.header === 'boolean', '请用 true 或 false 标记表头。')
+  const colspan = integer(cell.colspan, 1, tableLimit.columns, 1)
+  const rowspan = integer(cell.rowspan, 1, tableLimit.rows, 1)
+  const content = cell.blocks === undefined ? [element('paragraph', inline(cell.text ?? ''))] : writeBlocks(cell.blocks, depth + 1)
+  check(content.length, '请填写单元格内容。')
+  const node = element(cell.header ?? header ? 'tableHeader' : 'tableCell', content, { colspan, rowspan })
+  if (cell.widths !== undefined) {
+    const widths = list(cell.widths).map(value => integer(value, 0, 4000))
+    check(widths.length === colspan, '列宽数量要与合并的列数相同。')
+    const sized: Y.XmlElement<{ colwidth: number[] }> = node as never
+    sized.setAttribute('colwidth', widths)
+  }
+  return { node, colspan, rowspan }
+}
+
+function table(block: Fields, depth: number) {
+  only(block, 'type', 'header', 'rows')
+  check(block.header === undefined || typeof block.header === 'boolean', '请用 true 或 false 标记表头。')
+  const rows = list(block.rows)
+  check(rows.length > 0 && rows.length <= tableLimit.rows, '表格需要 1 至 200 行。')
+  // Merged cells reserve places in later rows. Every row must fill the same grid.
+  const reserved: number[] = rows.map(() => 0)
+  let width: number | undefined
+  const nodes = rows.map((row, index) => {
+    const cells = list(row).map(cell => tableCell(cell, index === 0 && (block.header ?? true) === true, depth))
+    for (const cell of cells) {
+      check(index + cell.rowspan <= rows.length, '合并的行超出了表格。')
+      for (let below = 0; below < cell.rowspan; below++) reserved[index + below] += cell.colspan
+    }
+    width ??= reserved[index]
+    check(cells.length && reserved[index] === width && width <= tableLimit.columns, '每行的列数要相同，最多 30 列。')
+    return element('tableRow', cells.map(cell => cell.node))
+  })
+  return element('table', nodes)
 }
 
 const listNames = { task: 'taskList', number: 'orderedList', bullet: 'bulletList' } as const
@@ -195,8 +334,19 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
     }
     flush()
     if (type === 'paragraph' || type === 'heading') {
-      only(block, 'type', 'text', ...(type === 'heading' ? ['level'] : []))
-      blocks.push(element(type, inline(block.text), type === 'heading' ? { level: integer(block.level, 1, 6, 1) } : {}))
+      only(block, 'type', 'text', 'align', ...(type === 'heading' ? ['level'] : []))
+      blocks.push(element(type, inline(block.text), {
+        ...alignment(block), ...(type === 'heading' ? { level: integer(block.level, 1, 6, 1) } : {}),
+      }))
+    } else if (type === 'table') {
+      blocks.push(table(block, depth))
+    } else if (type === 'callout') {
+      only(block, 'type', 'tone', 'blocks')
+      const tone = block.tone === undefined ? 'note' : string(block.tone)
+      check(tones.includes(tone), '提示框可用 note、tip 或 warning。')
+      const content = writeBlocks(block.blocks, depth + 1)
+      check(content.length, '请填写提示内容。')
+      blocks.push(element('callout', content, { tone }))
     } else if (type === 'embed') {
       only(block, 'type', 'html', 'height')
       blocks.push(element('embed', [], { html: string(block.html, true), height: integer(block.height, 80, 1600, 220) }))
@@ -222,6 +372,12 @@ function readInline(parent: Y.XmlElement): string | Fields[] {
   const runs: Fields[] = []
   for (const node of parent.toArray()) {
     if (node instanceof Y.XmlElement) {
+      if (node.nodeName === 'choice') {
+        const { options, ...attrs }: Fields = node.getAttributes()
+        only(attrs, 'id', 'recommend', 'answer')
+        runs.push({ choice: { ...attrs, options: string(options).split('\n') } })
+        continue
+      }
       check(node.nodeName === 'hardBreak' && !node.length)
       only(node.getAttributes())
       runs.push({ break: true })
@@ -254,6 +410,34 @@ function readInline(parent: Y.XmlElement): string | Fields[] {
   return runs
 }
 
+function readCell(cell: unknown, header: boolean, depth: number): unknown {
+  check(cell instanceof Y.XmlElement && (cell.nodeName === 'tableCell' || cell.nodeName === 'tableHeader'))
+  const attrs: Fields = cell.getAttributes()
+  only(attrs, 'colspan', 'rowspan', 'colwidth')
+  const item: Fields = {}
+  if ((cell.nodeName === 'tableHeader') !== header) item.header = !header
+  if ((attrs.colspan ?? 1) !== 1) item.colspan = attrs.colspan
+  if ((attrs.rowspan ?? 1) !== 1) item.rowspan = attrs.rowspan
+  if (attrs.colwidth) item.widths = attrs.colwidth
+  const blocks = readBlocks(cell.toArray(), depth + 1)
+  const [first] = blocks
+  const plain = blocks.length === 1 && first.type === 'paragraph' && first.align === undefined
+  if (plain && !Object.keys(item).length) return first.text
+  return { ...item, ...(plain ? { text: first.text } : { blocks }) }
+}
+
+function readTable(node: Y.XmlElement, depth: number): Fields {
+  only(node.getAttributes())
+  const rows = node.toArray().map(row => {
+    check(row instanceof Y.XmlElement && row.nodeName === 'tableRow' && row.length)
+    only(row.getAttributes())
+    return row.toArray()
+  })
+  check(rows.length)
+  const header = rows[0].every(cell => cell instanceof Y.XmlElement && cell.nodeName === 'tableHeader')
+  return { type: 'table', header, rows: rows.map((row, index) => row.map(cell => readCell(cell, header && index === 0, depth))) }
+}
+
 function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 0): Fields[] {
   check(depth < 32)
   const blocks: Fields[] = []
@@ -261,8 +445,15 @@ function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 0): Fie
     check(node instanceof Y.XmlElement)
     const type = node.nodeName, attrs: Fields = node.getAttributes()
     if (type === 'paragraph' || type === 'heading') {
-      only(attrs, ...(type === 'heading' ? ['level'] : []))
-      blocks.push({ type, ...attrs, text: readInline(node) })
+      const { textAlign, ...rest } = attrs
+      only(rest, ...(type === 'heading' ? ['level'] : []))
+      const align = textAlign && textAlign !== 'left' ? { align: textAlign } : {}
+      blocks.push({ type, ...rest, ...align, text: readInline(node) })
+    } else if (type === 'table') {
+      blocks.push(readTable(node, depth))
+    } else if (type === 'callout') {
+      only(attrs, 'tone')
+      blocks.push({ type, tone: attrs.tone ?? 'note', blocks: readBlocks(node.toArray(), depth + 1) })
     } else if (type === 'embed' || type === 'horizontalRule') {
       check(!node.length)
       only(attrs, ...(type === 'embed' ? ['html', 'height'] : []))
@@ -283,7 +474,8 @@ function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 0): Fie
         only(itemAttrs, ...(kind === 'task' ? ['checked'] : []))
         const [first, ...rest] = item.toArray()
         check(first instanceof Y.XmlElement && first.nodeName === 'paragraph')
-        only(first.getAttributes())
+        // A list item has no alignment of its own in the exchange format.
+        only(first.getAttributes(), 'textAlign')
         const block: Fields = { type: kind, text: readInline(first), ...itemAttrs }
         if (kind === 'number' && !index) block.start = attrs.start ?? 1
         if (rest.length) block.children = readBlocks(rest, depth + 1)
@@ -294,34 +486,67 @@ function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 0): Fie
   return blocks
 }
 
+export function boardSize(type: BoardShape['type']): [number, number] {
+  if (type === 'note') return [192, 162]
+  if (type === 'text') return [220, 48]
+  if (type === 'icon') return [72, 72]
+  if (type === 'frame') return [480, 320]
+  if (type === 'star' || type === 'hexagon' || type === 'cloud') return [176, 144]
+  return [176, 110]
+}
+
+function shapeStyle(raw: Fields) {
+  const style: Fields = {}
+  for (const [name, values] of Object.entries(boardStyles)) {
+    if (raw[name] === undefined) continue
+    check(values.some(value => value === raw[name]), name + ' 可用 ' + values.join('、') + '。')
+    style[name] = raw[name]
+  }
+  if (raw.rotation !== undefined) style.rotation = number(raw.rotation)
+  if (raw.opacity !== undefined) {
+    style.opacity = number(raw.opacity)
+    check(number(raw.opacity) >= 0.1 && number(raw.opacity) <= 1, '不透明度需在 0.1 到 1 之间。')
+  }
+  if (raw.group !== undefined) {
+    style.group = string(raw.group, true)
+    check(string(raw.group).length <= 64, '分组名称最多 64 个字符。')
+  }
+  return style as Partial<BoardShape>
+}
+
 function normalizedShapes(input: unknown, deferLinks = false): BoardShape[] {
   const ids = new Map<string, BoardShape>()
   const values = list(input)
   const shapes = values.map((value, index) => {
     const raw = fields(value)
     const { type } = raw
-    check(type === 'text' || type === 'note' || type === 'rect' || type === 'ellipse' ||
-      type === 'pen' || type === 'arrow', '无法识别白板图形。')
-    only(raw, 'type', 'id', 'x', 'y', 'w', 'h', 'order', 'color', 'text',
-      ...(type === 'pen' ? ['points'] : type === 'arrow' ? ['from', 'to'] : []))
+    const known = boardShapeTypes.find(name => name === type)
+    check(known, '无法识别白板图形。')
+    only(raw, 'type', 'id', 'x', 'y', 'w', 'h', 'order', 'color', 'text', ...boardFields(known))
     const id = raw.id === undefined ? crypto.randomUUID() : string(raw.id, true)
     check(!ids.has(id), '白板图形编号重复。')
-    const color = raw.color === undefined ? (type === 'note' ? '#ca871c' : '#293c36') : string(raw.color)
+    const color = raw.color === undefined ? (known === 'note' ? '#ca871c' : '#1d1c1a') : string(raw.color)
     check(/^#[a-f0-9]{6}$/i.test(color), '请填写六位十六进制颜色值。')
     const text = raw.text === undefined ? '' : string(raw.text)
-    check(!text || (type !== 'pen' && type !== 'arrow'), '请用文字图形标注画笔或箭头。')
-    const shape: BoardShape = { type, id, text, color, order: number(raw.order, index), x: 0, y: 0, w: 0, h: 0 }
+    check(!text || (known !== 'pen' && known !== 'icon'), '请用文字图形标注画笔或图标。')
+    const shape: BoardShape = { type: known, id, text, color, order: number(raw.order, index), x: 0, y: 0, w: 0, h: 0 }
+    Object.assign(shape, shapeStyle(raw))
     ids.set(id, shape)
-    if (type === 'arrow') {
+    if (known === 'icon') {
+      check(boardIcons.includes(string(raw.icon)), '请从图标列表中选择图标。')
+      shape.icon = string(raw.icon)
+    }
+    if (isConnector(shape)) {
       if (raw.from !== undefined) shape.from = string(raw.from, true)
       if (raw.to !== undefined) shape.to = string(raw.to, true)
       if (deferLinks) for (const field of ['x', 'y', 'w', 'h']) if (raw[field] !== undefined) number(raw[field])
       check(!shape.from || shape.from !== shape.to, '箭头需要两个不同的端点。')
+      if (raw.bend !== undefined) shape.bend = number(raw.bend)
       return shape
     }
     shape.x = number(raw.x)
     shape.y = number(raw.y)
-    if (type === 'pen') {
+    if (known === 'pen') {
       let right = 0, bottom = 0
       shape.points = list(raw.points).map(value => {
         const point = list(value)
@@ -338,7 +563,7 @@ function normalizedShapes(input: unknown, deferLinks = false): BoardShape[] {
       check(shape.w >= 0 && shape.h >= 0, '笔迹宽高不能为负数。')
       return shape
     }
-    const [w, h] = type === 'note' ? [192, 162] : type === 'text' ? [220, 48] : [176, 110]
+    const [w, h] = boardSize(known)
     shape.w = number(raw.w, w)
     shape.h = number(raw.h, h)
     check(shape.w > 0 && shape.h > 0, '图形宽高必须大于零。')
@@ -349,11 +574,11 @@ function normalizedShapes(input: unknown, deferLinks = false): BoardShape[] {
   function endpoint(id?: string) {
     if (!id) return
     const target = ids.get(id)
-    check(target && target.type !== 'arrow' && target.type !== 'pen', '箭头端点需要指向便签、文字或图形。')
+    check(target && !isConnector(target) && target.type !== 'pen', '箭头端点需要指向便签、文字或图形。')
     return { x: target.x + target.w / 2, y: target.y + target.h / 2 }
   }
   shapes.forEach((shape, i) => {
-    if (shape.type !== 'arrow') return
+    if (!isConnector(shape)) return
     const raw = fields(values[i])
     const from = endpoint(shape.from), to = endpoint(shape.to)
     shape.x = number(raw.x, from?.x)
@@ -375,7 +600,7 @@ export function composeNative(input: unknown): Project {
   const data = fields(input)
   const { kind } = data
   check(kind === 'board' || kind === 'document', '请选择文档或白板。')
-  only(data, 'title', 'kind', 'manifest', 'files', kind === 'document' ? 'blocks' : 'shapes')
+  only(data, 'title', 'kind', 'manifest', 'files', ...(kind === 'document' ? ['blocks', 'theme'] : ['shapes']))
   const title = string(data.title, true)
   const entry = kind + '.json'
   let draft: Project
@@ -385,6 +610,10 @@ export function composeNative(input: unknown): Project {
     const doc = new Y.Doc()
     const blocks = writeBlocks(data.blocks)
     doc.getXmlFragment('default').insert(0, blocks.length ? blocks : [element('paragraph')])
+    if (data.theme !== undefined) {
+      check(documentThemes.some(name => name === data.theme), '文档主题可用 ink、paper、pine 或 night。')
+      documentSettings(doc).set('theme', data.theme)
+    }
     draft = { title, kind, files: { [entry]: encodeNative(doc, crypto.randomUUID()) } }
   }
   if (data.files !== undefined) {
@@ -411,10 +640,12 @@ export function describeNative(project: Project) {
   }
   const doc = openNative(project)
   const root = kind === 'document' ? 'default' : 'shapes'
-  check([...doc.share.keys()].every(k => k === root))
+  check([...doc.share.keys()].every(k => k === root || (kind === 'document' && k === 'settings')))
   if (kind === 'document') {
     const blocks = readBlocks(doc.getXmlFragment(root).toArray())
-    return { ...common, kind, blocks }
+    const settings: Fields = documentSettings(doc).toJSON()
+    only(settings, 'theme')
+    return { ...common, kind, ...(settings.theme === undefined ? {} : { theme: documentTheme(doc) }), blocks }
   }
   const shapes = normalizedShapes(rawShapes(doc)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id))
   return { ...common, kind, shapes }

@@ -21,7 +21,7 @@ function ballot(collection: string, question: string, options: string[]) {
 #ballot button:disabled{cursor:default}
 #ballot [role=status]{margin-right:auto}
 #ballot .votes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0 6px}
-#ballot .votes button{border:1px solid #c6d1c8;background:#fffdf6;padding:12px 4px;border-radius:10px}
+#ballot .votes button{border:1px solid #c6d1c8;background:#ffffff;padding:12px 4px;border-radius:10px}
 #ballot .votes button[aria-pressed=true]{background:#125951;color:white}
 #ballot .votes button:hover{border-color:#125951}
 #ballot .votes span{display:block;font-weight:400;margin-top:4px;font-size:13px}
@@ -141,7 +141,7 @@ const itinerary = `<!doctype html>
 <title>镰仓一日漫游</title>
 <style>
 *{box-sizing:border-box}
-:root{--green:#13594e;--red:#bd482b;--paper:#fbf9f0;--line:#d9d9c8}
+:root{--green:#13594e;--red:#bd482b;--paper:#ffffff;--line:#e0e6e3}
 body{margin:0;color:#153e3c;background:var(--paper);font:15px/1.55 "PingFang SC","Microsoft Yahei",sans-serif;-webkit-font-smoothing:antialiased}
 header{position:relative;overflow:hidden;background:#a7d7cd;height:clamp(259px,28vw,492px)}
 header svg{position:absolute;right:0;bottom:0;width:100%;height:100%}
@@ -162,17 +162,17 @@ nav button i{font:italic 17px Georgia,serif}
 nav button[aria-pressed=true],nav button:hover{color:var(--green)}
 nav button[aria-pressed=true] i{color:var(--red)}
 nav button[aria-pressed=true]:after{content:'';height:3px;border-radius:2px 2px 0 0;background:var(--green);position:absolute;inset:auto 0 -1px}
-.ticket{grid-column:2;grid-row:1/3;background:#f3eedb;border:1px solid #e7e0c4;border-radius:14px;overflow:hidden}
+.ticket{grid-column:2;grid-row:1/3;background:#f3f7f5;border:1px solid #dfe8e4;border-radius:14px;overflow:hidden}
 .prefs{gap:20px;padding:19px 26px;justify-content:space-between}
 label,.prefs span,li p,.cost span,.info span{font-size:13px;color:#546960}
 input{display:block;padding:0;height:34px;font-weight:600;color:#143e42;font-size:18px}
 .step{gap:14px;height:34px}
 .step strong{font-size:17px;font-family:"Avenir Next",sans-serif;font-variant-numeric:tabular-nums}
-.step button{background:var(--paper);border:1px solid #d7d3be;border-radius:50%;width:30px;height:30px;font-size:20px;line-height:1;padding:0}
+.step button{background:var(--paper);border:1px solid #cfdad5;border-radius:50%;width:30px;height:30px;font-size:20px;line-height:1;padding:0}
 .step button:disabled{opacity:.4;cursor:default}
 .step button:not(:disabled):hover{background:#175e53;color:white}
-.cost{position:relative;padding:17px 26px;justify-content:space-between;border-top:1px dashed #c0bdab}
-.cost:before,.cost:after{content:'';position:absolute;width:18px;height:18px;top:-10px;background:var(--paper);border:1px solid #dfd9c3;border-radius:50%}
+.cost{position:relative;padding:17px 26px;justify-content:space-between;border-top:1px dashed #c0ccc7}
+.cost:before,.cost:after{content:'';position:absolute;width:18px;height:18px;top:-10px;background:var(--paper);border:1px solid #dfe8e4;border-radius:50%}
 .cost:before{left:-11px}.cost:after{right:-11px}
 output{font:700 30px/36px Georgia,serif;color:var(--red);font-variant-numeric:lining-nums}
 .trip{grid-column:1;grid-row:2/5}

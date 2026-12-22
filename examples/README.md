@@ -1,6 +1,6 @@
-# 三个助手创作的示例
+# 助手创作的示例
 
-创作者从空目录开始，读取站点的公开说明，编写本地项目。示例使用虚构数据，源码和测试不含个人账号或访问凭证。
+创作者从空目录开始，读取站点的公开说明，编写本地项目。前三个示例使用虚构数据，机器人行业地图使用公开报道。源码和测试不含个人账号或访问凭证。
 
 ## 在文档里评审一个交互原型
 
@@ -35,4 +35,17 @@ node sdk/bundle.ts push ./examples/service-desk "单车维修"
 
 用有编辑权限的浏览器打开草稿。试用后由作者选择是否发布。发布时请在两个不同浏览器中分别检查顾客查单和技师改进度，确认普通读者无权操作技师页面。
 
-三个示例共用一套[开发工具](../docs/SDK.md)。评审选择、路线计算和维修工单由作品自己处理。
+## 把公开报道做成可以查询的行业网站
+
+[机器人行业地图](robotics-atlas/README.md)有全景、公司图谱和关系网络三个页面。读者可以按国家看公司分布，搜索投资方，查两家机构之间的联系，收藏和对比公司。
+
+![公司分布和融资趋势。圆点越大，公司越多。](../docs/media/atlas.png)
+
+```sh
+npm --prefix examples/robotics-atlas ci
+npm --prefix examples/robotics-atlas run build
+npm --prefix examples/robotics-atlas test
+node sdk/bundle.ts push ./examples/robotics-atlas "机器人行业地图"
+```
+
+这些示例共用一套[开发工具](../docs/SDK.md)。评审选择、路线计算和维修工单由作品自己处理。

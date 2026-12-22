@@ -1,16 +1,16 @@
 .ink-space { display: flex; flex-direction: column; gap: 14px; min-width: 0; text-align: left }
-.ink-space :is(input, select, textarea) { padding: 8px 10px; width: 100%; min-width: 0; background: white; border-radius: 9px; border: 1px solid var(--if-line); outline-color: var(--if-green) }
+.ink-space :is(input, select, textarea) { padding: 8px 10px; width: 100%; min-width: 0; background: var(--if-paper); border-radius: 9px; border: 1px solid var(--if-line); outline-color: var(--if-solid) }
 .ink-space textarea { resize: vertical; min-height: 100px }
 .ink-space button { padding: 8px 11px; min-height: 36px; gap: 5px; flex-shrink: 0; background: var(--if-wash); border-radius: 9px }
 .ink-space button:hover { background: var(--if-press) }
-.ink-space button.ink-accent { color: #fff; background: var(--if-green) }
+.ink-space button.ink-accent { color: var(--if-on-solid); background: var(--if-solid) }
 .ink-space button:disabled { opacity: .55; cursor: wait }
 .ink-space small, .ink-space p { margin: 0; color: var(--if-sub); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere }
 .ink-space small { display: block; flex-shrink: 0 }
-.ink-space p[role=alert] { color: #a9352c }
-.ink-space a { color: var(--if-green); font-weight: 550 }
+.ink-space p[role=alert] { color: var(--if-seal) }
+.ink-space a { color: var(--if-focus); font-weight: 550 }
 .ink-space a:hover { text-decoration: underline }
-.ink-space summary { cursor: pointer; padding: 6px 0; font-size: 13px; color: var(--if-green) }
+.ink-space summary { cursor: pointer; padding: 6px 0; font-size: 13px; color: var(--if-ink) }
 .ink-space details p { margin: 8px 0 }
 .ink-space code { overflow-wrap: anywhere; user-select: all }
 .ink-line, .ink-tabs { display: flex; align-items: center; gap: 7px; min-width: 0 }
@@ -20,16 +20,16 @@
 .ink-line>button+button:last-child { flex-grow: 1 }
 .ink-tabs { border-radius: 11px; padding: 3px; background: var(--if-wash); gap: 2px }
 .ink-tabs button { flex: 1; min-height: 30px; padding: 4px 6px; border-radius: 8px; color: var(--if-sub); font-size: 13px }
-.ink-tabs button[aria-pressed=true] { color: var(--if-green); font-weight: 600; background: white; box-shadow: 0 1px 3px #253a3017 }
+.ink-tabs button[aria-pressed=true] { color: var(--if-ink); font-weight: 600; background: var(--if-paper); box-shadow: 0 1px 3px #1a1b1e17 }
 .ink-list { display: flex; flex-direction: column; gap: 4px; max-height: 34vh; overflow-y: auto }
 .ink-list>a,.ink-list>.ink-line { padding: 9px 10px; border-radius: 9px; display: flex; align-items: center; gap: 7px }
 .ink-list a[aria-current],.ink-list a:hover { background: var(--if-wash); text-decoration: none }
 .ink-list select { width: auto }
-.ink-empty { background: #f6f8f6; padding: 18px; border-radius: 12px; text-align: center }
+.ink-empty { background: var(--if-wash); padding: 18px; border-radius: 12px; text-align: center }
 .ink-empty strong { display: block; margin: 0 0 5px; font-size: 14px }
 .ink-copy { display: grid; gap: 7px; background: var(--if-wash); padding: 12px; border-radius: 12px }
-.ink-join { display: grid; place-items: center; height: 100dvh; background: #edf2ed; padding: 20px }
-.ink-join section { border-radius: 22px; padding: 30px; box-shadow: 0 16px 55px #283e3612; width: min(100%,370px); background: white }
+.ink-join { display: grid; place-items: center; height: 100dvh; background: #f3f4f5; padding: 20px }
+.ink-join section { border-radius: 22px; padding: 30px; box-shadow: 0 16px 55px #1a1b1e12; width: min(100%,370px); background: var(--if-paper) }
 .ink-join .ink-space h1 { margin: 0; font-size: 23px }
 .ink-join a { text-align: center }
 .ink-connection-form, .ink-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0 }
@@ -37,7 +37,7 @@
 .ink-connection-form .ink-line:first-child { justify-content: space-between }
 .ink-connection-form .ink-line select { width: auto }
 .ink-connector { border: 1px solid var(--if-line); border-radius: 12px }
-.ink-connector .ink-item { width: 100%; justify-content: space-between; text-align: left; background: white; overflow-wrap: anywhere }
+.ink-connector .ink-item { width: 100%; justify-content: space-between; text-align: left; background: var(--if-paper); overflow-wrap: anywhere }
 .ink-connector .ink-stack { padding: 12px; border-top: 1px solid var(--if-line) }
 .ink-connector pre, .ink-connector code { border-radius: 7px; background: var(--if-wash); padding: 9px; font: 12px/1.6 ui-monospace, monospace; max-height: 150px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 }
 .ink-connector button { font-size: 13px }

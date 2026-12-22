@@ -105,7 +105,7 @@ MCP 是助手发现工具、调用工具和接收内容变化通知的一套约�
 
 [tldraw 的助手示例](https://tldraw.dev/docs/ai)同时读取画面截图和图形数据。截图告诉助手箭头挡住了标题，图形编号告诉它该挪哪条线。应用检查每条修改指令，再把结果画出来。这比让助手重写整块白板更容易保留别人的改动。
 
-当前版本使用 [Tiptap 文档编辑器](https://tiptap.dev/docs/editor/extensions/functionality/collaboration)和自研白板，支持便签、文字、图形与连线。两者共用 [Yjs](https://docs.yjs.dev/api/document-updates)，一种合并多人编辑内容的工具。修改到达的先后顺序不同，或同一条修改送达多次，都能合并。[在线光标](https://docs.yjs.dev/getting-started/adding-awareness)不进入作品历史。还原旧版会中断原有编辑连接，阻止掉线设备把还原前的修改写回去。
+当前版本使用 [Tiptap 文档编辑器](https://tiptap.dev/docs/editor/extensions/functionality/collaboration)和自研白板，支持便签、文字、多种图形、图标、画框与连线。两者共用 [Yjs](https://docs.yjs.dev/api/document-updates)，一种合并多人编辑内容的工具。修改到达的先后顺序不同，或同一条修改送达多次，都能合并。[在线光标](https://docs.yjs.dev/getting-started/adding-awareness)不进入作品历史。还原旧版会中断原有编辑连接，阻止掉线设备把还原前的修改写回去。
 
 [文档和白板接口](NATIVE.md)允许助手按段落修改文档，按编号移动、修改或增删图形。每批操作要携带当前版本号。编辑者无需重载页面。整份替换会开启一轮新的协作。大规模自定义图形、复杂连线和第三方画布导入仍需评估兼容成本。
 

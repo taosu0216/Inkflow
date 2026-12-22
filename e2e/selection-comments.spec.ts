@@ -82,7 +82,7 @@ test('评论者选中同名地点并留言，作者插入文字后仍能找到�
   }
 })
 
-test('写评论时改选文字保留草稿，移除引用后发送普通留言', async ({ page }) => {
+test('写评论时改选文字保留草稿，叉号关闭评论框，面板里可发送普通留言', async ({ page }) => {
   await setup(page)
   const paragraph = page.getByRole('textbox', { name: '文档正文' }).getByRole('paragraph')
   await paragraph.click()
@@ -95,11 +95,30 @@ test('写评论时改选文字保留草稿，移除引用后发送普通留言',
   await button(page, '评论选中文字').click()
   await expect(input).toHaveValue('请确认具体时间')
   await expect(page.getByRole('blockquote')).toHaveText('周六')
+  await button(page, '关闭评论框').click()
+  await expect(input).toHaveCount(0)
+  await lastWord(paragraph, '周日')
+  await button(page, '评论选中文字').click()
+  await expect(input).toHaveValue('请确认具体时间')
+  await button(page, '查看评论').click()
   await button(page, '移除引用').click()
+  await input.fill('请确认具体时间')
   await button(page, '发送').click()
   await expect(page.getByRole('article')).toContainText('请确认具体时间')
   await expect(page.getByRole('blockquote')).toHaveCount(0)
   await expect(button(page, '查看位置 1')).toHaveCount(0)
+})
+
+test('没写字时点正文别处，评论框自动收起', async ({ page }) => {
+  await setup(page)
+  const paragraph = page.getByRole('textbox', { name: '文档正文' }).getByRole('paragraph')
+  await paragraph.click()
+  await lastWord(paragraph, '周日')
+  await button(page, '评论选中文字').click()
+  const input = page.getByLabel('评论内容')
+  await expect(input).toBeFocused()
+  await paragraph.click({ position: { x: 4, y: 8 } })
+  await expect(input).toHaveCount(0)
 })
 
 test('跨段落引用长文只显示节选，读者能查看原文但不能评论', async ({ page, browser }) => {

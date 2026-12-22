@@ -60,6 +60,50 @@ describe('portable native authoring', () => {
     expect(documentBlocks(composeNative(describeNative(draft)))).toEqual(documentBlocks(draft))
   })
 
+  it('keeps tables, callouts, highlights, alignment, inline choices and the chosen theme through JSON', () => {
+    const rich = {
+      title: '通知方案', kind: 'document', theme: 'paper',
+      blocks: [
+        { type: 'heading', level: 2, align: 'center', text: '方案' },
+        { type: 'paragraph', text: [
+          { text: '默认' },
+          { choice: { id: 'digest', options: ['每天汇总', '每周汇总'], recommend: '每天汇总', answer: '每周汇总' } },
+          { text: '发送', marks: ['highlight'] },
+        ] },
+        { type: 'table', header: true, rows: [
+          ['事件', '方式'],
+          ['付款失败', [{ text: '立刻', marks: ['bold'] }]],
+          [{ colspan: 2, widths: [120, 240], blocks: [{ type: 'bullet', text: '其余进汇总' }] }],
+        ] },
+        { type: 'table', header: false, rows: [[{ rowspan: 2, text: '甲' }, '乙'], ['丙']] },
+        { type: 'callout', tone: 'warning', blocks: [{ type: 'paragraph', text: '安全提醒不能关闭' }] },
+      ],
+    }
+    expect(describeNative(composeNative(rich))).toEqual(rich)
+  })
+
+  it('reads the new blocks back from what the editor itself writes', () => {
+    const cell = (type: string, text: string) => ({ type, attrs: { colspan: 1, rowspan: 1, colwidth: null },
+      content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
+    const draft = createDocument([
+      { type: 'table', content: [
+        { type: 'tableRow', content: [cell('tableHeader', '项目'), cell('tableHeader', '状态')] },
+        { type: 'tableRow', content: [cell('tableCell', '模板'), cell('tableCell', '完成')] },
+      ] },
+      { type: 'callout', attrs: { tone: 'tip' }, content: [{ type: 'paragraph', content: [
+        { type: 'text', text: '选择 ' },
+        { type: 'choice', attrs: { id: 'q', options: '甲\n乙', recommend: null, answer: null } },
+      ] }] },
+      { type: 'paragraph', attrs: { textAlign: 'right' }, content: [{ type: 'text', text: '落款' }] },
+    ])
+    expect(describeNative(draft)).toMatchObject({ blocks: [
+      { type: 'table', header: true, rows: [['项目', '状态'], ['模板', '完成']] },
+      { type: 'callout', tone: 'tip', blocks: [{ text: [{ text: '选择 ' }, { choice: { id: 'q', options: ['甲', '乙'] } }] }] },
+      { type: 'paragraph', align: 'right', text: '落款' },
+    ] })
+    expect(documentBlocks(composeNative(describeNative(draft)))).toEqual(documentBlocks(draft))
+  })
+
   it('resolves forward references and keeps shape identifiers, handwriting and changes from a peer', () => {
     const draft = composeNative(board)
     const doc = openNative(draft)
@@ -101,6 +145,14 @@ describe('portable native authoring', () => {
     { ...document, manifest: { collections: { demo: 'anyone' } } },
     { ...document, blocks: [{ type: 'task', text: '事项', checked: 'false' }] },
     { ...document, blocks: [{ type: 'embed', html: '' }] },
+    { ...document, theme: 'neon' },
+    { ...document, blocks: [{ type: 'table', rows: [] }] },
+    { ...document, blocks: [{ type: 'table', rows: [['甲', '乙'], ['丙']] }] },
+    { ...document, blocks: [{ type: 'table', rows: [[{ rowspan: 2, text: '甲' }]] }] },
+    { ...document, blocks: [{ type: 'callout', tone: 'danger', blocks: [{ type: 'paragraph', text: '注意' }] }] },
+    { ...document, blocks: [{ type: 'paragraph', align: 'top', text: '甲' }] },
+    { ...document, blocks: [{ type: 'paragraph', text: [{ choice: { options: ['甲'] } }] }] },
+    { ...document, blocks: [{ type: 'paragraph', text: [{ choice: { options: ['甲', '乙'], recommend: '丙' } }] }] },
     { ...document, blocks: [{ type: 'paragraph', text: '字'.repeat(201000) }] },
     { ...board, shapes: [board.shapes[1], board.shapes[1]] },
     { ...board, shapes: [board.shapes[0]] },

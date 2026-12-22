@@ -11,6 +11,8 @@ export type AnchorHost = {
   capture(point: Point): ContentAnchor | undefined
   // Missing content is different from a marker that is simply scrolled out of view.
   resolve(anchor: ContentAnchor, reveal: boolean): Marker | null | undefined
+  /** Position regardless of scrolling, for notes that sit beside the content. */
+  locate?(anchor: ContentAnchor): Marker | null | undefined
 }
 
 const prefix = 'ink:1:'
@@ -86,6 +88,12 @@ export function resolveAnchor(root: Element, value: string, reveal = false): Mar
   if (view) return { x: (innerWidth * view.x) / 100, y: (innerHeight * view.y) / 100 }
   const anchor = parseAnchor(value)
   if (anchor) return surfaces.get(root)?.resolve(anchor, reveal)
+}
+
+/** Null means the subject was deleted. Undefined means the renderer isn't ready or keeps no such anchor. */
+export function locateAnchor(root: Element, value?: string): Marker | null | undefined {
+  const anchor = parseAnchor(value)
+  return anchor && surfaces.get(root)?.locate?.(anchor)
 }
 
 export function observeAnchors(root: Element, update: () => void) {

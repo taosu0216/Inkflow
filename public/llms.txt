@@ -99,6 +99,19 @@ list、put、remove 返回当前人能看的记录数组。行结构为 {id,key,
       {id:'c',type:'arrow',from:'a',to:'b'}
     ]})
 
+文档的 blocks 可用 heading、paragraph、task、bullet、number、quote、code、divider、embed、table、callout。方案、报告和待确认事项优先用这些写法。
+
+    {title:'发布方案',kind:'document',theme:'ink',blocks:[
+      {type:'paragraph',text:[{text:'发布时间定在'},{choice:{options:['周三','周五'],recommend:'周三'}}]},
+      {type:'table',rows:[['事项','负责人'],['检查数据','甲']]},
+      {type:'callout',tone:'warning',blocks:[{type:'paragraph',text:'发布前先备份。'}]},
+      {type:'code',language:'mermaid',text:'flowchart LR\n  A[检查] --> B[发布]'}
+    ]}
+
+choice 让编辑者在句子里选答案。选定后，client.composition(room) 读到的 choice 会带 answer。theme 可选 ink、paper、pine、night。tone 可选 note、tip、warning。文字片段的 marks 可用 bold、italic、underline、strike、highlight。标题和正文可用 align。
+
+白板图形的 type 可用 note、text、rect、ellipse、diamond、triangle、hexagon、star、cloud、frame、icon、arrow、line、pen。可选样式有 color、fill(none|semi|solid)、stroke(draw|solid|dashed|dotted)、size(s|m|l|xl)、font(sans|hand|serif|mono)、align、heads(end|both|none)、bend、rotation、opacity、group。icon 类型必须填写 icon 名称，SDK 导出的 boardIcons 列出全部名称。
+
 第二个参数是可选的项目编号。读取用 client.composition(room)，返回 {composition, revision}。client.replaceComposition(room, composition, revision) 整体替换文档或白板，会建立新一轮同步，其他人写作时应先检查版本。原生作品最多 768 KiB。SDK 还导出 composeNative 和 describeNative，供离线转换。
 
 多人编辑时优先用 client.patchComposition(room,changes,revision)。一次提交 1 至 64 项，整批成功才保存。文档按读取结果中的 blocks 从 0 编号，按顺序执行。下面两例分别向文档第二段位置插入文字、修改白板便签。版本冲突时重新读取内容并核对下标和编号。

@@ -32,3 +32,31 @@ export function anchorPoint(anchor?: string): Point | undefined {
   const y = Number(match[2])
   return x <= 100 && y <= 100 ? { x, y } : undefined
 }
+
+const gap = 10
+/** The active card lines up with its text. Its neighbours give way instead of covering it. */
+export function stack(items: { id: string; wanted: number; height: number }[], active?: string) {
+  const sorted = [...items].sort((a, b) => a.wanted - b.wanted)
+  const tops = new Map<string, number>()
+  const pivot = Math.max(0, sorted.findIndex(item => item.id === active))
+  let edge = 0
+  for (let i = pivot; i < sorted.length; i++) {
+    const top = i === pivot ? Math.max(0, sorted[i].wanted) : Math.max(edge, sorted[i].wanted)
+    tops.set(sorted[i].id, top)
+    edge = top + sorted[i].height + gap
+  }
+  edge = tops.get(sorted[pivot]?.id) ?? 0
+  for (let i = pivot - 1; i >= 0; i--) {
+    const top = Math.min(sorted[i].wanted, edge - gap - sorted[i].height)
+    tops.set(sorted[i].id, top)
+    edge = top
+  }
+  // Cards never leave the top of the page. Push everything down when the pivot sits too high.
+  let floor = 0
+  for (const item of sorted) {
+    const top = Math.max(floor, tops.get(item.id)!)
+    tops.set(item.id, top)
+    floor = top + item.height + gap
+  }
+  return tops
+}

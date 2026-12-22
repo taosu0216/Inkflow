@@ -1,122 +1,33 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { EditorContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type ReactNodeViewProps } from '@tiptap/react'
-import type { ChainedCommands, Editor } from '@tiptap/core'
-import { yUndoPluginKey } from '@tiptap/y-tiptap'
+import { useEffect, useRef, useState } from 'react'
+import { EditorContent, useEditor } from '@tiptap/react'
+import type { Editor } from '@tiptap/core'
+import { DOMParser as BlockParser } from '@tiptap/pm/model'
+import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
-import Bold from 'kubai-icons-react/line/icons/bold'
-import Italic from 'kubai-icons-react/line/icons/italic'
-import Underline from 'kubai-icons-react/line/icons/underline'
-import Strike from 'kubai-icons-react/line/icons/strikethrough'
-import List from 'kubai-icons-react/line/icons/list'
-import Ordered from 'kubai-icons-react/line/icons/list-ordered'
-import Tasks from 'kubai-icons-react/line/icons/list-checks'
-import Quote from 'kubai-icons-react/line/icons/quote'
-import Code from 'kubai-icons-react/line/icons/code'
-import Link from 'kubai-icons-react/line/icons/link-2'
-import Blocks from 'kubai-icons-react/line/icons/blocks'
-import Chevron from 'kubai-icons-react/line/icons/chevron-down'
-import Pencil from 'kubai-icons-react/line/icons/pencil'
-import Trash from 'kubai-icons-react/line/icons/trash'
-import Grip from 'kubai-icons-react/line/icons/grip'
-import Message from 'kubai-icons-react/icons/message-circle'
-import type { Project } from '../../src/domain'
-import { Preview } from '../Preview'
-import { Embed, nativeData, writingExtensions } from './model'
-import { documentAnchors, selectedText } from './anchors'
+import { Placeholder } from '@tiptap/extensions'
+import {
+  Blocks, Bold, ChevronDown, Code, Italic, Link, List, ListChecks, ListOrdered, PencilLine, Plus, Quote, Strikethrough, Table2, Underline,
+} from 'lucide-react'
+import * as Y from 'yjs'
+import type { DocumentTheme } from '../../src/native'
+import { documentSettings, documentTheme, nativeData, writingExtensions } from './model'
+import { documentAnchors } from './anchors'
+import { action, format } from './doc/action'
+import { ChoiceDialog, Dialog, DocumentContext, EmbedDialog, richNodes } from './doc/blocks'
+import { BlockHandle } from './doc/BlockHandle'
+import type { Insert } from './doc/commands'
+import { Folding, unfoldAll } from './doc/folding'
+import { openSection } from './doc/section'
+import { ModeMenu } from './doc/ModeMenu'
+import { looksLikeMarkdown, markdownToHtml } from './doc/markdown'
+import { Outline } from './doc/Outline'
+import { SelectionBar } from './doc/SelectionBar'
+import { slashCommands, SlashMenu, type SlashBridge } from './doc/SlashMenu'
+import { TableBar } from './doc/TableBar'
 import { HistoryTools, identity, Tool, TopBar, type Workspace } from './toolbar'
 import '../shell/anchors.css'
-
-// Typing is grouped by time. A toolbar or embedded-block action must be undoable on its own.
-function action(editor: Editor, run: () => void) {
-  const history = yUndoPluginKey.getState(editor.state)?.undoManager
-  history?.stopCapturing()
-  run()
-  history?.stopCapturing()
-}
-
-const EmbedContext = createContext<{ manifest?: string; publishedId?: string; room?: Workspace['room'] }>({})
-const example = `<style>
-body { margin: 0; padding: 22px; color: #144c42; background: #f0f7f3; font: 15px system-ui }
-label { display: flex; justify-content: space-between; margin-bottom: 18px }
-input { accent-color: #156255; width: 100% }
-</style>
-<label for="days">旅行天数 <output id="value">5 天</output></label>
-<input id="days" type="range" min="1" max="14" value="5"
-  oninput="document.querySelector('output').value = this.value + ' 天'">`
-
-function EmbedPreview({ html, height, demo }: { html: string; height: number; demo?: boolean }) {
-  const { manifest, publishedId, room } = useContext(EmbedContext)
-  const project = useMemo<Project>(() => {
-    const files: Project['files'] = { 'index.html': html }
-    if (manifest) files['inkflow.json'] = manifest
-    return { kind: 'html', title: '交互内容', files }
-  }, [html, manifest])
-  return <div className="ink-embed-preview" style={{ height }}>
-    <Preview project={project} room={demo || publishedId ? undefined : room} publishedId={demo ? undefined : publishedId} />
-  </div>
-}
-
-function Dialog({ label, close, children }: { label: string; close: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const dialog = ref.current!
-    dialog.showModal()
-    return () => dialog.close()
-  }, [])
-  return <dialog ref={ref} className="ink-dialog" aria-label={label} onCancel={close}
-    onMouseDown={e => { if (e.target === e.currentTarget) close() }}>
-    <div><h2>{label}</h2>{children}</div>
-  </dialog>
-}
-
-type Block = { html: string; height: number }
-function EmbedDialog({ initial, apply, close }: { initial?: Block; apply: (block: Block) => void; close: () => void }) {
-  const [html, setHtml] = useState(initial?.html ?? example)
-  const [preview, setPreview] = useState(html)
-  const [height, setHeight] = useState(String(initial?.height ?? 118))
-  useEffect(() => {
-    const timeout = setTimeout(() => setPreview(html), 300)
-    return () => clearTimeout(timeout)
-  }, [html])
-  return <Dialog label={initial ? '编辑交互块' : '插入交互块'} close={close}>
-    <form onSubmit={e => {
-      e.preventDefault()
-      apply({ html, height: Number(height) })
-      close()
-    }}>
-      <label>HTML 代码
-        <textarea aria-label="HTML 代码" spellCheck={false} required value={html} autoFocus
-          onChange={e => setHtml(e.target.value)} />
-      </label>
-      <div className="ink-preview-label">预览
-        <label>高度 <input type="number" required min={80} max={1600} aria-label="高度" value={height}
-          onChange={e => setHeight(e.target.value)} /> 像素</label>
-      </div>
-      <EmbedPreview html={preview} height={Math.min(1600, Math.max(80, Number(height)))} demo />
-      <footer><button type="button" onClick={close}>取消</button>
-        <button type="submit" disabled={!html.trim()}>{initial ? '应用' : '插入'}</button>
-      </footer>
-    </form>
-  </Dialog>
-}
-
-function EmbedNode({ node, editor, updateAttributes, deleteNode }: ReactNodeViewProps) {
-  const [editing, setEditing] = useState(false)
-  const html = typeof node.attrs.html === 'string' ? node.attrs.html : ''
-  const height = Math.max(80, Math.min(1600, Number(node.attrs.height) || 220))
-  return <NodeViewWrapper contentEditable={false} className="ink-embed">
-    {editor.isEditable && <div className="ink-embed-actions">
-      <span data-drag-handle=""><Grip size={16} />交互块</span>
-      <Tool icon={Pencil} label="编辑交互块" onClick={() => setEditing(true)} />
-      <Tool icon={Trash} label="删除交互块" onClick={() => action(editor, deleteNode)} />
-    </div>}
-    <EmbedPreview html={html} height={height} />
-    {editing && <EmbedDialog initial={{ html, height }} apply={attrs => action(editor, () => updateAttributes(attrs))} close={() => setEditing(false)} />}
-  </NodeViewWrapper>
-}
-
-const Interactive = Embed.extend({ addNodeView: () => ReactNodeViewRenderer(EmbedNode) })
+import './doc/document.css'
 
 function LinkDialog({ editor, close }: { editor: Editor; close: () => void }) {
   const current = editor.getAttributes('link').href ?? ''
@@ -156,145 +67,205 @@ function LinkDialog({ editor, close }: { editor: Editor; close: () => void }) {
   </Dialog>
 }
 
-function Formatting({ editor, open }: { editor: Editor; open: (name: 'link' | 'embed') => void }) {
-  const format = (change: (chain: ChainedCommands) => ChainedCommands) =>
-    action(editor, () => change(editor.chain().focus()).run())
+function Formatting({ editor, open }: { editor: Editor; open: (name: 'link' | Insert) => void }) {
   const heading = editor.getAttributes('heading').level ?? 0
   return <>
     <label className="ink-format">
       <select aria-label="段落样式" value={heading} onChange={e => {
         const level = Number(e.target.value)
-        if (level === 0) format(c => c.setParagraph())
-        else format(c => c.setHeading({ level: level as 1 | 2 | 3 }))
+        if (level === 0) format(editor, c => c.setParagraph())
+        else format(editor, c => c.setHeading({ level: level as 1 | 2 | 3 }))
       }}>
         <option value="0">正文</option>
         <option value="1">标题 1</option>
         <option value="2">标题 2</option>
         <option value="3">标题 3</option>
-      </select><Chevron size={14} />
+      </select><ChevronDown size={14} />
     </label>
     <i />
-    <Tool label="加粗" shortcut="⌘ / Ctrl B" icon={Bold} active={editor.isActive('bold')} onClick={() => format(c => c.toggleBold())} />
-    <Tool label="斜体" shortcut="⌘ / Ctrl I" icon={Italic} active={editor.isActive('italic')} onClick={() => format(c => c.toggleItalic())} />
-    <Tool label="下划线" icon={Underline} active={editor.isActive('underline')} onClick={() => format(c => c.toggleUnderline())} />
-    <Tool label="删除线" icon={Strike} active={editor.isActive('strike')} onClick={() => format(c => c.toggleStrike())} />
+    <Tool label="加粗" shortcut="⌘ / Ctrl B" icon={Bold} active={editor.isActive('bold')} onClick={() => format(editor, c => c.toggleBold())} />
+    <Tool label="斜体" shortcut="⌘ / Ctrl I" icon={Italic} active={editor.isActive('italic')} onClick={() => format(editor, c => c.toggleItalic())} />
+    <Tool label="下划线" shortcut="⌘ / Ctrl U" icon={Underline} active={editor.isActive('underline')} onClick={() => format(editor, c => c.toggleUnderline())} />
+    <Tool label="删除线" icon={Strikethrough} active={editor.isActive('strike')} onClick={() => format(editor, c => c.toggleStrike())} />
     <Tool label="链接" icon={Link} shortcut="⌘ / Ctrl K" active={editor.isActive('link')} onClick={() => open('link')} />
     <i />
-    <Tool label="待办列表" icon={Tasks} active={editor.isActive('taskList')} onClick={() => format(c => c.toggleTaskList())} />
-    <Tool label="无序列表" icon={List} active={editor.isActive('bulletList')} onClick={() => format(c => c.toggleBulletList())} />
-    <Tool label="有序列表" icon={Ordered} active={editor.isActive('orderedList')} onClick={() => format(c => c.toggleOrderedList())} />
-    <Tool label="引用" icon={Quote} active={editor.isActive('blockquote')} onClick={() => format(c => c.toggleBlockquote())} />
-    <Tool label="代码块" icon={Code} active={editor.isActive('codeBlock')} onClick={() => format(c => c.toggleCodeBlock())} />
-    <Tool label="插入交互块" icon={Blocks} onClick={() => open('embed')}>交互块</Tool>
+    <Tool label="待办列表" icon={ListChecks} active={editor.isActive('taskList')} onClick={() => format(editor, c => c.toggleTaskList())} />
+    <Tool label="无序列表" icon={List} active={editor.isActive('bulletList')} onClick={() => format(editor, c => c.toggleBulletList())} />
+    <Tool label="有序列表" icon={ListOrdered} active={editor.isActive('orderedList')} onClick={() => format(editor, c => c.toggleOrderedList())} />
+    <Tool label="引用" icon={Quote} active={editor.isActive('blockquote')} onClick={() => format(editor, c => c.toggleBlockquote())} />
+    <Tool label="代码块" icon={Code} active={editor.isActive('codeBlock')} onClick={() => format(editor, c => c.toggleCodeBlock())} />
+    <Tool label="表格" icon={Table2} active={editor.isActive('table')} onClick={() => format(editor, c => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }))} />
+    <Tool label="插入交互块" icon={Blocks} onClick={() => open('embed')} />
+    <Tool label="插入更多内容" icon={Plus} shortcut="行首输入 /" onClick={() => action(editor, () => {
+      const { $from, empty } = editor.state.selection
+      const chain = editor.chain().focus()
+      // The menu needs a line of its own. Never split the sentence at the caret.
+      if (!empty || $from.parent.content.size) {
+        const end = $from.depth ? $from.after(1) : editor.state.doc.content.size
+        chain.insertContentAt(end, { type: 'paragraph' }).setTextSelection(end + 1)
+      }
+      chain.insertContent('/').run()
+    })} />
     <i />
     <HistoryTools undo={editor.can().undo() ? () => editor.chain().focus().undo().run() : undefined}
       redo={editor.can().redo() ? () => editor.chain().focus().redo().run() : undefined} />
   </>
 }
 
-function SelectionComment({ editor, epoch, annotate }: {
-  editor: Editor
-  epoch: string
-  annotate: NonNullable<Workspace['onAnnotate']>
-}) {
-  const [button, show] = useState<{ left: number; top: number; range: Range }>()
-  const send = (range: Range) => {
-    const selection = selectedText(editor, epoch, range)
-    if (!selection) return
-    show(undefined)
-    document.getSelection()?.removeAllRanges()
-    annotate(selection.anchor, selection.quote)
-  }
+function useTheme(doc: Y.Doc) {
+  const [theme, show] = useState(() => documentTheme(doc))
   useEffect(() => {
-    const dom = editor.view.dom
-    const page = dom.closest<HTMLElement>('.ink-page')!
-    const selection = () => {
-      const current = document.getSelection()
-      if (!current?.rangeCount || current.isCollapsed) return
-      const range = current.getRangeAt(0)
-      if (dom.contains(range.commonAncestorContainer)) return range
-    }
-    function update() {
-      const range = selection()
-      if (!range || !range.toString().trim()) return show(undefined)
-      const box = page.getBoundingClientRect()
-      const rects = Array.from(range.getClientRects()).filter(r => r.width && r.bottom > box.top && r.top < box.bottom)
-      if (!rects.length) return show(undefined)
-      const start = rects[0], end = rects[rects.length - 1]
-      const below = end.bottom + 53 < box.bottom && (start.top < box.top + 53 || box.width < 600)
-      const edge = below ? end : start
-      const left = Math.max(55, Math.min(box.width - 55, (edge.left + edge.right) / 2 - box.left))
-      const top = below ? end.bottom + 8 : Math.max(box.top + 4, start.top - 48)
-      show({ left, top, range: range.cloneRange() })
-    }
-    function key(event: KeyboardEvent) {
-      if (event.key === 'Escape') show(undefined)
-      if (event.isComposing || !event.altKey || !(event.metaKey || event.ctrlKey) || event.code !== 'KeyM') return
-      const range = selection()
-      if (!range) return
-      event.preventDefault()
-      send(range)
-    }
-    document.addEventListener('selectionchange', update)
-    page.addEventListener('scroll', update)
-    window.addEventListener('resize', update)
-    window.addEventListener('keydown', key)
-    return () => {
-      document.removeEventListener('selectionchange', update)
-      page.removeEventListener('scroll', update)
-      window.removeEventListener('resize', update)
-      window.removeEventListener('keydown', key)
-    }
-  }, [editor, epoch, annotate])
-  if (!button) return null
-  return <button type="button" className="ink-comment-action" aria-label="评论选中文字"
-    title="评论选中文字 · ⌘ / Ctrl + Alt + M" aria-keyshortcuts="Meta+Alt+M Control+Alt+M"
-    style={{ left: button.left, top: button.top }}
-    onPointerDown={event => event.preventDefault()} onClick={() => send(button.range)}>
-    <Message trigger="auto" size={17} />评论
-  </button>
+    const settings = documentSettings(doc)
+    const update = () => show(documentTheme(doc))
+    update()
+    settings.observe(update)
+    return () => settings.unobserve(update)
+  }, [doc])
+  return [theme, (next: DocumentTheme) => { if (next !== theme) documentSettings(doc).set('theme', next) }] as const
+}
+
+function caret({ name, color, id }: Record<string, unknown>) {
+  const node = document.createElement('span')
+  node.className = 'collaboration-carets__caret is-moving'
+  node.dataset.peer = String(id)
+  node.style.setProperty('--peer', String(color))
+  const label = document.createElement('span')
+  label.className = 'collaboration-carets__label'
+  label.textContent = String(name)
+  node.appendChild(label)
+  return node
 }
 
 export default function Document(workspace: Workspace) {
-  const { doc, readOnly, awareness, project, publishedId } = workspace
-  const [dialog, setDialog] = useState<'link' | 'embed'>()
-  const disableTasks = ({ editor }: { editor: Editor }) => {
-    if (readOnly) editor.view.dom.querySelectorAll('input[type="checkbox"]:not([disabled])')
-      .forEach(box => box.setAttribute('disabled', ''))
+  const { doc, readOnly, awareness, project, publishedId, onAnnotate } = workspace
+  const [dialog, setDialog] = useState<'link' | Insert>()
+  const [previewing, preview] = useState(false)
+  const [theme, setTheme] = useTheme(doc)
+  const slash = useRef<SlashBridge | null>(null)
+  const editing = !readOnly && !previewing
+  const syncTasks = ({ editor }: { editor: Editor }) => {
+    editor.view.dom.querySelectorAll<HTMLInputElement>('li input[type="checkbox"]').forEach(box => {
+      if (box.disabled === editor.isEditable) box.disabled = !editor.isEditable
+    })
   }
   const editor = useEditor({
-    editable: !readOnly,
+    editable: editing,
     extensions: [
-      ...writingExtensions(readOnly), Interactive,
+      ...writingExtensions(readOnly, richNodes),
+      ...(readOnly ? [] : [
+        slashCommands(slash), Folding,
+        Placeholder.configure({
+          includeChildren: true,
+          placeholder: ({ node, editor }) => node.type.name === 'heading' ? '标题 ' + node.attrs.level
+            : node.type.name !== 'paragraph' ? '' : editor.isEmpty ? '写点什么，输入 / 插入内容' : '输入 / 插入内容',
+        }),
+      ]),
       Collaboration.configure({ document: doc }),
-      ...(awareness ? [CollaborationCaret.configure({ provider: { awareness }, user: identity(awareness.clientID) })] : []),
+      ...(awareness ? [CollaborationCaret.configure({
+        provider: { awareness }, user: identity(awareness.clientID), render: caret,
+        selectionRender: ({ color }) => ({ class: 'collaboration-carets__selection', style: `--peer: ${color}` }),
+      })] : []),
     ],
     editorProps: {
-      attributes: { 'aria-label': '文档正文', role: readOnly ? 'document' : 'textbox', 'aria-multiline': 'true' },
-      handleKeyDown: (_, event) => {
-        if (readOnly || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return false
+      attributes: { 'aria-label': '文档正文' },
+      handleKeyDown: (view, event) => {
+        if (!view.editable || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return false
         event.preventDefault()
         setDialog('link')
         return true
       },
+      handlePaste: (view, event) => {
+        const data = event.clipboardData
+        const text = data?.getData('text/plain') ?? ''
+        // Rich content already carries its structure. Code stays exactly as copied.
+        if (!text || data?.getData('text/html') || view.state.selection.$from.parent.type.spec.code || !looksLikeMarkdown(text)) return false
+        const body = new DOMParser().parseFromString(markdownToHtml(text), 'text/html').body
+        const slice = BlockParser.fromSchema(view.state.schema).parseSlice(body)
+        view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView())
+        return true
+      },
     },
-    onCreate: disableTasks,
-    onUpdate: disableTasks,
+    onCreate: syncTasks,
+    onUpdate: syncTasks,
     shouldRerenderOnTransaction: true,
   }, [doc])
   const [epoch] = useState(() => nativeData(project).epoch ?? '')
   useEffect(() => editor ? documentAnchors(editor, epoch) : undefined, [editor, epoch])
+
+  useEffect(() => {
+    if (!editor) return
+    editor.setEditable(editing)
+    editor.view.dom.setAttribute('role', editing ? 'textbox' : 'document')
+    if (editing) editor.view.dom.setAttribute('aria-multiline', 'true')
+    else editor.view.dom.removeAttribute('aria-multiline')
+    syncTasks({ editor })
+  }, [editor, editing])
+
+  useEffect(() => editor ? openSection(editor) : undefined, [editor])
+
+  // Names appear while someone is moving, then leave the text readable.
+  useEffect(() => {
+    if (!editor || !awareness) return
+    const timers = new Map<number, ReturnType<typeof setTimeout>>()
+    const moved = ({ updated }: { updated: number[] }) => requestAnimationFrame(() => {
+      if (editor.isDestroyed) return
+      for (const id of updated) {
+        const node = editor.view.dom.querySelector(`[data-peer="${id}"]`)
+        if (!node) continue
+        node.classList.add('is-moving')
+        clearTimeout(timers.get(id))
+        timers.set(id, setTimeout(() => editor.isDestroyed || editor.view.dom.querySelector(`[data-peer="${id}"]`)?.classList.remove('is-moving'), 2200))
+      }
+    })
+    awareness.on('change', moved)
+    return () => { awareness.off('change', moved); timers.forEach(clearTimeout) }
+  }, [editor, awareness])
+
   if (!editor) return null
   const close = () => setDialog(undefined)
-  return <EmbedContext.Provider value={{ manifest: project.files['inkflow.json'], room: workspace.room, publishedId }}>
-    <TopBar workspace={workspace}>{!readOnly && <Formatting editor={editor} open={setDialog} />}</TopBar>
-    <div className="ink-page">
+
+  function visit(id: number) {
+    const binding = editor && ySyncPluginKey.getState(editor.state)?.binding
+    const head = awareness?.getStates().get(id)?.cursor?.head
+    if (!binding || !head || !editor) return
+    const pos = relativePositionToAbsolutePosition(binding.doc, binding.type, Y.createRelativePositionFromJSON(head), binding.mapping)
+    if (pos === null || pos > editor.state.doc.content.size) return
+    const page = editor.view.dom.closest('.ink-page')!, box = page.getBoundingClientRect()
+    page.scrollBy({ top: editor.view.coordsAtPos(pos).top - box.top - box.height * .4,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    editor.view.dom.querySelector(`[data-peer="${id}"]`)?.classList.add('is-moving')
+  }
+
+  return <DocumentContext.Provider value={{ manifest: project.files['inkflow.json'], room: workspace.room, publishedId, editing, dark: theme === 'night' }}>
+    <TopBar workspace={workspace} onPeer={visit}
+      menu={!readOnly && <ModeMenu reading={previewing} theme={theme} setTheme={setTheme}
+        read={value => {
+          slash.current?.show(undefined)
+          // Readers get the whole text, so the preview does too.
+          if (value) unfoldAll(editor.view)
+          preview(value)
+        }} />} />
+    <div className="ink-page" data-theme={theme} data-margin={!!workspace.margin || undefined}>
       <EditorContent className="ink-paper" editor={editor} />
+      {!previewing && workspace.margin}
     </div>
-    {workspace.onAnnotate && <SelectionComment editor={editor} epoch={epoch} annotate={workspace.onAnnotate} />}
+    <Outline editor={editor} />
+    {editing && <>
+      <div className="ink-tools ink-float" role="toolbar" aria-label="文档工具"><Formatting editor={editor} open={setDialog} /></div>
+      <BlockHandle editor={editor} />
+      <TableBar editor={editor} />
+      <SlashMenu editor={editor} bridge={slash} open={setDialog} />
+    </>}
+    {(editing || onAnnotate) && !previewing && <SelectionBar editor={editor} epoch={epoch} editing={editing} annotate={onAnnotate} link={() => setDialog('link')} />}
+    {previewing && <button type="button" className="ink-return" onClick={() => preview(false)}><PencilLine size={16} />继续编辑</button>}
     {dialog === 'link' && <LinkDialog editor={editor} close={close} />}
+    {dialog === 'choice' && <ChoiceDialog close={close} apply={question => {
+      action(editor, () => editor.chain().focus().insertContent([
+        { type: 'choice', attrs: { ...question, id: crypto.randomUUID() } }, { type: 'text', text: ' ' },
+      ]).run())
+    }} />}
     {dialog === 'embed' && <EmbedDialog close={close} apply={attrs => {
       action(editor, () => editor.chain().focus().insertContent([{ type: 'embed', attrs }, { type: 'paragraph' }]).run())
     }} />}
-  </EmbedContext.Provider>
+  </DocumentContext.Provider>
 }

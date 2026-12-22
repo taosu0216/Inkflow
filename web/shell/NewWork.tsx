@@ -27,7 +27,7 @@ export default function App() {
     <button onClick={() => setCount(count + 1)}>点击次数 {count}</button>
   </main>
 }`,
-    'styles.css': 'body { margin: 0; color: #243630; font: 16px system-ui }\nmain { padding: 8% }\nbutton { cursor: pointer; font: inherit; padding: .5em 1em }',
+    'styles.css': 'body { margin: 0; color: #1a1b1e; font: 16px system-ui }\nmain { padding: 8% }\nbutton { cursor: pointer; font: inherit; padding: .5em 1em }',
   } },
   { title: '我的笔记', kind: 'markdown', files: { 'index.md': '# 我的笔记\n\n写下你的想法。' } },
 ]
@@ -88,12 +88,12 @@ export default function NewWork({ session }: { session: StudioProps }) {
 
   return <div className="if-stack">
     <div className="if-kinds">
-      <button onClick={() => void native('document')}><Document color="#2b8575" trigger="auto" size={29} />文档</button>
-      <button onClick={() => void native('board')}><Shapes color="#c36b41" trigger="auto" size={29} />白板</button>
+      <button onClick={() => void native('document')}><Document color="currentColor" trigger="auto" size={29} />文档</button>
+      <button onClick={() => void native('board')}><Shapes color="currentColor" trigger="auto" size={29} />白板</button>
       {blank.map(item => {
         const Icon = item.kind === 'html' ? Web : item.kind === 'react' ? Coder : Book
         return <button key={item.kind} onClick={() => select(item)}>
-          <Icon trigger="auto" color={item.kind === 'html' ? '#3374a5' : item.kind === 'react' ? '#5b6eb0' : '#8c7546'} size={29} />
+          <Icon trigger="auto" color="currentColor" size={29} />
           {labels[item.kind]}
         </button>
       })}
@@ -102,7 +102,7 @@ export default function NewWork({ session }: { session: StudioProps }) {
       {templates.filter(t => t !== blank[0]).map(item => {
         const Icon = item.kind === 'react' ? Coffee : item.kind === 'html' ? MapIcon : Book
         return <button key={item.title} className="if-row" onClick={() => select(item)}>
-          <Icon color="#347162" trigger="auto" size={22} /><span>{item.title}</span><small>{labels[item.kind]}</small>
+          <Icon color="currentColor" trigger="auto" size={22} /><span>{item.title}</span><small>{labels[item.kind]}</small>
         </button>
       })}
     </div>

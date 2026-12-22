@@ -7,7 +7,8 @@ import Send from 'kubai-icons-react/line/icons/send'
 import Close from 'kubai-icons-react/line/icons/x'
 import Mention from 'kubai-icons-react/line/icons/at-sign'
 import type { RoomComment } from '../../src/room/types'
-import { client, messageFor, type StudioProps } from '../session'
+import type { StudioProps } from '../session'
+import { useDiscussion } from './discussion'
 import { anchorPoint } from './geometry'
 import { captureAnchor, observeAnchors, parseAnchor, resolveAnchor, type Marker } from './anchors'
 import './anchors.css'
@@ -21,15 +22,12 @@ type Props = {
 }
 
 export default function Comments({ session, picking, pick, selection }: Props) {
-  const { room, commentsTick, reviewTick, author } = session
-  const [comments, show] = useState<RoomComment[]>()
-  const [error, report] = useState('')
+  const { room } = session
+  const { comments, error, pending, names, post, resolve, retry } = useDiscussion(session)
   const [text, write] = useState('')
   const [resolved, filter] = useState(false)
   const [parent, reply] = useState<RoomComment>()
   const [anchor, locate] = useState('')
-  const [pending, wait] = useState(false)
-  const [counter, refresh] = useState(0)
   const [mentioning, suggest] = useState(false)
   const entry = useRef<HTMLTextAreaElement>(null)
   const threadRefs = useRef(new Map<string, HTMLElement>())
@@ -115,44 +113,20 @@ export default function Comments({ session, picking, pick, selection }: Props) {
     return () => window.removeEventListener('keydown', escape, true)
   }, [target, active])
 
-  useEffect(() => {
-    if (!room) return
-    let current = true
-    client.comments(room)
-      .then(items => { if (current) { show(items); report('') } })
-      .catch(error => { if (current) report(messageFor(error)) })
-    return () => { current = false }
-  }, [room, commentsTick, reviewTick, counter])
-
   if (!room) return <SavePrompt session={session}>保存作品后，可以标记画面位置、留言和回复。</SavePrompt>
 
   async function submit(item?: RoomComment) {
     if (!room || pending || (!item && !text.trim())) return
-    wait(true)
-    report('')
-    try {
-      if (item) {
-        await client.resolve(room, item.id, !item.resolved)
-        if (parent?.id === item.id) reply(undefined)
-      } else {
-        await client.comment(room, text.trim(), {
-          author, parentId: parent?.id, anchor: anchor || undefined,
-        })
-        reply(undefined)
-        write('')
-        locate('')
-        filter(false)
-        suggest(false)
-      }
-      refresh(n => n + 1)
-    } catch (error) {
-      report(messageFor(error))
-    } finally {
-      wait(false)
+    if (item) {
+      if (await resolve(item) && parent?.id === item.id) reply(undefined)
+    } else if (await post(text.trim(), { parentId: parent?.id, anchor })) {
+      reply(undefined)
+      write('')
+      locate('')
+      filter(false)
+      suggest(false)
     }
   }
-  const names = Array.from(new Set([...session.names, ...(comments ?? []).map(item => item.author)]))
-    .filter(name => name !== author && /^[\p{L}\d_-]+$/u.test(name))
 
   return <div ref={stack} className="if-stack" data-locating={target ? 'true' : undefined}>
     {session.access !== 'read' && <div className="if-composer">
@@ -193,7 +167,7 @@ export default function Comments({ session, picking, pick, selection }: Props) {
       <button aria-pressed={!resolved} onClick={() => filter(false)}>讨论中</button>
       <button aria-pressed={resolved} onClick={() => filter(true)}>已解决</button>
     </div>
-    {error && <p role="alert">{error}<button className="if-quiet" onClick={() => refresh(n => n + 1)}>重试</button></p>}
+    {error && <p role="alert">{error}<button className="if-quiet" onClick={retry}>重试</button></p>}
     {!error && !roots.length && <p role="status">{!comments ? '正在读取评论…' : resolved ? '还没有已解决的讨论。' : '还没有留言。'}</p>}
     {roots.map((root, i) => <article key={root.id} className={'if-thread' + (root.id === active ? ' is-active' : '')}
       ref={node => { if (node) threadRefs.current.set(root.id, node); else threadRefs.current.delete(root.id) }}>

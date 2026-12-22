@@ -1,14 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import type { Awareness } from 'y-protocols/awareness'
 import type { Doc } from 'yjs'
-import Board from 'kubai-icons-react/icons/whiteboard'
-import File from 'kubai-icons-react/icons/file-text'
-import CloudCheck from 'kubai-icons-react/icons/cloud-check'
-import CloudSync from 'kubai-icons-react/icons/cloud-sync'
-import CloudOff from 'kubai-icons-react/icons/cloud-off'
-import Undo from 'kubai-icons-react/line/icons/undo'
-import Redo from 'kubai-icons-react/line/icons/redo'
-import Book from 'kubai-icons-react/line/icons/book-open'
+import { BookOpen as Book, CloudCheck, CloudOff, FileText as File, PenTool as Board, Redo2 as Redo, RefreshCw as CloudSync, Undo2 as Undo } from 'lucide-react'
 import type { Project } from '../../src/domain'
 import type { Connection } from './session'
 import type { Point } from './geometry'
@@ -16,6 +9,8 @@ import type { Point } from './geometry'
 export type NativeActions = {
   actions?: ReactNode
   onAnnotate?: (anchor: string, quote: string) => void
+  /** Discussion beside the text. The document decides where the column sits. */
+  margin?: ReactNode
 }
 
 export type Workspace = NativeActions & {
@@ -30,7 +25,7 @@ export type Workspace = NativeActions & {
 }
 
 type ToolProps = {
-  icon: typeof Undo
+  icon: ComponentType<{ size?: number; strokeWidth?: number }>
   label: string
   shortcut?: string
   active?: boolean
@@ -43,7 +38,7 @@ export function Tool({ icon: Icon, label, shortcut, active, disabled, onClick, c
   return <button type="button" title={shortcut ? label + ' · ' + shortcut : label}
     className="ink-tool" aria-label={label} aria-pressed={active} disabled={disabled}
     onMouseDown={event => event.preventDefault()} onClick={onClick}>
-    <Icon trigger="parent" size={19} />{children}
+    <Icon size={18} strokeWidth={1.75} />{children}
   </button>
 }
 
@@ -54,13 +49,13 @@ export function HistoryTools({ undo, redo }: { undo?: () => void; redo?: () => v
   </>
 }
 
-const colors = ['#19836d', '#bc582a', '#426dc7', '#8060be', '#b94176', '#397989', '#84642f', '#628637']
+const colors = ['#c23b22', '#2f6db3', '#2c7d59', '#7a55b0', '#b5651d', '#0f7f8a', '#b03a74', '#5c7a1f']
 const names = ['松鼠', '海燕', '知更鸟', '白鲸', '梅花鹿', '山雀', '蜂鸟', '雨燕']
 
 export function identity(id: number, nickname?: string) {
   let name = nickname
   try { name ??= localStorage.getItem('inkflow.author') ?? '' } catch { /* Private browsing */ }
-  return { name: name?.trim().slice(0, 32) || names[id % names.length] + ' ' + (id % 90 + 10), color: colors[id % colors.length] }
+  return { id, name: name?.trim().slice(0, 32) || names[id % names.length] + ' ' + (id % 90 + 10), color: colors[id % colors.length] }
 }
 
 type Peer = { id: number; name: string; color: string; pointer?: Point }
@@ -90,14 +85,20 @@ export function usePeers(awareness?: Awareness, includePointer = false) {
   return peers
 }
 
-export function TopBar({ workspace, children }: { workspace: Workspace; children?: ReactNode }) {
+export function TopBar({ workspace, children, menu, onPeer }: {
+  workspace: Workspace
+  children?: ReactNode
+  menu?: ReactNode
+  /** Show where a peer is working. */
+  onPeer?: (id: number) => void
+}) {
   const { project, awareness, connection, pending, readOnly, actions } = workspace
   const peers = usePeers(awareness)
   if (readOnly && workspace.publishedId) return <header className="ink-top ink-public">
     <details className="ink-read-status"
       onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}>
-      <summary><Book size={15} trigger="parent" />公开阅读</summary>
+      <summary><Book size={15} />公开阅读</summary>
       <p>想一起改原稿，请让作者点「邀请协作」，发给你可编辑的链接。复制后，你和同伴改的是另一份。</p>
     </details>
     {actions}
@@ -108,19 +109,23 @@ export function TopBar({ workspace, children }: { workspace: Workspace; children
   const Status = online ? (pending ? CloudSync : CloudCheck) : connection === 'connecting' ? CloudSync : CloudOff
   const status = online ? pending ? '保存中' : '已保存' : connection === 'connecting' ? '连接中' : '未同步'
   return <header className={'ink-top' + (readOnly ? ' ink-viewing' : '')}>
-    <div className="ink-name"><Icon size={20} color="#156255" /><span>{project.title}</span></div>
-    {!readOnly && <div className="ink-tools" role="toolbar" aria-label={project.kind === 'board' ? '白板工具' : '文档工具'}>{children}</div>}
+    <div className="ink-name"><Icon size={17} strokeWidth={1.75} /><span>{project.title}</span></div>
+    {!readOnly && children && <div className="ink-tools" role="toolbar" aria-label={project.kind === 'board' ? '白板工具' : '文档工具'}>{children}</div>}
     <div className="ink-presence">
       {peers.length > 0 && <span className="ink-peers" title={peers.map(p => p.name).join('、')}
         role="group" aria-label={`共 ${peers.length + 1} 人编辑`}>
-        {peers.slice(0, 3).map(p => <span key={p.id} style={{ backgroundColor: p.color }}>{p.name[0]}</span>)}
+        {peers.slice(0, 3).map(p => onPeer
+          ? <button type="button" key={p.id} style={{ backgroundColor: p.color }} onClick={() => onPeer(p.id)}
+            title={'查看 ' + p.name + ' 的位置'} aria-label={'查看 ' + p.name + ' 的位置'}>{p.name[0]}</button>
+          : <span key={p.id} style={{ backgroundColor: p.color }}>{p.name[0]}</span>)}
         {peers.length > 3 && <span>+{peers.length - 3}</span>}
         {peers.length > 1 && <small>{peers.length + 1} 人</small>}
       </span>}
       {connection && !readOnly && <span className="ink-connection" title={status}>
-        <Status size={17} color={online ? '#498175' : 'currentColor'} />
+        <Status size={15} strokeWidth={1.75} />
         <span>{status}</span>
       </span>}
+      {menu}
       {actions}
     </div>
   </header>

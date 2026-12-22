@@ -1,26 +1,10 @@
-.ink-native .ink-comment-action {
-  display: flex;
-  position: absolute;
-  z-index: 5;
-  transform: translateX(-50%);
-  align-items: center;
-  gap: 6px;
-  height: 40px;
-  padding: 0 15px;
-  color: white;
-  font-weight: 550;
-  background: var(--accent);
-  box-shadow: 0 3px 12px #183d3033;
-}
-.ink-native .ink-comment-action:hover { background: #0e493f }
-.ink-native .ink-comment-action:focus-visible { outline-color: white }
-::highlight(ink-discussion) { background-color: #ffd984a8 }
+::highlight(ink-discussion) { background-color: #f7cf5fb8 }
 .if-quote { display: flex; align-items: flex-start; gap: 8px }
 .if-quote blockquote {
   flex: 1;
   margin: 4px 0 7px 4px;
   padding: 2px 9px;
-  border-left: 2px solid #49917d;
+  border-left: 2px solid var(--if-border);
   overflow-wrap: anywhere;
   font-size: 13px;
   color: var(--if-sub);
@@ -49,7 +33,37 @@
   white-space: nowrap;
   border-radius: 24px;
   color: var(--if-ink);
-  background: white;
-  box-shadow: 0 3px 18px #0b24112e;
+  background: var(--if-paper);
+  box-shadow: 0 3px 18px #1a1b1e2e;
 }
 .if-anchor-back span { color: var(--if-sub); overflow: hidden; text-overflow: ellipsis }
+
+.if-margin { position: relative; min-width: 0; pointer-events: none; padding: 0 }
+/* Notes sit on the page, so they take its colours. */
+.ink-page > .if-margin {
+  --if-ink: var(--ink); --if-body: var(--body); --if-sub: var(--muted); --if-line: var(--line); --if-border: var(--edge); --if-wash: var(--canvas); --if-press: var(--press);
+  --if-paper: var(--raised); --if-solid: var(--solid); --if-solid-hover: var(--solid-hover); --if-on-solid: var(--on-solid); --if-focus: var(--accent); --if-seal: var(--seal);
+}
+.if-margin > p { margin: 16px }
+.if-card {
+  position: absolute; top: 0; left: 8px; width: min(312px, calc(100% - 24px)); padding: 11px 13px 12px; border-radius: 13px; pointer-events: auto; cursor: pointer;
+  background: var(--if-wash); border: 1px solid transparent; transition: transform .24s var(--if-motion), background .16s, box-shadow .16s;
+}
+.if-card.is-active { background: var(--if-paper); border-color: var(--if-line); box-shadow: 0 1px 2px #1a1b1e0a, 0 10px 30px #1a1b1e17; cursor: default }
+.if-card header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px }
+.if-card header > :first-child { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--if-mark-ink) }
+.if-card header > small:first-child { color: var(--if-sub) }
+.if-card .if-icon { width: 26px; min-height: 26px; margin: -3px -5px -3px 0; padding: 0 }
+.if-message { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 8px; font-size: 13.5px }
+.if-message + .if-message { margin-top: 10px }
+.if-message b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 11px; font-weight: 600 }
+.if-message strong { font-weight: 620 }
+.if-message time, .if-message small { font-size: 12px; color: var(--if-sub) }
+.if-message p { margin: 1px 0 0; color: var(--if-ink); line-height: 1.55; white-space: pre-wrap }
+.if-entry { position: relative; margin-top: 10px; border-radius: 10px; border: 1px solid var(--if-border); background: var(--if-paper) }
+.if-entry:focus-within { border-color: var(--if-sub) }
+.if-entry textarea { display: block; width: 100%; min-height: 40px; max-height: 190px; padding: 9px 42px 9px 11px; border: 0; outline: 0; resize: none; background: none; font-size: 13.5px; line-height: 1.5; field-sizing: content }
+.if-send { position: absolute; right: 5px; bottom: 5px; width: 29px; height: 29px; border-radius: 50% !important; background: var(--if-solid) !important; color: var(--if-on-solid) !important }
+.if-people { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 8px }
+.if-people button { padding: 3px 8px; font-size: 12px; background: var(--if-wash); border-radius: 7px }
+::highlight(ink-threads) { background-color: #f6dd8a66 }

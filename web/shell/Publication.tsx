@@ -195,7 +195,7 @@ export function Publish({ session, done }: { session: StudioProps; done: () => v
   const [reviewed] = useState(session.draft)
   const changed = reviewed !== session.draft
   return <div className="if-stack">
-    <h3><Globe color="#256956" size={22} trigger="auto" />{session.draft.title}</h3>
+    <h3><Globe color="currentColor" size={22} trigger="auto" />{session.draft.title}</h3>
     <p>{published ? '这次发布会更新原来的公开链接。' : '发布后，任何拿到链接的人都能使用作品。'}
       {(session.draft.kind === 'document' || session.draft.kind === 'board') && '公开链接不能修改原稿。想一起编辑，请使用「邀请协作」。'}
       {session.draft.kind === 'bundle' ? '读者可以下载前端文件。' : '发布会保存草稿，公开全部作品文件。'}

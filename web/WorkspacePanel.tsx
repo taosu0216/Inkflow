@@ -64,7 +64,7 @@ export default function WorkspacePanel(props:Props){
   const canEdit=space.role==='owner'||space.role==='edit'
   return <div className="ink-space" aria-busy={busy}>
     <div className="ink-line">
-      <Folder size={23} trigger="auto" color="#986324"/>
+      <Folder size={23} trigger="auto" color="currentColor"/>
       <select aria-label="当前空间与项目" disabled={busy} value={current} onChange={e=>{
         const activeProject=e.target.value
         setSwitching(true)

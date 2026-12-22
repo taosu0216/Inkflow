@@ -17,6 +17,7 @@ import Phone from 'kubai-icons-react/line/icons/smartphone'
 import Desktop from 'kubai-icons-react/line/icons/monitor'
 import Close from 'kubai-icons-react/line/icons/x'
 import Pencil from 'kubai-icons-react/line/icons/pencil'
+import { MessageSquare, UserPlus } from 'lucide-react'
 import type { StudioProps } from './session'
 import type { Project } from '../src/domain'
 import { Surface } from './shell/Surface'
@@ -25,6 +26,7 @@ import { downloadProject } from './shell/api'
 import { Members, Publish, Share } from './shell/Publication'
 
 const NewWork = lazy(() => import('./shell/NewWork'))
+const Margin = lazy(() => import('./shell/Margin'))
 const Comments = lazy(() => import('./shell/Comments'))
 const Versions = lazy(() => import('./shell/Versions'))
 const Source = lazy(() => import('./shell/Source'))
@@ -37,8 +39,8 @@ const panels = {
 type Panel = keyof typeof panels
 
 const shortcuts = [
-  ['comments', Message, '#178269'], ['versions', History, '#3875a5'],
-  ['members', MembersIcon, '#b46835'], ['share', ShareIcon, '#7067a3'],
+  ['comments', Message, 'currentColor'], ['versions', History, 'currentColor'],
+  ['members', MembersIcon, 'currentColor'], ['share', ShareIcon, 'currentColor'],
 ] as const
 
 function Rename({ session, close }: { session: StudioProps; close: () => void }) {
@@ -74,6 +76,7 @@ export default function Studio(session: StudioProps) {
   const [preview, render] = useState(draft)
   const [seen, markSeen] = useState(0)
   const [picking, pick] = useState(false)
+  const [wide, widen] = useState(() => innerWidth >= 1180)
   const editable = access === 'edit'
   const native = draft.kind === 'document' || draft.kind === 'board'
   const nativeDraft = useRef<(() => Project) | null>(null)
@@ -81,6 +84,8 @@ export default function Studio(session: StudioProps) {
   const sourceAvailable = editable && !native && draft.kind !== 'bundle'
   const blocked = busy || conflict || pending
   const unread = commentsTick > seen
+  // Beside the text there is room for a discussion. Elsewhere it opens in the panel.
+  const beside = draft.kind === 'document' && !!room && wide && !presenting
   const status = conflict ? '有新版本' : busy || pending ? '保存中…' : dirty ? '有未保存的更改'
     : !room ? '本地草稿' : access === 'read' ? '仅查看' : access === 'comment' ? '可评论' : '已保存'
 
@@ -93,8 +98,14 @@ export default function Studio(session: StudioProps) {
   }, [draft, editing, native])
 
   useEffect(() => {
-    if (panel === 'comments') markSeen(commentsTick)
-  }, [panel, commentsTick])
+    if (panel === 'comments' || beside) markSeen(commentsTick)
+  }, [panel, commentsTick, beside])
+
+  useEffect(() => {
+    const measure = () => widen(innerWidth >= 1180)
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [])
 
   function open(next?: Panel) {
     if (next !== 'comments') setSelection(undefined)
@@ -104,7 +115,7 @@ export default function Studio(session: StudioProps) {
   function annotate(anchor: string, quote: string) {
     if (!room || access === 'read' || presenting || picking) return
     setSelection({ anchor, quote })
-    open('comments')
+    if (!beside || panel === 'comments') open('comments')
   }
 
   function close() {
@@ -178,16 +189,16 @@ export default function Studio(session: StudioProps) {
         </div>
         <div className="if-group">
           <button className="if-row" onClick={() => open('workspace')}>
-            <Folder trigger="auto" color="#9b6b33" size={21} /><span>空间与项目</span><Chevron trigger="auto" size={15} />
+            <Folder trigger="auto" color="currentColor" size={21} /><span>空间与项目</span><Chevron trigger="auto" size={15} />
           </button>
           {sourceAvailable && <button className="if-row" onClick={() => { edit(!editing); close() }}>
-            <Code trigger="auto" color="#516c82" size={21} /><span>{editing ? '关闭源码' : '编辑源码'}</span>
+            <Code trigger="auto" color="currentColor" size={21} /><span>{editing ? '关闭源码' : '编辑源码'}</span>
           </button>}
           <button className="if-row" disabled={pending} onClick={startPresentation}>
-            <Present trigger="auto" color="#26715f" size={21} /><span>演示</span>
+            <Present trigger="auto" color="currentColor" size={21} /><span>演示</span>
           </button>
           <button className="if-row" onClick={() => open('settings')}>
-            <Settings trigger="auto" color="#65716c" size={21} /><span>设置</span><Chevron trigger="auto" size={15} />
+            <Settings trigger="auto" color="currentColor" size={21} /><span>设置</span><Chevron trigger="auto" size={15} />
           </button>
         </div>
         {editable && (!room || dirty || error) && <button className="if-secondary" onClick={() => void session.save()} disabled={blocked}>
@@ -235,11 +246,11 @@ export default function Studio(session: StudioProps) {
   const collaboration = native && room && !presenting && <>
     <button className="ink-discuss" type="button" title="查看评论" aria-label="查看评论" disabled={picking}
       aria-expanded={panel === 'comments'} onClick={() => panel === 'comments' ? close() : open('comments')}>
-      <Message size={17} trigger="parent" />{unread && <i />}
+      <MessageSquare size={17} strokeWidth={1.75} />{unread && <i />}
     </button>
     <button className="ink-collaborate" type="button" title={permissions} aria-label={permissions} disabled={picking}
       aria-expanded={panel === 'members'} onClick={() => panel === 'members' ? close() : open('members')}>
-      <MembersIcon size={16} trigger="parent" /><span>{permissions}</span>
+      <UserPlus size={15} strokeWidth={2} /><span>{permissions}</span>
     </button>
   </>
   return <div className="if-stage">
@@ -249,6 +260,9 @@ export default function Studio(session: StudioProps) {
     <main className={'if-surface' + (phone && !native && !presenting ? ' is-phone' : '')}>
       <Surface key={refresh} draftRef={nativeDraft}
         project={native || draft.kind !== preview.kind ? draft : preview} room={room} readOnly={readOnly} localPreview={!editable}
+        margin={beside && <Suspense fallback={null}>
+          {/* The space stays when the cards hide, so the text never moves sideways under the pointer. */}
+          {panel !== 'comments' && !picking && <Margin session={session} selection={selection} clear={() => setSelection(undefined)} />}</Suspense>}
         actions={collaboration} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
         onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} />
     </main>

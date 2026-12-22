@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import {capabilities,type Project} from '../src/domain'
 import { Surface } from './shell/Surface'
 import { loadPublished, messageFor, useSession } from './session'
+import '@fontsource-variable/hanken-grotesk/wght.css'
 import './style.css'
 
 const Studio = lazy(() => import('./Studio'))
@@ -12,7 +13,7 @@ const CopyPublished = lazy(() => import('./shell/NewWork').then(m => ({ default:
 
 function Status({ error }: { error?: string }) {
   return (
-    <main style={{ font: '15px system-ui', textAlign: 'center', padding: '20vh 24px', color: '#203d35' }}>
+    <main style={{ font: '15px system-ui', textAlign: 'center', padding: '20vh 24px', color: '#1a1b1e' }}>
       <img src="/inkflow.svg" width="32" height="32" alt="" />
       <p role="status">{error || '正在读取作品…'}</p>
       {error && <><button onClick={() => location.reload()}>重试</button>　<a href="/">打开示例作品</a></>}

@@ -5,7 +5,8 @@ import {
   ySyncPluginKey,
 } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
-import { registerAnchors, selectionAnchor, type Marker } from '../shell/anchors'
+import { registerAnchors, selectionAnchor, type ContentAnchor, type Marker } from '../shell/anchors'
+import { unfoldAll } from './doc/folding'
 import { bounds, fromScreen, toScreen, type Point, type View } from './geometry'
 import type { BoardShape } from './model'
 
@@ -27,7 +28,7 @@ export function selectedText(editor: Editor, epoch: string, range: Range) {
   const from = view.posAtDOM(range.startContainer, range.startOffset, 1)
   const to = view.posAtDOM(range.endContainer, range.endOffset, -1)
   if (from < 0 || from >= to || to > doc.content.size) return
-  const text = doc.textBetween(from, to, ' ').trim()
+  const text = doc.textBetween(from, to, ' ', node => node.type.name === 'choice' ? node.attrs.answer || '待选择' : '').trim()
   if (!text) return
   let first: number | undefined, last: number | undefined
   doc.nodesBetween(from, to, (node, pos) => {
@@ -47,6 +48,55 @@ export function documentAnchors(editor: Editor, epoch: string) {
   const view = editor.view
   const page = view.dom.closest<HTMLElement>('.ink-page')
   if (!page) return
+  function locate(anchor: ContentAnchor): Marker | null | undefined {
+    if (anchor.kind === 'board' || anchor.epoch !== epoch) return null
+    const binding = ySyncPluginKey.getState(editor.state)?.binding
+    if (!binding || editor.isDestroyed) return
+    try {
+      const decode = (value: string) => {
+        const relative = Y.decodeRelativePosition(Uint8Array.from(atob(value), c => c.charCodeAt(0)))
+        if (!relative.item && !relative.type) return null
+        const absolute = Y.createAbsolutePositionFromRelativePosition(relative, binding.doc)
+        if (!absolute) return null
+        // A deleted character otherwise resolves to the gap beside the surviving text.
+        if (reference(Y.createRelativePositionFromTypeIndex(absolute.type, absolute.index, relative.assoc)) !== value)
+          return null
+        const pos = relativePositionToAbsolutePosition(binding.doc, binding.type, relative, binding.mapping)
+        return pos != null && pos >= 0 && pos <= editor.state.doc.content.size ? pos : null
+      }
+      const start = decode(anchor.position)
+      const end = anchor.kind === 'text' && anchor.end ? decode(anchor.end) : null
+      const pos = start ?? end
+      if (pos === null) return null
+      let point: Marker
+      if (anchor.kind === 'embed') {
+        const node = view.nodeDOM(pos)
+        const frame = node instanceof Element && node.querySelector('iframe')
+        if (!frame) return null
+        const box = frame.getBoundingClientRect()
+        point = { x: box.left + box.width * anchor.x, y: box.top + box.height * anchor.y }
+      } else {
+        const rect = view.coordsAtPos(pos, -1)
+        // Text inside a folded section exists, but has no place on the page.
+        if (!rect.top && !rect.bottom) return
+        point = {
+          x: Math.max(16, Math.min(innerWidth - 16, rect.left + anchor.offset)),
+          y: (rect.top + rect.bottom) / 2,
+        }
+        if (start && end && end >= start) {
+          const from = view.domAtPos(start - 1, 1)
+          const to = view.domAtPos(end, -1)
+          const range = document.createRange()
+          range.setStart(from.node, from.offset)
+          range.setEnd(to.node, to.offset)
+          point.range = range
+        }
+      }
+      return point
+    } catch {
+      return null
+    }
+  }
   const { changed, dispose } = registerAnchors(page, {
     capture({ x, y }) {
       const binding = ySyncPluginKey.getState(editor.state)?.binding
@@ -85,58 +135,18 @@ export function documentAnchors(editor: Editor, epoch: string) {
       const offset = Math.max(-48, Math.min(48, x - caret.left))
       if (relative.item || relative.type) return { kind: 'text', epoch, position: reference(relative), offset }
     },
+    locate,
     resolve(anchor, reveal) {
-      if (anchor.kind === 'board' || anchor.epoch !== epoch) return null
-      const binding = ySyncPluginKey.getState(editor.state)?.binding
-      if (!binding || editor.isDestroyed) return
-      try {
-        const decode = (value: string) => {
-          const relative = Y.decodeRelativePosition(Uint8Array.from(atob(value), c => c.charCodeAt(0)))
-          if (!relative.item && !relative.type) return null
-          const absolute = Y.createAbsolutePositionFromRelativePosition(relative, binding.doc)
-          if (!absolute) return null
-          // A deleted character otherwise resolves to the gap beside the surviving text.
-          if (reference(Y.createRelativePositionFromTypeIndex(absolute.type, absolute.index, relative.assoc)) !== value)
-            return null
-          const pos = relativePositionToAbsolutePosition(binding.doc, binding.type, relative, binding.mapping)
-          return pos != null && pos >= 0 && pos <= editor.state.doc.content.size ? pos : null
-        }
-        const start = decode(anchor.position)
-        const end = anchor.kind === 'text' && anchor.end ? decode(anchor.end) : null
-        const pos = start ?? end
-        if (pos === null) return null
-        let point: Marker
-        if (anchor.kind === 'embed') {
-          const node = view.nodeDOM(pos)
-          const frame = node instanceof Element && node.querySelector('iframe')
-          if (!frame) return null
-          const box = frame.getBoundingClientRect()
-          point = { x: box.left + box.width * anchor.x, y: box.top + box.height * anchor.y }
-        } else {
-          const rect = view.coordsAtPos(pos, -1)
-          point = {
-            x: Math.max(16, Math.min(innerWidth - 16, rect.left + anchor.offset)),
-            y: (rect.top + rect.bottom) / 2,
-          }
-          if (start && end && end >= start) {
-            const from = view.domAtPos(start - 1, 1)
-            const to = view.domAtPos(end, -1)
-            const range = document.createRange()
-            range.setStart(from.node, from.offset)
-            range.setEnd(to.node, to.offset)
-            point.range = range
-          }
-        }
-        const box = page.getBoundingClientRect()
-        if (reveal) {
-          const previous = page.scrollTop
-          page.scrollTop += point.y - box.top - box.height * 0.44
-          point.y -= page.scrollTop - previous
-        }
-        if (visible(box, point)) return point
-      } catch {
-        return null
+      let point = locate(anchor)
+      if (reveal && point === undefined && unfoldAll(view)) point = locate(anchor)
+      if (!point) return point
+      const box = page.getBoundingClientRect()
+      if (reveal) {
+        const previous = page.scrollTop
+        page.scrollTop += point.y - box.top - box.height * 0.44
+        point.y -= page.scrollTop - previous
       }
+      if (visible(box, point)) return point
     },
   })
   const observer = new ResizeObserver(changed)

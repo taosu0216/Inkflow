@@ -1,70 +1,71 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer } from 'react'
+import './board.css'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer } from 'react'
 import * as Y from 'yjs'
-import Cursor from 'kubai-icons-react/line/icons/cursor'
-import Hand from 'kubai-icons-react/line/icons/hand'
-import Pencil from 'kubai-icons-react/line/icons/pencil'
-import Text from 'kubai-icons-react/line/icons/type'
 import StickyNote from 'kubai-icons-react/line/icons/sticky-note'
-import Square from 'kubai-icons-react/line/icons/square'
-import Circle from 'kubai-icons-react/line/icons/circle'
-import Arrow from 'kubai-icons-react/line/icons/arrow-up-right'
-import Eraser from 'kubai-icons-react/line/icons/eraser'
 import ZoomIn from 'kubai-icons-react/line/icons/zoom-in'
 import ZoomOut from 'kubai-icons-react/line/icons/zoom-out'
 import Expand from 'kubai-icons-react/line/icons/expand'
 import Previous from 'kubai-icons-react/line/icons/chevron-left'
 import Next from 'kubai-icons-react/line/icons/chevron-right'
-import Trash from 'kubai-icons-react/line/icons/trash'
-import Copy from 'kubai-icons-react/line/icons/copy'
-import { HistoryTools, Tool, TopBar, usePeers, type Workspace } from './toolbar'
-import { drawing, palette, Selection, Shape } from './shapes'
-import { addShape, boardItems, editLabel, nativeData, readShapes, type BoardShape } from './model'
+import { boardFields, boardSize, composeNative, isConnector } from '../../src/native'
+import { HistoryTools, Tool, TopBar, type Workspace } from './toolbar'
+import { drawing, labelStyle, Outline, palette, Selection, Shape, type Styles } from './shapes'
+import { addShape, boardItems, editLabel, nativeData, openNative, readShapes, type BoardShape } from './model'
 import { boardAnchors } from './anchors'
-import { anchoredArrow, bounds, fitView, fromScreen, rect, toScreen, zoomAt, type Bounds, type Point, type View } from './geometry'
+import {
+  anchorAt, anchoredArrow, arrange, bounds, center as middleOf, curve, distance, fitView, fromScreen, isBox, midpoint, rect,
+  relayer, resizeBox, rotate, snap, toScreen, zoomAt, type Arrange, type Bounds, type Guide, type Handle, type Layer, type Point, type View,
+} from './geometry'
+import { cameraOf, followView, Laser, leading, MateSelections, Pointers, readMates, shareSelection } from './board/presence'
+import { StylePanel } from './board/StylePanel'
+import { IconPicker, ShapeMenu, Toolbar, toolFor, type Mode } from './board/tools'
 
-const tools = [
-  ['select', Cursor, '选择', 'V'], ['hand', Hand, '平移', 'H'], ['pen', Pencil, '画笔', 'P'],
-  ['note', StickyNote, '便签', 'N'], ['text', Text, '文字', 'T'], ['rect', Square, '矩形', 'R'],
-  ['ellipse', Circle, '椭圆', 'O'], ['arrow', Arrow, '连线', 'A'], ['erase', Eraser, '橡皮擦', 'E'],
-] as const
-
-type Mode = typeof tools[number][0]
 type Gesture =
   | { kind: 'pan'; start: Point; view: View; target?: string }
   | { kind: 'pinch'; center: Point; distance: number; view: View }
-  | { kind: 'move' | 'resize'; start: Point; shapes: BoardShape[] }
+  | { kind: 'move'; start: Point; shapes: BoardShape[]; copies: Map<string, string> }
+  | { kind: 'resize'; start: Point; shapes: BoardShape[]; handle: Handle }
+  | { kind: 'turn'; start: Point; shapes: BoardShape[] }
+  | { kind: 'end'; start: Point; shape: BoardShape; end: 'from' | 'to' | 'bend' }
   | { kind: 'select'; start: Point; ids: string[] }
   | { kind: 'erase'; ids: Set<string> }
-  | { kind: 'draw'; start: Point; color: string; type: BoardShape['type']; points: Point[] }
+  | { kind: 'laser' }
+  | { kind: 'draw'; start: Point; color: string; type: BoardShape['type']; points: Point[]; styles: Styles }
+type Modifiers = { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean; pointerType?: string }
+type Change = { shapes: BoardShape[]; guides?: Guide[] }
 
-const labelable = (shape: BoardShape) => shape.type !== 'arrow' && shape.type !== 'pen'
-const readable = (shape: BoardShape) => labelable(shape) && !!shape.text?.trim()
-const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
-const midpoint = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+const labelable = (shape: BoardShape) => shape.type !== 'pen' && shape.type !== 'icon'
+const readable = (shape: BoardShape) => isBox(shape) && shape.type !== 'frame' && labelable(shape) && !!shape.text?.trim()
 const eventPoint = (e: { clientX: number; clientY: number }, node: HTMLElement) => {
   const box = node.getBoundingClientRect()
   return { x: e.clientX - box.left, y: e.clientY - box.top }
 }
 const hit = (e: { clientX: number; clientY: number }) =>
   document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-shape]')?.getAttribute('data-shape')
+const turned = (degrees: number) => Math.round((degrees % 360 + 360) % 360 * 10) / 10 % 360
+const clipboardType = 'application/x-inkflow-board'
+let clipboard = ''
 
-function viewportOf(canvas: HTMLElement) {
+function viewportOf(canvas: HTMLElement, readOnly: boolean) {
   const width = canvas.clientWidth, height = canvas.clientHeight
-  const compact = width < 600 || (width <= 960 && height <= 480)
-  let top = 120, bottom = 120
+  // A phone held sideways has room beside its title, not above the thumb.
+  const short = (width < 600 && height < 600) || (width <= 960 && height <= 480)
+  const layout = short ? 'short' : width < 600 ? 'tall' : width < 960 ? 'medium' : 'wide'
+  const compact = width < 600 || short
+  let top = 84, bottom = 96
   if (compact) {
     const header = canvas.parentElement!.querySelector<HTMLElement>('.ink-top')
     const zoom = canvas.parentElement!.querySelector<HTMLElement>('.ink-zoom')!
     top = (header?.offsetHeight ?? 0) + 12
     bottom = height - zoom.offsetTop + 20
-    if (header && !header.classList.contains('ink-public') && width < 600) {
+    if (!readOnly && layout === 'tall') bottom += 44
+    if (header && !header.classList.contains('ink-public') && short) {
       // Dock starts at 64% on small screens. In portrait the palette needs its own row.
       const sideBySide = width >= 480 && height <= 480
-      bottom = sideBySide ? Math.max(bottom, Math.ceil(height * 0.36) + 8) : bottom + 60
+      bottom = sideBySide ? Math.max(66, Math.ceil(height * 0.36) + 8) : bottom + (width < 480 ? 0 : 60)
     }
-  }
-  const center = { x: width / 2, y: (height + top - bottom) / 2 }
-  return { width, height, top, bottom, compact, center }
+  } else if (layout === 'medium' && !readOnly) bottom = 150
+  return { width, height, top, bottom, compact, layout, center: { x: width / 2, y: (height + top - bottom) / 2 } }
 }
 
 type Viewport = ReturnType<typeof viewportOf>
@@ -78,62 +79,90 @@ function initialView(shapes: BoardShape[], area: Viewport) {
   return first ? frame([first], area) : all
 }
 
-function RemotePointers({ awareness, view }: { awareness: Workspace['awareness']; view: View }) {
-  const peers = usePeers(awareness, true)
-  return <>{peers.map(({ pointer, name, color, id }) => {
-    if (!pointer) return null
-    const p = toScreen(pointer, view)
-    return <div key={id} className="ink-pointer" aria-label={name + ' 的光标'} style={{ color, transform: 'translate(' + p.x + 'px,' + p.y + 'px)' }}>
-      <svg width="20" height="21" viewBox="0 0 20 21"><path d="M2 2L17 12L10 13L6 19Z" fill="currentColor" stroke="white" strokeWidth="1.4" /></svg>
-      <span style={{ backgroundColor: color }}>{name}</span>
-    </div>
-  })}</>
+/** Copies keep the arrows between them and form their own groups. */
+function copied(shapes: BoardShape[], ids: Map<string, string>, dx: number, dy: number, order: number) {
+  const groups = new Map<string, string>()
+  return shapes.map((s, index): BoardShape => {
+    const next = { ...s, id: ids.get(s.id)!, x: s.x + dx, y: s.y + dy, order: order + index + 1 }
+    if (s.from) next.from = ids.get(s.from)
+    if (s.to) next.to = ids.get(s.to)
+    if (s.group) next.group = groups.get(s.group) ?? groups.set(s.group, crypto.randomUUID()).get(s.group)
+    return next
+  })
 }
 
 export default function Whiteboard(workspace: Workspace) {
   const { doc, awareness, readOnly } = workspace
   const canvas = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+  const mirror = useRef<HTMLDivElement>(null)
   const items = boardItems(doc)
   const [shapes, setShapes] = useState(() => readShapes(doc))
   const [undo, setUndo] = useState<Y.UndoManager>()
   const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 })
   const [area, setArea] = useState<Viewport>()
   const [mode, setMode] = useState<Mode>(readOnly ? 'hand' : 'select')
+  const [locked, lock] = useState(false)
   const [space, setSpace] = useState(false)
   const [selection, setSelection] = useState<string[]>([])
+  const [entered, enter] = useState<string>()
   const [editing, setEditing] = useState<string>()
   const [color, setColor] = useState(palette[0][1])
-  const [noteColor, setNoteColor] = useState(palette[2][1])
+  const [noteColor, setNoteColor] = useState(palette.find(p => p[0] === '金黄')![1])
+  const [styles, setStyles] = useState<Styles>({ fill: 'semi', stroke: 'draw', size: 'm', font: 'sans', heads: 'end' })
   const [preview, setPreview] = useState<BoardShape[]>([])
+  const [guides, setGuides] = useState<Guide[]>([])
   const [marquee, setMarquee] = useState<Bounds>()
   const [hidden, setHidden] = useState<Set<string>>(new Set())
+  const [popover, open] = useState<'shapes' | 'icons'>()
+  const [menu, showMenu] = useState<Point>()
+  const [following, follow] = useState<number>()
+  const [chatting, chat] = useState<Point>()
   const gesture = useRef<Gesture | undefined>(undefined)
   const touches = useRef(new Map<number, Point>())
   const lastCursor = useRef(0)
+  const pointer = useRef<Point | undefined>(undefined)
+  const beam = useRef<[number, number, number][]>([])
   const drawingColor = mode === 'note' ? noteColor : color
   const painted = useMemo(() => {
     const patches = new Map(preview.map(s => [s.id, s]))
-    const all = shapes.filter(s => !hidden.has(s.id)).map(s => patches.get(s.id) ?? s)
-    if (patches.has('preview')) all.push(patches.get('preview')!)
-    return all.map(s => anchoredArrow(s, all))
+    const all = shapes.filter(s => !hidden.has(s.id)).map(s => {
+      const patch = patches.get(s.id)
+      patches.delete(s.id)
+      return patch ?? s
+    })
+    all.push(...patches.values())
+    const lookup = new Map(all.map(s => [s.id, s]))
+    return all.map(s => anchoredArrow(s, lookup))
   }, [shapes, preview, hidden])
   const selected = painted.filter(s => selection.includes(s.id))
   const single = selected.length === 1 ? selected[0] : undefined
   const writing = painted.find(s => s.id === editing)
-  const chosen = single?.color ?? drawingColor
+  const chosen = selected.length && selected.every(s => s.color === selected[0].color) ? selected[0].color
+    : selected.length ? '' : drawingColor
+  const compact = !!area?.compact
   const [epoch] = useState(() => nativeData(workspace.project).epoch ?? '')
-  useLayoutEffect(() => boardAnchors(canvas.current!, epoch, painted, view, setView, area),
-    [epoch, painted, view, area])
+
+  // Moving one's own view ends following a teammate.
+  const navigate = useCallback((next: View | ((view: View) => View)) => {
+    follow(undefined)
+    setView(next)
+  }, [])
+  useLayoutEffect(() => boardAnchors(canvas.current!, epoch, painted, view, navigate, area),
+    [epoch, painted, view, area, navigate])
 
   useLayoutEffect(() => {
     const node = canvas.current!
-    let viewport = viewportOf(node)
+    let viewport = viewportOf(node, readOnly)
+    node.dataset.layout = viewport.layout
+    // The first pass may move the toolbars, which decides how much room the drawing has.
+    viewport = viewportOf(node, readOnly)
     setArea(viewport)
     setView(initialView(readShapes(doc), viewport))
     const observer = new ResizeObserver(() => {
-      const next = viewportOf(node)
-      if (next.width === viewport.width && next.height === viewport.height) return
+      if (node.clientWidth === viewport.width && node.clientHeight === viewport.height) return
+      node.dataset.layout = viewportOf(node, readOnly).layout
+      const next = viewportOf(node, readOnly)
       const dx = next.center.x - viewport.center.x, dy = next.center.y - viewport.center.y
       // Preserve a deliberate overview on rotation without resetting a user's pan.
       const all = viewport.compact || next.compact ? readShapes(doc) : []
@@ -146,12 +175,13 @@ export default function Whiteboard(workspace: Workspace) {
     observer.observe(node)
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
+      showMenu(undefined)
       const pointer = eventPoint(e, node)
       if (e.ctrlKey || e.metaKey || e.deltaMode || (Math.abs(e.deltaY) >= 70 && !e.deltaX && !e.shiftKey)) {
         const factor = Math.exp(Math.max(-1, Math.min(1, -e.deltaY * (e.ctrlKey ? 0.01 : 0.002))))
-        setView(v => zoomAt(v, pointer, v.zoom * factor))
+        navigate(v => zoomAt(v, pointer, v.zoom * factor))
       } else {
-        setView(v => ({ ...v, x: v.x - (e.shiftKey ? e.deltaY : e.deltaX), y: v.y - (e.shiftKey ? 0 : e.deltaY) }))
+        navigate(v => ({ ...v, x: v.x - (e.shiftKey ? e.deltaY : e.deltaX), y: v.y - (e.shiftKey ? 0 : e.deltaY) }))
       }
     }
     node.addEventListener('wheel', wheel, { passive: false })
@@ -165,7 +195,7 @@ export default function Whiteboard(workspace: Workspace) {
       observer.disconnect()
       node.removeEventListener('wheel', wheel)
     }
-  }, [doc, items, readOnly])
+  }, [doc, items, readOnly, navigate])
 
   useLayoutEffect(() => {
     if (editing) {
@@ -174,34 +204,72 @@ export default function Whiteboard(workspace: Workspace) {
     }
   }, [editing])
 
+  // Presence stays in one small state per person. The server refuses more than 1200 bytes.
+  useEffect(() => { if (awareness) shareSelection(awareness, selection) }, [awareness, selection])
+  useEffect(() => { awareness?.setLocalStateField('laser', mode === 'laser' || undefined) }, [awareness, mode])
+  useEffect(() => { awareness?.setLocalStateField('following', following) }, [awareness, following])
+  const camera = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => {
+    if (!awareness || !area || camera.current) return
+    camera.current = setTimeout(() => {
+      camera.current = undefined
+      const node = canvas.current
+      if (node) awareness.setLocalStateField('camera', cameraOf(latest.current, node.clientWidth, node.clientHeight))
+    }, 120)
+  }, [awareness, view, area])
+  const latest = useRef(view)
+  latest.current = view
+  useEffect(() => () => {
+    clearTimeout(camera.current)
+    camera.current = undefined
+  }, [awareness])
+  useEffect(() => {
+    if (!awareness || following === undefined || !area) return
+    const track = () => {
+      const mate = leading(readMates(awareness), following, awareness.clientID)
+      if (!mate) follow(undefined)
+      else if (mate.camera) setView(followView(mate.camera, area.width, area.height))
+    }
+    track()
+    awareness.on('change', track)
+    return () => awareness.off('change', track)
+  }, [awareness, following, area])
+
   function center() {
-    return (area ?? viewportOf(canvas.current!)).center
+    return (area ?? viewportOf(canvas.current!, readOnly)).center
   }
   function zoom(factor: number) {
-    setView(zoomAt(view, center(), factor * view.zoom))
+    navigate(zoomAt(view, center(), factor * view.zoom))
   }
-  function fit() {
-    setView(frame(painted, viewportOf(canvas.current!)))
+  function fit(targets = painted) {
+    if (targets.length || !shapes.length) navigate(frame(targets, viewportOf(canvas.current!, readOnly)))
   }
   function focusShape(shape?: BoardShape) {
-    if (!area?.compact || !shape || !labelable(shape)) return
+    if (!area?.compact || !shape || !isBox(shape)) return
     const target = frame([shape], area)
     const corner = toScreen(shape, view)
     if (view.zoom < target.zoom * 0.8 || corner.x < 12 || corner.y < area.top ||
         corner.x + shape.w * view.zoom > area.width - 20 || corner.y + shape.h * view.zoom > area.height - area.bottom) {
-      setView(target)
+      navigate(target)
     }
   }
   function cancelGesture() {
     gesture.current = undefined
     setPreview([])
+    setGuides([])
     setHidden(new Set())
     setMarquee(undefined)
   }
+  function dismiss() {
+    open(undefined)
+    showMenu(undefined)
+  }
   function choose(tool: Mode) {
     cancelGesture()
+    dismiss()
     setMode(tool)
     setSelection([])
+    enter(undefined)
     setEditing(undefined)
     canvas.current?.focus({ preventScroll: true })
   }
@@ -211,24 +279,34 @@ export default function Whiteboard(workspace: Workspace) {
     doc.transact(action)
     undo?.stopCapturing()
   }
+  const last = () => shapes.at(-1)?.order ?? 0
+
   function create(shape: BoardShape) {
     const id = crypto.randomUUID()
-    commit(() => addShape(items, { ...shape, id, order: (shapes.at(-1)?.order ?? 0) + 1 }))
+    // A frame goes behind the drawing that it surrounds.
+    const order = shape.type === 'frame' ? (shapes[0]?.order ?? 0) - 1 : last() + 1
+    commit(() => addShape(items, { ...shape, id, order }))
     if (shape.type === 'pen') return
+    if (locked && shape.type !== 'note' && shape.type !== 'text') return
     setMode('select')
     setSelection([id])
-    if (shape.type === 'note' || shape.type === 'text') setEditing(id)
+    if (shape.type === 'note' || shape.type === 'text') edit(id)
   }
-  function note(at: Point) {
-    create(drawing({ type: 'note', start: at, color: noteColor, points: [] }, at, shapes, view.zoom))
+  function place(type: BoardShape['type'], at: Point, extra: Styles = {}) {
+    create(drawing({ type, start: at, color: type === 'note' ? noteColor : color, points: [], styles: { ...styles, ...extra } }, at, [], view.zoom))
+  }
+  function edit(id: string) {
+    undo?.stopCapturing()
+    setEditing(id)
   }
   function remove(ids: string[]) {
+    if (!ids.length) return
     commit(() => {
       ids.forEach(id => items.delete(id))
       // A line whose target has gone keeps its last visible endpoint.
       for (const s of painted) {
         const item = items.get(s.id)
-        if (s.type !== 'arrow' || !item) continue
+        if (!isConnector(s) || !item) continue
         if ((s.from && ids.includes(s.from)) || (s.to && ids.includes(s.to))) {
           if (s.from && ids.includes(s.from)) item.delete('from')
           if (s.to && ids.includes(s.to)) item.delete('to')
@@ -239,44 +317,240 @@ export default function Whiteboard(workspace: Workspace) {
     setSelection([])
     setEditing(undefined)
   }
-  function duplicate() {
+  function duplicate(dx = 22, dy = 22) {
     const ids = new Map(selected.map(s => [s.id, crypto.randomUUID()]))
-    commit(() => selected.forEach((s, index) => addShape(items, {
-      ...s, id: ids.get(s.id)!, x: s.x + 22, y: s.y + 22, order: (shapes.at(-1)?.order ?? 0) + index + 1,
-      from: s.from && ids.get(s.from), to: s.to && ids.get(s.to),
-    })))
+    commit(() => copied(selected, ids, dx, dy, last()).forEach(s => addShape(items, s)))
     setSelection([...ids.values()])
   }
   function recolor(next: string) {
     if (mode === 'note' || single?.type === 'note') setNoteColor(next)
     else setColor(next)
-    commit(() => selected.forEach(s => items.get(s.id)?.set('color', next)))
+    if (selected.length) commit(() => selected.forEach(s => items.get(s.id)?.set('color', next)))
   }
-  function moved(drag: Extract<Gesture, { kind: 'move' | 'resize' }>, point: Point) {
-    const dx = point.x - drag.start.x, dy = point.y - drag.start.y
-    return drag.shapes.map(s => {
-      if (drag.kind === 'resize') return { ...s, w: Math.max(60, s.w + dx), h: Math.max(46, s.h + dy) }
+  function restyle(patch: Styles) {
+    setStyles(current => ({ ...current, ...patch }))
+    if (!selected.length || readOnly) return
+    const write = () => selected.forEach(s => {
+      const item = items.get(s.id), allowed = boardFields(s.type)
+      for (const [key, value] of Object.entries(patch)) {
+        if (item && allowed.includes(key as keyof BoardShape) && item.get(key) !== value) item.set(key, value)
+      }
+    })
+    // Dragging the opacity slider is one step, like any other gesture.
+    if ('opacity' in patch) doc.transact(write)
+    else commit(write)
+  }
+
+  const groupOf = (id: string) => shapes.find(s => s.id === id)?.group
+  function whole(ids: string[]) {
+    const groups = new Set(ids.map(groupOf).filter(group => group && group !== entered))
+    return groups.size ? [...new Set([...ids, ...shapes.filter(s => s.group && groups.has(s.group)).map(s => s.id)])] : ids
+  }
+  /** Frames carry the shapes that lie inside them. */
+  function carried(ids: string[]) {
+    const frames = painted.filter(s => s.type === 'frame' && ids.includes(s.id))
+    if (!frames.length) return ids
+    const inside = painted.filter(s => {
+      const b = bounds([s])
+      return frames.some(f => f.id !== s.id && b.x >= f.x && b.y >= f.y && b.x + b.w <= f.x + f.w && b.y + b.h <= f.y + f.h)
+    })
+    return [...new Set([...ids, ...inside.map(s => s.id)])]
+  }
+  function shifted(targets: BoardShape[], dx: number, dy: number) {
+    const ids = new Set(targets.map(s => s.id))
+    return targets.map(s => {
       const next = { ...s, x: s.x + dx, y: s.y + dy }
-      if (s.type === 'arrow') {
-        if (!selection.includes(s.from ?? '')) delete next.from
-        if (!selection.includes(s.to ?? '')) delete next.to
+      if (isConnector(s)) {
+        if (!ids.has(s.from ?? '')) delete next.from
+        if (!ids.has(s.to ?? '')) delete next.to
       }
       return next
     })
   }
-  function move(next: BoardShape[]) {
+
+  function changed(drag: Gesture, point: Point, keys: Modifiers): Change {
+    const free = keys.ctrlKey || keys.metaKey || keys.pointerType === 'touch'
+    const reach = 6 / view.zoom
+    if (drag.kind === 'move') {
+      let dx = point.x - drag.start.x, dy = point.y - drag.start.y
+      if (keys.shiftKey) {
+        if (Math.abs(dx) > Math.abs(dy)) dy = 0
+        else dx = 0
+      }
+      const ids = new Set(drag.shapes.map(s => s.id))
+      const solid = drag.shapes.filter(s => !isConnector(s))
+      let guides: Guide[] = []
+      if (!free && solid.length) {
+        const box = bounds(shifted(solid, dx, dy))
+        const near = snap(box, neighbours(ids), reach)
+        if (!keys.shiftKey || dx) dx += near.shift.x
+        if (!keys.shiftKey || dy) dy += near.shift.y
+        if (!keys.shiftKey) guides = near.guides
+      }
+      if (keys.altKey) {
+        for (const s of drag.shapes) if (!drag.copies.has(s.id)) drag.copies.set(s.id, crypto.randomUUID())
+        return { shapes: copied(drag.shapes, drag.copies, dx, dy, last()), guides }
+      }
+      return { shapes: shifted(drag.shapes, dx, dy), guides }
+    }
+    if (drag.kind === 'resize') {
+      const { handle } = drag
+      const one = drag.shapes.length === 1 ? drag.shapes[0] : undefined
+      const box: BoardShape | Bounds = one ?? bounds(drag.shapes)
+      const grip = rotate({
+        x: box.x + box.w * (handle.includes('e') ? 1 : handle.includes('w') ? 0 : .5),
+        y: box.y + box.h * (handle.includes('s') ? 1 : handle.includes('n') ? 0 : .5),
+      }, middleOf(box), one?.rotation)
+      const to = { x: grip.x + point.x - drag.start.x, y: grip.y + point.y - drag.start.y }
+      const min = !one || one.type === 'pen' || one.type === 'icon' ? { w: 12, h: 12 }
+        : one.type === 'note' || one.type === 'text' ? { w: 60, h: 46 } : { w: 24, h: 24 }
+      const options = { ratio: !one || one.type === 'icon' ? !keys.shiftKey || !one : keys.shiftKey, centered: keys.altKey }
+      let guides: Guide[] = []
+      let next = resizeBox(box, handle, to, min, options)
+      if (!free && one && !one.rotation && !options.ratio && !options.centered) {
+        const edges = {
+          x: handle.includes('e') ? [1] : handle.includes('w') ? [0] : [], y: handle.includes('s') ? [1] : handle.includes('n') ? [0] : [],
+        }
+        const near = snap(next, neighbours(new Set([one.id])), reach, edges)
+        guides = near.guides
+        next = resizeBox(box, handle, { x: to.x + near.shift.x, y: to.y + near.shift.y }, min, options)
+      }
+      const fx = next.w / (box.w || 1), fy = next.h / (box.h || 1)
+      return { guides, shapes: drag.shapes.map(s => ({
+        ...s, x: next.x + (s.x - box.x) * fx, y: next.y + (s.y - box.y) * fy, w: s.w * fx, h: s.h * fy,
+        ...(s.points ? { points: s.points.map(([x, y]): [number, number] => [Math.round(x * fx * 10) / 10, Math.round(y * fy * 10) / 10]) } : {}),
+      })) }
+    }
+    if (drag.kind === 'turn') {
+      const one = drag.shapes.length === 1 ? drag.shapes[0] : undefined
+      const origin = middleOf(one ?? bounds(drag.shapes))
+      const angle = (p: Point) => Math.atan2(p.y - origin.y, p.x - origin.x) * 180 / Math.PI
+      const before = one?.rotation ?? 0
+      let turn = angle(point) - angle(drag.start)
+      if (keys.shiftKey) turn = Math.round((before + turn) / 15) * 15 - before
+      return { shapes: drag.shapes.map(s => {
+        if (isConnector(s)) {
+          const a = rotate(s, origin, turn), b = rotate({ x: s.x + s.w, y: s.y + s.h }, origin, turn)
+          return { ...s, ...a, w: b.x - a.x, h: b.y - a.y }
+        }
+        const c = rotate(middleOf(s), origin, turn)
+        return { ...s, x: c.x - s.w / 2, y: c.y - s.h / 2, rotation: turned((s.rotation ?? 0) + turn) || undefined }
+      }) }
+    }
+    if (drag.kind === 'end') {
+      const s = drag.shape
+      if (drag.end === 'bend') {
+        const length = Math.hypot(s.w, s.h) || 1
+        const bend = ((point.x - s.x - s.w / 2) * s.h - (point.y - s.y - s.h / 2) * s.w) / length
+        return { shapes: [{ ...s, bend: Math.abs(bend) < 8 / view.zoom ? undefined : Math.round(bend * 10) / 10 }] }
+      }
+      const other = drag.end === 'from' ? s.to : s.from
+      const target = free && keys.pointerType !== 'touch' ? undefined : anchorAt(shapes, point)
+      const bound = target === other ? undefined : target
+      return { shapes: [drag.end === 'to' ? { ...s, w: point.x - s.x, h: point.y - s.y, to: bound }
+        : { ...s, x: point.x, y: point.y, w: s.x + s.w - point.x, h: s.y + s.h - point.y, from: bound }] }
+    }
+    return { shapes: [] }
+  }
+  function neighbours(except: Set<string>) {
+    const screen = area && rect(fromScreen({ x: 0, y: 0 }, view), fromScreen({ x: area.width, y: area.height }, view))
+    return painted.filter(s => isBox(s) && !except.has(s.id)).map(s => bounds([s])).filter(b => !screen ||
+      (b.x < screen.x + screen.w && b.x + b.w > screen.x && b.y < screen.y + screen.h && b.y + b.h > screen.y)).slice(-200)
+  }
+  /** Write only what this gesture changed, so a peer's edit to another property survives. */
+  function save(next: BoardShape[], before: BoardShape[]) {
+    if (!next.length) return
+    const origins = new Map(before.map(s => [s.id, s]))
     commit(() => next.forEach(s => {
-      const item = items.get(s.id)
-      if (!item) return
-      for (const k of ['x', 'y', 'w', 'h', 'from', 'to'] as const) {
-        if (s[k] === item.get(k)) continue
+      const item = items.get(s.id), origin = origins.get(s.id)
+      if (!item) {
+        // A shape without an origin is a copy. Any other missing shape was deleted by a peer.
+        if (!origin) addShape(items, s)
+        return
+      }
+      for (const k of ['x', 'y', 'w', 'h', 'from', 'to', 'rotation', 'bend', 'points'] as const) {
+        // A bound line is drawn from its targets, so its stored endpoints differ from what was dragged.
+        if (s[k] === (origin && !isConnector(s) ? origin[k] : item.get(k))) continue
         if (s[k] === undefined) item.delete(k)
         else item.set(k, s[k])
       }
     }))
   }
+  function nudge(moves: Map<string, Point>) {
+    save(selected.filter(s => !isConnector(s) || (!s.from && !s.to)).flatMap(s => {
+      const by = moves.get(s.id)
+      return by ? shifted(painted.filter(p => carried([s.id]).includes(p.id)), by.x, by.y) : []
+    }), painted)
+  }
+  function align(how: Arrange) {
+    nudge(arrange(selected.filter(s => !isConnector(s) || (!s.from && !s.to)), how))
+  }
+  function layer(to: Layer) {
+    const orders = relayer(shapes, selection, to)
+    commit(() => orders.forEach((order, id) => items.get(id)?.set('order', order)))
+  }
+  function group(name?: string) {
+    commit(() => selected.forEach(s => {
+      const item = items.get(s.id)
+      if (name) item?.set('group', name)
+      else if (item?.has('group')) item.delete('group')
+    }))
+    enter(undefined)
+  }
+
+  function copyText() {
+    const known = new Set(selection)
+    const plain = selected.map(s => {
+      const next = { ...s }
+      if (!known.has(s.from ?? '')) delete next.from
+      if (!known.has(s.to ?? '')) delete next.to
+      return next
+    })
+    clipboard = JSON.stringify(plain)
+    return selected.map(s => s.text).filter(Boolean).join('\n')
+  }
+  function copyOut() {
+    copyText()
+    // Raises the copy event below, which can write to the system clipboard.
+    document.execCommand('copy')
+  }
+  function paste(json: string, at?: Point) {
+    let fresh: BoardShape[]
+    try {
+      // Clipboard contents come from outside. They pass the same checks as an imported board.
+      fresh = readShapes(openNative(composeNative({ kind: 'board', title: '剪贴板', shapes: JSON.parse(json) })))
+    } catch { return false }
+    if (!fresh.length) return false
+    const box = bounds(fresh)
+    const target = at ?? fromScreen(center(), view)
+    const overlap = !at && shapes.some(s => s.x === fresh[0].x && s.y === fresh[0].y)
+    const visible = area && box.x * view.zoom + view.x < area.width && (box.x + box.w) * view.zoom + view.x > 0 &&
+      box.y * view.zoom + view.y < area.height && (box.y + box.h) * view.zoom + view.y > 0
+    const [dx, dy] = !at && visible ? (overlap ? [22, 22] : [0, 0]) : [target.x - box.x - box.w / 2, target.y - box.y - box.h / 2]
+    const ids = new Map(fresh.map(s => [s.id, crypto.randomUUID()]))
+    const next = copied(fresh, ids, dx, dy, last())
+    commit(() => next.forEach(s => addShape(items, s)))
+    clipboard = JSON.stringify(next)
+    setMode('select')
+    setSelection([...ids.values()])
+    return true
+  }
+  function pasteText(text: string) {
+    const lines = text.trim().slice(0, 4000)
+    if (!lines) return
+    const at = pointer.current ?? fromScreen(center(), view)
+    const id = crypto.randomUUID()
+    const count = lines.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 18)), 0)
+    commit(() => addShape(items, { ...drawing({ type: 'text', start: at, color, points: [], styles }, at, [], 1), id,
+      text: lines, w: 360, h: Math.max(48, count * 34 + 8), order: last() + 1 }))
+    setMode('select')
+    setSelection([id])
+  }
+
   function begin(e: ReactPointer<HTMLDivElement>) {
     if (e.button > 1) return
+    dismiss()
+    chat(undefined)
     const node = e.currentTarget
     const screen = eventPoint(e, node)
     const start = fromScreen(screen, view)
@@ -295,61 +569,96 @@ export default function Whiteboard(workspace: Workspace) {
       gesture.current = { kind: 'pan', start: screen, view, target: readOnly && id ? id : undefined }
       return
     }
-    if (mode === 'erase') {
-      const ids = new Set(id ? [id] : [])
+    const handle = target.closest('[data-handle]')?.getAttribute('data-handle')
+    if (mode === 'laser') {
+      gesture.current = { kind: 'laser' }
+      shine(start)
+    } else if (mode === 'erase') {
+      const ids = new Set(id ? whole([id]) : [])
       gesture.current = { kind: 'erase', ids }
       setHidden(ids)
     } else if (mode !== 'select') {
-      gesture.current = { kind: 'draw', start, type: mode, points: [start], color: drawingColor }
-    } else if (target.closest('[data-resize]')) {
-      gesture.current = { kind: 'resize', start, shapes: selected }
+      gesture.current = { kind: 'draw', start, type: mode, points: [start], color: drawingColor, styles }
+    } else if (handle === 'turn') {
+      gesture.current = { kind: 'turn', start, shapes: selected }
+    } else if (single && (handle === 'from' || handle === 'to' || handle === 'bend')) {
+      gesture.current = { kind: 'end', start, shape: single, end: handle }
+    } else if (handle) {
+      gesture.current = { kind: 'resize', start, shapes: selected, handle: handle as Handle }
     } else if (id) {
-      const ids = selection.includes(id) ? (e.shiftKey ? selection.filter(s => s !== id) : selection) :
-        e.shiftKey ? [...selection, id] : [id]
+      if (groupOf(id) !== entered) enter(undefined)
+      const own = groupOf(id) && groupOf(id) === entered ? [id] : whole([id])
+      const ids = selection.includes(id) ? (e.shiftKey ? selection.filter(s => !own.includes(s)) : selection) :
+        e.shiftKey ? [...selection, ...own] : own
       setSelection(ids)
-      gesture.current = { kind: 'move', start, shapes: painted.filter(s => ids.includes(s.id)) }
+      const moving = carried(ids)
+      gesture.current = { kind: 'move', start, shapes: painted.filter(s => moving.includes(s.id)), copies: new Map() }
     } else if (area?.compact && e.pointerType === 'touch') {
       setSelection([])
       gesture.current = { kind: 'pan', start: screen, view }
     } else {
       const ids = e.shiftKey ? selection : []
       setSelection(ids)
+      enter(undefined)
       gesture.current = { kind: 'select', start, ids }
     }
+  }
+  function shine(point: Point) {
+    beam.current.push([point.x, point.y, performance.now()])
+    window.dispatchEvent(new Event('inkflow:laser'))
   }
   function pointerMove(e: ReactPointer<HTMLDivElement>) {
     const screen = eventPoint(e, e.currentTarget)
     const point = fromScreen(screen, view)
+    pointer.current = point
     if (awareness && e.timeStamp - lastCursor.current > 32) {
-      awareness.setLocalStateField('pointer', point)
+      awareness.setLocalStateField('pointer', { x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 })
       lastCursor.current = e.timeStamp
     }
     const drag = gesture.current
-    if (!drag || !touches.current.has(e.pointerId)) return
+    if (!drag || !touches.current.has(e.pointerId)) {
+      if (mode === 'laser') shine(point)
+      return
+    }
     touches.current.set(e.pointerId, screen)
     if (drag.kind === 'pan') {
-      setView({ ...drag.view, x: drag.view.x + screen.x - drag.start.x, y: drag.view.y + screen.y - drag.start.y })
+      navigate({ ...drag.view, x: drag.view.x + screen.x - drag.start.x, y: drag.view.y + screen.y - drag.start.y })
     } else if (drag.kind === 'pinch') {
       const [a, b] = [...touches.current.values()]
       if (!b) return
       const zoomed = zoomAt(drag.view, drag.center, drag.view.zoom * distance(a, b) / drag.distance)
       const next = midpoint(a, b)
-      setView({ ...zoomed, x: zoomed.x + next.x - drag.center.x, y: zoomed.y + next.y - drag.center.y })
-    } else if (drag.kind === 'erase') {
+      navigate({ ...zoomed, x: zoomed.x + next.x - drag.center.x, y: zoomed.y + next.y - drag.center.y })
+    } else if (drag.kind === 'laser') shine(point)
+    else if (drag.kind === 'erase') {
       const id = hit(e)
-      if (id) setHidden(new Set(drag.ids.add(id)))
+      if (id) {
+        whole([id]).forEach(item => drag.ids.add(item))
+        setHidden(new Set(drag.ids))
+      }
     } else if (drag.kind === 'draw') {
-      if (drag.type === 'pen' && distance(point, drag.points.at(-1)!) * view.zoom > 1.5) drag.points.push(point)
-      setPreview([drawing(drag, point, shapes, view.zoom)])
+      if (drag.type === 'pen') {
+        const native = e.nativeEvent
+        for (const event of native.getCoalescedEvents?.() ?? [native]) {
+          const next = fromScreen(eventPoint(event, e.currentTarget), view)
+          if (distance(next, drag.points.at(-1)!) * view.zoom > 1.5) drag.points.push(next)
+        }
+      }
+      setPreview([drawing({ ...drag, even: e.shiftKey }, point, shapes, view.zoom)])
     } else if (drag.kind === 'select') {
       const box = rect(drag.start, point)
       setMarquee(box)
       const ids = painted.filter(s => {
         const b = bounds([s])
+        if (s.type === 'frame') return b.x >= box.x && b.y >= box.y && b.x + b.w <= box.x + box.w && b.y + b.h <= box.y + box.h
         return b.x <= box.x + box.w && b.y <= box.y + box.h && b.x + b.w >= box.x && b.y + b.h >= box.y
       }).map(s => s.id)
-      setSelection([...new Set([...drag.ids, ...ids])])
-    } else if (distance(drag.start, point) * view.zoom > 2) setPreview(moved(drag, point))
+      setSelection([...new Set([...drag.ids, ...whole(ids)])])
+    } else if (preview.length || distance(drag.start, point) * view.zoom > 2) {
+      const next = changed(drag, point, e)
+      setPreview(next.shapes)
+      setGuides(next.guides ?? [])
+    }
   }
   function end(e: ReactPointer<HTMLDivElement>) {
     const drag = gesture.current
@@ -364,11 +673,14 @@ export default function Whiteboard(workspace: Workspace) {
       if (drag.kind === 'erase') remove([...drag.ids])
       if (drag.kind === 'draw') {
         if (drag.type === 'pen') drag.points.push(point)
-        create(drawing(drag, point, shapes, view.zoom))
+        create(drawing({ ...drag, even: e.shiftKey }, point, shapes, view.zoom))
       }
-      if (drag.kind === 'move' || drag.kind === 'resize') {
-        if (distance(point, drag.start) * view.zoom > (e.pointerType === 'touch' ? 5 : 2)) move(moved(drag, point))
-        else if (drag.kind === 'move' && drag.shapes.length === 1) focusShape(drag.shapes[0])
+      if ('start' in drag && (drag.kind === 'move' || drag.kind === 'resize' || drag.kind === 'turn' || drag.kind === 'end')) {
+        if (distance(point, drag.start) * view.zoom > (e.pointerType === 'touch' ? 5 : 2)) {
+          const next = changed(drag, point, e).shapes
+          save(next, 'shapes' in drag ? drag.shapes : [drag.shape])
+          if (drag.kind === 'move' && e.altKey) setSelection(selection.map(id => drag.copies.get(id) ?? id))
+        } else if (drag.kind === 'move' && drag.shapes.length === 1) focusShape(drag.shapes[0])
       }
     }
     cancelGesture()
@@ -377,12 +689,33 @@ export default function Whiteboard(workspace: Workspace) {
   }
 
   useEffect(() => {
+    const idle = (target: EventTarget | null) => !editing && !chatting &&
+      (target === document.body || !!canvas.current?.contains(target as Node))
     const keydown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || e.altKey || editing) return
-      if (e.target !== document.body && !canvas.current?.contains(e.target as Node)) return
+      if (e.defaultPrevented || e.isComposing) return
+      if (e.key === 'Escape' && (popover || menu || following !== undefined)) {
+        dismiss()
+        follow(undefined)
+        canvas.current?.focus({ preventScroll: true })
+        e.preventDefault()
+        return
+      }
+      if (!idle(e.target)) return
       const key = e.key.toLowerCase()
       const mod = e.ctrlKey || e.metaKey
-      if (!mod && key === '0') fit()
+      if (e.altKey) {
+        if (mod || readOnly) return
+        const how = ({ KeyA: 'left', KeyH: 'center', KeyD: 'right', KeyW: 'top', KeyV: 'middle', KeyS: 'bottom' } as Record<string, Arrange>)[e.code]
+        if (how && selected.length > 1) align(how)
+        else if (e.code === 'BracketRight' && selected.length) layer('forward')
+        else if (e.code === 'BracketLeft' && selected.length) layer('backward')
+        else return
+        e.preventDefault()
+        return
+      }
+      if (!mod && (key === '0' || (e.shiftKey && e.code === 'Digit1'))) fit()
+      else if (!mod && e.shiftKey && e.code === 'Digit2') fit(selected)
+      else if (!mod && e.shiftKey && e.code === 'Digit0') zoom(1 / view.zoom)
       else if (!mod && ['+', '='].includes(key)) zoom(1.2)
       else if (!mod && key === '-') zoom(1 / 1.2)
       else if (readOnly) return
@@ -394,30 +727,61 @@ export default function Whiteboard(workspace: Workspace) {
       } else if (mod && key === 'a') {
         setMode('select')
         setSelection(shapes.map(s => s.id))
+      } else if (mod && key === 'g') {
+        if (e.shiftKey) group()
+        else if (selected.length > 1) group(crypto.randomUUID())
       } else if (mod && key === 'd' && selected.length) duplicate()
-      else if (key === 'enter' && single && labelable(single)) setEditing(single.id)
+      else if (mod) return
+      else if (key === ']' && selected.length) layer('front')
+      else if (key === '[' && selected.length) layer('back')
+      else if (key === '/' && awareness) {
+        const at = pointer.current && toScreen(pointer.current, view)
+        chat(at ?? center())
+      } else if (key === 'q') lock(!locked)
+      else if (key === 'i') open('icons')
+      else if (key === 'enter' && single && labelable(single)) edit(single.id)
       else if (key === 'delete' || key === 'backspace') remove(selection)
       else if (key.startsWith('arrow') && selected.length) {
         const step = e.shiftKey ? 10 : 1
         const dx = key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0
         const dy = key === 'arrowup' ? -step : key === 'arrowdown' ? step : 0
-        move(moved({ kind: 'move', start: { x: 0, y: 0 }, shapes: selected }, { x: dx, y: dy }))
+        const moving = carried(selection)
+        save(shifted(painted.filter(s => moving.includes(s.id)), dx, dy), painted)
       } else {
-        const tool = tools.find(t => t[3].toLowerCase() === key)
-        if (!tool || mod) return
-        choose(tool[0])
+        const tool = toolFor(key)
+        if (!tool) return
+        choose(tool)
       }
       e.preventDefault()
     }
     const release = (e: KeyboardEvent) => { if (e.key === ' ') setSpace(false) }
     const blur = () => setSpace(false)
+    const copy = (e: ClipboardEvent) => {
+      if (readOnly || !selected.length || !idle(e.target) || !e.clipboardData) return
+      e.clipboardData.setData('text/plain', copyText())
+      e.clipboardData.setData(clipboardType, clipboard)
+      e.preventDefault()
+      if (e.type === 'cut') remove(selection)
+    }
+    const insert = (e: ClipboardEvent) => {
+      if (readOnly || !idle(e.target) || !e.clipboardData) return
+      const board = e.clipboardData.getData(clipboardType)
+      if (!board || !paste(board)) pasteText(e.clipboardData.getData('text/plain'))
+      e.preventDefault()
+    }
     window.addEventListener('keydown', keydown)
     window.addEventListener('keyup', release)
     window.addEventListener('blur', blur)
+    window.addEventListener('copy', copy)
+    window.addEventListener('cut', copy)
+    window.addEventListener('paste', insert)
     return () => {
       window.removeEventListener('keydown', keydown)
       window.removeEventListener('keyup', release)
       window.removeEventListener('blur', blur)
+      window.removeEventListener('copy', copy)
+      window.removeEventListener('cut', copy)
+      window.removeEventListener('paste', insert)
     }
   })
 
@@ -426,83 +790,164 @@ export default function Whiteboard(workspace: Workspace) {
   const cursor = area && fromScreen(area.center, view)
   const index = area && cursor ? pages.findIndex(s => cursor.x >= s.x && cursor.x <= s.x + s.w &&
     cursor.y >= s.y && cursor.y <= s.y + s.h && view.zoom >= frame([s], area).zoom * 0.8) : -1
+  const history = !readOnly && <HistoryTools undo={undo?.canUndo() ? () => undo.undo() : undefined}
+    redo={undo?.canRedo() ? () => undo.redo() : undefined} />
+  const drawable = mode !== 'select' && mode !== 'hand' && mode !== 'erase' && mode !== 'laser' ? mode : undefined
+  const fields = selected.length ? [...new Set(selected.flatMap(s => boardFields(s.type)))] : drawable ? boardFields(drawable) : []
+  const shared: Styles = selected.length ? Object.fromEntries((['fill', 'stroke', 'size', 'font', 'align', 'heads', 'opacity'] as const).map(key => {
+    const having = selected.filter(s => boardFields(s.type).includes(key))
+    return [key, having.length && having.every(s => s[key] === having[0][key]) ? having[0][key] : undefined]
+  })) : styles
+  const dragging = preview.length > 0 || !!marquee
+  const active = gesture.current
+  const line = active?.kind === 'draw' || active?.kind === 'end' ? preview.find(isConnector) : undefined
+  const targets = line ? painted.filter(s => s.id === line.from || s.id === line.to) : []
+  const mate = following !== undefined && awareness ? readMates(awareness).find(m => m.id === following) : undefined
+  const turnable = selected.length > 0 && selected.every(s => boardFields(s.type).includes('rotation') || (isConnector(s) && selected.length > 1))
+  const menuItems: [string, string, () => void, boolean?][] = menu ? [
+    ...(single && labelable(single) ? [['编辑文字', 'Enter', () => edit(single.id)] as [string, string, () => void]] : []),
+    ...(selected.length ? [
+      ['剪切', '⌘X', () => { copyOut(); remove(selection) }], ['拷贝', '⌘C', () => copyOut()],
+      ['创建副本', '⌘D', () => duplicate()],
+    ] as [string, string, () => void][] : []),
+    ['粘贴', '⌘V', () => { paste(clipboard, fromScreen(menu, view)) }, !clipboard],
+    ...(selected.length ? [
+      ['移到最顶层', ']', () => layer('front')], ['移到最底层', '[', () => layer('back')],
+      ...(selected.length > 1 ? [['组合', '⌘G', () => group(crypto.randomUUID())]] : []),
+      ...(selected.some(s => s.group) ? [['取消组合', '⇧⌘G', () => group()]] : []),
+      ['删除', '⌫', () => remove(selection)],
+    ] as [string, string, () => void][] : [
+      ['全选', '⌘A', () => { setMode('select'); setSelection(shapes.map(s => s.id)) }], ['查看全部', '0', () => fit()],
+    ] as [string, string, () => void][]),
+  ] : []
+
+  const field = writing && (isConnector(writing) ? { x: curve(writing).middle.x - 110, y: curve(writing).middle.y - 60, w: 220, h: 120 }
+    : writing.type === 'frame' ? { x: writing.x, y: writing.y - 30, w: writing.w, h: 26 } : writing)
+
   return <>
-    <TopBar workspace={workspace}>
-      {tools.map(([key, icon, label, shortcut]) => <Tool key={key} icon={icon} shortcut={shortcut}
-        label={label} active={mode === key} onClick={() => choose(key)} />)}
-      <i />
-      <HistoryTools undo={undo?.canUndo() ? () => undo.undo() : undefined} redo={undo?.canRedo() ? () => undo.redo() : undefined} />
+    <TopBar workspace={workspace} onPeer={follow}>
+      <Toolbar mode={mode} compact={compact} choose={choose} popover={popover} open={open} />
+      {area?.layout === 'short' && <><i />{history}</>}
     </TopBar>
     <div ref={canvas} className="ink-canvas" tabIndex={0} aria-label="白板画布"
-      data-mode={space ? 'hand' : mode} onPointerDown={begin} onPointerMove={pointerMove}
-      onPointerUp={end} onPointerCancel={end} onPointerLeave={() => awareness?.setLocalStateField('pointer', null)}
+      data-mode={space ? 'hand' : mode} data-dragging={dragging || undefined} onPointerDown={begin} onPointerMove={pointerMove}
+      onPointerUp={end} onPointerCancel={end} onPointerLeave={() => {
+        pointer.current = undefined
+        awareness?.setLocalStateField('pointer', null)
+      }}
+      onContextMenu={e => {
+        if (readOnly) return
+        e.preventDefault()
+        cancelGesture()
+        touches.current.clear()
+        const id = hit(e)
+        if (mode !== 'select') setMode('select')
+        if (!id) setSelection([])
+        else if (!selection.includes(id)) setSelection(whole([id]))
+        open(undefined)
+        showMenu(eventPoint(e, e.currentTarget))
+      }}
       onDoubleClick={e => {
         if (readOnly || mode !== 'select') return
         const id = hit(e)
-        if (!id) note(fromScreen(eventPoint(e, e.currentTarget), view))
-        else if (painted.some(s => s.id === id && labelable(s))) setEditing(id)
+        const shape = painted.find(s => s.id === id)
+        if (!shape) {
+          if (!(e.target as Element).closest('[data-handle], button')) place('text', fromScreen(eventPoint(e, e.currentTarget), view))
+        } else if (shape.group && shape.group !== entered) {
+          enter(shape.group)
+          setSelection([shape.id])
+        } else if (labelable(shape)) {
+          setSelection([shape.id])
+          edit(shape.id)
+        }
       }}
       style={{ backgroundSize: spacing + 'px ' + spacing + 'px', backgroundPosition: view.x + 'px ' + view.y + 'px' }}>
       <svg width="100%" height="100%">
         <g transform={'translate(' + view.x + ' ' + view.y + ') scale(' + view.zoom + ')'}>
           {painted.map(s => <Shape key={s.id} shape={s} editing={s.id === editing} />)}
-          {selected.length > 0 && !editing && <Selection box={bounds(selected)} size={1 / view.zoom} resize={!!single && labelable(single)} />}
-          {marquee && <rect x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} fill="#16856916" stroke="#168569" strokeWidth={1 / view.zoom} />}
+          <MateSelections awareness={awareness} shapes={painted} size={1 / view.zoom} />
+          {targets.map(s => <Outline key={s.id} shape={s} size={1.6 / view.zoom} />)}
+          {selected.length > 0 && !editing && <Selection shapes={selected} size={1 / view.zoom} compact={compact}
+            resize={!!single || selected.every(s => !isConnector(s) || (!s.from && !s.to))} turn={turnable} />}
+          {guides.map((g, i) => <path key={i} className="ink-guide" d={'M' + g.from.x + ' ' + g.from.y + 'L' + g.to.x + ' ' + g.to.y} strokeWidth={1.2 / view.zoom} />)}
+          {marquee && <rect className="ink-marquee" x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} strokeWidth={1 / view.zoom} />}
+          <Laser awareness={awareness} mine={beam} view={view} />
         </g>
       </svg>
-      <RemotePointers awareness={awareness} view={view} />
+      <Pointers awareness={awareness} view={view} width={area?.width ?? 0} height={area?.height ?? 0} follow={follow} />
     </div>
-    {!readOnly && !shapes.length && mode === 'select' && !marquee &&
-      <button className="ink-board-empty" onClick={() => note(fromScreen(center(), view))}>
-        <StickyNote size={40} trigger="parent" color="#b3954c" />写下第一张便签
+    {mate && <div className="ink-following" style={{ borderColor: mate.color }}>
+      <button type="button" style={{ backgroundColor: mate.color }} onClick={() => follow(undefined)}>正在跟随 {mate.name} · 停止</button>
+    </div>}
+    {!readOnly && !shapes.length && mode === 'select' && !marquee && !popover &&
+      <button className="ink-board-empty" onClick={() => place('note', fromScreen(center(), view))}>
+        <StickyNote size={34} trigger="parent" />写下第一张便签
       </button>}
-    {writing && <textarea ref={input} className={'ink-label ink-label-' + writing.type} aria-label="编辑文字" value={writing.text ?? ''}
-      style={{ left: view.x + writing.x * view.zoom, top: view.y + writing.y * view.zoom, width: writing.w, height: writing.h,
-        transform: 'scale(' + view.zoom + ')', color: writing.type === 'note' ? '#27332d' : writing.color }}
-      onChange={e => {
-        const item = items.get(writing.id)
-        const node = e.currentTarget
-        if (item) doc.transact(() => {
-          editLabel(item, node.value)
-          if (node.scrollHeight > writing.h + 1) item.set('h', node.scrollHeight + 4)
-        })
-      }}
-      onKeyDown={e => {
-        if (!e.nativeEvent.isComposing && (e.key === 'Escape' || (e.key === 'Enter' &&
-            (e.metaKey || e.ctrlKey || (writing.type === 'text' && !e.shiftKey))))) {
-          e.preventDefault()
-          canvas.current?.focus()
-        }
-      }}
-      onBlur={() => {
-        setEditing(undefined)
-        if (writing.type === 'text' && !writing.text?.trim()) remove([writing.id])
-      }} />}
-    {!readOnly && !editing && (selected.length || !['select', 'hand', 'erase'].includes(mode)) ?
-      <div className="ink-palette ink-tools" role="toolbar" aria-label="颜色和操作">
-        {palette.map(([label, hex]) => <button key={hex} aria-label={label} title={label}
-          aria-pressed={hex === chosen} className="ink-swatch" onClick={() => recolor(hex)}
-          onMouseDown={e => e.preventDefault()}><span style={{ backgroundColor: hex }} /></button>)}
-        {selected.length > 0 && <>
-          <i />
-          {single && labelable(single) && <Tool icon={Text} label="编辑文字" onClick={() => setEditing(single.id)} />}
-          <Tool icon={Copy} label="复制" shortcut="⌘ / Ctrl D" onClick={duplicate} />
-          <Tool icon={Trash} label="删除" shortcut="Delete" onClick={() => remove(selection)} />
-        </>}
-      </div> : null}
+    {writing && field && <div className={'ink-writing ink-label ink-label-' + (isConnector(writing) ? 'line' : writing.type)}
+      style={{ left: view.x + field.x * view.zoom, top: view.y + field.y * view.zoom, width: field.w, height: field.h,
+        transform: 'scale(' + view.zoom + ')' + (writing.rotation && isBox(writing) ? ' translate(' + field.w / 2 + 'px,' + field.h / 2 + 'px) rotate(' +
+          writing.rotation + 'deg) translate(' + -field.w / 2 + 'px,' + -field.h / 2 + 'px)' : ''), ...labelStyle(writing) }}>
+      <div className="ink-mirror" ref={mirror} aria-hidden>{(writing.text ?? '') + '\u200b'}</div>
+      <textarea ref={input} aria-label="编辑文字" value={writing.text ?? ''} spellCheck={false}
+        onChange={e => {
+          const item = items.get(writing.id)
+          const { value } = e.currentTarget
+          if (mirror.current) mirror.current.textContent = value + '\u200b'
+          const room = mirror.current && isBox(writing) && writing.type !== 'frame'
+            ? mirror.current.offsetHeight + (writing.type === 'note' ? 34 : writing.type === 'text' ? 8 : 22) : 0
+          if (item) doc.transact(() => {
+            editLabel(item, value)
+            if (room > writing.h + 1) item.set('h', room)
+          })
+        }}
+        onKeyDown={e => {
+          if (!e.nativeEvent.isComposing && (e.key === 'Escape' || (e.key === 'Enter' &&
+              (e.metaKey || e.ctrlKey || (['text', 'frame', 'arrow', 'line'].includes(writing.type) && !e.shiftKey))))) {
+            e.preventDefault()
+            canvas.current?.focus()
+          }
+        }}
+        onBlur={() => {
+          setEditing(undefined)
+          undo?.stopCapturing()
+          if (writing.type === 'text' && !writing.text?.trim()) remove([writing.id])
+        }} />
+    </div>}
+    {chatting && awareness && <input className="ink-chat" aria-label="光标消息" placeholder="说点什么" maxLength={60} autoFocus
+      style={{ left: chatting.x + 14, top: chatting.y + 14 }}
+      onChange={e => awareness.setLocalStateField('chat', e.target.value)}
+      onKeyDown={e => { if (!e.nativeEvent.isComposing && (e.key === 'Escape' || e.key === 'Enter')) canvas.current?.focus() }}
+      onBlur={() => { awareness.setLocalStateField('chat', undefined); chat(undefined) }} />}
+    {menu && <div className="ink-menu" role="menu" aria-label="图形操作" style={{
+      left: Math.min(menu.x, (area?.width ?? 0) - 200), top: Math.max(8, Math.min(menu.y, (area?.height ?? 0) - menuItems.length * 33 - 20)) }}>
+      {menuItems.map(([label, shortcut, run, off]) => <button key={label} type="button" role="menuitem" disabled={off}
+        onClick={() => { showMenu(undefined); canvas.current?.focus({ preventScroll: true }); run() }}><span>{label}</span><kbd>{shortcut}</kbd></button>)}
+    </div>}
+    {popover === 'shapes' && <ShapeMenu mode={mode} compact={compact} choose={choose} icons={() => open('icons')} />}
+    {popover === 'icons' && <IconPicker insert={icon => {
+      open(undefined)
+      canvas.current?.focus({ preventScroll: true })
+      place('icon', fromScreen(center(), view), { icon })
+    }} />}
+    {!readOnly && !editing && !popover && (selected.length || drawable) ?
+      <StylePanel key={compact ? 'compact' : 'side'} selected={selected} color={chosen} styles={shared} fields={fields} compact={compact}
+        editable={!!single && labelable(single)} recolor={recolor} restyle={restyle} edit={() => single && edit(single.id)}
+        duplicate={() => duplicate()} remove={() => remove(selection)} align={align} layer={layer}
+        group={selected.length > 1 && !selected.every(s => s.group && s.group === selected[0].group) ? () => group(crypto.randomUUID()) : undefined}
+        ungroup={selected.some(s => s.group) ? () => group() : undefined} /> : null}
     <div className="ink-zoom ink-tools" role="toolbar" aria-label="画布视图">
+      {area?.layout !== 'short' && history && <>{history}<i /></>}
       <Tool icon={ZoomOut} label="缩小" shortcut="−" onClick={() => zoom(1 / 1.2)} />
-      <button className="ink-tool" aria-label="实际大小" title="实际大小" onClick={() => zoom(1 / view.zoom)}>{Math.round(view.zoom * 100)}%</button>
+      <button className="ink-tool ink-percent" aria-label="实际大小" title="实际大小 · ⇧ 0" onMouseDown={e => e.preventDefault()} onClick={() => zoom(1 / view.zoom)}>{Math.round(view.zoom * 100)}%</button>
       <Tool icon={ZoomIn} label="放大" shortcut="+" onClick={() => zoom(1.2)} />
-      <i />
-      <Tool icon={Expand} label="查看全部" shortcut="0" onClick={fit} />
+      <Tool icon={Expand} label="查看全部" shortcut="0" onClick={() => fit()} />
     </div>
     {area && pages.length > 1 && <div className="ink-pages ink-tools" role="toolbar" aria-label="翻看白板">
       <Tool icon={Previous} label="上一项" disabled={index === 0}
-        onClick={() => setView(frame([pages[index < 0 ? pages.length - 1 : index - 1]], area))} />
+        onClick={() => navigate(frame([pages[index < 0 ? pages.length - 1 : index - 1]], area))} />
       <span aria-live="polite">{index < 0 ? pages.length + ' 项' : (index + 1) + ' / ' + pages.length}</span>
       <Tool icon={Next} label="下一项" disabled={index === pages.length - 1}
-        onClick={() => setView(frame([pages[index + 1]], area))} />
+        onClick={() => navigate(frame([pages[index + 1]], area))} />
     </div>}
   </>
 }

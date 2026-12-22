@@ -1,13 +1,17 @@
-import { getSchema, Node, type JSONContent } from '@tiptap/core'
+import { getSchema, Node, type AnyExtension, type JSONContent } from '@tiptap/core'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
+import CodeBlock from '@tiptap/extension-code-block'
+import Highlight from '@tiptap/extension-highlight'
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
+import TextAlign from '@tiptap/extension-text-align'
 import StarterKit from '@tiptap/starter-kit'
 import { prosemirrorJSONToYDoc, yDocToProsemirrorJSON } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
 import type { Project } from '../../src/domain.ts'
 
-import { boardItems, encodeNative, openNative } from '../../src/native.ts'
+import { boardIcons, boardItems, boardShapeTypes, boardStyles, encodeNative, openNative } from '../../src/native.ts'
 import type { BoardShape } from '../../src/native.ts'
-export { addShape, boardItems, createBoard, editLabel, nativeData, openNative, saveNative, type BoardShape } from '../../src/native.ts'
+export { addShape, boardItems, createBoard, documentSettings, documentTheme, editLabel, nativeData, openNative, saveNative, type BoardShape } from '../../src/native.ts'
 
 export const Embed = Node.create({
   name: 'embed',
@@ -19,9 +23,52 @@ export const Embed = Node.create({
   renderHTML: () => ['div', { 'data-type': 'embed' }, '交互内容'],
 })
 
-export const writingExtensions = (readOnly = false) => [
+export type Tone = 'note' | 'tip' | 'warning'
+export const Callout = Node.create({
+  name: 'callout',
+  group: 'block',
+  content: 'block+',
+  defining: true,
+  addAttributes: () => ({
+    tone: {
+      default: 'note',
+      parseHTML: node => ['tip', 'warning'].includes(node.dataset.tone ?? '') ? node.dataset.tone : 'note',
+      renderHTML: ({ tone }) => ({ 'data-tone': tone }),
+    },
+  }),
+  parseHTML: () => [{ tag: 'aside[data-type="callout"]' }],
+  renderHTML: ({ HTMLAttributes }) => ['aside', { ...HTMLAttributes, 'data-type': 'callout' }, 0],
+})
+
+/** A question inside a sentence. The answer is part of the document, so an assistant can read it back. */
+export const Choice = Node.create({
+  name: 'choice',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  addAttributes: () => ({
+    id: { default: null, rendered: false },
+    options: { default: '', parseHTML: node => node.dataset.options ?? '', renderHTML: a => ({ 'data-options': a.options }) },
+    recommend: { default: null, parseHTML: node => node.dataset.recommend || null, renderHTML: a => a.recommend ? { 'data-recommend': a.recommend } : {} },
+    answer: { default: null, parseHTML: node => node.dataset.answer || null, renderHTML: a => a.answer ? { 'data-answer': a.answer } : {} },
+  }),
+  parseHTML: () => [{ tag: 'span[data-type="choice"]' }],
+  renderHTML: ({ node, HTMLAttributes }) => ['span', { ...HTMLAttributes, 'data-type': 'choice' }, node.attrs.answer || '待选择'],
+  renderText: ({ node }) => node.attrs.answer || '［待选择：' + node.attrs.options.split('\n').join(' / ') + '］',
+})
+
+// The interactive editor replaces some nodes with a richer view of the same schema.
+const plainNodes = [CodeBlock, Callout, Choice, Embed]
+
+export const writingExtensions = (readOnly = false, nodes: AnyExtension[] = plainNodes) => [
+  ...nodes,
+  Highlight,
+  TextAlign.configure({ types: ['heading', 'paragraph'] }),
+  Table.configure({ resizable: !readOnly, renderWrapper: true, cellMinWidth: 72 }),
+  TableRow, TableHeader, TableCell,
   StarterKit.configure({
     undoRedo: false,
+    codeBlock: false,
     link: {
       openOnClick: readOnly,
       defaultProtocol: 'https',
@@ -38,7 +85,7 @@ export const writingExtensions = (readOnly = false) => [
 
 /** Accepts Tiptap blocks including {type:'embed', attrs:{html, height}} for sandboxed interaction. */
 export function createDocument(blocks: JSONContent[] = [], title = '未命名文档'): Project {
-  const schema = getSchema([...writingExtensions(), Embed])
+  const schema = getSchema(writingExtensions())
   const content = blocks.length ? blocks : [{ type: 'paragraph' }]
   const doc = prosemirrorJSONToYDoc(schema, { type: 'doc', content }, 'default')
   return { title, kind: 'document', files: { 'document.json': encodeNative(doc, crypto.randomUUID()) } }
@@ -53,13 +100,20 @@ export function readShapes(doc: Y.Doc) {
   boardItems(doc).forEach((item, id) => {
     if (!(item instanceof Y.Map)) return
     const shape = item.toJSON() as BoardShape
-    if (!['note', 'text', 'rect', 'ellipse', 'pen', 'arrow'].includes(shape.type) ||
+    if (!boardShapeTypes.includes(shape.type) ||
         ![shape.x, shape.y, shape.w, shape.h].every(Number.isFinite)) return
     if (shape.type === 'pen' && (!Array.isArray(shape.points) ||
         !shape.points.every(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])))) return
     shape.id = id
-    if (!/^#[0-9a-f]{6}$/i.test(shape.color)) shape.color = '#283d37'
+    if (!/^#[0-9a-f]{6}$/i.test(shape.color)) shape.color = '#1d1c1a'
     if (typeof shape.text !== 'string') shape.text = ''
+    if (shape.type === 'icon' && !boardIcons.includes(shape.icon ?? '')) return
+    // A newer editor may store a style that this one cannot draw.
+    for (const [name, values] of Object.entries(boardStyles)) {
+      const key = name as keyof typeof boardStyles
+      if (shape[key] !== undefined && !values.some(value => value === shape[key])) delete shape[key]
+    }
+    for (const key of ['bend', 'rotation', 'opacity'] as const) if (!Number.isFinite(shape[key])) delete shape[key]
     shapes.push(shape)
   })
   return shapes.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id))
