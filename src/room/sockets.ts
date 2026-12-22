@@ -112,7 +112,7 @@ export class RoomSockets {
     const { revision, publishedRevision } = this.store.head()!
     const names = sockets.map(s => peer(s).name || '协作者')
     const message: LiveEvent = {
-      ...change, peers: names.length, names, revision, published: publishedRevision !== null,
+      ...change, peers: names.length, names, revision, published: publishedRevision !== null, publishedRevision,
     }
     const json = JSON.stringify(message)
     for (const socket of sockets) send(socket, json)

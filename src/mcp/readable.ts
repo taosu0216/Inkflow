@@ -1,3 +1,4 @@
+import { byTime, calendarLine, type CalendarItem } from '../calendar'
 import type { Project } from '../domain'
 import { describeNative } from '../native'
 
@@ -41,6 +42,10 @@ function blocks(input: Fields[], depth = 0): Part[] {
       case 'divider': case 'notes': return []
       case 'poll': return [{ type: 'heading', level: 4, text: inline(block.question) || '投票' },
         ...block.options.flatMap((option: Fields): Part[] => [{ type: 'item', depth: 0, mark: '-', text: inline(option.text) }, ...blocks(option.blocks ?? [], depth + 1)])]
+      case 'calendar': return [{ type: 'heading', level: 4, text: '日历' },
+        ...block.items.length ? [...block.items as CalendarItem[]].sort(byTime).map((item): Part => ({ type: 'item', depth: 0, mark: item.done ? '- [x]' : '- [ ]',
+          text: calendarLine({ ...item, done: false }) + (item.who ? '（@' + item.who.name + (item.done ? '，已完成' : '') + '）' : item.done ? '（已完成）' : '') }))
+          : [{ type: 'paragraph', text: '还没有待办。' } as Part]]
       case 'gallery': return [{ type: 'heading', level: 4, text: block.question },
         ...block.options.map((option: Fields): Part => ({ type: 'item', depth: 0, mark: '-', text: option.label + (block.recommend === option.id ? '（推荐）' : '') + [option.note, option.text].filter(Boolean).map(text => '。' + text).join('') }))]
       case 'check': return [{ type: 'item', depth: 0, mark: '-', text: block.claim + '（' + ({ person: '请人判断', agent: '助手已验证', gap: '没有验证' } as Fields)[block.by] + '）' + (block.reason ? '。' + block.reason : '') },

@@ -28,10 +28,10 @@ export function docStory(G) {
     H = 0,
     busy = null,
     now = 'now',
-    only = -1,
     token = 0,
     chosen = -1e9,
-    p = 0
+    goal = 0, // how far the thumb is
+    p = 0 // how far the picture is, on a phone
   const slide = () => {
     const b = tab(now)
     thumb.style.width = b.offsetWidth + 'px'
@@ -143,10 +143,9 @@ export function docStory(G) {
   }
   return {
     cursors: cur,
-    lively: () => !!busy,
+    lively: () => !!busy || (phone && p !== goal),
     hold(x) {
-      p = x
-      if (swarm) follow()
+      goal = x
     },
     start() {},
     pose() {
@@ -192,8 +191,15 @@ export function docStory(G) {
         swarm.k = Math.min(1, busy.t / busy.ms)
         if (swarm.k >= 1) busy = null
       }
-      swarm.turn += dt * 0.00022
-      swarm.draw(canvas, { w: W, h: H, dpr: density, colors: PAPER, sizes: [1, 1.05, 1.4, 1.3, 1, 2.6], size: W < 600 ? 1.4 : 2, only })
+      if (phone && p !== goal) {
+        // Thousands of dots at the speed of a thumb would only flicker. They take about two seconds for a new order, and hurry when far behind.
+        const far = goal - p,
+          most = dt * 0.00012 * (1 + 4 * Math.max(0, Math.abs(far) - 0.35))
+        p = Math.abs(far) <= most ? goal : p + Math.sign(far) * most
+        follow()
+      }
+      swarm.turn += dt * (phone ? 0.00006 : 0.00022)
+      swarm.draw(canvas, { w: W, h: H, dpr: density, colors: PAPER, sizes: [1, 1.05, 1.4, 1.3, 1, 2.6], size: W < 600 ? 1.4 : 2 })
     },
   }
 }

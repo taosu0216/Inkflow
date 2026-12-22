@@ -111,19 +111,6 @@
       max-height: none;
       margin: 0;
     }
-    .legend {
-      justify-content: center;
-      gap: 6px;
-      margin: 0 12px;
-      li:first-child {
-        display: none;
-      }
-      button {
-        gap: 6px;
-        padding: 0 10px;
-        font-size: 13px;
-      }
-    }
     .work-tag {
       top: calc(var(--head) + 12px);
       right: 12px;
@@ -157,11 +144,6 @@
       .cur,
       .station {
         display: block;
-      }
-      .legend {
-        position: absolute;
-        inset: auto 6px 48px;
-        margin: 0;
       }
       .thread {
         position: absolute;
@@ -396,7 +378,7 @@
       margin: 0 8px;
     }
     .ade {
-      grid-template: minmax(0, 1.62fr) minmax(0, 1fr) / 1fr;
+      grid-template: minmax(0, 1fr) auto / 1fr;
       grid-template-areas: 'view' 'code';
       border-radius: 26px;
       :is(.ade-top, .ade-bar, .ade-thumbs, .live, .ghost, .ade-tabs .tab:not(.on)) {
@@ -411,6 +393,7 @@
       }
       .ade-ed {
         overflow: hidden;
+        padding-bottom: 14px !important;
         font-size: 14px;
       }
       textarea {

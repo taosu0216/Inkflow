@@ -104,6 +104,14 @@ export default function Comments({ session, picking, pick, selection, focus }: P
     openThread(focus.id)
   }, [focus, comments])
 
+  /** A number stands up and to the right of its place, and turns the other way at an edge. */
+  function beside({ x, y, above = y, below = y }: Marker) {
+    const box = surface()?.getBoundingClientRect(), size = 30, gap = 4
+    const left = box && x + gap + size > box.right ? x - gap - size : x + gap
+    const top = box && above - gap - size < box.top ? below + gap : above - gap - size
+    return { left, top, transform: 'none' }
+  }
+
   function openThread(id: string) {
     select(id)
     setLocating(false)
@@ -246,7 +254,7 @@ export default function Comments({ session, picking, pick, selection, focus }: P
         const ringed = target && target.id === root.id && !point?.range
         if (picking || (target && root.id !== active) || !(number || ringed)) return
         return point && <button key={root.id} className={'if-pin' + (root.id === active ? ' is-active' : '')}
-          aria-label={number ? '查看位置 ' + number : '返回评论'} style={{ left: point.x, top: point.y }}
+          aria-label={number ? '查看位置 ' + number : '返回评论'} style={target ? { left: point.x, top: point.y } : beside(point)}
           onClick={() => openThread(root.id)}>{number}</button>
       })}
       {target && <button className="if-anchor-back" aria-label="返回评论" autoFocus

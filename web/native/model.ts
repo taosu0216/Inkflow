@@ -11,6 +11,7 @@ import * as Y from 'yjs'
 import type { Project } from '../../src/domain.ts'
 
 import { assetPattern, readReviewBlock, reviewTypes } from '../../src/review.ts'
+import { calendarPlainNodes } from './doc/calendar/nodes.ts'
 import { decideNodes } from './doc/decide/model.ts'
 import { blockFields, boardIcons, boardItems, boardShapeTypes, boardStyles, encodeNative, openNative } from '../../src/native.ts'
 import type { BoardShape } from '../../src/native.ts'
@@ -147,7 +148,7 @@ export const Poll = Node.create({
 })
 
 // The interactive editor replaces some nodes with a richer view of the same schema.
-const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Embed, PollTitle, PollOption, Poll, ...reviewNodes, ...decideNodes]
+const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Embed, PollTitle, PollOption, Poll, ...calendarPlainNodes, ...reviewNodes, ...decideNodes]
 
 export const writingExtensions = (readOnly = false, nodes: AnyExtension[] = plainNodes) => [
   ...nodes,
