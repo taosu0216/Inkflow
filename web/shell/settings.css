@@ -8,6 +8,8 @@
 .is-settings main { min-width: 0; padding: 0 26px 26px; overflow-y: auto; scrollbar-width: thin }
 .is-settings main > header { position: sticky; z-index: 1; top: 0; display: flex; align-items: center; justify-content: space-between; margin: 0 -12px 8px 0; padding: 14px 0 10px; background: var(--if-paper) }
 .is-settings main > p { margin-bottom: 12px }
+/* A failure far down the list still has to be seen. */
+.is-settings main > p[role="alert"] { position: sticky; z-index: 1; top: 56px; padding: 4px 0; background: var(--if-paper) }
 
 .is-part { display: grid; gap: 14px }
 .is-part b { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; color: #fff; font-size: 13px; font-weight: 650 }
@@ -25,6 +27,13 @@
 .is-part h3 { margin-top: 8px; font-size: 13px; color: var(--if-sub); font-weight: 500 }
 /* On /new the same lists stand in a panel with its own idea of fields and buttons. */
 .ink-space .is-part { padding-bottom: 6px } .ink-space .is-part select { width: auto } .ink-space .is-part :is(small, em) { font-size: 12px } .ink-space .is-part .if-quiet { background: none } .ink-space .is-part li small { display: inline } .ink-space .is-part + .is-part { border-top: 1px solid var(--if-line); padding-top: 18px }
+.is-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px } .is-fields > label { display: flex; align-items: center; gap: 7px; flex: 1; font-size: 13px }
+.is-part .is-fields input:not([type="checkbox"]) { flex: 1 1 150px; min-width: 0; width: auto; min-height: 34px; padding: 5px 10px; border: 1px solid var(--if-border); border-radius: 9px; background: var(--if-paper); color: var(--if-ink); font-size: 14px }
+.is-fields input[type="checkbox"] { flex: none; width: auto }
+.is-erase { display: grid; gap: 8px; margin-top: -8px; font-size: 13px; color: var(--if-body) } .is-erase p { margin: 0 }
+.is-part .is-danger { color: var(--if-seal) }
+.is-part .is-devices { margin-top: -10px } .is-part .is-devices li { min-height: 40px }
+.is-part p[role="status"] { margin: -8px 0 0; font-size: 12.5px; color: var(--if-sub) }
 @media (hover: none) { .is-part li .if-quiet { opacity: 1 } }
 @media (max-width: 599px) {
   .is-settings { width: 100%; height: 88dvh; margin: auto 0 0; border-radius: 18px 18px 0 0 } .is-settings > div { grid-template: auto 1fr / 1fr } .is-settings nav { flex-direction: row; padding: 10px 12px } .is-settings nav button { flex: 1; justify-content: center; min-height: 40px }

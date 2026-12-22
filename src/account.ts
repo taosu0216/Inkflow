@@ -181,7 +181,7 @@ export async function account(req:Request,{services,user,disconnect}:Options):Pr
     }
     if(resource==='members'&&target===user.id&&method==='DELETE') return leave(db,user,id,disconnect)
     if(space.role!=='owner') return forbidden()
-    if(resource==='owner'&&method==='POST') return transferOwner(services,user,id,data.person,disconnect)
+    if(resource==='owner'&&method==='POST') return transferOwner(services,req,user,id,data.person,disconnect)
     if(resource==='emails') return spaceInvitations(req,services,user,id,target,data)
     if(!resource&&method==='PATCH'&&name) {
       await db.run('UPDATE workspaces SET name=? WHERE id=?',name,id)

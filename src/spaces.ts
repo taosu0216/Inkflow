@@ -1,4 +1,4 @@
-import { development, listedOrigin, origins } from './auth'
+import { development, listedOrigin } from './auth'
 import { json, invalid, forbidden, missing } from './http'
 import type { Identity } from './identity'
 import { throttle } from './limits'
@@ -122,13 +122,13 @@ export async function invitations(req: Request, services: Services, user: Identi
 }
 
 /** An owner hands the space to a member and stays as an editor. The space never has no owner. */
-export async function transferOwner(services: Services, user: Identity, workspace: string, person: unknown, disconnect: Disconnect) {
+export async function transferOwner(services: Services, req: Request, user: Identity, workspace: string, person: unknown, disconnect: Disconnect) {
   const db = services.db!
   if (typeof person !== 'string' || person === user.id) return invalid()
   const target = await db.one<{ temporary: number }>('SELECT p.email IS NULL AS temporary FROM members m JOIN people p ON p.id=m.person WHERE m.workspace=? AND m.person=?', workspace, person)
   if (!target) return missing()
   // A temporary account can be lost with one cleared browser, and the space with it.
-  const bindable = !!services.auth && !!(services.auth.mail || services.auth.google && origins(services.auth).length)
+  const bindable = !!services.auth && !!(mailerFor(services.auth, req) || services.auth.google && listedOrigin(services.auth, req))
   if (target.temporary && bindable) return invalid('对方还没有绑定邮箱。请先让对方绑定，再转让。')
   await db.batch([
     ["UPDATE members SET role='owner' WHERE workspace=? AND person=?", workspace, person],

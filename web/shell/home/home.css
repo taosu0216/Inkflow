@@ -170,6 +170,10 @@
 .ink-home .nav .btn {
   margin-left: auto;
 }
+/* Only the first button takes the free space, so the two stay together on the right. */
+.ink-home .nav .btn + .btn {
+  margin-left: -16px;
+}
 .ink-home .btn.small {
   height: 38px;
   padding: 0 16px;

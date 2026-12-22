@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import {capabilities,type Project} from '../../src/domain'
 import { Surface } from './Surface'
 import { ReaderTools, WorkTools } from '../WorkspaceTools'
+import AccountHost from '../login/Host'
 import { loadPublished, messageFor, useSession } from '../session'
 
 const Studio = lazy(() => import('../Studio'))
@@ -68,11 +69,14 @@ function Editor({ id }: { id?: string }) {
 
 const route = /^\/(p|room)\/([a-zA-Z0-9_-]+)\/?$/.exec(location.pathname)
 
-createRoot(document.getElementById('root')!).render(
-  location.pathname === '/' && location.hash.startsWith('#agent=') ? (
+createRoot(document.getElementById('root')!).render(<>
+  {location.pathname === '/' && location.hash.startsWith('#agent=') ? (
     <Suspense fallback={<Status />}><AgentApproval /></Suspense>
-  ) : location.pathname === '/' && /^#(join|transfer)=/.test(location.hash) ? (
+  ) : location.pathname === '/' && /^#(join|transfer|invite)=/.test(location.hash) ? (
     <Suspense fallback={<Status />}><Join /></Suspense>
+  ) : location.pathname === '/' && location.hash.startsWith('#account=') ? (
+    // Back from Google, or asked to sign in from the front page: the start page, with the window over it.
+    <Suspense fallback={null}><Start /></Suspense>
   ) : location.pathname === '/new' ? (
     // The sample is there to play with. A server that limits creation sends its permit to the same editor.
     /[?&]sample\b/.test(location.search) || location.hash.startsWith('#start=') ? <Editor /> : <Suspense fallback={null}><Start /></Suspense>
@@ -82,5 +86,6 @@ createRoot(document.getElementById('root')!).render(
     <Editor id={route[2]} />
   ) : (
     <Status error="找不到该页面，请检查链接。" />
-  ),
-)
+  )}
+  <AccountHost />
+</>)
