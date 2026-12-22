@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { Extension, type ChainedCommands, type Editor, type Range } from '@tiptap/core'
 import { PluginKey } from '@tiptap/pm/state'
 import Suggestion, { exitSuggestion, type SuggestionProps } from '@tiptap/suggestion'
-import { action, placeMenu } from './action'
+import { action, fitMenu } from './action'
 import { dayCommands, findCommands, type BlockCommand, type Insert } from './commands'
 import { findPeople, usePeople, useWorks } from './people'
 import { tint } from '../mark'
@@ -11,7 +11,7 @@ import { useConnections } from './live/connections'
 import { kindIcons } from '../../shell/kinds'
 import type { Workspace } from '../toolbar'
 
-type Session = { char: string; range: Range; query: string; rect: DOMRect | null; key: PluginKey }
+type Session = { char: string; range: Range; query: string; rect: DOMRect | null; key: PluginKey; atEdge: boolean }
 export type SlashBridge = {
   show: (session?: Session) => void
   press: (event: KeyboardEvent) => boolean
@@ -25,19 +25,20 @@ export const slashCommands = (bridge: RefObject<SlashBridge | null>) => Extensio
     return ['/', '、', '@'].map(char => {
       const pluginKey = new PluginKey('slash' + char)
       const show = ({ range, query, clientRect }: SuggestionProps<never>) =>
-        bridge.current?.show({ char, range, query, rect: clientRect?.() ?? null, key: pluginKey })
+        bridge.current?.show({ char, range, query, rect: clientRect?.() ?? null, key: pluginKey, atEdge: startsAfresh(this.editor, range.from) })
       return Suggestion<never>({
         editor: this.editor,
         char,
         pluginKey,
         startOfLine: char === '、',
-        // Chinese has no spaces between words, so a name may follow any of them.
-        allowedPrefixes: char === '@' ? null : [' '],
+        // Chinese has no spaces between words, so both keys may follow any of them.
+        allowedPrefixes: null,
         // A peer can type a slash as well. Only the person at this keyboard opens a menu.
         shouldShow: ({ editor }) => editor.isFocused && editor.isEditable,
         allow: ({ state, range }) => {
           const at = state.doc.resolve(range.from)
-          return !at.parent.type.spec.code && !(char === '@' && /[\w.+-]$/.test(at.parent.textBetween(0, at.parentOffset, undefined, '\ufffc')))
+          // After a Latin letter these are part of an address or a path, not a request.
+          return !at.parent.type.spec.code && !(char === '@' ? /[\w.+-]$/ : /[\w.:/<-]$/).test(at.parent.textBetween(0, at.parentOffset, undefined, '\ufffc'))
         },
         items: () => [],
         render: () => ({
@@ -51,7 +52,24 @@ export const slashCommands = (bridge: RefObject<SlashBridge | null>) => Extensio
   },
 })
 
-type Entry = { id: string; title: string; hint: string; group: string; mark?: string; sign: ReactNode; run?: (chain: ChainedCommands) => ChainedCommands; open?: Insert; preset?: string }
+/** Whether the key opens a line or follows a space. Only then is an empty answer worth showing. */
+function startsAfresh(editor: Editor, from: number) {
+  const at = editor.state.doc.resolve(from)
+  return /(^|\s)$/.test(at.parent.textBetween(0, at.parentOffset, undefined, '\ufffc'))
+}
+
+// The list's own padding.
+const edge = 5
+const rowsOf = (list: HTMLElement) => [...list.children] as HTMLElement[]
+/** A scrolled list starts with a whole row, at the end of it too. */
+function wholeRows(list: HTMLElement) {
+  const over = list.scrollHeight - list.clientHeight
+  if (over <= 0) return
+  const top = rowsOf(list).find(row => row.offsetTop - edge >= over)
+  if (top) list.style.maxHeight = list.scrollHeight - top.offsetTop + edge + 'px'
+}
+
+type Entry = { id: string; title: string; hint: string; group: string; mark?: string; strip?: boolean; sign: ReactNode; run?: (chain: ChainedCommands) => ChainedCommands; open?: Insert; preset?: string }
 const entry = ({ icon: Icon, ...item }: BlockCommand): Entry => ({ ...item, sign: <Icon size={16} strokeWidth={1.75} /> })
 export function SlashMenu({ editor, bridge, open, workspace }: {
   editor: Editor
@@ -62,6 +80,7 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
   const [session, show] = useState<Session>()
   const [index, move] = useState(0)
   const [place, setPlace] = useState<{ left: number; top: number }>()
+  const pointer = useRef('')
   const menu = useRef<HTMLDivElement>(null), name = useId()
   const naming = session?.char === '@', query = session?.query ?? ''
   const operations = useConnections(session && !naming ? workspace.room : undefined)
@@ -80,7 +99,11 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
   // People arrive after the menu opens. Their list is new on every render, so its length and names stand in for it.
   ], [session, naming, query, connectors, works, people.map(person => person.name).join('\n')])
   const count = items.length, current = Math.min(index, Math.max(0, count - 1)), chosen = items[current]
+  // A few letters that match nothing get an answer. A long run of them is ordinary writing.
+  const nothing = !count && !!session?.atEdge && query.length > 0 && query.length <= 8
   useEffect(() => move(0), [query])
+  // The writing styles share one row, until something is typed.
+  const strip = naming || query ? 0 : items.filter(item => item.strip).length
 
   function run(item?: Entry) {
     if (!session || !item) return false
@@ -104,8 +127,12 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
         return true
       }
       if (!count) return false
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        move((current + (event.key === 'ArrowDown' ? 1 : count - 1)) % count)
+      const next = event.key === 'ArrowDown' ? current < strip ? strip % count : (current + 1) % count
+        : event.key === 'ArrowUp' ? current < strip ? count - 1 : current === strip && strip ? 0 : (current + count - 1) % count
+        : current < strip && event.key === 'ArrowRight' ? (current + 1) % strip
+        : current < strip && event.key === 'ArrowLeft' ? (current + strip - 1) % strip : undefined
+      if (next !== undefined) {
+        move(next)
         return true
       }
       return (event.key === 'Enter' || event.key === 'Tab') && !event.isComposing && run(chosen)
@@ -123,24 +150,53 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
   useLayoutEffect(() => {
     const node = menu.current, frame = node?.closest('.ink-native')?.getBoundingClientRect()
     if (!session?.rect || !node || !frame) return
-    setPlace(placeMenu(session.rect, frame, { width: node.offsetWidth, height: node.offsetHeight }))
-  }, [session, count])
+    const list = node.querySelector<HTMLElement>('[role="listbox"]')
+    const size = () => ({ width: node.offsetWidth, height: node.offsetHeight })
+    const ceiling = node.closest('.ink-native')!.querySelector('.ink-page')?.getBoundingClientRect().top
+    const fit = () => fitMenu(session.rect!, frame, size(), ceiling)
+    if (list) {
+      list.style.maxHeight = ''
+      // Where neither side of the line has room for the whole list, the list gives way, never the line being typed.
+      const { height } = fit()
+      if (height !== undefined) list.style.maxHeight = Math.max(96, height - (node.offsetHeight - list.offsetHeight)) + 'px'
+      wholeRows(list)
+    }
+    setPlace(fit())
+  }, [session, count, nothing])
   useLayoutEffect(() => {
-    const option = menu.current?.querySelector('[aria-selected="true"]')
-    // The first item brings its group name along.
-    if (current) option?.scrollIntoView({ block: 'nearest' }); else option?.closest('[role="listbox"]')?.scrollTo({ top: 0 })
+    const list = menu.current?.querySelector<HTMLElement>('[role="listbox"]')
+    const row = list?.querySelector<HTMLElement>('[aria-selected="true"]')?.parentElement
+    if (!list || !row) return
+    if (current <= strip) list.scrollTop = 0
+    else if (row.offsetTop - edge < list.scrollTop) list.scrollTop = row.offsetTop - edge
+    else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) {
+      const top = rowsOf(list).find(other => other.offsetTop + list.clientHeight >= row.offsetTop + row.offsetHeight)
+      list.scrollTop = (top ?? row).offsetTop - edge
+    }
   }, [current, session])
 
-  if (!session || !count) return null
-  return <div ref={menu} className="ink-menu ink-slash" style={place ?? { visibility: 'hidden' }} onMouseDown={event => event.preventDefault()}>
+  if (!session || !count && !nothing) return null
+  const style = place ?? { visibility: 'hidden' as const }
+  if (nothing) return <div ref={menu} className="ink-menu ink-slash" style={style} role="status"><p>没有匹配的内容</p></div>
+  // A menu that opens under a resting pointer keeps the first choice. Only a pointer that moves chooses.
+  const point = (index: number) => (event: React.PointerEvent) => {
+    const at = event.clientX + ',' + event.clientY
+    if (pointer.current && pointer.current !== at) move(index)
+    pointer.current = at
+  }
+  const option = (item: Entry, i: number) => ({ role: 'option', id: name + i, 'aria-selected': i === current, onPointerMove: point(i), onClick: () => run(item) })
+  return <div ref={menu} className="ink-menu ink-slash" style={style} onMouseDown={event => event.preventDefault()}>
     <div role="listbox" id={name + 'list'} aria-label={naming ? '提到' : '插入内容'} aria-describedby={name}>
-      {items.map((item, i) => <div key={item.id}>
+      {strip > 0 && <div role="group" aria-label="基础" className="ink-strip">
+        {items.slice(0, strip).map((item, i) => <div key={item.id} {...option(item, i)} aria-label={item.title} title={item.title}>{item.sign}</div>)}
+      </div>}
+      {items.slice(strip).map((item, after) => { const i = strip + after; return <div key={item.id}>
         {(naming || !query) && item.group !== items[i - 1]?.group && <small>{item.group}</small>}
-        <div role="option" id={name + i} aria-selected={i === current} className="ink-item" onPointerMove={() => move(i)} onClick={() => run(item)}>
+        <div {...option(item, i)} className="ink-item">
           <i>{item.sign}</i><span>{item.title}</span>{item.mark && <kbd>{item.mark}</kbd>}
         </div>
-      </div>)}
+      </div> })}
     </div>
-    <p id={name}>{chosen?.hint}</p>
+    <p id={name}>{current < strip ? <>{chosen.title}<kbd>{chosen.mark}</kbd></> : chosen?.hint}</p>
   </div>
 }

@@ -65,7 +65,8 @@
 /* A field shows focus on its own border. A ring around that border would be a second box. */
 .if-ui :is(textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"])):focus-visible { outline: 0; border-color: var(--if-ink) }
 /* The arrow of a list is the chevron of the icon set, the same distance from the edge as the text. */
-.if-ui.if-ui select {
+/* The two :not()s only add weight: table cells and data dialogs set their own padding and background on every box. */
+.if-ui.if-ui select, .ink-native.ink-document select:not([multiple]):not([size]) {
   appearance: none; cursor: pointer; text-overflow: ellipsis; padding-right: 32px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23878a90' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 10px center; background-size: 15px;
