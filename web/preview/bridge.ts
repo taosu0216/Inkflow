@@ -136,6 +136,11 @@ export function createBridge(access: Manifest, publishedId: string | undefined, 
       window.dispatchEvent(new Event('inkflow:exit-presentation'))
       return
     }
+    if (method === 'commandPanel') {
+      // Only while the keyboard is in this page.
+      if (host?.focused?.()) window.dispatchEvent(new Event('inkflow:palette'))
+      return
+    }
     const allowed=(name:unknown):name is string=>typeof name==='string'&&
       Object.hasOwn(access.collections,name)&&access.collections[name]!=='server'
     if(method==='actor') {

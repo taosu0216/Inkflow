@@ -159,6 +159,20 @@ function connectInkflow(demo, inspector) {
     }, 0)
   })
 
+  // ⌘K in the page asks for the command panel around it. Nothing goes along with the asking.
+  addEventListener('keydown', event => {
+    if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || !event.isTrusted || event.isComposing || event.key?.toLowerCase() !== 'k') return
+    // Heard after the page's own listeners, so a page with its own use for these keys keeps them.
+    addEventListener('keydown', last => {
+      if (last !== event || event.defaultPrevented) return
+      event.preventDefault()
+      // The panel takes the keyboard. Coming back to the frame, it goes to what had it.
+      const held = document.activeElement
+      addEventListener('focus', () => held?.focus?.(), { once: true })
+      send('commandPanel').catch(() => {})
+    }, { once: true })
+  }, true)
+
   window.inkflow = {
     demo,
     actor: () => send('actor'),

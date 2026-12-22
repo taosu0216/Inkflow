@@ -1,0 +1,25 @@
+/* The panel in the middle, without a title bar: the field is its head. */
+.if-sheet.if-palette[data-center] { animation-duration: .12s }
+.if-palette > .is-ask { display: flex; flex: none; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--if-line); color: var(--if-sub) }
+.if-ui .if-palette > .is-ask > input { flex: 1; height: 54px; padding: 0; border: 0; background: none; color: var(--if-ink); font-size: 16px; outline: 0 }
+.if-palette > .is-answers { flex: 1; min-height: 0; max-height: 420px; overflow-y: auto; overscroll-behavior: contain; padding: 6px; scroll-padding: 6px; scrollbar-width: thin }
+.if-palette > .is-answers:empty { display: none }
+.if-palette .is-group { padding: 8px 14px 4px; font-size: 12px; color: var(--if-sub) }
+.if-palette .if-option { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 14px; border-radius: 10px; color: var(--if-ink); cursor: pointer; user-select: none; -webkit-user-select: none }
+.if-palette .if-option[aria-selected="true"] { background: color-mix(in srgb, var(--if-ink) 7%, transparent) }
+.if-palette .if-option > svg { flex: none; color: var(--if-sub) }
+.if-palette .if-option > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.if-palette .if-option b { font-weight: 750 }
+.if-palette .if-option em { display: block; overflow: hidden; text-overflow: ellipsis; font-style: normal; font-size: 12px; line-height: 1.6; color: var(--if-sub) }
+.if-palette > p { padding: 22px; text-align: center; color: var(--if-sub) }
+.if-palette .if-option > svg:last-child:not(:first-child) { margin-left: auto }
+.if-ui .if-palette .is-back { flex: none; gap: 2px; height: 28px; padding: 0 9px 0 4px; border-radius: 8px; background: var(--if-wash); color: var(--if-ink); font-size: 13px }
+.if-ui .if-palette .is-cancel { display: none }
+@media (max-width: 759px) {
+  .if-sheet.if-palette[data-center] { inset: 0 0 auto; width: 100%; height: var(--seen, 100dvh); max-height: none; padding-bottom: 0; border-radius: 0; animation-name: is-settle }
+  .if-palette > .is-ask { gap: 10px; padding: env(safe-area-inset-top) 6px 0 16px }
+  .if-ui .if-palette .is-cancel { display: inline-flex; flex: none; min-height: 40px; padding: 0 10px; color: var(--if-ink) }
+  .if-ui .if-palette .is-back { height: 36px }
+  .if-palette > .is-answers { max-height: none; padding-bottom: max(6px, env(safe-area-inset-bottom)) }
+  .if-palette .if-option { min-height: 48px }
+}
