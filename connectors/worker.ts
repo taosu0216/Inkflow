@@ -41,6 +41,16 @@ const noFiles = {
   put: async () => { throw new Error('This gateway keeps no files') },
 }
 
+// The run history would hold excerpts of mail and documents, unencrypted, and nothing here reads it.
+// Its rows are never written. The site keeps its own record, which holds no content.
+function withoutHistory(database: Env['DB']): Env['DB'] {
+  const nothing = { bind: () => nothing, run: async () => ({ success: true, meta: { changes: 1 } }) }
+  return {
+    prepare: query => /^\s*insert into runs\b/i.test(query) ? nothing as unknown as ReturnType<Env['DB']['prepare']> : database.prepare(query),
+    batch: statements => database.batch(statements),
+  }
+}
+
 const configured = new WeakMap<object, Env>()
 let unused = ''
 
@@ -65,11 +75,12 @@ function settings(env: Env): Env {
   }
   Object.assign(next, {
     TRANSIT_FILES: noFiles,
+    DB: withoutHistory(env.DB),
     OOMOL_CONNECT_ALLOWED_ACTIONS: services.map(item => item.service + '.*').join(','),
     OOMOL_CONNECT_BLOCKED_ACTIONS: services.flatMap(item => (item.hidden ?? []).map(action => item.service + '.' + action)).join(','),
     OOMOL_CONNECT_BLOCKED_PROXIES: '*',
     OOMOL_CONNECT_BLOCKED_TRIGGERS: '*',
-    // The run history holds excerpts of what was read. The site keeps its own record without any.
+    // Should a later version write the history another way, at most one row of it stays.
     OOMOL_CONNECT_RUN_LIMIT: '1',
     // Without it, a runtime that has issued no token yet lets anyone run actions.
     OOMOL_CONNECT_RUNTIME_TOKEN: unused,

@@ -49,7 +49,8 @@ function configure(directory, { name, database, site }) {
     assets: { directory: source + '/dist/web', binding: 'ASSETS', run_worker_first: true },
     d1_databases: [{ binding: 'DB', database_name: name, database_id: database, migrations_dir: source + '/migrations' }],
     vars: { OOMOL_CONNECT_ORIGIN: site },
-    observability: { enabled: true },
+    // Invocation logs would keep the address of each approval callback, authorization code included.
+    observability: { enabled: true, logs: { invocation_logs: false } },
   }, null, 1))
   return config
 }
