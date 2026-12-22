@@ -11,6 +11,7 @@ import { action } from '../action'
 import { DocumentContext } from '../blocks'
 import { Broken, read, Shell, signed } from '../review'
 import { matching, show, tableText } from '../reviewIndex'
+import { showDay } from '../days'
 import { finish, fromData, limits, parseTable, pasteRecords, recordsTable, retype, toData, type RecordsDraft } from '../forms/model'
 import { leave, Menu, peerProps, TextCell, useGrid, usePlaces } from './cells'
 import { justAdded, newId } from './fresh'
@@ -248,7 +249,8 @@ function Table({ view, block }: { view: ReactNodeViewProps; block: Records }) {
               save={next => save(row, column, next)} addOption={editing && !answers(column) ? option => addOption(row, column, option) : undefined} />
               : column.type === 'link' && value ? <a href={String(value)} target="_blank" rel="noopener noreferrer nofollow">{String(value).replace(/^https?:\/\//, '')}</a>
               : column.type === 'select' && value ? <Chip option={String(value)} />
-              : column.type === 'check' ? value === true && <Check size={15} aria-label="是" /> : show(column, value)}
+              : column.type === 'check' ? value === true && <Check size={15} aria-label="是" />
+              : column.type === 'date' && value ? <time dateTime={String(value)}>{showDay(String(value))}</time> : show(column, value)}
           </td>
         })}{editing && columns.length < limits.columns && <td className="ink-add-column" />}</tr>)}</tbody>
         {columns.some(column => column.total) && <tfoot><tr>{columns.map(column => <td key={column.id} data-number={column.type === 'number' || undefined}>

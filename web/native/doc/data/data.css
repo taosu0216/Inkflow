@@ -17,7 +17,7 @@
 .ink-paper .ink-data th, .ink-paper .ink-data td { min-width: 96px; vertical-align: top }
 .ink-paper .ink-data th { padding: 0 }
 .ink-paper .ink-data th > .ink-head { display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 12px; font-weight: 550 }
-.ink-native .ink-data .ink-head > input { flex: 1; min-width: 0; width: 100% }
+.ink-native .ink-data .ink-head > input { flex: 1; min-width: 2.5em; width: 100% }
 .ink-paper .ink-data td { padding: 7px 12px }
 .ink-data td:focus-within, .ink-data th:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent) }
 .ink-data [data-peer-name] { position: relative; box-shadow: inset 0 0 0 1.5px var(--peer) }
@@ -39,7 +39,7 @@
 .ink-native .ink-data .ink-pick { display: flex; align-items: center; width: calc(100% + 24px); min-height: 36px; margin: -7px -12px; padding: 4px 12px; border: 0; box-shadow: none; background: none; text-align: left; border-radius: 0 }
 .ink-native .ink-data td[data-type="check"] { text-align: center }
 .ink-data td > .ink-box { margin-top: 2px }
-.ink-native .ink-data .ink-box { display: inline-grid; place-items: center; width: 17px; height: 17px; padding: 0; border: 1.5px solid var(--faint); border-radius: 5px; vertical-align: middle }
+.ink-native .ink-data .ink-box { display: inline-grid; place-items: center; width: 17px; height: 17px; min-width: 0; min-height: 0; padding: 0; border: 1.5px solid var(--faint); border-radius: 5px; vertical-align: middle }
 .ink-native .ink-data .ink-box[aria-checked="true"] { border-color: var(--solid); background: var(--solid); color: var(--on-solid) }
 .ink-native .ink-data :is(.ink-box, .ink-pick):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
 .ink-empty-mark { opacity: 0 }
@@ -74,17 +74,17 @@
 .ink-native .ink-pop .ink-item:disabled { opacity: .4; cursor: default }
 .ink-native .ink-pop .ink-item:is(:hover:not(:disabled), :focus-visible) { background: var(--hover); outline: none }
 .ink-types { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 0 0 5px; margin-bottom: 4px; border-bottom: 1px solid var(--line) }
-.ink-native .ink-types button { display: grid; justify-items: center; gap: 2px; padding: 6px 2px; border-radius: 8px; font-size: 12px; color: var(--muted) }
-.ink-native .ink-types button:is(:hover, :focus-visible) { background: var(--hover) }
-.ink-native .ink-types button[aria-checked="true"] { background: var(--hover); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--edge) }
+.ink-native .ink-pop .ink-types button { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; height: auto; padding: 6px 2px; border-radius: 8px; font-size: 12px; color: var(--muted) }
+.ink-native .ink-pop .ink-types button:is(:hover, :focus-visible) { background: var(--hover) }
+.ink-native .ink-pop .ink-types button[aria-checked="true"] { background: var(--hover); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--edge) }
 .ink-options-edit { display: grid; gap: 3px; padding: 2px 4px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line) }
 .ink-options-edit > span { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0 }
-.ink-native .ink-options-edit button { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 6px; color: var(--muted) }
-.ink-native .ink-options-edit button:is(:hover, :focus-visible):not(:disabled) { background: var(--hover); color: var(--ink) }
+.ink-native .ink-pop .ink-options-edit button { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 6px; color: var(--muted) }
+.ink-native .ink-pop .ink-options-edit button:is(:hover, :focus-visible):not(:disabled) { background: var(--hover); color: var(--ink) }
 .ink-totals { display: flex; gap: 2px; padding: 0 0 5px; margin-bottom: 4px; border-bottom: 1px solid var(--line) }
-.ink-native .ink-totals button { flex: 1; padding: 4px 0; border-radius: 7px; font-size: 12px; color: var(--muted) }
-.ink-native .ink-totals button:is(:hover, :focus-visible) { background: var(--hover) }
-.ink-native .ink-totals button[aria-checked="true"] { background: var(--hover); color: var(--ink); font-weight: 600 }
+.ink-native .ink-pop .ink-totals button { flex: 1; justify-content: center; height: 28px; padding: 0; border-radius: 7px; font-size: 12px; color: var(--muted) }
+.ink-native .ink-pop .ink-totals button:is(:hover, :focus-visible) { background: var(--hover) }
+.ink-native .ink-pop .ink-totals button[aria-checked="true"] { background: var(--hover); color: var(--ink); font-weight: 600 }
 
 /* The plain table's edges. */
 .ink-table-tool { position: absolute; z-index: 14 }
@@ -105,7 +105,8 @@
   .ink-native .ink-data :is(.ink-column-button, .ink-forms button, .ink-data-toggle) { min-width: 40px; min-height: 40px }
   .ink-native .ink-data .ink-add-column button { width: 36px; height: 40px }
   .ink-native .ink-data .ink-box { width: 22px; height: 22px }
-  .ink-native .ink-pop .ink-item { min-height: 42px }
+  .ink-native .ink-pop .ink-item { height: auto; min-height: 42px }
+  .ink-paper .ink-data th { min-width: 124px }
   .ink-native .ink-data :is(input, textarea) { font-size: 16px }
 }
 @media print {
@@ -114,3 +115,4 @@
 
 /* While someone types inside a block, the text's own selection is not what they are working on. */
 .ink-paper .tiptap:not(.ProseMirror-focused):focus-within .ProseMirror-selectednode .ink-review { outline: none }
+.ink-data td time, .ink-data .ink-pick { white-space: nowrap }

@@ -12,6 +12,8 @@ type Box = { left: number; top: number; width: number; height: number }
 type Place = {
   /** The table under the pointer or around the caret, and the cell the caret is in when it is in this one. */
   table: Box; cell?: Box; pos: number; header?: boolean
+  /** How far right there is room. */
+  edge: number
 }
 
 /** Lives on the edges of a table, so nothing covers a cell: add at the end, or open the row or column in use. */
@@ -39,7 +41,7 @@ export function TableBar({ editor }: { editor: Editor }) {
         if (found && found.right > clip.left && found.left < clip.right) cell = box(found)
         header = $from.node(depth + 2).type.name === 'tableHeader'
       }
-      setPlace({ table: box({ left: clip.left, top: rect.top, width: Math.min(rect.width, clip.width), height: rect.height }), cell, pos, header })
+      setPlace({ table: box({ left: clip.left, top: rect.top, width: Math.min(rect.width, clip.width), height: rect.height }), cell, pos, header, edge: base.width })
     }
     const hover = (event: PointerEvent) => {
       if (event.pointerType === 'touch') return
@@ -95,7 +97,7 @@ export function TableBar({ editor }: { editor: Editor }) {
   </>
   return <div className="ink-table-tools">
     <button type="button" className="ink-table-tool ink-table-add" aria-label="添加一列" title="添加一列" onMouseDown={event => event.preventDefault()} onClick={() => grow('column')}
-      style={{ left: table.left + table.width + 3, top: table.top, width: 18, height: table.height }}><Plus size={14} /></button>
+      style={{ left: Math.min(table.left + table.width + 3, place.edge - 19), top: table.top, width: 18, height: table.height }}><Plus size={14} /></button>
     <button type="button" className="ink-table-tool ink-table-add" aria-label="添加一行" title="添加一行" onMouseDown={event => event.preventDefault()} onClick={() => grow('row')}
       style={{ left: table.left, top: table.top + table.height + 3, width: table.width, height: 18 }}><Plus size={14} /></button>
     {cell && <>

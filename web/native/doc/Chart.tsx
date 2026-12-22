@@ -22,7 +22,7 @@ function scale(values: number[], zero: boolean) {
   return Array.from({ length: count + 1 }, (_, index) => Number((from + index * step).toPrecision(12)))
 }
 
-/** `bare` leaves out the heading, where an editor draws its own. */
+/** `bare` leaves out the heading and the note, where an editor draws its own. */
 export function Chart({ chart, bare }: { chart: Data; bare?: boolean }) {
   const { form, x, series, unit = '', title } = chart
   const [at, point] = useState<number>()
@@ -116,6 +116,6 @@ export function Chart({ chart, bare }: { chart: Data; bare?: boolean }) {
           <b>{x[at]}</b>{series.map((item, index) => <span key={item.name}><i data-series={index + 1} />{item.name}<strong>{amount(item.values[at])}</strong></span>)}
         </div>}
       </div>}
-    {chart.note && <p className="ink-chart-note">{chart.note}</p>}
+    {!bare && chart.note && <p className="ink-chart-note">{chart.note}</p>}
   </figure>
 }
