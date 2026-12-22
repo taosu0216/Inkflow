@@ -43,19 +43,20 @@ function useSpace(roomId?: string) {
       know(next)
       const at = destinationFor(roomId, next)
       choose(at)
+      // Opening a work is reading what was said about it.
+      if (roomId) await api('mentions/' + roomId, 'POST', {}).catch(() => {})
       const [works, named] = await Promise.all([api<{ rooms: RoomSummary[] }>('rooms?project=' + at), api<{ mentions: Notice[] }>('mentions')])
       list(works.rooms)
       notify(named.mentions)
     } catch { know(old => old ?? null) }
   }, [roomId])
   useEffect(() => {
-    // Opening a work is reading what was said about it.
-    void (roomId ? api('mentions/' + roomId, 'POST', {}).catch(() => {}) : Promise.resolve()).then(load)
+    void load()
     const again = () => { if (document.visibilityState === 'visible') void load() }
     document.addEventListener('visibilitychange', again)
     window.addEventListener('inkflow:space', again)
     return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('inkflow:space', again) }
-  }, [load, roomId])
+  }, [load])
   async function pick(id: string) {
     choose(id)
     list(undefined)

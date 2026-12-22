@@ -28,13 +28,16 @@ export function mentionsIn(project: Project): Found[] {
 /** Tell members who were named since the last time. Only a higher count opens a notice, so rewording is quiet. */
 export async function noteMentions(db: D1Database, room: string, draft: Project, comments: RoomComment[], latest: () => string) {
   const written = mentionsIn(draft), said = comments.flatMap(({ mentions, text, author }): Found[] => mentions.map(name => ({ name, excerpt: text.replace(/\s+/g, ' ').slice(0, 200), author })))
-  const { results: before } = await db.prepare('SELECT person,times FROM mentions WHERE room=?').bind(room).all<{ person: string; times: number }>()
+  const { results: before } = await db.prepare('SELECT person,times,excerpt FROM mentions WHERE room=?').bind(room).all<{ person: string; times: number; excerpt: string }>()
   if (!written.length && !said.length && !before.length) return
   const { results: members } = await db.prepare('SELECT p.id,p.name FROM people p JOIN members m ON m.person=p.id JOIN projects j ON j.workspace=m.workspace JOIN artifacts a ON a.project=j.id WHERE a.id=?')
     .bind(room).all<{ id: string; name: string }>()
   const steps = members.flatMap(member => {
-    const mine = [...written.filter(item => item.id ? item.id === member.id : item.name === member.name).map(item => ({ ...item, author: undefined })), ...said.filter(item => item.name === member.name && item.author !== member.name)]
-    const old = before.find(row => row.person === member.id)?.times ?? 0, last = mine[mine.length - 1]
+    const named = written.filter(item => item.id ? item.id === member.id : item.name === member.name)
+    const told = said.filter(item => item.name === member.name && item.author !== member.name)
+    const past = before.find(row => row.person === member.id), old = past?.times ?? 0, mine = [...named, ...told]
+    // The newest is the last comment, unless that one was already reported.
+    const last = told.length && told[told.length - 1].excerpt !== past?.excerpt ? told[told.length - 1] : named[named.length - 1] ?? told[told.length - 1]
     if (mine.length === old) return []
     if (mine.length < old) return [db.prepare('UPDATE mentions SET times=? WHERE room=? AND person=?').bind(mine.length, room, member.id)]
     const author = last.author ?? latest()

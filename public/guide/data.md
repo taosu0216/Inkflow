@@ -54,7 +54,7 @@ await env.inkflow.data.batch([
 
 ## 外部服务
 
-外部服务由空间所有者在「空间与项目 → 连接器」里添加。你不能自己加，也不要向用户索要服务的密钥。
+外部服务由空间所有者在左侧栏的「连接器」里添加。你不能自己加，也不要向用户索要服务的密钥。
 
 1. 用 SDK 的 client.connections() 查可用的操作、输入和返回字段。
 2. 用 client.link(room, operation.id) 让作品可以使用它。

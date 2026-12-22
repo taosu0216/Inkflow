@@ -71,7 +71,7 @@ export default function NewWork({ session }: { session: StudioProps }) {
       if (source.size > 5 * 1024 * 1024) throw Error()
       const candidate = parseProject(JSON.parse(await source.text()))
       if (request !== ticket.current) return
-      if (candidate?.kind === 'bundle') setError('请打开「空间与项目」，上传完整的 ZIP 作品包。')
+      if (candidate?.kind === 'bundle') setError('请在左侧栏的空间菜单里选「管理空间与项目」，上传完整的 ZIP 作品包。')
       else if (candidate) select(candidate, true)
       else setError('草稿缺少必要文件或超出大小限制。')
     } catch {

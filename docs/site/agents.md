@@ -86,7 +86,7 @@ Cursor，加进 `~/.cursor/mcp.json`：
 
 ## HTTP 接口
 
-接口描述在 [/openapi.json](/openapi.json)。凭证在「空间与项目 → Agent」里生成，放进请求头。
+接口描述在 [/openapi.json](/openapi.json)。凭证在左侧栏的「连接 AI 助手」里生成，放进请求头。
 
 ```sh
 curl https://inkflow.page/api/compose \
@@ -99,7 +99,7 @@ curl https://inkflow.page/api/compose \
 
 ## 权限和撤销
 
-批准后，助手得到你选中的那个空间的凭证，权限和你在该空间的权限相同，30 天后失效。它不能邀请成员，也不能批准其他助手。在「空间与项目 → Agent」可以随时撤销。
+批准后，助手得到你选中的那个空间的凭证，权限和你在该空间的权限相同，30 天后失效。它不能邀请成员，也不能批准其他助手。在左侧栏的「连接 AI 助手」里可以随时撤销。
 
 ## 读取公开作品
 
