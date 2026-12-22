@@ -100,7 +100,7 @@ function connectInkflow(demo) {
     scheduled = false
     const found = [...watched.values()].map(item => {
       const node = find(item), box = node && node.getBoundingClientRect()
-      return [item.key, box && { x: box.left + box.width * item.x, y: box.top + box.height * item.y, hidden: !box.width && !box.height }]
+      return [item.key, box && { x: box.left + box.width * item.x, y: box.top + box.height * item.y, top: box.top, bottom: box.bottom, hidden: !box.width && !box.height }]
     })
     const next = JSON.stringify(found)
     if (next === last) return

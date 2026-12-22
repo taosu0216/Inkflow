@@ -211,7 +211,7 @@ export function createBridge(access: Manifest, publishedId: string | undefined, 
 
 // Transfer one private port directly to this frame. No global message listener.
 export function attachBridge(target: Window, access: Manifest, publishedId: string|undefined, host:Host,
-  onPlaces?:(places:[string,{x:number;y:number;hidden:boolean}|null][])=>void) {
+  onPlaces?:(places:[string,{x:number;y:number;top?:number;bottom?:number;hidden:boolean}|null][])=>void) {
   const { port1, port2 } = new MessageChannel()
   // The focused element here is the frame itself while the person is working inside it.
   const focused = () => (document.activeElement as HTMLIFrameElement | null)?.contentWindow === target
