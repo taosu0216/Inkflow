@@ -18,7 +18,10 @@
 ## 在编辑器里写
 
 - 行首输入 `/` 打开插入菜单。可以搜中文名、拼音或拼音首字母，例如 `/bg` 找到表格。
-- 粘贴 Markdown 会变成标题、列表和表格。图片会变成链接，编辑器暂不保存图片文件。
+- 粘贴 Markdown 会变成标题、列表和表格，Markdown 里的图片会变成链接。
+- 图片文件可以直接粘贴、拖进正文，或从插入菜单上传。支持 PNG、JPEG、WebP、GIF，每张最大 4 MiB。
+- 插入菜单的「评审」一组里有方案组、验收项、数据表、图表和演讲者备注。
+- 从右下角「inkFlow」菜单点「演示」，文档按 1、2 级标题和分隔线分页放映。
 - 鼠标移到段落左侧，会出现添加和拖动按钮。标题旁还能折叠这一节，菜单里可以复制这一节的链接。折叠只影响自己的窗口。
 - 顶部「编辑」菜单可以切换读者视角和主题。
 - 点同伴的头像，会跳到对方的光标。在白板上点头像，会跟随对方的画面。
@@ -108,12 +111,26 @@ NODE
 | 表格 | `table` 的 `rows` 是二维数组，最多 200 行、30 列。单元格可写字符串、文字片段，或 `{blocks,header,colspan,rowspan,widths}`。首行默认是表头，`header:false` 可关闭。合并单元格后，每行的列数仍须一致 |
 | 提示框 | `callout` 的 `tone` 可选 `note`、`tip`、`warning`，内容放进 `blocks` |
 | 交互块 | `embed` 需要非空的 `html`。它在独立的预览窗口内运行。高度 `height` 为 80 至 1600 像素的整数，默认 220 |
+| 方案组 | `gallery`：2 至 8 个方案并排，评审的人选一个 |
+| 验收项 | `check`：一条要确认的结果，评审的人通过或驳回 |
+| 数据表 | `records`：有类型和合计的行，指定的列可以逐格改 |
+| 图表 | `chart`：折线或柱状 |
+| 图片 | `image`：`src` 和说明文字 `alt` |
+| 演讲者备注 | `notes`：放映时给讲的人看 |
+
+后六种的字段、限制和例子见[写文档](../public/guide/document.md#评审内容块)。`composeNative` 只接受 `asset:` 或 `data:image` 图片地址，本地图片路径和 CSV 由命令行工具处理。用 SDK 时，先建作品，用 `client.uploadImage` 得到 `asset:` 地址，再写进内容块。
 
 文字可写字符串或片段数组。样式有 `bold`、`italic`、`underline`、`strike`、`highlight`，行内代码 `code` 单独使用。
 
 正文和标题可用 `align` 设为 `center`、`right` 或 `justify`。文档顶层的 `theme` 可选 `ink` 墨白、`paper` 宣纸、`pine` 松石、`night` 夜读。读者看到同样的主题。
 
-需要别人拍板时，把选择题写进句子里：`{ "choice": { "options": ["早上", "下午"], "recommend": "早上" } }`。选项为 2 至 12 个，每个最多 80 个字符，不能重复。编辑者选定后，读取草稿会得到 `answer`。编辑者也可以填写选项以外的答案。
+需要别人拍板时，把选择题写进句子里：`{ "choice": { "options": ["早上", "下午"], "recommend": "早上" } }`。选项为 2 至 12 个，每个最多 80 个字符，不能重复。编辑者选定后，读取草稿会得到 `answer`。只能评论的人也能选，结果和其他评审结果存在一起，正文不变。两种人都可以填写选项以外的答案。
+
+## 评审结果
+
+评审的人在页面上做的选择单独保存，不改正文，也不改公开版。按「提交给助手」后，这些选择算作一轮。能评论的人就能选和提交，公开页的读者不能。怎样读取见[处理评审和评论](../public/guide/comments.md)。
+
+演讲者备注不在公开页显示，但公开作品的源文件里仍能看到，不要写秘密。
 
 编辑器的「链接地址」可以填写网址或邮箱。输入 `help@example.org`，编辑器会生成邮件链接。用 JSON 写文档时，`href` 需填写完整地址，例如 `mailto:help@example.org`、`https://example.org` 或 `http://example.org`。
 
@@ -156,6 +173,13 @@ NODE
 | `GET /api/rooms/<作品编号>/composition` | 无 | `{composition, revision}` |
 | `PATCH /api/rooms/<作品编号>/composition` | `{changes, revision}` | `{revision}` |
 | `PUT /api/rooms/<作品编号>/composition` | `{composition, revision}` | `{revision}` |
+| `GET /api/rooms/<作品编号>/feedback` | 无 | `{entries, rounds}` |
+| `PUT /api/rooms/<作品编号>/feedback` | `{target, kind, value, note}` | 这一项选择。需要评论权限 |
+| `POST /api/rooms/<作品编号>/feedback` | `{note}`，可省略内容 | 新提交的一轮。需要评论权限 |
+| `DELETE /api/rooms/<作品编号>/feedback/<轮次>` | 无 | 撤回最后一轮。助手读取后返回 409 |
+| `PATCH /api/rooms/<作品编号>/feedback/<轮次>` | `{received: true}` | 标记助手已收到。需要编辑权限 |
+| `POST /api/rooms/<作品编号>/assets` | 图片原始字节 | `{src, bytes}`。需要编辑权限 |
+| `GET /api/rooms/<作品编号>/assets/<哈希>-<后缀>` | 无 | 图片。公开版用到的图片走 `/api/p/<作品编号>/assets/…` |
 
 - 标题不能为空，最多 120 个 UTF-16 单位。文档必须有 `blocks` 数组，白板必须有 `shapes` 数组。空数组可以创建空白作品。列表和引用合计最多 32 层。
 - `manifest` 可声明[数据权限](SDK.md)，如 `{"collections":{"notes":"private"}}`。`files` 是文件名到文本的映射。附件不能覆盖当前入口或 `inkflow.json`。作品含入口、附件、权限声明最多 32 个文件，编码后的作品合计不超过 768 KiB。发布会公开全部源文件。

@@ -99,6 +99,18 @@ curl -fsS "https://$INKFLOW_DOMAIN/api/health"
 
 `INKFLOW_LOADER=off` 使用 QuickJS 运行每份作品的服务端代码。只有账户具备 [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/pricing/) 使用条件且你决定启用时，才设置 `on`。选择运行方式不会自动升级套餐。
 
+### 这一版的数据库变更
+
+这一版新增 `migrations/0006_work_text.sql`，建一张保存作品正文的表，供搜索使用。新代码上线前必须先应用它，否则搜索会报错。
+
+`npm run deploy:test` 和 `npm run deploy:prod` 会在上传代码前自动应用。不用脚本手动发布时，先执行下面的命令。本机的 `npm run dev` 会应用到本机数据库。
+
+```sh
+npx cf d1 migrations apply "$INKFLOW_DB_ID" --dir migrations
+```
+
+部署前就有的作品还没有正文记录，按正文搜不到。再编辑并保存一次后就能搜到。按标题搜索不受影响。
+
 ## 在独立测试站运行整套验收
 
 **请另开终端，加载测试站自己的配置。** 按上面的步骤为测试站准备独立资源，使用 `inkflow-test`、测试子域名、另一套数据库、存储桶和密钥，运行 `npm run deploy:test`。下列命令会创建账户、作品、评论、授权和公开版本。运行结束后，数据会保留。

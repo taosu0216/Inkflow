@@ -205,9 +205,11 @@ export function uniqueReviewIds(blocks: unknown) {
 }
 
 /** A verdict belongs to the evidence a person saw. New evidence makes it ask again. */
-export function fingerprint(block: Check) {
+export function fingerprint(block: Check, picked?: unknown) {
   const { claim, by, design, before, after, evidence, reason } = block
+  // A check without its own picture shows the picked design. Picking another one changes what the person compared.
+  const compared = design && !before && typeof picked === 'string' ? [picked] : []
   let hash = 0x811c9dc5
-  for (const char of JSON.stringify([claim, by, design, before, after, evidence, reason])) hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193) >>> 0
+  for (const char of JSON.stringify([claim, by, design, before, after, evidence, reason, ...compared])) hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193) >>> 0
   return hash.toString(36)
 }

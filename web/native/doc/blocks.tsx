@@ -8,6 +8,7 @@ import { Preview } from '../../Preview'
 import { Callout, Choice, Embed, type Tone } from '../model'
 import { Tool, type Workspace } from '../toolbar'
 import { ReviewContext } from '../../review'
+import { stands } from '../../../src/feedback'
 import { action } from './action'
 
 type Surroundings = { manifest?: string; publishedId?: string; room?: Workspace['room']; editing: boolean; dark: boolean }
@@ -178,8 +179,7 @@ function ChoiceNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
   const { answer: written, recommend, id } = node.attrs as { answer: string | null; recommend: string | null; id: string | null }
   const review = useContext(ReviewContext)
   const said = id ? review.entry(id) : undefined
-  // A reviewer's answer stands until an editor writes one into the text.
-  const answer = said?.round === undefined && typeof said?.value === 'string' ? said.value : written ?? (typeof said?.value === 'string' ? said.value : null)
+  const answer = typeof said?.value === 'string' && stands(said, written) ? said.value : written
   const canPick = editing || !!id && review.canDecide
   const { track } = review, unanswered = review.loaded && !answer
   useEffect(() => id && review.canDecide ? track(id, unanswered) : undefined, [id, unanswered, track, review.canDecide])
@@ -191,8 +191,9 @@ function ChoiceNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
     return () => document.removeEventListener('pointerdown', outside)
   }, [open])
   function pick(value: string | null) {
+    // An editor writes into the text, where it can be undone. Anyone else's answer stays beside it.
     if (editing) action(editor, () => updateAttributes({ answer: value }))
-    if (id && review.canDecide) void review.decide(id, 'answer', value)
+    if (id && review.canDecide) void review.decide(id, 'answer', value, undefined, editing ? value : written)
     toggle(false)
     write('')
   }
@@ -213,7 +214,7 @@ function ChoiceNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
         <input aria-label="其他答案" placeholder="其他答案，按回车确认" value={other} maxLength={200} onChange={event => write(event.target.value)} />
       </form>
       <span className="ink-options-more">
-        {answer && <button type="button" onClick={() => pick(null)}>清除选择</button>}
+        {answer && (editing || answer !== written) && <button type="button" onClick={() => pick(null)}>清除选择</button>}
         {editing && <button type="button" onClick={() => { toggle(false); rewrite(true) }}>编辑选项</button>}
       </span>
     </span>}

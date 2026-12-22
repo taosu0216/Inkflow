@@ -70,6 +70,56 @@ test('只能评论的人选方案、改表格、驳回验收并一起提交，�
   } finally { await peer.close() }
 })
 
+test('选择题：编辑者的答案写进正文可撤销，评论者的答案只进反馈记录，助手读到当前这一个', async ({ page, browser }) => {
+  const id = await setup(page, [{ type: 'paragraph', text: [{ text: '出发：' }, { choice: { id: 'time', options: ['早上', '下午', '晚上'] } }] }])
+  await page.goto('/room/' + id)
+  await expect(page.getByTitle('已保存', { exact: true })).toBeVisible()
+  const peer = await invite(page, browser, id, 'comment')
+  const pick = async (who: Page, from: string, to: string) => {
+    await button(who, from).click()
+    await who.getByRole('group', { name: '选项' }).getByRole('button', { name: to }).click()
+  }
+  const written = async () => JSON.stringify((await (await page.request.get('/api/rooms/' + id + '/composition')).json()).composition.blocks)
+  const sent = async () => (await feedback(page, id)).rounds.at(-1)?.entries
+  try {
+    const bar = page.getByRole('form', { name: '评审' })
+    await pick(page, '待选择', '早上')
+    await expect.poll(written).toContain('"answer":"早上"')
+    await pick(page, '已选：早上', '下午')
+    await expect(button(peer, '已选：下午')).toBeVisible()
+    await button(page, '撤销').click()
+    await expect(button(page, '已选：早上')).toBeVisible()
+    await expect(button(peer, '已选：早上')).toBeVisible()
+    await button(page, '提交给助手').click()
+    await expect.poll(sent).toMatchObject([{ target: 'time', value: '早上' }])
+
+    await pick(peer, '已选：早上', '晚上')
+    await expect(button(page, '已选：晚上')).toBeVisible()
+    expect(await written()).toContain('"answer":"早上"')
+    await button(peer, '提交给助手').click()
+    await expect.poll(sent).toMatchObject([{ target: 'time', value: '晚上' }])
+    // Submitting must not bring back the older words in the text.
+    await expect(bar).toContainText('已提交')
+    await expect(button(page, '已选：晚上')).toBeVisible()
+    await expect(button(peer, '已选：晚上')).toBeVisible()
+  } finally { await peer.close() }
+})
+
+test('选了又撤销、助手还没听说的答案不用提交', async ({ page }) => {
+  const id = await setup(page, [{ type: 'paragraph', text: [{ choice: { id: 'time', options: ['早上', '下午'] } }] }])
+  await page.goto('/room/' + id)
+  await expect(page.getByTitle('已保存', { exact: true })).toBeVisible()
+  await button(page, '待选择').click()
+  await page.getByRole('group', { name: '选项' }).getByRole('button', { name: '下午' }).click()
+  await expect(button(page, '提交给助手')).toBeVisible()
+  await button(page, '撤销').click()
+  await expect(button(page, '待选择')).toBeVisible()
+  await expect(button(page, '提交给助手')).toHaveCount(0)
+  // An agent or script that submits anyway must not receive the withdrawn answer.
+  expect((await page.request.post('/api/rooms/' + id + '/feedback', { data: {} })).status()).toBe(400)
+  expect(await feedback(page, id)).toEqual({ entries: [], rounds: [] })
+})
+
 test('只读的人看得到结果但不能选，读者的公开页没有选择按钮', async ({ page, browser }) => {
   const id = await setup(page, [gallery, claim])
   await page.request.put('/api/rooms/' + id + '/feedback', { data: { target: 'layout', kind: 'pick', value: 'side' } })
@@ -229,7 +279,7 @@ test('作者从菜单插入图表，查看每个数值，再改内容', async ({
 })
 
 test('按正文找到作品，别人的作品搜不到', async ({ page, browser }) => {
-  const word = '白尾海雕' + Date.now()
+  const word = '一只刚从河对岸飞过来的成年白尾海雕100%_' + Date.now()
   const id = await setup(page, [{ type: 'paragraph', text: '上午在河口看到' + word + '，停了十分钟。' }], '观鸟记录')
   await page.goto('/room/' + id)
   await button(page, '展开 inkFlow 菜单').click()

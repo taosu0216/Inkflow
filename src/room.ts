@@ -6,13 +6,13 @@ import { ContentError } from './errors'
 import { CommandError } from './records'
 import { conflict, forbidden as denied, invalid, json, label as nameOf, missing, randomCode as newKey } from './http'
 import { nativeState, nativeUpdate, replaceNative } from './room/native'
-import { patchNative } from './native'
+import { patchNative, writtenAnswers } from './native'
 import { readable } from './mcp/readable'
 import { RoomSockets } from './room/sockets'
 import { RoomStore, type Grant, type Head } from './room/storage'
 import { sessionKey, Subscriptions } from './room/subscriptions'
 import type { RoomComment } from './room/types'
-import { feedbackLimits, feedbackProblem, type FeedbackEntry, type FeedbackKind, type FeedbackRound } from './feedback'
+import { feedbackLimits, feedbackProblem, stands, type FeedbackEntry, type FeedbackKind, type FeedbackRound } from './feedback'
 
 type Body = Record<string, unknown>
 const hash = (value: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
@@ -316,14 +316,15 @@ export class ArtifactRoom extends DurableObject<Env> {
         return done({ target, value: null })
       }
       const entry: FeedbackEntry = { target: target as string, kind: kind as FeedbackKind, value,
-        ...(typeof note === 'string' && note.trim() && { note: note.trim() }), author, at, revision }
+        ...(typeof note === 'string' && note.trim() && { note: note.trim() }), author, at, revision,
+        ...(kind === 'answer' && typeof body.text === 'string' && { text: body.text.slice(0, 200) }) }
       this.store.decide(entry)
       return done(entry)
     }
     if (method === 'POST' && !id) {
       const note = typeof body.note === 'string' ? body.note.trim() : ''
       if (note.length > feedbackLimits.note) return invalid('说明最多 ' + feedbackLimits.note + ' 个字。')
-      const waiting = entries.filter(entry => entry.round === undefined)
+      const waiting = this.current(entries.filter(entry => entry.round === undefined), rounds, head)
       const last = rounds.findLast(round => !round.withdrawnAt)
       const talked = this.store.comments().some(comment => !comment.agent && comment.createdAt > (last?.at ?? ''))
       if (!waiting.length && !note && !talked) return invalid('还没有新的选择或评论，不用提交。')
@@ -349,6 +350,23 @@ export class ArtifactRoom extends DurableObject<Env> {
       return done(received[received.length - 1])
     }
     return method === 'PATCH' ? denied() : missing()
+  }
+
+  /** Undo or a later edit may have replaced a chosen answer in the text. The agent hears what holds now. */
+  private current(waiting: FeedbackEntry[], rounds: FeedbackRound[], head: Head) {
+    if (!waiting.some(entry => entry.kind === 'answer')) return waiting
+    const written = writtenAnswers(this.store.project(head.revision)!)
+    const told = new Set(rounds.filter(round => !round.withdrawnAt).flatMap(round => round.entries.map(entry => entry.target)))
+    return waiting.flatMap(entry => {
+      const now = entry.kind === 'answer' ? written.get(entry.target) : undefined
+      if (now === undefined || stands(entry, now)) return [entry]
+      // Picked and taken back before anyone heard of it.
+      if (now === null && !told.has(entry.target)) {
+        this.store.forget(entry.target)
+        return []
+      }
+      return [{ ...entry, value: now, text: now }]
+    })
   }
 
   webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
@@ -380,7 +398,7 @@ export class ArtifactRoom extends DurableObject<Env> {
       await this.env.DB.prepare('INSERT INTO work_text(id,body) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body').bind(head.id,body).run()
     } catch(error) {
       // Search is a convenience. A work this version cannot read must stay usable, and an alarm must not repeat for ever.
-      console.error('Search text was not updated',(error as Error).name)
+      console.error('Search text was not updated',(error as Error).message)
     }
   }
 

@@ -380,4 +380,4 @@
 .if-review > p { flex-basis: 100%; margin: 4px 0 }
 .if-review input { flex: 1; min-width: 210px; padding: 7px 11px; border: 1px solid var(--if-border); border-radius: 9px; background: var(--if-paper); font: inherit }
 .if-review button { width: auto; min-height: 34px }
-@media (max-width: 599px) { .if-review { bottom: calc(124px + env(safe-area-inset-bottom)); width: calc(100vw - 24px) } .if-review > div { flex: 1 } }
+@media (max-width: 599px) { .if-review { bottom: calc(12px + env(safe-area-inset-bottom)); width: calc(100vw - 24px) } .if-review > div { flex: 1 } :root:has(.ink-float) .if-review { bottom: calc(124px + env(safe-area-inset-bottom)) } }

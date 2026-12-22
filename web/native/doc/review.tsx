@@ -152,17 +152,17 @@ function CheckNode(view: ReactNodeViewProps) {
   const [rejecting, reject] = useState(false)
   const [reason, write] = useState('')
   const verdict = block && entry(block.id), value = verdict?.value as { result: string; seen: string } | undefined
-  const stale = !!block && !!value && value.seen !== fingerprint(block)
+  const gallery = block && findGallery(view.editor, block.design), picked = gallery && entry(gallery.id)?.value
+  const stale = !!block && !!value && value.seen !== fingerprint(block, picked)
   const result = value && !stale ? value.result : undefined
   // A rejected claim stays with the person until new evidence arrives and passes.
   const waiting = loaded && !result && (block?.by === 'person' || block?.by === 'gap' || stale), id = block?.id
   useEffect(() => id ? track(id, waiting) : undefined, [id, waiting, track])
   if (!block) return <Shell type="check" view={view} label="验收项"><Broken /></Shell>
-  const gallery = findGallery(view.editor, block.design), picked = gallery && entry(gallery.id)?.value
   const design = gallery?.options.find(option => option.id === picked)
   const before = block.before ?? design, height = block.height ?? 300
   const judge = (result: string, note?: string) => {
-    void decide(block.id, 'verdict', { result, seen: fingerprint(block) }, note)
+    void decide(block.id, 'verdict', { result, seen: fingerprint(block, picked) }, note)
     reject(false)
     write('')
   }

@@ -1,8 +1,12 @@
-import { useEffect, useId, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Chart as Data } from '../../../src/review'
 
-const size = { width: 720, height: 300, left: 58, right: 16, top: 14, bottom: 30 }
-const plot = { width: size.width - size.left - size.right, height: size.height - size.top - size.bottom }
+/** Drawn at the width it is shown at, so labels stay readable on a phone and grow only with the text around them. */
+function measure(width: number) {
+  const height = Math.round(Math.max(200, Math.min(300, width * .55)))
+  const size = { width, height, left: 58, right: 16, top: 14, bottom: 30 }
+  return { size, plot: { width: width - size.left - size.right, height: height - size.top - size.bottom } }
+}
 const full = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
 const short = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 })
 
@@ -23,6 +27,16 @@ export function Chart({ chart }: { chart: Data }) {
   const [at, point] = useState<number>()
   const [table, tabulate] = useState(false)
   const drawing = useRef<SVGSVGElement>(null), last = x.length - 1
+  const [width, resize] = useState(720), { size, plot } = measure(width)
+  useLayoutEffect(() => {
+    const node = drawing.current?.parentElement
+    if (!node) return
+    const fit = () => { if (node.clientWidth) resize(Math.max(260, Math.round(node.clientWidth / Math.max(1, parseFloat(getComputedStyle(node).fontSize) / 15)))) }
+    fit()
+    const watch = new ResizeObserver(fit)
+    watch.observe(node)
+    return () => watch.disconnect()
+  }, [table])
   // The editor around the chart listens on its own element, before React does. Answer the arrows first.
   useEffect(() => {
     const node = drawing.current
@@ -85,7 +99,7 @@ export function Chart({ chart }: { chart: Data }) {
             {form === 'line' ? <><path className="ink-line" d={line(item)} />
               {item.values.map((value, index) => value !== null && (index === at || x.length === 1 || item.values[index - 1] == null && item.values[index + 1] == null)
                 && <circle key={index} cx={middle(index)} cy={y(value)} r={4.5} />)}</>
-              : item.values.map((value, index) => value !== null && value !== 0 && <path key={index} className="ink-bar" d={bar(value, index, order)} />)}
+              : item.values.map((value, index) => value !== null && value !== 0 && <path key={index} className="ink-column" d={bar(value, index, order)} />)}
           </g>)}
           {form === 'bar' && low < 0 && <line className="ink-zero" x1={size.left} x2={size.width - size.right} y1={y(0)} y2={y(0)} />}
         </svg>

@@ -33,6 +33,16 @@ npm install -g https://github.com/taosu0216/Inkflow/releases/latest/download/ink
 
 改动文档和白板时，打开作品的人会看到你的名字和光标。只改几处时用 inkflow patch，别人正在写的内容不会被打断。
 
+## 请用户评审
+
+要用户选方案、验收结果或改数据时，在文档里用评审内容块（写法见 inkflow guide document）。网页里要用户调参数时用 inkflow.values（见 inkflow guide page）。
+
+1. push 后把 url 发给用户，同时在后台执行 inkflow review 作品 --wait 3600。
+2. 返回后照决定修改。undecided 里的选择还没提交，不要照做。
+3. push，用 inkflow reply 逐条说明，再等下一轮。
+
+图表、数据表的数字来自脚本时，用 inkflow refresh 本地文件.json 更新。用户要对本机正在开发的网页提意见时，在后台执行 inkflow preview http://localhost:端口。细节见 inkflow guide comments。
+
 ## 处理评论
 
 用户说「看评论」「评论好了」时，执行 inkflow comments 作品 --open。改完后用 inkflow reply 逐条说明改了什么。用户要你等反馈时，用 inkflow comments 作品 --wait 600。细节见 inkflow guide comments。

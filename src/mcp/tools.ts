@@ -126,7 +126,8 @@ async function feedback(api: Api, room: string, peek: boolean) {
   const waiting = pendingRounds(rounds), unsent = entries.filter(entry => entry.round === undefined)
   // Receiving a round receives the earlier ones too.
   if (waiting.length && !peek) await api.read(base + '/' + waiting[waiting.length - 1].number, 'PATCH', { received: true })
-  return { rounds: waiting.map(round => describeRound(blocks, round)), decided: describeDecisions(blocks, entries.filter(entry => entry.round !== undefined)),
+  return { rounds: waiting.map(round => describeRound(blocks, round, entries)),
+    decided: describeDecisions(blocks, entries.filter(entry => entry.round !== undefined && !waiting.some(round => round.number === entry.round)), entries),
     ...(unsent.length && { undecided: unsent.length + ' 项选择还没提交，先不要照着做。' }) }
 }
 

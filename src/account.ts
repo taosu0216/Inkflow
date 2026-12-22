@@ -55,13 +55,14 @@ function around(body:string,query:string) {
 }
 
 export async function searchRooms(db:Database,user:Identity,query:string,project?:string|null) {
-  const like='%'+query.replace(/[\\%_]/g,char=>'\\'+char)+'%'
+  // D1 limits a LIKE pattern to 50 bytes, about 16 Chinese characters. A plain substring has no such limit.
+  const word=query.toLowerCase()
   const found=await db.all<RoomSummary&{body:string|null}>(
     'SELECT a.id, a.project AS projectId,a.title,a.kind,a.updated AS updatedAt,a.revision,a.publication AS publishedRevision,t.body '+
     'FROM artifacts a JOIN projects p ON p.id=a.project JOIN members m ON p.workspace=m.workspace LEFT JOIN work_text t ON t.id=a.id WHERE m.person=? '+
-    "AND (? IS NULL OR m.workspace=?) AND (? IS NULL OR a.project=?) AND (a.title LIKE ? ESCAPE '\\' OR t.body LIKE ? ESCAPE '\\') "+
-    "ORDER BY a.title LIKE ? ESCAPE '\\' DESC, a.updated DESC LIMIT 50",
-    user.id,user.scope,user.scope,project||null,project||null,like,like,like)
+    'AND (? IS NULL OR m.workspace=?) AND (? IS NULL OR a.project=?) AND (instr(lower(a.title),?)>0 OR instr(lower(t.body),?)>0) '+
+    'ORDER BY instr(lower(a.title),?)>0 DESC, a.updated DESC LIMIT 50',
+    user.id,user.scope,user.scope,project||null,project||null,word,word,word)
   return found.map(({body,...room})=>({...room,...(body&&around(body,query)?{excerpt:around(body,query)}:{})}))
 }
 

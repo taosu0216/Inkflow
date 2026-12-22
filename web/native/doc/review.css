@@ -97,7 +97,7 @@
 .ink-plot text { fill: var(--muted); font: 12px var(--ui); font-variant-numeric: tabular-nums }
 .ink-grid { stroke: var(--line) } .ink-zero, .ink-cross { stroke: var(--faint) } .ink-band { fill: var(--hover) }
 .ink-line { fill: none; stroke: var(--color); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
-.ink-plot circle { fill: var(--color); stroke: var(--paper); stroke-width: 2 } .ink-bar { fill: var(--color) }
+.ink-plot circle { fill: var(--color); stroke: var(--paper); stroke-width: 2 } .ink-column { fill: var(--color) }
 .ink-tip { position: absolute; z-index: 2; top: 6px; display: grid; gap: 3px; min-width: 130px; margin-left: 12px; padding: 9px 12px; border-radius: 9px; background: var(--raised); box-shadow: var(--lift); font-size: 12.5px; pointer-events: none; white-space: nowrap }
 .ink-tip[data-side="left"] { margin-left: -12px; transform: translateX(-100%) }
 .ink-tip b { color: var(--ink) } .ink-tip span { display: flex; align-items: center } .ink-tip strong { margin-left: auto; padding-left: 16px; color: var(--ink); font-variant-numeric: tabular-nums }
@@ -130,14 +130,18 @@
 @container (max-width: 599px) { .ink-check > header { flex-wrap: wrap } .ink-check > header small { max-width: none; width: 100%; margin-left: 33px; text-align: left } .ink-check > footer form { flex-wrap: wrap } .ink-check > footer input { flex-basis: 100% } }
 @media (hover: none) { .ink-deck { opacity: 1 } .ink-native .ink-check > footer button { min-height: 42px } }
 @media print {
-  @page slides { size: 13.333in 7.5in; margin: .5in .7in }
-  .ink-deck, .ink-embed-actions, .ink-check > footer, .ink-large, .ink-upload, .if-review { display: none !important }
+  /* Every page carries the theme to its edge. The padding repeats where a long slide continues on the next page. */
+  @page slides { size: 13.333in 7.5in; margin: 0 }
+  body:has(.ink-page[data-presenting] .is-on) { page: slides }
+  .ink-deck, .ink-embed-actions, .ink-check > footer, .ink-large, .ink-upload, .if-review, .if-exit, .ink-chart header button { display: none !important }
   .ink-scroll { max-height: none; overflow: visible }
-  .ink-page[data-presenting]:has(.is-on) { page: slides; --size: 20px }
+  .ink-page[data-presenting]:has(.is-on) { --size: 20px }
   .ink-page[data-presenting] .is-off { display: revert }
   .ink-page[data-presenting] hr.is-start { display: none }
-  .ink-page[data-presenting]:has(.is-on) .tiptap { display: block; min-height: 0; padding: 0 }
+  .ink-page[data-presenting]:has(.is-on) .tiptap { display: block; min-height: 0; padding: .55in 0; -webkit-box-decoration-break: clone; box-decoration-break: clone }
+  .ink-page[data-presenting]:has(.is-on) { padding: 0 !important } .ink-page[data-presenting]:has(.is-on) .ink-paper { width: auto; max-width: none; min-height: 0; margin: 0; padding: 0 .7in }
   .ink-page[data-presenting] .is-start:not(:first-child) { break-before: page }
   .ink-page[data-presenting] hr.is-start + * { break-before: page }
-  .ink-review, .ink-option { break-inside: avoid }
+  .ink-review, .ink-option { break-inside: avoid } .ink-page[data-presenting] .tiptap :is(h1,h2,h3) { break-after: avoid }
+  .ink-page[data-presenting] .ink-chart { max-width: 9.6in } .ink-page[data-presenting] .ink-plot svg { max-height: 4.2in }
 }

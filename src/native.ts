@@ -265,6 +265,15 @@ function choice(input: unknown) {
   return element('choice', [], attrs)
 }
 
+/** The answer each inline choice holds in the text. */
+export function writtenAnswers(project: Project) {
+  const found = new Map<string, string | null>()
+  if (project.kind !== 'document') return found
+  const choices = openNative(project).getXmlFragment('default').createTreeWalker(node => node instanceof Y.XmlElement && node.nodeName === 'choice')
+  for (const node of choices as Iterable<Y.XmlElement>) found.set(String(node.getAttribute('id')), node.getAttribute('answer') ?? null)
+  return found
+}
+
 function alignment(block: Fields): Record<string, string> {
   if (block.align === undefined) return {}
   check(alignments.includes(string(block.align)), '对齐方式可用 center、right 或 justify。')

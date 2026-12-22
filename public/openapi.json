@@ -172,7 +172,7 @@
   "/api/rooms": {
    "get": {
     "operationId": "listWorks",
-    "summary": "列出最近更新的作品，最多 250 件",
+    "summary": "列出最近更新的作品，最多 250 件。带 q 时按标题和正文搜索，最多 50 件",
     "responses": {
      "200": {
       "description": "作品列表",
@@ -197,6 +197,9 @@
      },
      "403": {
       "$ref": "#/components/responses/Forbidden"
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
      }
     },
     "parameters": [
@@ -207,6 +210,15 @@
        "type": "string"
       },
       "description": "项目编号，省略时放进当前项目"
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "description": "搜索词。搜标题和正文，标题匹配的排在前面"
      }
     ]
    },
@@ -934,6 +946,385 @@
     }
    }
   },
+  "/api/rooms/{id}/feedback": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    }
+   ],
+   "get": {
+    "operationId": "readFeedback",
+    "summary": "读取评审结果和提交过的轮次",
+    "responses": {
+     "200": {
+      "description": "评审结果",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Feedback"
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    }
+   },
+   "put": {
+    "operationId": "decide",
+    "summary": "做一个选择。需要评论权限",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "target",
+         "kind",
+         "value"
+        ],
+        "properties": {
+         "target": {
+          "type": "string"
+         },
+         "kind": {
+          "type": "string",
+          "enum": [
+           "pick",
+           "answer",
+           "verdict",
+           "cell",
+           "values"
+          ]
+         },
+         "value": {
+          "description": "pick 填方案 id。answer 填文字。verdict 填 {result: pass|reject|waive, seen: 内容指纹}。cell 填文字、数字、true/false 或 {cleared: true}。null 表示清除。最多 2 KiB"
+         },
+         "note": {
+          "type": "string",
+          "maxLength": 1000
+         },
+         "author": {
+          "type": "string",
+          "maxLength": 60
+         },
+         "text": {
+          "type": [
+           "string",
+           "null"
+          ],
+          "maxLength": 200,
+          "description": "只用于 answer：选完时正文里这一处写的答案"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "已保存",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedbackEntry"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     }
+    }
+   },
+   "post": {
+    "operationId": "submitFeedback",
+    "summary": "把还没提交的选择和新评论算作一轮。需要评论权限",
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "note": {
+          "type": "string",
+          "maxLength": 1000
+         },
+         "author": {
+          "type": "string",
+          "maxLength": 60
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "新的一轮",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedbackRound"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    }
+   }
+  },
+  "/api/rooms/{id}/feedback/{round}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    },
+    {
+     "name": "round",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "description": "轮次编号"
+    }
+   ],
+   "delete": {
+    "operationId": "withdrawFeedback",
+    "summary": "撤回最后一轮。助手收到后不能撤回",
+    "responses": {
+     "200": {
+      "description": "已撤回",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedbackRound"
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    }
+   },
+   "patch": {
+    "operationId": "receiveFeedback",
+    "summary": "标记助手已收到这一轮和更早的轮次。需要编辑权限",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "received": {
+          "const": true
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "已收到",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedbackRound"
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    }
+   }
+  },
+  "/api/rooms/{id}/assets": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    }
+   ],
+   "post": {
+    "operationId": "uploadImage",
+    "summary": "上传图片。PNG、JPEG、WebP 或 GIF，最大 4 MiB。每件作品 300 张、合计 100 MiB。需要编辑权限",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/octet-stream": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "已保存。把 src 填进内容块",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "src",
+          "bytes"
+         ],
+         "properties": {
+          "src": {
+           "type": "string",
+           "pattern": "^asset:[a-f0-9]{64}\\.(png|jpg|webp|gif)$"
+          },
+          "bytes": {
+           "type": "integer",
+           "minimum": 1
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     }
+    }
+   }
+  },
+  "/api/rooms/{id}/assets/{asset}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    },
+    {
+     "name": "asset",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}-(png|jpg|webp|gif)$"
+     },
+     "description": "src 去掉 asset: 前缀，把后缀前的点换成 -"
+    }
+   ],
+   "get": {
+    "operationId": "readImage",
+    "summary": "读取草稿里的图片",
+    "responses": {
+     "200": {
+      "description": "图片",
+      "content": {
+       "image/png": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       },
+       "image/jpeg": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       },
+       "image/webp": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       },
+       "image/gif": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    }
+   }
+  },
   "/api/rooms/{id}/history": {
    "parameters": [
     {
@@ -1258,6 +1649,69 @@
     "security": []
    }
   },
+  "/api/p/{id}/assets/{asset}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    },
+    {
+     "name": "asset",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}-(png|jpg|webp|gif)$"
+     },
+     "description": "src 去掉 asset: 前缀，把后缀前的点换成 -"
+    }
+   ],
+   "get": {
+    "operationId": "readPublishedImage",
+    "summary": "读取公开版用到的图片",
+    "responses": {
+     "200": {
+      "description": "图片",
+      "content": {
+       "image/png": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       },
+       "image/jpeg": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       },
+       "image/webp": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       },
+       "image/gif": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    },
+    "security": []
+   }
+  },
   "/p/{id}.md": {
    "parameters": [
     {
@@ -1398,7 +1852,13 @@
           "table",
           "callout",
           "embed",
-          "divider"
+          "divider",
+          "gallery",
+          "check",
+          "records",
+          "chart",
+          "image",
+          "notes"
          ]
         }
        }
@@ -1586,6 +2046,10 @@
      "updatedAt": {
       "type": "string",
       "format": "date-time"
+     },
+     "excerpt": {
+      "type": "string",
+      "description": "搜索时返回：正文里匹配的那一段"
      }
     }
    },
@@ -1732,6 +2196,127 @@
      "revision": {
       "type": "integer",
       "description": "冲突时的最新版本号"
+     }
+    }
+   },
+   "FeedbackEntry": {
+    "type": "object",
+    "required": [
+     "target",
+     "kind",
+     "value"
+    ],
+    "properties": {
+     "target": {
+      "type": "string",
+      "description": "内容块或 choice 的 id。表格格子写 表格/行/列，网页参数写 page/名称"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "pick",
+       "answer",
+       "verdict",
+       "cell",
+       "values"
+      ]
+     },
+     "value": {
+      "description": "pick 填方案 id。answer 填文字。verdict 填 {result: pass|reject|waive, seen: 内容指纹}。cell 填文字、数字、true/false 或 {cleared: true}。null 表示清除。最多 2 KiB"
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 1000
+     },
+     "author": {
+      "type": "string"
+     },
+     "at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "revision": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "text": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "只用于 answer：选完时正文里这一处写的答案"
+     },
+     "round": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "带走这个值的轮次。没提交时没有"
+     }
+    }
+   },
+   "FeedbackRound": {
+    "type": "object",
+    "required": [
+     "number",
+     "author",
+     "at",
+     "entries"
+    ],
+    "properties": {
+     "number": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "author": {
+      "type": "string"
+     },
+     "at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "revision": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "note": {
+      "type": "string"
+     },
+     "entries": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/FeedbackEntry"
+      }
+     },
+     "receivedAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "receivedBy": {
+      "type": "string"
+     },
+     "withdrawnAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "Feedback": {
+    "type": "object",
+    "required": [
+     "entries",
+     "rounds"
+    ],
+    "properties": {
+     "entries": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/FeedbackEntry"
+      }
+     },
+     "rounds": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/FeedbackRound"
+      }
      }
     }
    }

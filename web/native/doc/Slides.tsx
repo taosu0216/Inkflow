@@ -2,7 +2,7 @@ import { Extension, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Node } from '@tiptap/pm/model'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, MonitorSpeaker, Printer } from 'lucide-react'
 
@@ -116,6 +116,35 @@ export function Deck({ editor }: { editor: Editor }) {
     window.addEventListener('keydown', press)
     return () => window.removeEventListener('keydown', press)
   }, [several, slides.length])
+  // A crowded slide shrinks until it fits. Past the limit it scrolls, because smaller words could not be read.
+  useLayoutEffect(() => {
+    const words = editor.view.dom, page = words.closest<HTMLElement>('.ink-page')
+    if (!page || !several) return
+    let frame = 0
+    const fit = () => {
+      words.style.zoom = ''
+      const over = page.scrollHeight / page.clientHeight
+      if (over > 1.01) words.style.zoom = String(Math.max(.6, 1 / over - .01))
+    }
+    const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit) }
+    const before = () => { words.style.zoom = ''; document.documentElement.style.background = getComputedStyle(page).getPropertyValue('--paper') }
+    const after = () => { document.documentElement.style.background = ''; later() }
+    later()
+    // Pictures and previews settle a little after the slide appears.
+    const settled = setTimeout(later, 400)
+    window.addEventListener('resize', later)
+    window.addEventListener('beforeprint', before)
+    window.addEventListener('afterprint', after)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(settled)
+      window.removeEventListener('resize', later)
+      window.removeEventListener('beforeprint', before)
+      window.removeEventListener('afterprint', after)
+      document.documentElement.style.background = ''
+      words.style.zoom = ''
+    }
+  }, [editor, at, several])
   return <div className="ink-deck" role="toolbar" aria-label="放映">
     {several && <><button type="button" aria-label="上一页" title="上一页 · ←" disabled={!at} onClick={() => go(at - 1)}><ChevronLeft size={18} /></button>
       <span role="status">{at + 1} / {slides.length}</span>

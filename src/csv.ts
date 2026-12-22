@@ -32,6 +32,17 @@ function read(column: Column, text: string): Cell | undefined {
   return value
 }
 
+/** The first column names the points. Every other column is a series. */
+export function chartFromCsv(source: string) {
+  const [head, ...body] = parseCsv(source)
+  if (!head || head.length < 2 || !body.length) throw new ContentError('图表的 CSV 需要至少两列和一行数据。第一列是横轴，其他每列是一组数值。')
+  return { x: body.map(row => (row[0] ?? '').trim()), series: head.slice(1).map((name, index) => ({ name: name.trim(), values: body.map((row, number) => {
+    const value = (row[index + 1] ?? '').trim()
+    if (value && !numeric(value)) throw new ContentError('第 ' + (number + 2) + ' 行「' + name.trim() + '」需要是数字。')
+    return value ? Number(value.replaceAll(',', '')) : null
+  }) })) }
+}
+
 /** Match headers to known columns, or name and type new ones from their values. A row keeps its id when the file has one. */
 export function recordsFromCsv(source: string, known: Column[] = []): Pick<Records, 'columns' | 'rows'> {
   const [head, ...body] = parseCsv(source)

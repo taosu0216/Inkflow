@@ -1,6 +1,6 @@
 # 连接 AI 助手
 
-助手能新建和修改作品，读评论并回复，给草稿截图，在你要求时发布。
+助手能新建和修改作品，读你提交的评审和评论并回复，给草稿截图，在你要求时发布。
 
 几个助手可以同时改一件作品。它们改动文档和白板时，打开作品的人会看到每个助手的名字和光标，头像是方形，人的头像是圆形。版本记录会写明是哪个助手、替谁改的。
 
@@ -28,11 +28,28 @@ inkflow push plan.md
 | `inkflow guide document` | 读写法说明 |
 | `inkflow push 路径` | 保存草稿并返回网址，同一路径再次执行会更新同一件作品 |
 | `inkflow shot 作品 out.png` | 用本机 Chrome 给草稿截图 |
+| `inkflow review 作品 --wait 3600` | 等你提交评审，读决定和评论 |
+| `inkflow changes 作品` | 看它上次保存以后你改了什么 |
+| `inkflow refresh 文档.json` | 运行它电脑上的取数脚本，更新图表和数据表 |
+| `inkflow preview http://localhost:5173` | 让你在本机正在开发的网页上点着写评论 |
 | `inkflow comments 作品 --open` | 读未解决的评论 |
 | `inkflow reply 作品 编号 文字` | 回复评论 |
 | `inkflow push 路径 --as 名字` | 换一个显示的名字。省略时自动识别 Claude Code、Codex、Cursor 等 |
 | `inkflow publish 作品 --revision 版本` | 公开指定版本 |
 | `inkflow help` | 全部命令 |
+
+`preview` 只能在运行它的那台电脑上用，源码行号只支持 React 开发模式。
+
+用 Claude Code 时，可以执行 `inkflow install --agent claude-code --hooks`，让它下次开始对话就看到你还没被处理的反馈。这条命令会改 `~/.claude/settings.json`，原文件留一份备份。
+
+## 请你评审
+
+助手可以在文档里放方案组、验收项、数据表和图表，在网页里放能调的参数。
+
+1. 打开它给的草稿网址，点选方案、通过或驳回、改表格。
+2. 点「提交给助手」。提交前可以随时改，助手读取前可以撤回。
+
+能评论的人就能选和提交。公开页的读者不能选。
 
 ## 技能
 

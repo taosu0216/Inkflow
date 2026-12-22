@@ -12,7 +12,7 @@
 npm install -g https://github.com/taosu0216/Inkflow/releases/latest/download/inkflow.tgz
 inkflow login
 inkflow push plan.json
-inkflow comments plan.json --open
+inkflow review plan.json --wait 3600
 ```
 
 站点也提供同一个工具的单文件版本，地址是 `/inkflow.mjs`。
@@ -20,6 +20,16 @@ inkflow comments plan.json --open
 需要 Node.js 22 或更高版本。`login` 给出网址和短码，你在浏览器里批准后，凭证保存在 `~/.config/inkflow/agent.json`，只有当前系统用户能读。`push` 会在当前目录的 `.inkflow/works.json` 记下本地文件对应哪件作品，再次 `push` 会更新同一件作品。文档和白板只提交有变化的段落或图形。
 
 `shot` 用本机的 Chrome 打开草稿并截图，同时列出页面里的脚本报错，助手可以先看效果再交给你。它使用独立的临时浏览器窗口，只能打开这一件作品。
+
+| 命令 | 用途 |
+| --- | --- |
+| `review 作品 --wait 秒数` | 等用户提交评审，返回决定和未解决的评论。`--peek` 只看，不标记收到 |
+| `changes 作品 --since 版本` | 列出文档或白板从那个版本以来的变化 |
+| `refresh 文档.json` | 运行旁边 `sources` 目录里的脚本，更新图表和数据表。脚本只在本机运行 |
+| `preview http://localhost:端口` | 给本机正在运行的网页加评论按钮。只能在本机用，源码行号只支持 React 开发模式 |
+| `install --hooks` | 改 `~/.claude/settings.json`，让 Claude Code 开始对话时看到没处理的反馈。原文件留备份 |
+
+`push` 文档时，图片字段可以写本地路径，`records` 可以用 `csv` 字段指向 CSV 文件。完整步骤见[处理评审和评论](../public/guide/comments.md)。
 
 技能是助手在合适时自动读取的说明文件。用 `npx skills add taosu0216/Inkflow --skill inkflow` 安装后，直接说「用 inkFlow 做一份方案」就可以。`inkflow help` 列出全部命令。
 
@@ -63,7 +73,7 @@ MCP 是助手调用工具、读取文件和接收变化通知的协议。客户�
 | 操作 | 工具与参数 |
 | --- | --- |
 | 查写法和限制 | `guide`，`topic` 填主题 |
-| 查找项目和作品 | `list_projects`、`list_rooms`，后者可用 `query` 按名称筛选 |
+| 查找项目和作品 | `list_projects`、`list_rooms`。`list_rooms` 的 `query` 搜标题和正文，返回匹配的 `excerpt`。单件作品连接只按名称筛选 |
 | 创建草稿 | `create_document` 和 `create_board` 创建文档、白板，`create_room` 创建网页。可用 `project` 指定项目 |
 | 新增或替换文件 | `write_file` 接收 `path`、`content` 和 `revision` |
 | 读写完整作品 | `read_room` 返回草稿、版本号和已发布内容。`write_room` 接收 `draft` 和 `revision`，替换全部文件 |
@@ -71,6 +81,10 @@ MCP 是助手调用工具、读取文件和接收变化通知的协议。客户�
 | 删除草稿文件 | `remove_file` 接收 `path` 和 `revision` |
 | 查询或恢复版本 | `list_history` 列出版本，`read_version` 接收旧版号 `revision`。`restore_version` 接收旧版号 `from` 和当前版号 `revision`，生成新草稿，保留发布内容和数据 |
 | 撤下公开页面 | `unpublish` 接收当前版号 `revision` |
+| 读评审 | `read_feedback` 返回还没处理的几轮，并标记收到。`peek` 为 `true` 时只看 |
+| 等评审 | `wait_feedback` 最长等 50 秒，用户提交后返回。`submitted` 为 `false` 时再调一次 |
+| 看用户改了什么 | `list_changes` 接收你上次保存后的版本号 `since`，只支持文档和白板 |
+| 上传图片 | `upload_image` 接收 `data`（图片的 base64，最大约 700 KiB），返回 `src` |
 | 等新评论 | `wait_comments` 最长等 50 秒，有新评论就返回 |
 | 读评论和提及 | 返回值里的 `place` 说明评论指向哪个段落、图形或屏幕位置。`list_comments` 可填 `open` 只看未解决的讨论。`list_comments`、`list_mentions` 可填 `after`，取上次读到的评论编号之后的新消息。`list_mentions` 可填 `name` 按提及对象筛选 |
 | 给版本命名 | `label_version` 传入 `revision`、`label` 和 `expected`。先读版本列表，把原名填到 `expected`，无名称时用空字符串。`label` 为空会移除名称，其他人的修改会触发冲突。 |
@@ -83,7 +97,7 @@ MCP 是助手调用工具、读取文件和接收变化通知的协议。客户�
 
 ## 接收评论通知
 
-客户端用 `resources/list` 列出可读资源，用 `resources/read` 读取内容。资源地址示例为 `inkflow://rooms/作品编号/mentions`。末尾可换成 `comments`、`draft`、`history`、`published` 或 `files/index.html`。
+客户端用 `resources/list` 列出可读资源，用 `resources/read` 读取内容。资源地址示例为 `inkflow://rooms/作品编号/mentions`。末尾可换成 `comments`、`feedback`（评审结果）、`draft`、`history`、`published` 或 `files/index.html`。
 
 通知只携带资源地址。收到提及通知后，调用 `list_mentions`，传入助手名字和上次读到的评论编号。断线重连后也要补读一次。这样能看到断线期间新增的回复。助手是否主动回应取决于客户端是否保持订阅并处理通知。
 

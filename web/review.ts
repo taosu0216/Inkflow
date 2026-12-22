@@ -9,7 +9,8 @@ export type Review = {
   canDecide: boolean
   loaded: boolean
   entry: (target: string) => FeedbackEntry | undefined
-  decide: (target: string, kind: FeedbackKind, value: unknown, note?: string) => Promise<boolean>
+  /** `text` is what an inline choice reads in the document after this pick. */
+  decide: (target: string, kind: FeedbackKind, value: unknown, note?: string, text?: string | null) => Promise<boolean>
   /** A block says whether it still waits for a person. */
   track: (target: string, waiting: boolean) => () => void
 }
@@ -36,15 +37,15 @@ export function useReview(session: StudioProps, presenting: boolean) {
     if (room && used) client.comments(room).then(list => hear(list.filter(item => !item.agent).map(item => item.createdAt)), () => {})
   }, [room, used, commentsTick, reviewTick])
 
-  const decide = useCallback(async (target: string, kind: FeedbackKind, value: unknown, note?: string) => {
+  const decide = useCallback(async (target: string, kind: FeedbackKind, value: unknown, note?: string, text?: string | null) => {
     if (!room || !canDecide) return false
     report('')
     sending.current++
     // Show the choice at once. The saved list replaces it, including after a refusal.
     show(old => old && { ...old, entries: [...old.entries.filter(item => item.target !== target),
-      ...(value === null ? [] : [{ target, kind, value, note, author, at: new Date().toISOString(), revision: 0 }])] })
+      ...(value === null ? [] : [{ target, kind, value, note, text, author, at: new Date().toISOString(), revision: 0 }])] })
     try {
-      await client.decide(room, target, kind, value, { note, author })
+      await client.decide(room, target, kind, value, { note, author, text })
       return true
     } catch (error) {
       report(messageFor(error))
@@ -78,9 +79,12 @@ export function useReview(session: StudioProps, presenting: boolean) {
   const context = useMemo<Review>(() => ({ room, canDecide: canDecide && !presenting, loaded: !!state, entry: target => entries.get(target), decide, track }),
     [room, canDecide, presenting, state, entries, decide, track])
   const last: FeedbackRound | undefined = state?.rounds.findLast(round => !round.withdrawnAt)
+  const told = new Set(state?.rounds.filter(round => !round.withdrawnAt).flatMap(round => round.entries.map(item => item.target)))
+  // An answer picked and then undone leaves nothing to tell.
+  const undone = (item: FeedbackEntry) => item.kind === 'answer' && waiting.get(item.target) && !told.has(item.target)
   return {
     context, error, pending, canDecide, last,
-    unsent: state?.entries.filter(item => item.round === undefined) ?? [],
+    unsent: state?.entries.filter(item => item.round === undefined && !undone(item)) ?? [],
     talked: used ? spoken.filter(at => at > (last?.at ?? '')).length : 0,
     open: [...waiting.values()].filter(Boolean).length,
     used,

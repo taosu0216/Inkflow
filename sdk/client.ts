@@ -180,7 +180,7 @@ export class InkflowClient {
   /** Choices, verdicts and cell values, with every round people have submitted. */
   feedback(room:Room){return this.request<Feedback>('/api/rooms/'+validId(room.id)+'/feedback',room.key)}
   /** Needs comment access. A null value clears the decision. */
-  decide(room:Room,target:string,kind:FeedbackKind,value:unknown,details:{note?:string;author?:string}={}){
+  decide(room:Room,target:string,kind:FeedbackKind,value:unknown,details:{note?:string;author?:string;text?:string|null}={}){
     return this.request<FeedbackEntry>('/api/rooms/'+validId(room.id)+'/feedback',room.key,'PUT',{...details,target,kind,value})
   }
   submitFeedback(room:Room,details:{note?:string;author?:string}={}){

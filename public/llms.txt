@@ -28,7 +28,7 @@ inkflow push plan.json
 2. push 保存草稿，返回 url。把 url 发给用户。
 3. 用 inkflow shot plan.json out.png 截图，看过实际效果再交给用户。本机需要有 Chrome。
 4. 改完本地文件再次 push，会更新同一件作品，网址不变。
-5. 用户说已经评论时，执行 inkflow comments plan.json --open。改完 push，再用 reply 逐条说明改了什么。
+5. 文档里可以放方案对比、验收项和可修改的表格，让用户直接选。push 后在后台执行 inkflow review plan.json --wait 3600，用户提交后它会返回决定和评论。改完 push，再用 reply 逐条说明改了什么。写法见 [/guide/document.md](/guide/document.md) 和 [/guide/comments.md](/guide/comments.md)。
 6. 用户明确要求公开时，才执行 publish。
 
 输出是一行 JSON，出错时写在标准错误里，message 会说明哪里不对。全部命令见 inkflow help。想让以后的对话也能直接使用，征得用户同意后安装技能：npx skills add taosu0216/Inkflow --skill inkflow。

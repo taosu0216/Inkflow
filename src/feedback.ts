@@ -5,6 +5,8 @@ export type FeedbackKind = 'pick' | 'answer' | 'verdict' | 'cell' | 'values'
 export type FeedbackEntry = {
   target: string; kind: FeedbackKind; value: unknown; note?: string
   author: string; at: string; revision: number
+  /** Answers only: what the text said right after the pick. */
+  text?: string | null
   /** The round that carried this value to an agent. Changing the value removes it. */
   round?: number
 }
@@ -15,12 +17,17 @@ export type FeedbackRound = {
 }
 export type Feedback = { entries: FeedbackEntry[]; rounds: FeedbackRound[] }
 
+/** Whether an answer still stands beside what the text says now. A later change in the text, undo included, replaces it.
+ * Someone who may only comment never writes into the text, so their answer also outlasts an emptied one. */
+export const stands = (entry: { value: unknown; text?: string | null }, written: string | null) =>
+  written === (entry.text ?? null) || written === null && entry.value !== entry.text
+
 export const feedbackLimits = { entries: 1000, value: 2048, note: 1000 }
 const kinds = ['pick', 'answer', 'verdict', 'cell', 'values']
 
 /** Undefined when the shape is right, otherwise what to change. */
 export function feedbackProblem(target: unknown, kind: unknown, value: unknown, note: unknown): string | undefined {
-  if (typeof target !== 'string' || target.length > 128 || !target.split('/').every(isReference)) return 'target 请填写内容块的 id。'
+  if (typeof target !== 'string' || target.length > 128 || !target.split('/').every(part => kind === 'answer' ? part.trim() : isReference(part))) return 'target 请填写内容块的 id。'
   if (!kinds.includes(String(kind))) return 'kind 可用 ' + kinds.join('、') + '。'
   const parts = target.split('/').length
   if (parts !== (kind === 'cell' ? 3 : kind === 'values' ? 2 : 1)) return kind === 'cell' ? 'target 请写成 表格/行/列。' : 'target 格式无效。'

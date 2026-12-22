@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { composeNative, describeNative, nativeAssets, patchNative } from '../src/native'
 import { cellProblem, fingerprint, type Check, type Column } from '../src/review'
-import { feedbackProblem } from '../src/feedback'
+import { feedbackProblem, stands } from '../src/feedback'
 import { pictureType } from '../src/picture'
 
 const hash = 'a'.repeat(64)
@@ -56,6 +56,15 @@ it('checks cells and decisions', () => {
   expect(feedbackProblem('triage/a/level', 'cell', '低', undefined)).toBeUndefined()
   for (const [target, kind, value] of [['__proto__', 'pick', 'side'], ['layout', 'pick', { a: 1 }], ['a/b', 'cell', 1], ['match', 'verdict', { result: 'maybe', seen: 'x' }], ['page/size', 'values', 'x'.repeat(3000)]] as const)
     expect(feedbackProblem(target, kind, value, undefined)).toBeTruthy()
+})
+
+it('lets the text replace an answer once it changes', () => {
+  const editor = { value: '下午', text: '下午' }, reviewer = { value: '下午', text: '早上' }, first = { value: '下午' }
+  // Written by an editor, then undone to nothing or to the earlier answer.
+  expect([stands(editor, '下午'), stands(editor, null), stands(editor, '早上')]).toEqual([true, false, false])
+  // Picked beside the text by someone who may only comment.
+  expect([stands(reviewer, '早上'), stands(reviewer, null), stands(reviewer, '晚上')]).toEqual([true, true, false])
+  expect([stands(first, null), stands(first, '早上')]).toEqual([true, false])
 })
 
 it('recognises pictures by their bytes', () => {

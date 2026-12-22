@@ -1,6 +1,6 @@
 # 写文档
 
-适合方案、报告、纪要和要人确认的事项。多人可以同时编辑、评论。
+适合方案、报告、纪要和要人确认的事项。多人可以同时编辑、评论，也可以让人逐项评审、直接放映。
 
 ```json
 {
@@ -41,6 +41,7 @@ title 显示在页面顶栏和作品列表，不会出现在正文里。正文�
 | code | text，可选 language。mermaid 会画成图 |
 | embed | html，可选 height（80 至 1600）。适合小的可交互内容 |
 | divider | 无 |
+| gallery、check、records、chart、image、notes | 请人评审用的内容块，见[评审内容块](#评审内容块) |
 
 - text 可以是一段文字，也可以是片段数组。片段有 {text, marks, href}、{break: true} 和 {choice}。
 - marks 可用 bold、italic、underline、strike、code、highlight。code 不能和其他样式一起用。
@@ -51,7 +52,11 @@ title 显示在页面顶栏和作品列表，不会出现在正文里。正文�
 
 ## 请人做决定
 
-choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend 填你的建议，并在旁边写清理由。用户选完后，再次读取会看到 answer。答案可能是用户自己写的，不在 options 里。
+choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend 填你的建议，并在旁边写清理由。答案可能是用户自己写的，不在 options 里。
+
+用户的选择用 inkflow review 或 MCP 的 wait_feedback 读，做法见 /guide/comments.md。能编辑的人选完，正文里会立刻出现 answer。只能评论的人选完，正文不变。两种情况都要等用户提交后再照做。提交前正文里的答案又被改掉时，以正文为准。
+
+建议给每个 choice 写 id，例如 {"choice": {"id": "release", "options": ["周三", "周五"]}}。id 用 1 至 40 个字母、数字、横线或下划线，以字母或数字开头。改这段话时保留 id，用户的选择才对得上。
 
 不要把决定藏在长段落里。一件事一个 choice，放在说明它的那句话里。
 
@@ -70,3 +75,213 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 - MCP：read_composition，再 patch_composition。
 
 只提交要改的段落。整篇重写会丢掉其他人正在输入的内容和评论位置，也会清掉用户已经选好的答案。
+
+## 评审内容块
+
+评审是指用户在页面上点选、通过或驳回、改数字，再一起提交给你。
+
+| 要做什么 | 用什么 |
+| --- | --- |
+| 一句话里定时间、人选 | choice，见上文 |
+| 几个设计或做法并排看，选一个 | gallery（方案组） |
+| 逐条确认有没有做到 | check（验收项） |
+| 几十行数据，让人筛选、排序、逐格改 | records（数据表）。几行固定的对照用 table |
+| 看变化趋势、比大小 | chart（图表） |
+| 放截图或示意图 | image（图片） |
+| 放映时给讲的人看的话 | notes（演讲者备注） |
+
+- 能评论的人就能选、改格子和提交。只读链接只能看。
+- 公开页的读者不能选，也看不到别人的选择和结论。要让读者看到定下来的结果，写进正文再发布。
+- gallery、check、records、chart 要有 id，格式和 choice 的 id 相同。整份文档里不要重复。用户的选择按 id 记录，改内容时不要换。
+- 写了表里没有的字段会报错。
+- 修改时，一个内容块算一段。
+
+### 图和预览
+
+方案、before、after 里放下面三种之一，只能填一种。
+
+| 字段 | 内容 |
+| --- | --- |
+| image | 图片。命令行可以写本地路径，从 JSON 文件所在目录算起。也可以写上传后得到的 asset: 地址，或 200000 个字符以内的 data:image 地址。不接受 http 网址 |
+| html | 能操作的网页片段，最多 60000 个字。和 embed 一样在隔离框架里运行，不能联网 |
+| text | 纯文字，最多 2000 个字 |
+
+图片支持 PNG、JPEG、WebP、GIF，每张最大 4 MiB。每件作品最多 300 张，合计 100 MiB。图片存进作品后，删掉内容块不会马上清除文件，也不归还额度。
+
+### gallery 方案组
+
+| 字段 | 写法 |
+| --- | --- |
+| id | 必填 |
+| question | 必填，最多 200 个字 |
+| options | 2 至 8 个方案。每个有 id、label（最多 80 个字）、可选的 note（最多 400 个字），再加 image、html、text 里的一种 |
+| recommend | 你建议的方案 id |
+| height | html 预览的高度，80 至 1600，默认 260 |
+
+### check 验收项
+
+| 字段 | 写法 |
+| --- | --- |
+| id、claim | 必填。claim 写要确认的结果，最多 300 个字 |
+| by | person 请人判断，默认值。agent 表示你验证过了，要附 evidence 或 after。gap 表示没有验证，要写 reason |
+| before、after | 修改前和实际结果。写法同上，可加 label（最多 80 个字） |
+| design | 同一文档里某个 gallery 的 id。用户选中的方案会显示为「选定的设计」。和 before 只能填一个 |
+| evidence | 命令输出等原始证据，最多 20000 个字 |
+| reason | 原因或补充，最多 400 个字 |
+| height | html 预览的高度，80 至 1600，默认 300 |
+
+| by | 用户能做什么 |
+| --- | --- |
+| person | 通过、驳回 |
+| agent | 展开看证据，可以驳回 |
+| gap | 接受不验证、需要验证（按驳回记录） |
+
+claim、by、design、before、after、evidence、reason 任何一项改了，旧结论作废，页面提示用户重新看。
+
+### records 数据表
+
+| 字段 | 写法 |
+| --- | --- |
+| id | 必填 |
+| title | 最多 120 个字 |
+| columns | 1 至 20 列，见下表 |
+| rows | 最多 500 行。每行是 {"id": 行编号, 列 id: 值}。行编号格式同 choice 的 id，空格子不写 |
+| source | 取数脚本的名字，见[用脚本更新数据](#用脚本更新数据) |
+
+| 列的字段 | 写法 |
+| --- | --- |
+| id | 必填，不能叫 id |
+| label | 列名，最多 60 个字，省略时用 id |
+| type | text（默认，最多 500 个字）、number、select、date（2026-01-31）、check（true 或 false）、link（http 或 https 网址） |
+| options | 只用于 select，1 至 30 个，每个最多 60 个字 |
+| editable | true 表示评审的人能改这一列 |
+| total | 表尾汇总。sum、average、min、max 只用于数字列，count 任何列都行 |
+
+评审的人改的格子和评审结果存在一起，正文里的 rows 不变。
+
+命令行还可以从 CSV 读行，MCP 不支持。columns 只需写要指定类型或允许修改的列，列名和 CSV 第一行对得上就按它处理。其他列按内容判断是数字、日期、网址还是文字。表里只有 CSV 里有的列。CSV 带 id 列时用它做行编号，没有就按顺序编号，这时增删行会让用户改过的格子对错行。
+
+```json
+{"title": "待办", "kind": "document", "blocks": [
+  {"type": "records", "id": "todo", "csv": "todo.csv", "columns": [
+    {"id": "level", "label": "级别", "type": "select", "options": ["高", "低"], "editable": true}
+  ]}
+]}
+```
+
+同目录的 todo.csv：
+
+```csv
+id,事项,级别
+login,登录,高
+search,搜索,低
+```
+
+### chart 图表
+
+| 字段 | 写法 |
+| --- | --- |
+| id | 必填 |
+| form | line 看随时间变化（默认），bar 比较大小 |
+| x | 横轴标签，1 至 400 个，文字或数字，每个最多 60 个字 |
+| series | 1 至 6 组。每组是 {"name", "values"}。values 的个数和 x 相同，缺数据写 null |
+| title、unit、note | 标题（最多 120 个字）、单位（最多 20 个字）、图下说明（最多 400 个字） |
+| source | 取数脚本的名字 |
+
+### image 图片
+
+| 字段 | 写法 |
+| --- | --- |
+| src | 必填，写法同上面的 image |
+| alt | 必填，说明图里有什么，最多 300 个字 |
+| caption | 图下文字，最多 300 个字 |
+| width | 显示宽度，80 至 2400 |
+
+```json
+{"title": "首页截图", "kind": "document", "blocks": [
+  {"type": "image", "src": "home.png", "alt": "首页，左边是标题，右边是地球", "caption": "改版后的首页", "width": 720}
+]}
+```
+
+home.png 和 JSON 文件放在同一目录。
+
+MCP 不能读本地文件。先建好文档，用 upload_image 传图片的 base64（最大约 700 KiB），再用 patch_composition 把返回的 src 填进内容块。
+
+### notes 演讲者备注
+
+字段只有 text，最多 4000 个字。放在它说明的那一页里，不要嵌在提示框或列表里。
+
+正文里只有能编辑的人看得到备注，公开页不显示。备注仍在作品内容里，能打开草稿的人用演讲者视图能看到，公开作品的源文件里也能看到。不要写密码、报价底线这类秘密。
+
+### 完整的评审例子
+
+```json
+{
+  "title": "设置页改版评审",
+  "kind": "document",
+  "blocks": [
+    {"type": "heading", "level": 1, "text": "设置页改版评审"},
+    {"type": "paragraph", "text": [
+      {"text": "上线时间定在"},
+      {"choice": {"id": "release", "options": ["这周", "下周"], "recommend": "下周"}},
+      {"text": "。下周上线能多测三天。"}
+    ]},
+    {"type": "notes", "text": "先说结论：布局今天要定下来。"},
+    {"type": "heading", "level": 2, "text": "选布局"},
+    {"type": "gallery", "id": "layout", "question": "设置页用哪种布局？", "recommend": "side", "height": 160, "options": [
+      {"id": "side", "label": "左侧导航", "note": "设置项多也放得下", "html": "<div style=\"display:flex;gap:16px;font:14px sans-serif\"><nav>账号<br>通知<br>安全</nav><main>账号设置</main></div>"},
+      {"id": "tabs", "label": "顶部标签", "note": "手机上省宽度", "text": "账号 | 通知 | 安全\n下面是当前标签的内容"}
+    ]},
+    {"type": "heading", "level": 2, "text": "验收"},
+    {"type": "check", "id": "match", "claim": "页面和选定的布局一致", "design": "layout",
+      "after": {"label": "实际页面", "text": "左侧三项导航，右侧是账号设置。"}},
+    {"type": "check", "id": "tests", "claim": "设置页的测试全部通过", "by": "agent", "evidence": "$ npm test settings\n12 passed"},
+    {"type": "check", "id": "iphone", "claim": "iPhone 上显示正常", "by": "gap", "reason": "没有 iPhone 可以试。"},
+    {"type": "heading", "level": 2, "text": "工作量"},
+    {"type": "records", "id": "todo", "title": "还没做的事", "columns": [
+      {"id": "task", "label": "事项"},
+      {"id": "plan", "label": "决定", "type": "select", "options": ["做", "以后再说", "不做"], "editable": true},
+      {"id": "days", "label": "天数", "type": "number", "editable": true, "total": "sum"}
+    ], "rows": [
+      {"id": "search", "task": "搜索设置项", "plan": "做", "days": 2},
+      {"id": "dark", "task": "深色模式", "plan": "以后再说", "days": 3}
+    ]},
+    {"type": "chart", "id": "reports", "title": "每周收到的设置页问题", "form": "bar", "unit": "条",
+      "x": ["第 1 周", "第 2 周", "第 3 周"], "series": [{"name": "问题", "values": [14, 11, 17]}], "note": "示例数字。"}
+  ]
+}
+```
+
+push 之后，在后台等用户提交，见 /guide/comments.md。
+
+## 用脚本更新数据
+
+图表或数据表的数字来自日志、数据库时，给内容块写 source，例如 "source": "visits"。在文档 JSON 旁边建 sources/visits.mjs（也可以是 .js、.ts、.py、.sh），让它把新数据打印出来。push 过文档后执行：
+
+```sh
+inkflow refresh report.json
+```
+
+脚本只在作者自己的电脑上运行。作品里只存名字，不存脚本。
+
+| 脚本打印什么 | 图表 | 数据表 |
+| --- | --- | --- |
+| JSON 对象 | 可换 x、series、unit、note、title | 可换 columns、rows、title |
+| JSON 数组 | 不支持 | 当作 rows |
+| CSV | 不支持 | 按上面的 CSV 规则读 |
+
+- 脚本在 JSON 文件所在目录运行，60 秒内要结束，输出最多 2 MB。.ts 脚本需要能直接运行 TypeScript 的 Node。
+- 只替换这些内容块的数据，别人在正文里的改动保留。本地 JSON 文件也会一起更新。
+- 某个脚本失败时，它的内容块保持原样，返回值的 failed 写明原因。
+- --only 名称 只跑一个脚本。--every 分钟（1 至 1440）按间隔反复运行，命令要一直开着。
+
+## 放映
+
+同一份文档可以直接放映，不用另做幻灯片。
+
+- 1 级、2 级标题和 divider 开始新的一页。
+- 打开草稿，点右下角的「inkFlow」，选「演示」。方向键、空格翻页。
+- 超过一页时有「演讲者视图」按钮：另开一个窗口，显示备注、用时和下一页的标题。
+- 一页放不下时会缩小内容，缩到六成还放不下就上下滚动。
+- 「打印或存成 PDF」按钮把每一页排到单独的纸上。
+- 放映时不能做选择。
