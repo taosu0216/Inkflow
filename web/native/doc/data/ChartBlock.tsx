@@ -1,13 +1,13 @@
 import { useContext, useEffect, useMemo, useState, type ClipboardEvent } from 'react'
 import type { ReactNodeViewProps } from '@tiptap/react'
-import { ChartColumn, ChartLine, GripVertical, Plus, Table2, Trash2, X } from 'lucide-react'
+import { ChartColumn, ChartLine, Plus, Table2, Trash2, X } from 'lucide-react'
 import type { Chart as Data } from '../../../../src/review'
 import { action } from '../action'
 import { DocumentContext } from '../blocks'
 import { Chart } from '../Chart'
 import { parseTable } from '../forms/model'
 import { Broken, read, Shell } from '../review'
-import { Menu, peerProps, TextCell, useGrid, usePlaces } from './cells'
+import { peerProps, RowGrip, TextCell, useGrid, usePlaces } from './cells'
 import { justAdded } from './fresh'
 import { editBlock } from './merge'
 
@@ -80,11 +80,13 @@ function ChartEditor({ view, chart }: { view: ReactNodeViewProps; chart: Data })
     removeRow, emptyRow: row => blank(now(), row),
     emptyAll: () => { const held = now(); return !held.title && !held.note && held.series.every(item => !item.name) && held.x.every((_, row) => blank(held, row)) },
     removeBlock: () => action(editor, () => { deleteNode(); editor.commands.focus() }),
+    // The numbers may be folded away. They open first.
+    enter: () => { if (open) grid.go(0, 0); else { grid.then(0, 0); show(true) } },
   })
   const places = usePlaces(editor, id)
   useEffect(() => {
     if (!justAdded.delete(id)) return
-    const timer = setTimeout(() => grid.go(0, 0))
+    const timer = setTimeout(() => grid.root.current?.querySelector<HTMLElement>('[data-title]')?.focus())
     return () => clearTimeout(timer)
   }, [id])
 
@@ -113,13 +115,13 @@ function ChartEditor({ view, chart }: { view: ReactNodeViewProps; chart: Data })
     <div ref={grid.root} className="ink-data" onKeyDown={grid.onKeyDown} onPaste={paste} onFocus={places.onFocus} onBlur={places.onBlur}>
       <header>
         <span className="ink-title" data-place="title" {...peerProps(places.peers.get('title'))}>
-          <TextCell value={chart.title ?? ''} label="图表标题" placeholder="图表标题" max={120} commit={title => set('title', title)} /></span>
+          <TextCell value={chart.title ?? ''} label="图表标题" placeholder="图表标题" max={120} data={{ 'data-title': '' }} commit={title => set('title', title)} /></span>
         <span className="ink-unit" data-place="unit" {...peerProps(places.peers.get('unit'))}><TextCell value={chart.unit ?? ''} label="单位" placeholder="单位" max={20} commit={unit => set('unit', unit)} /></span>
         <span className="ink-forms" role="radiogroup" aria-label="图表类型">{([['line', '折线图', ChartLine], ['bar', '柱状图', ChartColumn]] as const).map(([form, name, Icon]) =>
           <button key={form} type="button" role="radio" aria-checked={chart.form === form} aria-label={name} title={name} onClick={() => change(now => ({ ...now, form }))}><Icon size={15} /></button>)}</span>
         <button type="button" className="ink-data-toggle" aria-expanded={open} onClick={() => show(!open)}><Table2 size={14} />数据</button>
       </header>
-      {!empty && <Chart chart={drawable(chart)} bare />}
+      <Chart chart={drawable(chart)} bare />
       {open && <div className="ink-scroll"><table role="grid" aria-label="图表数据">
         <thead><tr><th className="ink-axis">横轴</th>{series.map((item, line) => <th key={line} data-number data-place={'name/' + line} {...peerProps(places.peers.get('name/' + line))}>
           <span className="ink-head">
@@ -136,8 +138,6 @@ function ChartEditor({ view, chart }: { view: ReactNodeViewProps; chart: Data })
         </tr></thead>
         <tbody>{x.map((label, row) => <tr key={row}>
           <td data-place={row + '/x'} {...peerProps(places.peers.get(row + '/x'))}>
-            <Menu label={'第 ' + (row + 1) + ' 行'} className="ink-row-button" face={<GripVertical size={13} />}>{close =>
-              <button type="button" role="menuitem" className="ink-item is-danger" disabled={x.length === 1} onClick={() => { close(); removeRow(row) }}><Trash2 size={15} /><span>删除这一行</span></button>}</Menu>
             <TextCell value={label} label={'第 ' + (row + 1) + ' 行的横轴'} max={60} data={{ 'data-r': row, 'data-c': 0 }}
               commit={words => type(now => row < now.x.length ? { ...now, x: now.x.with(row, words.trim() ? words : '') } : now)} />
           </td>
@@ -148,6 +148,8 @@ function ChartEditor({ view, chart }: { view: ReactNodeViewProps; chart: Data })
           {series.length < limits.series && <td className="ink-add-column" />}
         </tr>)}</tbody>
       </table></div>}
+      {open && <RowGrip root={grid.root}>{(row, close) =>
+        <button type="button" role="menuitem" className="ink-item is-danger" disabled={x.length === 1} onClick={() => { close(); removeRow(row) }}><Trash2 size={15} /><span>删除这一行</span></button>}</RowGrip>}
       {open && x.length < limits.rows && <button type="button" className="ink-add-row" aria-label="添加一行" title="添加一行" onClick={() => { grid.then(x.length, 0); addRow() }}><Plus size={15} /></button>}
       {problem && <p role="alert" className="ink-data-problem">{problem}</p>}
       {(open || chart.note) && <span className="ink-note" data-place="note" {...peerProps(places.peers.get('note'))}>

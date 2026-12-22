@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Check, ChevronDown } from 'lucide-react'
+import Check from 'kubai-icons-react/line/icons/check'
+import ChevronDown from 'kubai-icons-react/line/icons/chevron-down'
 
 export type Choice = { value: string; label: string; group?: string; disabled?: boolean }
 
@@ -19,7 +20,9 @@ export function Pick({ label, value, choices, change, disabled, empty = '请选�
     node.style.minWidth = at.width + 'px'
     const { offsetWidth: width, offsetHeight: height } = node
     node.style.left = Math.max(8, Math.min(at.left, innerWidth - width - 8)) + 'px'
-    node.style.top = (at.bottom + height + 12 > innerHeight && at.top > height + 12 ? at.top - height - 4 : at.bottom + 4) + 'px'
+    const above = at.bottom + height + 12 > innerHeight && at.top > height + 12
+    node.style.top = (above ? at.top - height - 6 : at.bottom + 6) + 'px'
+    node.dataset.above = String(above)
   }, [open])
   useEffect(() => {
     if (!open) return
@@ -53,7 +56,7 @@ export function Pick({ label, value, choices, change, disabled, empty = '请选�
   return <div className="if-choose" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) show(false) }}>
     <button ref={trigger} type="button" className="if-choose-value" aria-haspopup="listbox" aria-expanded={open}
       aria-label={label + '：' + (chosen?.label ?? empty)} disabled={disabled} onClick={() => show(!open)}>
-      <span>{chosen?.label ?? empty}</span><ChevronDown size={15} strokeWidth={1.75} />
+      <span>{chosen?.label ?? empty}</span><ChevronDown trigger="auto" size={15} strokeWidth={1.9} />
     </button>
     {/* Safari does not focus a clicked button, so the press must not take focus away first. */}
     {open && <div ref={list} popover="manual" className="if-choose-list" role="listbox" aria-label={label} onKeyDown={key} onMouseDown={event => event.preventDefault()}>
@@ -61,7 +64,7 @@ export function Pick({ label, value, choices, change, disabled, empty = '请选�
         {item.group && item.group !== choices[index - 1]?.group && <small>{item.group}</small>}
         <button type="button" role="option" aria-selected={item.value === value} disabled={item.disabled}
           onClick={() => { close(); if (item.value !== value) change(item.value) }}>
-          <span>{item.label}</span>{item.value === value && <Check size={15} strokeWidth={2} />}
+          <span>{item.label}</span>{item.value === value && <Check trigger="none" size={15} strokeWidth={2.2} />}
         </button>
       </div>)}
     </div>}
