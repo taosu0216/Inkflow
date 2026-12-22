@@ -17,7 +17,7 @@ import { googleCallback, login as signIn } from './login'
 import { identify, withCookies } from './session'
 import { invitations } from './spaces'
 import { agentLogin, oauthMetadata, oauthServer } from './oauth-agent'
-import { creation, disconnect, forward, makeRoom, scopeFor, clone } from './meta'
+import { creation, disconnect, forward, makeRoom, scopeFor, clone, move } from './meta'
 import { discovery, draftPage, editorPage, fill, homePage, pageLinks } from './mcp/discovery'
 import { readable } from './mcp/readable'
 import { parseProject } from './domain'
@@ -203,7 +203,7 @@ async function route(req:Request,services:Services,user:Identity|null,bytes:Uint
     const permit=await creation(req,services,user)
     if(!permit) return forbidden()
     const data=await payload(req)
-    if(data.kind==='bundle') return invalid('项目包请上传 ZIP，地址是 POST /api/bundles。')
+    if(data.kind==='bundle') return invalid('作品包请上传 ZIP，地址是 POST /api/bundles。')
     return makeRoom(req,services,permit,crypto.randomUUID(),data)
   }
   if(services.db&&(/^\/api\/(session|workspaces|projects|mentions)(?:\/|$)/.test(path)||path==='/api/rooms'&&method==='GET')) {
@@ -223,6 +223,7 @@ async function route(req:Request,services:Services,user:Identity|null,bytes:Uint
   if(route==='composition'&&!reader&&!child&&(method==='GET'||method==='PUT')) return composition(scope)
   if(route==='composition'&&!reader&&!child&&method==='PATCH') return forward(scope,'save',bytes)
   if(route==='clone'&&!child&&method==='POST') return clone(scope,copyBundle)
+  if(route==='project'&&!reader&&!child&&method==='PUT') return move(scope)
   if(route==='bundle'&&!child) {
     if(method==='GET') return download(scope)
     if(!reader&&method==='PUT') return upload(req,services,user,bytes,scope)

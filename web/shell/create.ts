@@ -1,5 +1,6 @@
-// New works in one click, from the front page and from /new.
+// New works in one click, from the front page, from /new and from the list beside a work.
 import { workspaceApi } from '../workspace-api'
+import { go } from './router'
 
 export type Kind = 'document' | 'board' | 'html' | 'react' | 'bundle'
 const page = `<!doctype html>
@@ -38,22 +39,24 @@ const pick = () => new Promise<File>(done => {
   input.onchange = () => { if (input.files?.[0]) done(input.files[0]) }
   input.click()
 })
-async function upload(file: File) {
+async function upload(file: File, project?: string) {
   const [{ uploadBundle, readArchive, packageLimits }, { InkflowClient, RequestError }] = await Promise.all([import('../../sdk/archive'), import('../../sdk/client')])
   if (file.size > packageLimits.compressed) throw new RequestError(413, '作品包最大 4 MiB。')
   const bytes = new Uint8Array(await file.arrayBuffer())
   readArchive(bytes)
-  return uploadBundle(new InkflowClient(location.origin), bytes, { title: file.name.replace(/\.zip$/i, '').slice(0, 120) || '未命名项目' })
+  return uploadBundle(new InkflowClient(location.origin), bytes, { title: file.name.replace(/\.zip$/i, '').slice(0, 120) || '未命名应用', project })
 }
 
-/** Makes a work of this kind and opens it. `say` hears how it goes, and whether it failed. */
-export async function create(kind: Kind, say: (text: string, failed?: boolean) => void) {
+/** Makes a work of this kind, in `project` when one is named, and opens it. `say` hears how it goes, and whether it failed. */
+export async function create(kind: Kind, say: (text: string, failed?: boolean) => void, project?: string) {
   const file = kind === 'bundle' ? await pick() : undefined
   say(file ? '正在上传…' : '正在新建…')
   try {
     await workspaceApi('session', 'POST', {})
-    const { id, key } = file ? await upload(file) : await workspaceApi<{ id: string; key?: string }>(blank[kind as keyof typeof blank][0], 'POST', blank[kind as keyof typeof blank][1])
-    location.href = '/room/' + id + (key ? '#edit=' + encodeURIComponent(key) : '')
+    const [path, work] = file ? ['', {}] : blank[kind as keyof typeof blank]
+    const { id, key } = file ? await upload(file, project)
+      : await workspaceApi<{ id: string; key?: string }>(path + (project ? '?project=' + project : ''), 'POST', work)
+    go('/room/' + id + (key ? '#edit=' + encodeURIComponent(key) : ''))
   } catch (error) {
     say((error as { status?: number }).status ? (error as Error).message : '没有新建成功。请检查网络后重试。', true)
   }

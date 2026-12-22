@@ -4,9 +4,11 @@ import './style.css'
 // An invitation for the same work changes only the fragment. Reload the session
 // so neither an old permission nor an old collaboration socket survives.
 window.addEventListener('hashchange', event => {
-  const before = new URLSearchParams(new URL(event.oldURL).hash.slice(1))
-  const after = new URLSearchParams(new URL(event.newURL).hash.slice(1))
-  if ((location.pathname.startsWith('/room/') && before.get('edit') !== after.get('edit')) ||
+  const from = new URL(event.oldURL), to = new URL(event.newURL)
+  const before = new URLSearchParams(from.hash.slice(1))
+  const after = new URLSearchParams(to.hash.slice(1))
+  // Stepping through history between two works also changes the fragment. That is not the same work.
+  if ((location.pathname.startsWith('/room/') && from.pathname === to.pathname && before.get('edit') !== after.get('edit')) ||
       (location.pathname === '/' && ['join', 'transfer', 'agent', 'invite', 'account'].some(name => after.has(name)))) location.reload()
 })
 

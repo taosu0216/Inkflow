@@ -1,11 +1,17 @@
-import { lazy, Suspense, type Ref } from 'react'
+import { Suspense, type Ref } from 'react'
 import type { Room } from '../../sdk/client'
 import type { Project } from '../../src/domain'
 import type { NativeActions } from '../native/toolbar'
-import { Preview } from '../Preview'
+import { Preview, preparePreview } from '../Preview'
+import { preloadable } from './preload'
 
-const NativeSurface = lazy(() => import('../native'))
-const Bundle = lazy(() => import('../Bundle'))
+const NativeSurface = preloadable(() => import('../native'))
+const Bundle = preloadable(() => import('../Bundle'))
+
+/** Fetches the code that shows this kind of work. */
+export function prepare({ kind }: Project) {
+  return kind === 'document' || kind === 'board' ? NativeSurface.fetch() : kind === 'bundle' ? Bundle.fetch() : preparePreview(kind)
+}
 
 export function Surface(props: NativeActions & {
   project: Project

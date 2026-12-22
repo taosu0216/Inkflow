@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {createPortal} from 'react-dom'
 import { manifest, type Project, type Room } from '../src/domain'
 import { compileHtml, prelude } from './preview/prelude'
@@ -6,6 +6,7 @@ import { attachBridge, type Settled } from './preview/bridge'
 import { pageAnchors } from './preview/places'
 import { ReviewContext } from './review'
 import { client } from './session'
+import { preloadable } from './shell/preload'
 
 export type PreviewProps={project:Project;publishedId?:string;room?:Room}
 type FrameProps=PreviewProps & {html:string; scripts?:boolean; onPage?:(path:string)=>void}
@@ -99,11 +100,15 @@ function renderer(compile:typeof compileHtml,runtime='') {
 }
 
 const Html=renderer(compileHtml)
-const Markdown=lazy(async()=>({default:renderer((await import('./preview/markdown')).compileMarkdown)}))
-const ReactApp=lazy(async()=>{
+const Markdown=preloadable(async()=>({default:renderer((await import('./preview/markdown')).compileMarkdown)}))
+const ReactApp=preloadable(async()=>{
   const [compiler,runtime]=await Promise.all([import('./compiler'),import('./preview/runtime.generated.js?raw')])
   return {default:renderer(compiler.compileProject,runtime.default)}
 })
+export const preparePreview=async(kind:Project['kind'])=>{
+  if(kind==='react') await ReactApp.fetch()
+  if(kind==='markdown') await Markdown.fetch()
+}
 
 export function Preview(props:PreviewProps) {
   const App=props.project.kind==='react'?ReactApp:props.project.kind==='markdown'?Markdown:Html

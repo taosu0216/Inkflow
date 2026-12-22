@@ -199,10 +199,8 @@
 .if-online { margin-left: auto; font-size: 12px; color: var(--if-sub) }
 .if-online i { border-radius: 50%; height: 7px; width: 7px; background: #d9a441 }
 .if-online i[data-online="true"] { background: #3b8a62 }
-.if-shortcuts, .if-kinds { display: flex; gap: 2px; align-items: stretch; border-radius: 13px; background: var(--if-wash); padding: 4px }
-/* One row, so the last kind never sits alone under the others. */
-.if-kinds { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)) }
-.if-shortcuts button, .if-kinds button {
+.if-shortcuts { display: flex; gap: 2px; align-items: stretch; border-radius: 13px; background: var(--if-wash); padding: 4px }
+.if-shortcuts button {
   position: relative;
   flex: 1;
   flex-direction: column;
@@ -211,7 +209,6 @@
   padding: 10px 0 9px;
   border-radius: 10px;
 }
-.if-kinds button { font-size: 12px; padding-inline: 0 }
 .if-group { display: flex; flex-direction: column }
 .if-row {
   width: 100%;
@@ -369,10 +366,10 @@
   --if-paper: #242220; --if-solid: #ece6da; --if-solid-hover: #fffaf0; --if-on-solid: #1a1b1e; --if-focus: #8fb8dd; --if-seal: #ef7a62; --if-mark-ink: #e3c06a;
 }
 @media (hover: hover) {
-  .if-ui :is(.if-icon, .if-row, .if-quiet, .if-launch button, .if-secondary, .if-kinds button, .if-shortcuts button):not(:disabled):hover {
+  .if-ui :is(.if-icon, .if-row, .if-quiet, .if-launch button, .if-secondary, .if-shortcuts button):not(:disabled):hover {
     background: var(--if-wash);
   }
-  .if-ui :is(.if-kinds button, .if-shortcuts button):hover { background: var(--if-press) }
+  .if-ui .if-shortcuts button:hover { background: var(--if-press) }
   .if-ui .if-primary:not(:disabled):hover { background: var(--if-solid-hover) }
   .if-name:not(:disabled):hover { color: var(--if-ink) }
 }
