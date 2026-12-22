@@ -10,6 +10,7 @@ import * as Y from 'yjs'
 import type { Project } from '../../src/domain.ts'
 
 import { reviewTypes } from '../../src/review.ts'
+import { calendarPlainNodes } from './doc/calendar/nodes.ts'
 import { boardIcons, boardItems, boardShapeTypes, boardStyles, encodeNative, openNative } from '../../src/native.ts'
 import type { BoardShape } from '../../src/native.ts'
 export { addShape, boardItems, createBoard, documentSettings, documentTheme, editLabel, nativeData, openNative, saveNative, type BoardShape } from '../../src/native.ts'
@@ -125,7 +126,7 @@ export const Poll = Node.create({
 })
 
 // The interactive editor replaces some nodes with a richer view of the same schema.
-const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Embed, PollTitle, PollOption, Poll, ...reviewNodes]
+const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Embed, PollTitle, PollOption, Poll, ...calendarPlainNodes, ...reviewNodes]
 
 export const writingExtensions = (readOnly = false, nodes: AnyExtension[] = plainNodes) => [
   ...nodes,

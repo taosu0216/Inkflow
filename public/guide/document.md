@@ -40,6 +40,7 @@ title 显示在页面顶栏和作品列表，不会出现在正文里。正文�
 | quote | blocks |
 | code | text，可选 language。mermaid 会画成图 |
 | embed | html，可选 height（80 至 1600）。适合小的可交互内容 |
+| calendar | from，可选 id、span、items。一段时间的日历，格子里是待办，见[日历](#日历) |
 | divider | 无 |
 | file | src、name、size，可选 caption、folded。任何类型的附件，见 [file 文件](#file-文件) |
 | gallery、check、records、chart、image、notes | 请人评审用的内容块，见[评审内容块](#评审内容块) |
@@ -80,6 +81,22 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 - 默认单选。"multiple": true 可以选多项，"closed": true 结束投票。
 - 票按 id 记录，改内容时保留 poll 和选项的 id。删掉的选项不再计票。
 - 用 inkflow review、read_feedback 或 wait_feedback 读，polls 里有每项的票数和投票人。只有 closed 才算定下来，没结束时先问用户。
+
+## 日历
+
+```json
+{"type": "calendar", "id": "plan", "span": "week", "from": "2026-12-21", "items": [
+  {"id": "ship", "text": "发新版", "date": "2026-12-23", "start": "09:00", "finish": "10:30", "who": {"name": "小林"}},
+  {"id": "visit", "text": "场地踩点", "date": "2026-12-24", "end": "2026-12-26", "who": {"name": "AI 助手", "id": "agent"}}
+]}
+```
+
+- span 是看多长：day、3days、week（默认）、2weeks、month、3months。周一开始。
+- from 必填，日历打开时停在这一天所在的那段时间。看的人可以前后翻，翻页不改文档。
+- items 最多 500 件。text 和 date 必填。end 是跨几天时的最后一天。start、finish 写成 09:00，不写就是全天；跨过半夜时用 end 写结束那一天。done 表示做完了。
+- 时间就是写下的钟点，不做时区换算。
+- who 和点名一样：写成员的 name（可带 id），对方在「Inbox」看到提醒，改时间不会再提醒一次。id 写 agent、name 写 AI 助手就是交给助手，read_feedback 的 asked 会列出哪天的什么事，做完把 done 改成 true。
+- 修改时整张日历算一段。改其中一件要带上整张日历的 items，并保留每件的 id；别人同时在这张日历上的改动会被盖掉，所以改之前先读最新的内容。
 
 ## 修改
 

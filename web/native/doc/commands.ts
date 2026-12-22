@@ -1,11 +1,12 @@
 import type { ChainedCommands, Editor } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
 import {
-  AtSign, Blocks, CalendarDays, ChartLine, ClipboardCheck, Code, GalleryHorizontal, Heading1, Heading2, Heading3, ImageIcon, Info,
+  AtSign, Blocks, CalendarDays, CalendarRange, ChartLine, ClipboardCheck, Code, GalleryHorizontal, Heading1, Heading2, Heading3, ImageIcon, Info,
   List, ListChecks, ListOrdered, MicVocal, Minus, Paperclip, Pilcrow, Plug, Quote, Sheet, Table2, Vote, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { ReviewType } from '../../../src/review'
 import { insertPoll } from './Poll'
+import { insertCalendar } from './calendar/insert'
 import { dayText, findDays, guessed, showDay } from './days'
 
 export type Insert = 'embed' | ReviewType
@@ -59,6 +60,7 @@ export const blockCommands: BlockCommand[] = [
   { id: 'file', title: '视频和文件', hint: '视频、PDF、表格和文本能在页面里直接看', icon: Paperclip, keys: 'file video audio pdf attachment upload wenjian wj shipin sp fujian fj yinpin', group: '插入', open: 'file' },
   { id: 'table', title: '表格', hint: '自由填写的表格，可以拖动列宽', icon: Table2, keys: 'table biaoge bg', group: '插入',
     active: editor => editor.isActive('table'), run: chain => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
+  { id: 'calendar', title: '日历', hint: '一段时间的格子，在里面记待办、指派给人', icon: CalendarRange, keys: 'calendar schedule rili rl riqi 日期 日程 排期 待办', group: '插入', run: insertCalendar },
   { id: 'callout', title: '提示框', hint: '点图标可以换成建议或注意', icon: Info, keys: 'callout note tip warning tishi ts shuoming jianyi zhuyi', group: '插入', active: editor => editor.isActive('callout'),
     run: chain => chain.insertContent({ type: 'callout', attrs: { tone: 'note' }, content: [{ type: 'paragraph' }] }) },
   { id: 'person', title: '提到某人', hint: '对方会在侧边栏「Inbox」里看到', icon: AtSign, keys: 'mention at person tidao td chengyuan', group: '插入', mark: '@', run: chain => chain.insertContent('@') },

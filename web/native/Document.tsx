@@ -19,6 +19,7 @@ import { BlockHandle } from './doc/BlockHandle'
 import type { BlockCommand, Insert } from './doc/commands'
 import { pasteOptions, pollNodes } from './doc/Poll'
 import { inlineNodes } from './doc/inline'
+import { calendarNodes } from './doc/calendar'
 import { Folding, unfoldAll } from './doc/folding'
 import { openSection } from './doc/section'
 import { ModeMenu } from './doc/ModeMenu'
@@ -183,7 +184,7 @@ export default function Document(workspace: Workspace) {
   const editor = useEditor({
     editable: editing,
     extensions: [
-      ...writingExtensions(readOnly, [...richNodes, ...pollNodes, ...inlineNodes, ...richReviewNodes]), Slides,
+      ...writingExtensions(readOnly, [...richNodes, ...pollNodes, ...inlineNodes, ...calendarNodes, ...richReviewNodes]), Slides,
       ...(readOnly ? [] : [
         slashCommands(slash), Folding,
         Placeholder.configure({

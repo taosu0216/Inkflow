@@ -3,6 +3,7 @@ import { ContentError } from './errors.ts'
 import { parseProject, validateProject, type Project } from './domain.ts'
 import { voteLimits } from './votes.ts'
 import { assetsIn, isDay, isReference, isReviewType, readReviewBlock, reviewTypes, uniqueReviewIds } from './review.ts'
+import { itemFields, readCalendar, storedCalendar } from './calendar.ts'
 
 export { isDay }
 
@@ -186,7 +187,7 @@ function element(name: string, children: Inline[] = [], attrs: Record<string, st
 
 /** The format version that first had each kind of node. Released pages are version 1 and need no entry.
  * An editor deletes a node it does not know, for everyone, so the room turns that page away instead. */
-export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, ...Object.fromEntries(reviewTypes.map(name => [name, 2])) }
+export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, calendar: 4, calendarItem: 4, ...Object.fromEntries(reviewTypes.map(name => [name, 2])) }
 export const documentFormat = Math.max(1, ...Object.values(nodeFormats))
 
 const elements = (doc: Y.Doc) => doc.getXmlFragment('default').createTreeWalker(node => node instanceof Y.XmlElement) as Iterable<Y.XmlElement>
@@ -474,6 +475,10 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
       blocks.push(element('callout', content, { tone }))
     } else if (type === 'poll') {
       blocks.push(poll(block, depth))
+    } else if (type === 'calendar') {
+      const { id, span, from, items } = readCalendar(block)
+      // A person is kept as one value, so two reassignments at once cannot mix a name with another number.
+      blocks.push(element('calendar', items.map(item => element('calendarItem', [], item as unknown as Record<string, string>)), { id, span, from }))
     } else if (type === 'embed') {
       only(block, 'type', 'html', 'height')
       blocks.push(element('embed', [], { html: string(block.html, true), height: integer(block.height, 80, 1600, 220) }))
@@ -490,7 +495,7 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
       const { type: _, ...data } = readReviewBlock(block)
       blocks.push(element(type, [], { data: JSON.stringify(data) }))
     } else {
-      check(type === 'divider', 'type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、poll、embed、divider、' + reviewTypes.join('、') + '，' + received(type) + '。')
+      check(type === 'divider', 'type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、poll、calendar、embed、divider、' + reviewTypes.join('、') + '，' + received(type) + '。')
       only(block, 'type')
       blocks.push(element('horizontalRule'))
     }
@@ -612,6 +617,14 @@ function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 0): Fie
           check(first instanceof Y.XmlElement && first.nodeName === 'paragraph')
           return { id: string(option.getAttribute('id') ?? ''), text: readInline(first), ...more.length && { blocks: readBlocks(more, depth + 1) } }
         }) })
+    } else if (type === 'calendar') {
+      only(attrs, 'id', 'span', 'from')
+      blocks.push(storedCalendar(attrs, node.toArray().map(item => {
+        check(item instanceof Y.XmlElement && item.nodeName === 'calendarItem' && !item.length)
+        const values: Fields = item.getAttributes()
+        only(values, ...itemFields, 'since')
+        return values
+      })))
     } else if (type === 'embed' || type === 'horizontalRule') {
       check(!node.length)
       only(attrs, ...(type === 'embed' ? ['html', 'height'] : []))

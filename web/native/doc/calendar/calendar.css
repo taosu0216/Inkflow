@@ -1,0 +1,177 @@
+/* The calendar in a document. Every colour comes from the page theme. */
+.ink-paper .tiptap > .node-calendar { margin: 1.3em calc(-1 * min(var(--bleed), 130px)) }
+.ink-paper .tiptap > .node-calendar:first-child { margin-top: 0 }
+/* The todos are kept as content of the block. The grid draws them, so their plain copy stays out of sight. */
+.node-calendar > [data-node-view-content-react] { display: none }
+.ink-cal { font: 400 13px/1.45 var(--ui); color: var(--body); white-space: normal; overflow-wrap: anywhere; text-wrap: wrap; user-select: none; border-radius: 10px }
+.ink-cal-block[data-selected] .ink-cal { outline: 2px solid var(--accent); outline-offset: 6px }
+
+.ink-cal-head { display: flex; align-items: center; gap: 2px; margin-bottom: 8px; min-width: 0 }
+.ink-cal-head > b { margin-right: 6px; font-size: 15px; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums }
+.ink-cal-head > span { flex: 1 }
+.ink-native .ink-cal-head > button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 4px; height: 28px; min-width: 28px; padding: 0 8px; border-radius: 7px; color: var(--muted); white-space: nowrap }
+.ink-native .ink-cal-head > .ink-cal-turn { padding: 0 }
+.ink-native .ink-cal-head > button:is(:hover, [aria-expanded="true"]) { background: var(--hover); color: var(--ink) }
+
+/* A run of days */
+.ink-cal-month { border: 1px solid var(--line); border-radius: 10px }
+.ink-cal-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) }
+.ink-cal-weekdays i { padding: 6px 8px; font-style: normal; font-size: 12px; color: var(--muted); text-align: right }
+.ink-cal-row { display: grid; position: relative; min-width: 0 }
+.ink-cal-month > .ink-cal-row { min-height: 92px }
+.ink-cal-month[data-tall] > .ink-cal-row { min-height: 180px }
+.ink-native .ink-cal-cell { display: flex; align-items: flex-start; justify-content: flex-end; min-width: 0; padding: 3px 4px; border: 0 solid var(--line); border-width: 1px 0 0 1px; border-radius: 0; cursor: default }
+.ink-native .ink-cal-cell:first-child { border-left-width: 0 }
+.ink-native .ink-cal[data-editing] .ink-cal-cell:hover { background: color-mix(in srgb, var(--hover) 60%, transparent) }
+.ink-native .ink-cal :is(.ink-cal-cell, .ink-cal-hour, .ink-cal-date, .ink-cal-mini button):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-wash) }
+.ink-cal-number { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 11px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap }
+.ink-cal-cell[data-today] .ink-cal-number { background: var(--solid); color: var(--on-solid); font-weight: 650 }
+.ink-cal-cell[data-outside] .ink-cal-number { color: var(--faint) }
+.ink-native .ink-cal-cell[data-outside] { background: color-mix(in srgb, var(--canvas) 70%, transparent) }
+.ink-native .ink-cal-more { z-index: 1; justify-self: start; align-self: start; margin: 1px 3px; padding: 1px 6px; border-radius: 6px; font-size: 12px; color: var(--muted); white-space: nowrap }
+.ink-native .ink-cal-more:hover { background: var(--hover); color: var(--ink) }
+
+/* One todo */
+.ink-cal-item { position: relative; z-index: 1; display: flex; align-items: flex-start; align-self: start; gap: 5px; min-width: 0; margin: 1px 3px; padding: 2px 4px; border-radius: 6px; cursor: default; outline: 0 }
+.ink-cal[data-editing] .ink-cal-item:not(.ink-cal-draft):hover { background: var(--hover) }
+.ink-cal-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px }
+.ink-cal-item[data-shape="bar"], .ink-cal[data-editing] .ink-cal-item[data-shape="bar"]:hover { background: var(--accent-wash) }
+.ink-cal-item[data-more-before] { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0 }
+.ink-cal-item[data-more-after] { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0 }
+.ink-cal-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink) }
+.ink-cal-words time { margin-right: 5px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums }
+.ink-native .ink-cal-tick { display: grid; place-items: center; flex: none; width: 13px; height: 13px; margin-top: 3px; padding: 0; border: 1.5px solid var(--faint); border-radius: 4px; background: var(--paper); color: var(--on-solid) }
+.ink-native .ink-cal-tick:not(:disabled):hover { border-color: var(--ink) }
+.ink-native .ink-cal-tick:disabled { opacity: 1 }
+.ink-native .ink-cal-tick[aria-checked="true"] { background: var(--solid); border-color: var(--solid) }
+.ink-cal-item[data-done] > :is(.ink-cal-words, .ink-cal-who) { opacity: .5 }
+.ink-cal-item[data-done] .ink-cal-words > span { text-decoration: line-through }
+.ink-native .ink-cal-who { display: flex; flex: none; margin-top: 1px; padding: 0; border-radius: 50% }
+.ink-cal-face { display: grid; place-items: center; flex: none; width: 17px; height: 17px; border-radius: 50%; object-fit: contain; color: #fff; font-size: 10px; font-weight: 650; line-height: 1 }
+img.ink-cal-face { border-radius: 4px }
+.ink-cal-face.is-empty { border: 1.5px dashed var(--faint) }
+.ink-cal-item:is([data-chosen], .ink-cal-draft) { z-index: 6; overflow: visible; background: var(--raised); box-shadow: 0 0 0 1.5px var(--accent) }
+.ink-cal .ink-cal-item:is([data-chosen], .ink-cal-draft):hover { background: var(--raised) }
+.ink-cal-item:is([data-chosen], .ink-cal-draft) .ink-cal-words { white-space: normal; overflow: visible }
+.ink-cal-draft > .ink-cal-tick { width: 13px; height: 13px; margin-top: 3px; flex: none; border: 1.5px solid var(--line); border-radius: 4px; box-sizing: border-box }
+.ink-native .ink-cal-field { display: block; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; resize: none; overflow: hidden; color: var(--ink); font: inherit; line-height: 1.45; outline: 0; user-select: text }
+.ink-cal-field::placeholder { color: var(--faint) }
+.ink-cal-stretch { position: absolute; touch-action: none }
+.ink-cal-stretch.is-days { top: 0; bottom: 0; right: -3px; width: 8px; cursor: ew-resize }
+.ink-cal-stretch.is-time { left: 0; right: 0; bottom: -2px; height: 7px; cursor: ns-resize }
+.ink-cal-stretch.is-time::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 18px; height: 2px; margin-left: -9px; border-radius: 2px; background: var(--accent); opacity: 0 }
+.ink-cal-item:hover > .ink-cal-stretch.is-time::after { opacity: .7 }
+/* While something is carried, the days under it must be found. */
+.ink-cal[data-dragging] { cursor: grabbing }
+.ink-cal[data-dragging] :is(.ink-cal-item, .ink-cal-more, .ink-cal-now, .ink-cal-sweep, .ink-cal-draft) { pointer-events: none }
+.ink-cal[data-dragging="days"] { cursor: ew-resize }
+.ink-cal[data-dragging="time"] { cursor: ns-resize }
+
+/* By the hour */
+.ink-cal-hours { display: grid; grid-template-columns: 46px minmax(0, 1fr) }
+.ink-cal-heads { display: grid; grid-column: 2 }
+.ink-cal-heads > div { display: flex; align-items: center; gap: 5px; padding: 2px 7px 6px; font-size: 12px; color: var(--muted); white-space: nowrap }
+.ink-cal-heads b { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 11px; font-size: 13px; font-weight: 600; color: var(--ink) }
+.ink-cal-heads [data-today] b { background: var(--solid); color: var(--on-solid) }
+.ink-cal-label { grid-column: 1; padding: 6px 8px 0 0; font-size: 11px; color: var(--faint); text-align: right; border-top: 1px solid var(--line) }
+.ink-cal-row[data-hours] { grid-column: 2; min-height: 30px }
+.ink-cal-row[data-hours] > .ink-cal-cell { border-left-width: 1px }
+.ink-cal-scale { grid-column: 1; border-top: 1px solid var(--edge) }
+.ink-cal-scale span { display: block; padding-right: 8px; font-size: 11px; line-height: 1; color: var(--faint); text-align: right; transform: translateY(-5px); font-variant-numeric: tabular-nums }
+.ink-cal-columns { display: grid; grid-column: 2; border-top: 1px solid var(--edge); border-bottom: 1px solid var(--line) }
+.ink-cal-column { position: relative; min-width: 0; border-left: 1px solid var(--line); touch-action: pan-y }
+.ink-native .ink-cal-hour { display: block; width: 100%; padding: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; cursor: default }
+.ink-native .ink-cal-hour:first-child { border-top: 0 }
+.ink-native .ink-cal[data-editing] .ink-cal-hour:hover { background: color-mix(in srgb, var(--hover) 60%, transparent) }
+.ink-cal-column > .ink-cal-item { position: absolute; container-type: inline-size; margin: 1px 0 0 1px; padding: 2px 5px; overflow: hidden; background: var(--accent-wash) }
+.ink-cal[data-editing] .ink-cal-column > .ink-cal-item:not(.ink-cal-draft):hover { background: color-mix(in srgb, var(--accent) 16%, var(--paper)) }
+.ink-cal-column > .ink-cal-item > .ink-cal-words { height: 100%; white-space: normal; line-height: 1.35 }
+.ink-cal-column > .ink-cal-item time { display: block; margin: 0 }
+.ink-cal-column > .ink-cal-item[style*="--short"] { padding-block: 0 }
+.ink-cal-column > .ink-cal-item[style*="--short"] time { display: none }
+.ink-cal-column > .ink-cal-item[style*="--short"] > .ink-cal-words { white-space: nowrap }
+.ink-cal-column > .ink-cal-item[data-chosen] { overflow: visible; min-width: min(150px, 100%); background: var(--raised) }
+.ink-cal-column > .ink-cal-item[data-chosen] > .ink-cal-words { height: auto }
+.ink-cal-column > .ink-cal-draft { left: 0; right: 3px; overflow: visible; background: var(--raised) }
+/* Side by side in a narrow column there is only room for the words. */
+@container (max-width: 74px) {
+  .ink-cal-column > .ink-cal-item:not([data-chosen]) > :is(.ink-cal-tick, .ink-cal-who) { display: none }
+  .ink-cal-column > .ink-cal-item:not([data-chosen]) time { display: none }
+}
+.ink-native .ink-cal-more.is-timed { position: absolute; margin: 1px 0; background: var(--hover) }
+.ink-cal-sweep { position: absolute; z-index: 5; left: 1px; right: 3px; padding: 2px 6px; overflow: hidden; border-radius: 6px; background: color-mix(in srgb, var(--select) 80%, transparent); font-size: 11.5px; color: var(--ink); pointer-events: none; white-space: nowrap }
+.ink-cal-now { position: absolute; z-index: 4; left: 0; right: 0; height: 2px; margin-top: -1px; background: var(--seal); pointer-events: none }
+.ink-cal-now::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--seal) }
+
+/* Three months */
+.ink-cal-months { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px }
+.ink-cal-months b { display: block; padding: 2px 6px 6px; font-weight: 650; color: var(--ink) }
+.ink-cal-mini { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px 0; text-align: center }
+.ink-cal-mini i { font-style: normal; font-size: 11px; color: var(--faint); padding-bottom: 2px }
+.ink-native .ink-cal-mini button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; height: 36px; padding: 3px 0 0; border-radius: 7px; font-size: 12px; font-variant-numeric: tabular-nums }
+.ink-native .ink-cal-mini button:hover { background: var(--hover) }
+.ink-native .ink-cal-mini button[data-today] { background: var(--solid); color: var(--on-solid); font-weight: 650 }
+.ink-cal-mini button span { display: flex; align-items: center; gap: 2px; height: 6px; font-size: 9px; line-height: 6px; color: var(--muted) }
+.ink-cal-mini button span i { width: 5px; height: 5px; padding: 0; border-radius: 50%; background: var(--accent) }
+.ink-cal-mini button span i[data-done] { opacity: .35 }
+
+/* Day after day, on a narrow screen */
+.ink-cal-list section { display: flex; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--line); padding: 1px 0 4px }
+.ink-cal-list section[data-empty] { padding-bottom: 1px }
+.ink-native .ink-cal-date { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 36px; padding: 0 4px; border-radius: 7px; text-align: left; font-size: 12.5px; color: var(--muted) }
+.ink-cal-date b { font-size: 14px; font-weight: 600; color: var(--ink) }
+.ink-cal-list section[data-today] .ink-cal-date b { padding: 1px 8px; border-radius: 10px; background: var(--solid); color: var(--on-solid) }
+.ink-native .ink-cal-add { display: grid; place-items: center; flex: none; width: 40px; height: 36px; padding: 0; border-radius: 7px; color: var(--muted) }
+.ink-cal-list .ink-cal-item { width: 100%; margin: 0; padding: 6px 4px; font-size: 14.5px }
+.ink-cal-list .ink-cal-words { white-space: normal }
+.ink-cal-list .ink-cal-tick, .ink-cal-list .ink-cal-draft > .ink-cal-tick { width: 17px; height: 17px; margin-top: 2px }
+
+/* Windows beside the calendar */
+.ink-cal-window { position: absolute; border-radius: 13px; background: var(--raised); color: var(--body); box-shadow: var(--lift); font: 13.5px/1.45 var(--ui); text-align: left; animation: ink-pop .14s var(--ease); white-space: normal }
+.ink-cal-pop { z-index: 22; width: max-content; padding: 4px; user-select: none; white-space: nowrap }
+.ink-cal-bar { display: flex; align-items: center; gap: 2px }
+.ink-native .ink-cal-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 8px; font-size: 13px }
+.ink-native .ink-cal-bar button:is(:hover, [aria-expanded="true"]) { background: var(--hover); color: var(--ink) }
+.ink-cal-bar button span { max-width: 9em; overflow: hidden; text-overflow: ellipsis }
+.ink-cal-bar button:not(:has(.ink-cal-face)):first-child span { color: var(--muted) }
+.ink-cal-panel { width: 248px; padding: 2px; white-space: normal }
+.ink-native .ink-cal-panel input { min-width: 0; padding: 5px 9px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); font-size: 13.5px }
+.ink-native .ink-cal-panel > input { width: 100%; margin-bottom: 4px }
+.ink-cal-panel > [role="listbox"] { max-height: 220px; overflow-y: auto }
+.ink-cal-when > div { display: flex; align-items: center; gap: 6px; padding: 3px 2px; color: var(--muted) }
+.ink-native .ink-cal-when > div > button { height: 30px; padding: 0 9px; border: 1px solid var(--edge); border-radius: 8px; color: var(--ink); font-size: 13px }
+.ink-native .ink-cal-when > div > button:is(:hover, [aria-expanded="true"]) { background: var(--hover) }
+.ink-native .ink-cal-when input { width: 5.6em; text-align: center; font-variant-numeric: tabular-nums }
+.ink-native .ink-cal-when .ink-calendar { position: static; width: 100%; min-width: 0; padding: 4px 0; box-shadow: none; animation: none; white-space: normal }
+.ink-native .ink-cal-when .ink-calendar .ink-days button[aria-pressed="true"] { background: var(--solid); color: var(--on-solid) }
+.ink-cal-day { z-index: 21; width: 270px; padding: 5px; max-height: min(380px, 60dvh); overflow-y: auto; user-select: none }
+.ink-cal-day > b { display: block; padding: 6px 9px 6px; font-weight: 650; color: var(--ink) }
+.ink-cal-day > p { margin: 0; padding: 4px 9px 8px; color: var(--muted) }
+.ink-cal-day .ink-cal-item { margin: 0; padding: 5px 8px }
+.ink-cal-day .ink-cal-words { white-space: normal }
+.ink-cal-day > .ink-cal-draft { margin: 3px }
+.ink-cal-ranges { min-width: 148px; width: max-content }
+.ink-cal-ranges hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line) }
+.ink-cal-menu { z-index: 23; width: 208px; max-height: 250px; overflow-y: auto }
+.ink-cal-menu .ink-cal-face, .ink-cal-panel .ink-cal-face { width: 20px; height: 20px }
+
+.ink-page[data-presenting] .ink-cal { zoom: 1.35 }
+@media (max-width: 599px), (pointer: coarse) {
+  .ink-native .ink-cal-head > button { height: 40px; min-width: 36px }
+  .ink-native .ink-cal-head > .ink-cal-turn { min-width: 34px }
+  .ink-cal-head > b { font-size: 14px; margin-right: 2px }
+  .ink-native .ink-cal-tick:not(i) { position: relative }
+  .ink-native .ink-cal-tick::after { content: ''; position: absolute; inset: -10px }
+  .ink-native .ink-cal-bar button { height: 40px; min-width: 40px }
+  .ink-cal-field, .ink-native .ink-cal-panel input { font-size: 16px }
+  .ink-cal-months { grid-template-columns: minmax(0, 1fr); gap: 14px }
+}
+/* A finger scrolls. Length and dates are changed from the bar. */
+@media (pointer: coarse) { .ink-cal-stretch { display: none } }
+@container (max-width: 599px) { .ink-cal-months { grid-template-columns: minmax(0, 1fr); gap: 14px } }
+@media print {
+  .ink-cal-head > button, .ink-cal-add, .ink-cal-stretch, .ink-cal-now, .ink-cal-pop, .ink-cal-day, .ink-cal-ranges, .ink-cal-draft { display: none !important }
+  .ink-paper .tiptap > .node-calendar { margin-inline: 0; break-inside: avoid }
+  .ink-cal { print-color-adjust: exact; -webkit-print-color-adjust: exact; outline: 0 !important }
+  .ink-cal-words { white-space: normal !important }
+}
