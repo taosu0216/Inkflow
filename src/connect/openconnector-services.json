@@ -1,0 +1,132 @@
+{
+  "version": "v1.12.1",
+  "commit": "919212a2d677a6128bdea549e11006d8a28e69d6",
+  "implies": {
+    "https://www.googleapis.com/auth/gmail.modify": ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose", "https://www.googleapis.com/auth/gmail.send"],
+    "https://www.googleapis.com/auth/drive": ["https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/drive.metadata.readonly", "https://www.googleapis.com/auth/drive.file"],
+    "https://www.googleapis.com/auth/documents": ["https://www.googleapis.com/auth/documents.readonly"],
+    "https://www.googleapis.com/auth/spreadsheets": ["https://www.googleapis.com/auth/spreadsheets.readonly"]
+  },
+  "services": [
+    {
+      "service": "github", "label": "GitHub", "group": "开发", "sign": "approve", "app": "github", "publicReads": true,
+      "scopes": ["read:user", "user:email"],
+      "write": ["repo"],
+      "hidden": ["download_workflow_artifact"]
+    },
+    {
+      "service": "googlecalendar", "label": "Google 日历", "group": "Google", "sign": "approve", "app": "google",
+      "scopes": ["openid", "email", "profile", "https://www.googleapis.com/auth/calendar.readonly"],
+      "write": ["https://www.googleapis.com/auth/calendar.events"]
+    },
+    {
+      "service": "gmail", "label": "Gmail", "group": "Google", "sign": "approve", "app": "google",
+      "scopes": ["openid", "email", "https://www.googleapis.com/auth/gmail.readonly"],
+      "write": ["https://www.googleapis.com/auth/gmail.modify"],
+      "hidden": ["download_attachment"]
+    },
+    {
+      "service": "googledrive", "label": "Google 云盘", "group": "Google", "sign": "approve", "app": "google",
+      "scopes": ["openid", "email", "profile", "https://www.googleapis.com/auth/drive.readonly"],
+      "write": ["https://www.googleapis.com/auth/drive"],
+      "hidden": ["files.export"]
+    },
+    {
+      "service": "googledocs", "label": "Google 文档", "group": "Google", "sign": "approve", "app": "google",
+      "scopes": ["openid", "email", "profile", "https://www.googleapis.com/auth/documents.readonly"],
+      "write": ["https://www.googleapis.com/auth/documents", "https://www.googleapis.com/auth/drive.file"],
+      "hidden": ["export_document_as_pdf", "search_documents"]
+    },
+    {
+      "service": "googlesheets", "label": "Google 表格", "group": "Google", "sign": "approve", "app": "google",
+      "scopes": ["openid", "email", "profile", "https://www.googleapis.com/auth/spreadsheets.readonly"],
+      "write": ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"],
+      "hidden": ["search_spreadsheets"]
+    },
+    {
+      "service": "feishu", "label": "飞书", "group": "办公", "sign": "approve", "app": "feishu",
+      "scopes": [
+        "offline_access", "auth:user.id:read", "contact:user.base:readonly", "contact:user.basic_profile:readonly",
+        "docx:document:readonly", "wiki:node:read", "wiki:node:retrieve", "wiki:space:read", "wiki:space:retrieve",
+        "drive:drive.metadata:readonly", "space:document:retrieve", "search:docs:read", "sheets:spreadsheet:read",
+        "base:app:read", "base:table:read", "base:field:read", "base:view:read", "base:record:read",
+        "calendar:calendar.event:read", "calendar:calendar.free_busy:read", "task:task:read", "task:tasklist:read"
+      ],
+      "write": [
+        "docx:document:create", "docx:document:write_only", "sheets:spreadsheet:write_only", "base:record:create", "base:record:update",
+        "calendar:calendar.event:create", "calendar:calendar.event:update", "task:task:write"
+      ],
+      "hidden": [
+        "download_base_attachments", "download_docs_media", "download_document_cover", "download_drive_cover", "download_drive_export",
+        "download_drive_file", "download_drive_preview", "download_message_resource", "download_minutes_media",
+        "download_vc_note_transcript", "get_drive_version", "get_slides_screenshots", "preview_docs_media", "render_slide_screenshot"
+      ]
+    },
+    {
+      "service": "slack", "label": "Slack", "group": "办公", "sign": "approve", "app": "slack",
+      "scopes": ["channels:read", "channels:history", "groups:read", "groups:history", "users:read"],
+      "write": ["chat:write", "reactions:write"],
+      "hidden": ["download_file"]
+    },
+    {
+      "service": "dingtalk_bot", "label": "钉钉群机器人", "group": "办公", "sign": "paste", "auth": "api_key",
+      "fields": [
+        {"name": "apiKey", "label": "Webhook 地址", "secret": true, "help": "群设置里添加自定义机器人后复制的整条地址。", "link": "https://open.dingtalk.com/document/robots/custom-robot-access"},
+        {"name": "signingSecret", "label": "加签密钥", "secret": true, "help": "安全设置选“加签”时给出的密钥。"}
+      ]
+    },
+    {
+      "service": "wecom_bot", "label": "企业微信智能机器人", "group": "办公", "sign": "paste", "auth": "custom_credential",
+      "fields": [
+        {"name": "botId", "label": "Bot ID", "secret": false, "help": "管理后台里智能机器人的 API 模式页面。"},
+        {"name": "secret", "label": "Secret", "secret": true}
+      ],
+      "hidden": ["call_tool", "download_message_media", "send_image_message", "send_markdown_message", "send_markdown_v2_message", "send_news_message", "send_text_message"]
+    },
+    {
+      "service": "tavily", "label": "Tavily 搜索", "group": "搜索与网页", "sign": "paste", "auth": "api_key",
+      "fields": [{"name": "apiKey", "label": "API Key", "secret": true, "link": "https://app.tavily.com/home"}]
+    },
+    {
+      "service": "exa", "label": "Exa 搜索", "group": "搜索与网页", "sign": "paste", "auth": "api_key",
+      "fields": [{"name": "apiKey", "label": "API Key", "secret": true, "link": "https://dashboard.exa.ai/api-keys"}]
+    },
+    {
+      "service": "brave_search", "label": "Brave 搜索", "group": "搜索与网页", "sign": "paste", "auth": "api_key",
+      "fields": [{"name": "apiKey", "label": "API Key", "secret": true, "link": "https://api.search.brave.com/app/keys"}]
+    },
+    {
+      "service": "perplexity", "label": "Perplexity", "group": "搜索与网页", "sign": "paste", "auth": "api_key",
+      "fields": [{"name": "apiKey", "label": "API Key", "secret": true, "link": "https://www.perplexity.ai/settings/api"}]
+    },
+    {
+      "service": "firecrawl", "label": "Firecrawl 网页抓取", "group": "搜索与网页", "sign": "paste", "auth": "api_key",
+      "fields": [{"name": "apiKey", "label": "API Key", "secret": true, "link": "https://www.firecrawl.dev/app/api-keys"}]
+    },
+    {
+      "service": "jina_ai", "label": "Jina", "group": "搜索与网页", "sign": "paste", "auth": "api_key",
+      "fields": [{"name": "apiKey", "label": "API Key", "secret": true, "link": "https://jina.ai/api-dashboard/key-manager"}]
+    },
+    {
+      "service": "deepl", "label": "DeepL 翻译", "group": "工具", "sign": "paste", "auth": "api_key",
+      "fields": [{"name": "apiKey", "label": "API Key", "secret": true, "link": "https://www.deepl.com/your-account/keys"}]
+    },
+    {
+      "service": "resend", "label": "Resend 发信", "group": "工具", "sign": "paste", "auth": "api_key",
+      "fields": [{"name": "apiKey", "label": "API Key", "secret": true, "link": "https://resend.com/api-keys"}]
+    },
+    {
+      "service": "telegram", "label": "Telegram 机器人", "group": "工具", "sign": "paste", "auth": "api_key",
+      "fields": [{"name": "apiKey", "label": "Bot Token", "secret": true, "help": "向 @BotFather 发 /newbot 得到。", "link": "https://t.me/BotFather"}]
+    },
+    {
+      "service": "openweather_api", "label": "OpenWeather 天气", "group": "工具", "sign": "paste", "auth": "api_key",
+      "fields": [{"name": "apiKey", "label": "API Key", "secret": true, "link": "https://home.openweathermap.org/api_keys"}]
+    },
+    {
+      "service": "amap", "label": "高德地图", "group": "工具", "sign": "paste", "auth": "api_key",
+      "fields": [{"name": "apiKey", "label": "Web 服务 Key", "secret": true, "link": "https://console.amap.com/dev/key/app"}]
+    },
+    {"service": "hackernews", "label": "Hacker News", "group": "工具", "sign": "none"}
+  ]
+}
