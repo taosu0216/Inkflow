@@ -67,13 +67,13 @@ function Page({ html }: { html: string }) {
 
 const modes: [Mode, string][] = [['text', '文字'], ['image', '图片'], ['html', '网页片段']]
 /** One thing to look at: words, a picture or a piece of a page. Switching keeps what was typed in the others. */
-export function PictureField({ name, at, draft, set, optional }: { name: string; at: string; draft: PictureDraft; set: Update<PictureDraft>; optional?: boolean }) {
+export function PictureField({ name, at, draft, set, optional, hint }: { name: string; at: string; draft: PictureDraft; set: Update<PictureDraft>; optional?: boolean; hint: string }) {
   const { errors } = useContext(FormContext), error = errors[at], note = useId()
   const described = { 'aria-invalid': !!error || undefined, 'aria-describedby': error ? note : undefined }
   return <fieldset className="ink-picture">
     <legend>{name}</legend>
     <Segments label={name + '的形式'} value={draft.mode} options={optional ? [['none', '不放'], ...modes] : modes} choose={mode => set(old => ({ ...old, mode }))} />
-    {draft.mode === 'text' && <textarea {...described} aria-label={name + '文字'} rows={3} value={draft.text} onChange={event => { const text = event.target.value; set(old => ({ ...old, text })) }} />}
+    {draft.mode === 'text' && <textarea {...described} aria-label={name + '文字'} rows={3} placeholder={hint} value={draft.text} onChange={event => { const text = event.target.value; set(old => ({ ...old, text })) }} />}
     {draft.mode === 'image' && <div className="ink-thumb" data-wrong={error ? '' : undefined} tabIndex={error ? -1 : undefined}>
       {draft.image && <Photo src={draft.image} alt={draft.label || name} />}
       <Upload label={draft.image ? '换一张' : '选择图片'} done={image => set(old => ({ ...old, image, mode: 'image' }))} />

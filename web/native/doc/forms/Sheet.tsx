@@ -1,9 +1,9 @@
 import { memo, useLayoutEffect, useRef, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Column } from '../../../../src/review'
-import { isTicked, parseTable, type Row, type Value } from './model'
+import { isBlank, isTicked, parseTable, type Row, type Value } from './model'
 
-export type SheetColumn = { key: string; name: string; type: Column['type']; options?: string[] }
+export type SheetColumn = { key: string; name: string; type: Column['type']; options?: string[]; /** Shown in an empty first line. */ hint?: string }
 type Set = (row: string, column: string, value: Value) => void
 
 type LineProps = { row: Row; number: number; columns: SheetColumn[]; bad: string; set: Set; remove: (row: string) => void }
@@ -24,7 +24,7 @@ const Line = memo(function Line({ row, number, columns, bad, set, remove }: Line
           </select>
             // A value the date picker cannot show stays visible as text until it is fixed.
             : <input {...shared} type={column.type === 'date' && /^(\d{4}-\d{2}-\d{2})?$/.test(text) ? 'date' : 'text'} inputMode={column.type === 'number' ? 'decimal' : column.type === 'link' ? 'url' : undefined}
-              value={text} onChange={event => set(row.key, column.key, event.target.value)} />}
+              placeholder={number === 0 && isBlank(row) ? column.hint : undefined} value={text} onChange={event => set(row.key, column.key, event.target.value)} />}
       </span>
     })}
     <span role="gridcell"><button type="button" data-r={number} data-c={columns.length} className="ink-icon" aria-label={'删除第 ' + (number + 1) + ' 行'} title="删除这一行" onClick={() => remove(row.key)}><Trash2 size={14} /></button></span>
@@ -111,9 +111,10 @@ export function Sheet({ label, columns, rows, errors, head, set, remove, add, pa
   </div>
 }
 
-/** The first few messages about cells. Each cell is also marked where it is. */
+/** The first few messages about column names and cells. Each is also marked where it is. */
 export function CellComplaints({ errors }: { errors: Record<string, string> }) {
-  const found = Object.entries(errors).filter(([key]) => key.startsWith('cell.')).map(([, message]) => message)
+  // Options have their message beside their own field, in the column settings.
+  const found = Object.entries(errors).filter(([key]) => /^(cell|column)\./.test(key) && !key.endsWith('.options')).map(([, message]) => message)
   return found.length ? <ul className="ink-form-error">{found.slice(0, 4).map((message, index) => <li key={index}>{message}</li>)}
     {found.length > 4 && <li>还有 {found.length - 4} 处。</li>}</ul> : null
 }

@@ -70,7 +70,7 @@ export function RecordsForm({ draft, update }: { draft: RecordsDraft; update: Up
   const broken = draft.columns.find(column => errors['column.' + column.key + '.options'])
   useEffect(() => { if (broken) pick(broken.key) }, [broken?.key])
   return <>
-    <Field label="标题（可不填）" at="title">{control => <input {...control} data-autofocus value={draft.title}
+    <Field label="标题（可不填）" at="title">{control => <input {...control} data-autofocus value={draft.title} placeholder="例如：待办清单"
       onChange={event => { const title = event.target.value; update(old => ({ ...old, title })) }} />}</Field>
     {at >= 0 && <Settings key={picked} column={draft.columns[at]} index={at} draft={draft} update={update} close={() => pick('')} />}
     <Sheet label="数据表内容" columns={columns} rows={draft.rows} errors={errors} set={set} remove={remove} add={add}
@@ -78,7 +78,7 @@ export function RecordsForm({ draft, update }: { draft: RecordsDraft; update: Up
       head={(column, index) => {
         const known = draft.columns[index], name = column.name || '第 ' + (index + 1) + ' 列'
         return <>
-          <input data-r="-1" data-c={index} aria-label={'第 ' + (index + 1) + ' 列的名称'} aria-invalid={!!errors['column.' + column.key] || undefined} value={column.name}
+          <input data-r="-1" data-c={index} aria-label={'第 ' + (index + 1) + ' 列的名称'} aria-invalid={!!errors['column.' + column.key] || undefined} value={column.name} placeholder={index ? '列名' : '例如：事项'}
             onChange={event => { const label = event.target.value; update(old => ({ ...old, columns: old.columns.map(item => item.key === column.key ? { ...item, label } : item) })) }} />
           <button type="button" className="ink-column-button" aria-label={'设置列 ' + name} title="类型、合计、删除" aria-expanded={picked === column.key}
             onClick={() => pick(picked === column.key ? '' : column.key)}>

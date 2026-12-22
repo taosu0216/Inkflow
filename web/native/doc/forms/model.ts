@@ -65,7 +65,7 @@ export function picture(value: unknown, name: string, fallback: Mode, ...skip: s
     image: mode === 'image' ? words(item.image, name + '.image') : '', html: mode === 'html' ? words(item.html, name + '.html') : '' }
 }
 
-export const newOption = (label: string): OptionDraft => ({ key: fresh('k'), id: fresh('o'), label, note: '', picture: picture({}, '', 'text') })
+export const newOption = (): OptionDraft => ({ key: fresh('k'), id: fresh('o'), label: '', note: '', picture: picture({}, '', 'text') })
 
 const readers: { [T in FormType]: (data: Extra) => Drafts[T] } = {
   gallery: data => ({
@@ -208,6 +208,12 @@ const writers: { [T in FormType]: (draft: Drafts[T]) => Extra } = {
 }
 export const toData = <T extends FormType>(type: T, draft: Drafts[T]): Extra => writers[type](draft)
 
+/** A new table starts with blank lines to type into. Unused ones are dropped, unless other people are meant to fill them in. */
+export function withoutSpares(data: Extra): Extra {
+  const columns = data.columns as Column[], rows = data.rows as Extra[]
+  return columns.some(column => column.editable) ? data : { ...data, rows: rows.filter(row => Object.keys(row).length > 1) }
+}
+
 /* ---- what is wrong, in words a person can act on ---- */
 
 function need(errors: Errors, key: string, value: string, limit: number, missing: string, name: string) {
@@ -278,9 +284,9 @@ const checks: { [T in FormType]: (draft: Drafts[T], errors: Errors) => void } = 
     if (!draft.columns.length) errors.columns = '至少要有一列。'
     if (draft.columns.length > limits.columns) errors.columns = '最多 ' + limits.columns + ' 列。'
     if (draft.rows.length > limits.rows) errors.rows = '最多 ' + limits.rows + ' 行，现在 ' + draft.rows.length + ' 行。'
-    for (const column of draft.columns) {
+    for (const [index, column] of draft.columns.entries()) {
       const at = 'column.' + column.key
-      need(errors, at, column.label, 60, '有一列还没有名称。', '列名')
+      need(errors, at, column.label, 60, '第 ' + (index + 1) + ' 列还没有名称。', '列名')
       if (column.type !== 'select') continue
       const options = column.options ?? []
       if (!options.length) errors[at + '.options'] = '「' + column.label + '」是单选列，请至少写一个选项。'
@@ -440,6 +446,16 @@ export function chartTable(draft: ChartDraft, table: string[][]): ChartDraft {
   return { ...draft, series, rows: body.map(row => ({ key: fresh('k'), cells: { x: (row[0] ?? '').trim(), ...Object.fromEntries(series.map((item, index) => [item.key, (row[index + 1] ?? '').trim()])) } })) }
 }
 
+/** Hands each old key out once. A file may repeat an id, and two lines on screen must never share a key. */
+function once(known: { id?: string; key: string }[], prefix: string) {
+  const keys = new Map(known.map(item => [item.id, item.key]))
+  return (id: string) => {
+    const key = keys.get(id) ?? fresh(prefix)
+    keys.delete(id)
+    return key
+  }
+}
+
 /** Replace the table with CSV text. Matching columns keep their settings and known rows keep their ids. */
 export function recordsTable(draft: RecordsDraft, source: string): RecordsDraft {
   const table = parseCsv(source)
@@ -448,8 +464,9 @@ export function recordsTable(draft: RecordsDraft, source: string): RecordsDraft 
   // A row added a moment ago has no id yet, so nothing can be matched to it.
   const old = draft.rows.filter(row => row.id).map(row => writeRow(row, draft.columns)) as NonNullable<Parameters<typeof recordsFromCsv>[2]>
   const result = recordsFromCsv(source, draft.columns.map(writeColumn), old)
-  const columns = result.columns.map((column): ColumnDraft => ({ ...column, key: draft.columns.find(known => known.id === column.id)?.key ?? fresh('c') }))
-  return { ...draft, columns, rows: result.rows.map(({ id, ...values }) => ({ key: draft.rows.find(row => row.id === id)?.key ?? fresh('k'), id,
+  const columnKey = once(draft.columns, 'c'), rowKey = once(draft.rows, 'k')
+  const columns = result.columns.map((column): ColumnDraft => ({ ...column, key: columnKey(column.id) }))
+  return { ...draft, columns, rows: result.rows.map(({ id, ...values }) => ({ key: rowKey(id), id,
     cells: Object.fromEntries(columns.filter(column => values[column.id] !== undefined).map(column => [column.key, values[column.id] as Value])) })) }
 }
 
@@ -457,7 +474,9 @@ export function recordsTable(draft: RecordsDraft, source: string): RecordsDraft 
 function header(draft: RecordsDraft, [first, ...body]: string[][]) {
   const known = (name: string) => draft.columns.some(column => column.label === name.trim() || column.id === name.trim())
   const number = (value = '') => typeof toNumber(value) === 'number'
-  return body.length > 0 && (first.every(known) || first.every(name => name.trim() && !number(name)) && first.some((_, at) => body.every(row => number(row[at]))))
+  const names = first.every(name => name.trim() && !number(name))
+  const untouched = draft.columns.every(column => !column.label) && draft.rows.every(isBlank)
+  return body.length > 0 && (first.every(known) || names && (untouched || first.some((_, at) => body.every(row => number(row[at])))))
 }
 
 /** Paste at (row, column). Row -1 is the header. A copied table with its own header replaces the whole table. */
