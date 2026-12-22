@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { workspaceApi, type WorkspaceInfo } from '../workspace-api'
-import { arrive, goToGoogle, reason, useWays } from './open'
+import { arrive, goToGoogle, reason, tryAs, useWays } from './open'
 
 type Props = { next?: string; message?: string; taken?: boolean }
 /** After Google, the page that started is where to return. The front page says nothing about one's works. */
@@ -87,6 +87,7 @@ export default function SignIn({ next, message, taken }: Props) {
         ? run(() => goToGoogle({ intent: 'switch', move, next: here(next) })) : verify(move ? 'move' : 'switch')}>登录那个账户</button>
     </>}
     {error && <p role="alert">{error}</p>}
-    {ways?.local && step !== 'taken' && <p className="ink-local">本机模式：验证码在服务日志里。</p>}
+    {ways?.local && step !== 'taken' && <div className="ink-local">{step === 'code' ? '本机不发邮件，验证码在服务日志里。' : <><span>测试账号</span>
+      {['小林', '陈晨', '阿远'].map(name => <button key={name} type="button" className="if-quiet" disabled={busy} onClick={() => run(() => tryAs(name, next))}>{name}</button>)}</>}</div>}
   </div>
 }

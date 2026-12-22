@@ -32,4 +32,6 @@ export function arrive(next = location.pathname === '/' ? '/new?open=workspace' 
   if (next) history.replaceState(null, '', next)
   location.reload()
 }
+/** Test accounts, on a developer's own computer. */
+export const tryAs = (name: string, next?: string) => workspaceApi('login/test', 'POST', { name }).then(() => arrive(next))
 export const reason = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试。'

@@ -9,6 +9,7 @@
     "check": "npm run runtime && tsc --noEmit",
     "deploy:test": "node scripts/deploy.mjs",
     "deploy:prod": "node scripts/deploy.mjs --production",
+    "account": "node scripts/account.mjs",
     "inkflow": "node sdk/cli.ts"
   },
   "dependencies": {
