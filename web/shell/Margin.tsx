@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { ArrowUp, Check, X } from 'lucide-react'
 import type { RoomComment } from '../../src/room/types'
 import type { StudioProps } from '../session'
-import { locateAnchor, observeAnchors, parseAnchor, type Marker } from './anchors'
+import { locateAnchor, markedAt, observeAnchors, parseAnchor, type Marker } from './anchors'
 import { stack } from './geometry'
 import { agentLogo } from '../native/logos'
 import { naming, useDiscussion, when } from './discussion'
@@ -107,11 +107,10 @@ export default function Margin({ session, selection, clear }: { session: StudioP
     const click = (event: Event) => {
       const { clientX, clientY, target } = event as MouseEvent
       if (!(target instanceof Element) || !target.closest('.tiptap')) return
-      const hit = [...places].find(([, marker]) => marker?.range && [...marker.range.getClientRects()]
-        .some(box => clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom))
-      activate(hit?.[0])
+      const hit = markedAt(places, clientX, clientY)
+      activate(hit)
       // An empty box has nothing to lose. Written words stay until someone closes or sends them.
-      if (selection && hit?.[0] !== draftId && !draft.trim()) clear()
+      if (selection && hit !== draftId && !draft.trim()) clear()
     }
     root.addEventListener('click', click)
     return () => root.removeEventListener('click', click)

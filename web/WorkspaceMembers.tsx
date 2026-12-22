@@ -31,7 +31,7 @@ export default function WorkspaceAssistants({info,space,run,busy,roomId}:Props){
   return <><AgentSetup project={info.activeProject} roomId={roomId}/>
     <p>助手不能打开浏览器登录时，生成凭证填进它的密钥设置。凭证使用你的成员权限，30 天内有效。</p>
     <div className="ink-line">
-      <input value={name} maxLength={40} aria-label="Agent 名称" placeholder="Agent 名称" onChange={e=>setName(e.target.value)}/>
+      <input value={name} maxLength={40} aria-label="助手名称" placeholder="助手名称" onChange={e=>setName(e.target.value)}/>
       <button disabled={busy} className="ink-accent" onClick={()=>run(async()=>{
         show((await api<{token:string}>(endpoint,'POST',{name})).token);setName('');await load()
       })}>生成凭证</button>

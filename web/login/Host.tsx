@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
-import { openAccount, type Ask } from './open'
+import { openAccount, tryAs, type Ask } from './open'
 import SignIn from './SignIn'
 import './login.css'
 
@@ -21,7 +21,11 @@ export default function AccountHost() {
   useEffect(() => {
     const listen = (event: Event) => set((event as CustomEvent<Ask>).detail)
     window.addEventListener('inkflow:account', listen)
-    const named = arrivals[new URLSearchParams(location.hash.slice(1)).get('account') ?? '']
+    const said = new URLSearchParams(location.hash.slice(1)), named = arrivals[said.get('account') ?? ''], test = said.get('test')
+    if (test) {
+      history.replaceState(null, '', location.pathname + location.search)
+      tryAs(test).catch(() => openAccount({ view: 'login', message: '测试账号只能在本机使用。' }))
+    }
     if (named) {
       history.replaceState(null, '', location.pathname + location.search)
       openAccount(named)

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { workspaceApi, type WorkspaceInfo } from '../workspace-api'
-import { arrive, goToGoogle, reason, useWays } from './open'
+import { arrive, goToGoogle, reason, tryAs, useWays } from './open'
 
 type Props = { next?: string; message?: string; taken?: boolean }
 /** After Google, the page that started is where to return. The front page says nothing about one's works. */
@@ -36,8 +36,8 @@ export default function SignIn({ next, message, taken }: Props) {
     setCode('')
     setWait(60)
   })
-  const verify = (choice?: 'switch' | 'move') => run(async () => {
-    const result = await workspaceApi<{ taken?: boolean; works?: number }>('login/verify', 'POST', { email, code, choice })
+  const verify = (choice?: 'switch' | 'move', typed = code) => run(async () => {
+    const result = await workspaceApi<{ taken?: boolean; works?: number }>('login/verify', 'POST', { email, code: typed, choice })
     if (!result.taken) return arrive(next)
     setWorks(result.works)
     setStep('taken')
@@ -65,7 +65,12 @@ export default function SignIn({ next, message, taken }: Props) {
       <p>验证码已发到 <strong>{email}</strong></p>
       {/* No maxLength: a pasted "123 456" has to survive until the spaces are gone. */}
       <input className="if-input ink-code" aria-label="6 位验证码" inputMode="numeric" autoComplete="one-time-code" name="code" required autoFocus pattern="[0-9]{6}"
-        value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} />
+        value={code} onChange={event => {
+          const digits = event.target.value.replace(/\D/g, '').slice(0, 6)
+          setCode(digits)
+          // The last digit is all there is to decide.
+          if (digits.length === 6 && digits !== code && !busy) verify(undefined, digits)
+        }} />
       <button className="if-primary" disabled={busy || code.length !== 6}>{temporary ? '绑定' : '登录'}</button>
       <div className="ink-links">
         <button type="button" className="if-quiet" disabled={busy || wait > 0} onClick={send}>{wait ? wait + ' 秒后可重发' : '重新发送'}</button>
@@ -82,6 +87,7 @@ export default function SignIn({ next, message, taken }: Props) {
         ? run(() => goToGoogle({ intent: 'switch', move, next: here(next) })) : verify(move ? 'move' : 'switch')}>登录那个账户</button>
     </>}
     {error && <p role="alert">{error}</p>}
-    {ways?.local && step !== 'taken' && <p className="ink-local">本机模式：验证码在服务日志里。</p>}
+    {ways?.local && step !== 'taken' && <div className="ink-local">{step === 'code' ? '本机不发邮件，验证码在服务日志里。' : <><span>测试账号</span>
+      {['小林', '陈晨', '阿远'].map(name => <button key={name} type="button" className="if-quiet" disabled={busy} onClick={() => run(() => tryAs(name, next))}>{name}</button>)}</>}</div>}
   </div>
 }

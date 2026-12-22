@@ -31,6 +31,12 @@ export function startCreating() {
 export async function recentWorks() {
   const response = await fetch('/api/rooms').catch(() => undefined)
   if (!response?.ok) return
+  // Someone already known goes to their works. The button for signing in would only puzzle them.
+  const enter = $('.signin')
+  if (enter) {
+    enter.textContent = '我的作品'
+    enter.href = '/new?open=workspace'
+  }
   const { rooms } = await response.json(), group = $('#recent')
   if (!rooms.length) return
   $('ul', group).replaceChildren(...rooms.slice(0, 3).map(room => {
