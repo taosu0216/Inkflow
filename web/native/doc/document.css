@@ -317,7 +317,7 @@
   .ink-embed-actions { opacity: 1 }
   .ink-handle { display: none }
 }
-@container (max-width: 1180px) and (min-width: 600px) { .ink-native .ink-float { left: 14px; transform: none; max-width: calc(100% - 236px); overflow-x: auto; scrollbar-width: none } }
+@container (max-width: 1180px) and (min-width: 600px) { .ink-native .ink-float { overflow-x: auto; scrollbar-width: none } }
 @container (max-width: 900px) { .ink-outline { display: none } .ink-page { grid-template-columns: 0 minmax(0,1fr) 0 } .ink-paper .tiptap { max-width: var(--column); margin-inline: auto } }
 @container (max-width: 599px) {
   .ink-native .ink-float { flex-wrap: wrap; justify-content: center; width: calc(100% - 16px); max-width: none; bottom: max(8px, env(safe-area-inset-bottom)) }
