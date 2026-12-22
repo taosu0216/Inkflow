@@ -101,6 +101,12 @@ export function locateAnchor(root: Element, value?: string): Marker | null | und
   return anchor && surfaces.get(root)?.locate?.(anchor)
 }
 
+/** The thread whose marked words are under this point. */
+export function markedAt(places: Map<string, Marker | null | undefined>, x: number, y: number) {
+  return [...places].find(([, marker]) => marker?.range && [...marker.range.getClientRects()]
+    .some(box => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom))?.[0]
+}
+
 export function observeAnchors(root: Element, update: () => void) {
   let frame = 0
   const refresh = () => {

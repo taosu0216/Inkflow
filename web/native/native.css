@@ -78,7 +78,7 @@
 /* An agent's logo keeps its own colours on a white tile, also inside a coloured name tag. */
 .ink-logo { flex: none; box-sizing: border-box; width: 16px; height: 16px; padding: 1.5px; border-radius: 4px; background: #fff; vertical-align: -3px; margin: 0 5px 0 -2px }
 .ink-top.ink-viewing { grid-template-columns: minmax(0,1fr) auto }
-.ink-native .ink-collaborate, .ink-native .ink-discuss, .ink-read-status summary {
+.ink-native .ink-collaborate, .ink-native .ink-discuss {
   display: inline-flex; justify-content: center; align-items: center; gap: 6px;
   height: 32px; font-size: 13px; font-weight: 550; white-space: nowrap;
 }
@@ -91,17 +91,6 @@
 .ink-native .ink-top.ink-public {
   display: flex; align-items: center; justify-content: flex-end;
   gap: 8px; padding: max(9px, env(safe-area-inset-top)) 16px 9px;
-}
-.ink-read-status { color: var(--body); font-size: 13px }
-.ink-read-status summary {
-  padding: 0 11px; cursor: pointer; list-style: none; background: var(--raised);
-  border: 1px solid var(--line); border-radius: 18px; font-weight: 500;
-}
-.ink-read-status summary::-webkit-details-marker { display: none }
-.ink-read-status summary:hover, .ink-read-status[open] summary { color: var(--ink); background: var(--hover) }
-.ink-read-status p {
-  position: absolute; top: 100%; right: 10px; width: min(270px, 86cqw); margin: 0; padding: 13px 15px;
-  border-radius: 12px; border: 1px solid var(--line); box-shadow: var(--lift); line-height: 1.7; background: var(--raised);
 }
 .ink-tools {
   gap: 2px;
@@ -224,7 +213,6 @@
   .ink-native .ink-collaborate svg { display: none }
   .ink-native .ink-discuss, .ink-native .ink-collaborate { height: 35px }
   .ink-native .ink-top.ink-public { padding-inline: 10px }
-  .ink-read-status summary { height: 35px; font-size: 12px }
 }
 
 @media (prefers-reduced-motion: reduce) {

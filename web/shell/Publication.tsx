@@ -9,6 +9,7 @@ import { manifest, type Project } from '../../src/domain'
 import { client, messageFor, type StudioProps } from '../session'
 import { AgentMark, tint } from '../native/mark'
 import { doingWords, useSeats } from '../native/seats'
+import { when } from './discussion'
 
 export function SavePrompt({ session, children }: { session: StudioProps; children: string }) {
   return <div className="if-stack">
@@ -43,12 +44,17 @@ function LinkBox({ url, invite = false }: { url: string; invite?: boolean }) {
   </div>
 }
 
+/** Edited in place. Enter or leaving the field keeps the new name. */
 export function Identity({ session }: { session: StudioProps }) {
   const [value, setValue] = useState(session.author)
-  return <form className="if-actions" onSubmit={e => { e.preventDefault(); session.setAuthor(value); setValue(value.trim()) }}>
+  function keep() {
+    const next = value.trim()
+    if (next && next !== session.author) session.setAuthor(next)
+    setValue(next || session.author)
+  }
+  return <form onSubmit={e => { e.preventDefault(); keep() }}>
     <input className="if-input" value={value} maxLength={60} aria-label="我的昵称" placeholder="我的昵称"
-      onFocus={e => e.target.select()} onChange={e => setValue(e.target.value)} />
-    <button className="if-secondary" type="submit" disabled={!value.trim() || value.trim() === session.author}>更新昵称</button>
+      onFocus={e => e.target.select()} onChange={e => setValue(e.target.value)} onBlur={keep} />
   </form>
 }
 
@@ -61,8 +67,11 @@ function Roster({ session, room }: { session: StudioProps; room: Room }) {
   const seats = useSeats()
   useEffect(() => {
     let current = true
-    client.people(room).then(({ people }) => { if (current) show(people) }, () => { /* The names of those present still show. */ })
-    return () => { current = false }
+    const read = () => void client.people(room).then(({ people }) => { if (current) show(people) }, () => { /* The names of those present still show. */ })
+    read()
+    // A new nickname renames the account, or the same person would show twice.
+    window.addEventListener('inkflow:space', read)
+    return () => { current = false; window.removeEventListener('inkflow:space', read) }
   }, [room, session.access])
   // Documents and boards know what each person is doing. Other works only know the names.
   const here = new Map<string, { agent: boolean; doing?: string; color?: string }>(session.names.map(name => [name, { agent: false }]))
@@ -159,7 +168,7 @@ function Invites({ room }: { room: Room }) {
       <h3>已发出的邀请</h3>
       {grants.map(grant => <div className="if-inline if-grant" key={grant.inviteId}>
         <strong>{roles[grant.access]}</strong>
-        <small>{new Date(grant.createdAt).toLocaleString('zh-CN')}</small>
+        <small>{when(String(grant.createdAt))}</small>
         {selected === grant.inviteId ? <>
           <button className="if-quiet" disabled={busy} onClick={() => select('')}>取消</button>
           <button className="if-quiet if-danger" disabled={busy} onClick={() => void modify(grant.inviteId)}>确认撤销</button>
@@ -222,10 +231,10 @@ export function Publish({ session }: { session: StudioProps }) {
     <LinkBox url={session.publishedUrl} />
   </div>
   return <div className="if-stack">
-    <p>{published ? '这次发布会更新原来的公开链接。' : '发布后，任何拿到链接的人都能使用作品。'}
-      {(session.draft.kind === 'document' || session.draft.kind === 'board') && '公开链接不能修改原稿。'}
-      {session.draft.kind === 'bundle' ? '读者可以下载前端文件。' : '发布会保存草稿，公开全部作品文件。'}
-      请移除密钥和私人信息。</p>
+    <p>{published ? '公开链接会换成现在这一版。'
+      : session.draft.kind === 'document' || session.draft.kind === 'board' ? '拿到链接的人能看，不能改。' : '拿到链接的人都能使用作品。'}
+      {session.draft.kind === 'bundle' ? '读者可以下载前端文件。'
+        : session.draft.kind !== 'document' && session.draft.kind !== 'board' && '全部作品文件会公开，请先移除密钥和私人信息。'}</p>
     <DataAccess project={session.draft} />
     {session.pending && <p role="status">有更改尚未同步，请等待保存完成。</p>}
     {changed && <p role="alert">草稿已更新。请关闭面板，检查内容后再发布。</p>}

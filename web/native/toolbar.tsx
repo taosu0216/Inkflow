@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import type { Awareness } from 'y-protocols/awareness'
 import type { Doc } from 'yjs'
-import { BookOpen as Book, CloudCheck, CloudOff, FileText as File, PenTool as Board, Redo2 as Redo, RefreshCw as CloudSync, Undo2 as Undo } from 'lucide-react'
+import { CloudCheck, CloudOff, FileText as File, PenTool as Board, Redo2 as Redo, RefreshCw as CloudSync, Undo2 as Undo } from 'lucide-react'
 import { agentLogo } from './logos'
 import type { Project } from '../../src/domain'
 import { Presence } from './presence'
@@ -119,12 +119,6 @@ export function TopBar({ workspace, children, menu, onPeer, following }: {
   useEffect(() => { publishSeats(seats) }, [seats])
   useEffect(() => () => publishSeats([]), [])
   if (readOnly && workspace.publishedId) return <header className="ink-top ink-public">
-    <details className="ink-read-status"
-      onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}
-      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}>
-      <summary><Book size={15} />公开阅读</summary>
-      <p>想一起改原稿，请让作者点「邀请协作」，发给你可编辑的链接。复制后，你和同伴改的是另一份。</p>
-    </details>
     {actions}
   </header>
   if (readOnly && !actions) return null

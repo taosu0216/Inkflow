@@ -164,7 +164,7 @@
   padding: 8px; animation: ink-rise .16s var(--ease);
 }
 @keyframes ink-rise { from { opacity: 0; translate: 0 6px } }
-.ink-shapes { display: grid; grid-template-columns: repeat(4, 74px); gap: 2px }
+.ink-shapes { display: grid; grid-template-columns: repeat(4, 74px); gap: 2px; outline: 0 }
 .ink-native .ink-shapes button { display: grid; justify-items: center; gap: 5px; padding: 11px 0 8px; font-size: 12px; color: var(--body) }
 .ink-native .ink-shapes button[aria-pressed="true"] { background: var(--press); color: var(--ink) }
 .ink-icons { width: min(384px, calc(100cqw - 20px)) }
