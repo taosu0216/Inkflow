@@ -267,7 +267,7 @@
 .if-grant small { margin-right: auto }
 .if-composer { border-radius: 13px; padding: 9px; border: 1px solid var(--if-border) }
 .if-composer:focus-within { border-color: var(--if-sub) }
-.if-composer textarea { resize: vertical; outline: 0; width: 100%; padding: 5px; min-height: 68px; display: block; border: none; background: transparent }
+.if-composer textarea { resize: none; field-sizing: content; max-height: 190px; outline: 0; width: 100%; padding: 5px; min-height: 68px; display: block; border: none; background: transparent }
 .if-composer .if-primary { margin-left: auto; min-height: 33px; padding: 6px 10px; font-size: 13px }
 .if-thread, .if-version { border-bottom: 1px solid var(--if-line); padding-bottom: 10px; display: grid; gap: 5px }
 .if-thread:last-child, .if-version:last-child { border-bottom: none; padding-bottom: 0 }

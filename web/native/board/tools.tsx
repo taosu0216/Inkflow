@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Cursor from 'kubai-icons-react/line/icons/cursor'
 import Hand from 'kubai-icons-react/line/icons/hand'
 import Pencil from 'kubai-icons-react/line/icons/pencil'
@@ -67,7 +67,10 @@ export function ShapeMenu({ mode, compact, choose, icons }: {
   mode: Mode; compact: boolean; choose: (mode: Mode) => void; icons: () => void
 }) {
   const items = compact ? [ellipse, ...rest] : rest
-  return <div className="ink-popover ink-shapes" role="group" aria-label="更多图形列表">
+  // The list takes the keyboard without ringing any one shape, so Tab starts inside it.
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => list.current?.focus({ preventScroll: true }), [])
+  return <div ref={list} tabIndex={-1} className="ink-popover ink-shapes" role="group" aria-label="更多图形列表">
     {items.map(([key, Icon, label, shortcut]) => <button key={key} type="button" aria-pressed={mode === key}
       title={shortcut ? label + ' · ' + shortcut : label} onClick={() => choose(key)}><Icon size={20} trigger="parent" /><span>{label}</span></button>)}
     {compact && <button type="button" onClick={icons}><Smile size={20} trigger="parent" /><span>图标</span></button>}

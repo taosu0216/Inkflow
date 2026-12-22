@@ -19,7 +19,8 @@
 .ink-line>button:first-child { flex-grow: 1 }
 .ink-line>button+button:last-child { flex-grow: 1 }
 .ink-tabs { border-radius: 11px; padding: 3px; background: var(--if-wash); gap: 2px }
-.ink-tabs button { flex: 1; min-height: 30px; padding: 4px 6px; border-radius: 8px; color: var(--if-sub); font-size: 13px }
+.ink-space .ink-tabs { flex-wrap: wrap }
+.ink-space .ink-tabs button { flex: 1 1 auto; min-height: 30px; padding: 4px 6px; border-radius: 8px; color: var(--if-sub); font-size: 13px; white-space: nowrap }
 .ink-tabs button[aria-pressed=true] { color: var(--if-ink); font-weight: 600; background: var(--if-paper); box-shadow: 0 1px 3px #1a1b1e17 }
 .ink-list { display: flex; flex-direction: column; gap: 4px; max-height: 34vh; overflow-y: auto }
 .ink-list>a,.ink-list>.ink-line { padding: 9px 10px; border-radius: 9px; display: flex; align-items: center; gap: 7px }
@@ -36,9 +37,8 @@
 .ink-approval output { font: 600 25px/1.3 ui-monospace, monospace; letter-spacing: .08em; user-select: all }
 .ink-copy pre { margin: 0; padding: 0; font: 12px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all }
 .ink-connection-form, .ink-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0 }
-.ink-connection-form label { display: grid; gap: 5px; font-size: 13px }
+.ink-connection-form label, .ink-field { display: grid; gap: 5px; font-size: 13px }
 .ink-connection-form .ink-line:first-child { justify-content: space-between }
-.ink-connection-form .ink-line select { width: auto }
 .ink-connection-form .ink-check-label { display: flex; align-items: flex-start; gap: 8px; line-height: 1.6 }
 .ink-connection-form .ink-check-label input { width: auto; margin: 3px 0 0 }
 .ink-connector { border: 1px solid var(--if-line); border-radius: 12px }
