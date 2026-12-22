@@ -47,6 +47,8 @@ export function Shell({ type, view, label, plain, actions, children }: { type: R
   const { node, editor, updateAttributes, deleteNode } = view
   return <NodeViewWrapper contentEditable={false} className={'ink-review ink-' + type} role="group" aria-label={label}
     onKeyDown={(event: React.KeyboardEvent) => { if ((event.target as HTMLElement).matches('input,select,textarea')) event.stopPropagation() }}>
+    {/* Where the pointer asks for the block's own tab. */}
+    {editing && <span className="ink-edge" />}
     {editing && <div className="ink-embed-actions">
       <span data-drag-handle="" title={'拖动' + titles[type]}><GripVertical size={15} />{titles[type]}</span>
       {/* Live data edits itself: its settings sit beside its numbers. */}
