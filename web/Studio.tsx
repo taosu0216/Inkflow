@@ -209,7 +209,7 @@ export default function Studio(session: StudioProps) {
     <button className="is-share is-line" type="button" title={permissions} aria-label={permissions} disabled={picking} aria-expanded={panel === 'members'} onClick={press('members')}>
       <UserPlus size={15} strokeWidth={2} /><span>{permissions}</span></button>
     {/* With nothing new to send, the button reads as a state and stops calling for a press. */}
-    {editable && <button className={'is-share ' + (session.publishedUrl && !session.unpublished ? 'is-line' : 'is-solid')} type="button" disabled={picking} aria-expanded={panel === 'publish'} onClick={press('publish')}>
+    {editable && <button className={'is-share ' + (trying || session.publishedUrl && !session.unpublished ? 'is-line' : 'is-solid')} type="button" disabled={picking} aria-expanded={panel === 'publish'} onClick={press('publish')}>
       {publishing}</button>}
   </>
   const menu = side.narrow && !presenting && <button type="button" className="if-open" aria-label="展开 inkFlow 菜单" aria-expanded={side.open} onClick={() => side.toggle(true)}>
@@ -277,7 +277,7 @@ export default function Studio(session: StudioProps) {
         threads={threads} onThread={picking ? undefined : id => { setFocus({ id }); open('comments') }} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
         onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} /></InspectContext.Provider>
       {directed && directable && <Suspense fallback={null}><DirectEdit link={page} active={directing && !presenting} slot={bar} count={count}
-        done={() => direct(false)} source={() => { direct(false); edit(true) }} /></Suspense>}
+        done={() => direct(false)} source={() => { direct(false); edit(true) }} text={draft.files['index.html'] ?? ''} rewrite={session.rewrite} /></Suspense>}
     </main></div>
     <div className="if-ui">
       {presenting ? <button className="if-exit" title="退出演示" aria-label="退出演示" onClick={exitPresentation}>

@@ -74,6 +74,16 @@
 .if-stage .if-edit-bar .is-talk[aria-pressed="true"] { background: color-mix(in srgb, currentColor 14%, transparent) }
 .if-stage .if-edit-bar .is-talk:disabled { opacity: .35; cursor: default }
 .if-stage .if-edit-bar .is-share { margin-left: 6px }
+.is-menu:has(.if-edit-changes) { width: 300px }
+.if-edit-changes > div { display: flex; align-items: flex-start; gap: 2px }
+.if-edit-changes > div + div { border-top: 1px solid var(--if-line) }
+.if-ui .if-edit-changes .if-edit-what { flex: 1; min-width: 0; flex-wrap: wrap; justify-content: start; align-items: baseline; gap: 1px 8px; padding: 8px 9px; border-radius: 8px; text-align: left; overflow-wrap: anywhere }
+.if-ui .if-edit-what span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--if-sub); font-weight: 400 }
+.if-ui .if-edit-what :is(small, em) { flex: 0 0 100%; font-style: normal; font-weight: 400 }
+.if-ui .if-edit-what em { font-size: 12px; color: var(--if-seal) }
+.if-ui .if-edit-drop { flex: none; width: 28px; height: 28px; margin-top: 5px; border-radius: 7px; color: var(--if-sub) }
+.if-ui .if-edit-changes .if-edit-all { width: 100%; min-height: 32px; margin-top: 4px; border-radius: 8px; font-size: 13px; color: var(--if-body) }
+.if-ui .if-edit-changes button:hover { background: var(--if-wash) }
 
 @media (max-width: 599px) {
   .if-edit-panel, .if-edit-panel.is-left { top: auto; right: 0; bottom: 0; left: 0 !important; width: auto; max-height: 46dvh; border-width: 1px 0 0; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom) }
@@ -83,6 +93,8 @@
   .if-ui .if-edit-segmented button { height: 32px }
   .if-ui .if-edit-head .if-icon { width: 40px; min-height: 40px }
   /* The bar has room for this mode's own buttons only. */
-  .if-top[data-editing] > :is(.is-share, .is-talk, .if-faces, small) { display: none }
-  .if-stage .if-edit-bar .is-talk { width: 36px; height: 40px }
+  .if-top[data-editing] > :is(.is-share, .is-talk, .if-faces, small, strong) { display: none }
+  .if-top[data-editing] > .if-edit-bar { margin-left: auto }
+  .if-stage .if-edit-bar .is-talk { width: 32px; height: 40px }
+  .if-stage .if-edit-bar .is-share { margin-left: 4px; padding: 0 10px }
 }

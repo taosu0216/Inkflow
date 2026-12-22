@@ -24,3 +24,6 @@ export function createLink() {
 
 /** Given only around a draft that may be edited. */
 export const InspectContext = createContext<PageLink | undefined>(undefined)
+
+/** Whether something tried on a page has not been saved, which leaving the work would drop. */
+export const holding = { unsaved: false }

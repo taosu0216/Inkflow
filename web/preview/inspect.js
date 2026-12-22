@@ -21,12 +21,25 @@ function inspectInkflow(say, describe) {
     return tidy(text).slice(0, 80)
   }
 
+  // From the body down, unless an id of its own says where to start.
+  const path = el => { const short = describe(el); return short[0] === '#' || short === 'body' ? short : 'body>' + short }
+  // Each step down from the body, with what would tell this element from its siblings.
+  function trail(el) {
+    const steps = []
+    for (let at = el; at && at !== document.body; at = at.parentElement) {
+      if (at === document.documentElement || steps.length > 60) return []
+      const same = [...at.parentElement.children].filter(item => item.localName === at.localName)
+      steps.unshift([at.localName, same.indexOf(at), same.length, at.id, at.getAttribute('class') ?? ''])
+    }
+    return steps
+  }
+
   const found = new Map(), names = new WeakMap()
   function ref(el) {
     if (!el) return null
     let selector = names.get(el)
     if (!selector || found.get(selector) !== el) {
-      selector = describe(el)
+      selector = path(el)
       if (selector.length > 600) return null
       names.set(el, selector)
       found.set(selector, el)
@@ -99,6 +112,7 @@ function inspectInkflow(say, describe) {
     const own = pieces(el).length > 0
     return {
       tag: el.localName, words, box: box(el.getBoundingClientRect()),
+      trail: trail(el), link: (el.getAttribute('src') ?? el.getAttribute('href') ?? '').slice(0, 300),
       svg: el instanceof SVGElement,
       text: writable(el) && (own || el.matches('h1,h2,h3,h4,h5,h6,p,button,label,summary,a,li,span') && !!said(el) && !el.querySelector('div,p,ul,ol,section,article,table')),
       // Its words can be typed over at once: all of them sit directly in it.
@@ -276,6 +290,9 @@ function inspectInkflow(say, describe) {
       }
       say({ type: 'ref', id: data.id, ref: ref(next), index })
     } else if (data.type === 'scroll') scroll(data)
+    else if (data.type === 'where') say({ type: 'where', id: data.id, x: scrollX, y: scrollY })
+    // After a save the page loads again. It goes back to where the reader was, once its scripts have drawn it.
+    else if (data.type === 'return') for (const wait of [0, 250]) setTimeout(() => window.scrollTo({ left: data.x, top: data.y, behavior: 'instant' }), wait)
     else if (data.type === 'reveal') resolve(data.ref)?.scrollIntoView({ block: data.block, behavior: 'instant' })
   }
 }

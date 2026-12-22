@@ -1,8 +1,11 @@
 /** Whatever the page says is checked here for shape, length and range before the studio draws or keeps it. */
 export type Box = { x: number; y: number; w: number; h: number }
 export type Ref = { selector: string; said: string }
+/** One step down from the body: tag, place among siblings of that tag, how many there are, id and classes. */
+export type Step = [string, number, number, string, string]
 export type Detail = {
   tag: string; words: string; box: Box; svg: boolean; text: boolean; plain: boolean
+  trail: Step[]; link: string
   kids: number; alike: number; parent: { display: string; direction: string }
   style: Record<string, string>
 }
@@ -15,6 +18,7 @@ export type Report =
   | { type: 'state'; seq: number; hover: Box | null; picked: (Detail | null)[]; group: Box[]; writing: Writing | null }
   | { type: 'ref'; id: number; ref: Ref | null; deeper: boolean; index?: number }
   | ({ type: 'tokens' } & Tokens)
+  | { type: 'where'; id: number; x: number; y: number }
 
 type Raw = Record<string, unknown>
 const record = (value: unknown): Raw => value && typeof value === 'object' ? value as Raw : {}
@@ -49,11 +53,19 @@ function computed(value: unknown) {
   return style
 }
 
+// Ids and classes are compared with the source, so they are kept as they are.
+const exact = (value: unknown, most: number) => typeof value === 'string' ? value.slice(0, most) : ''
+const step = (value: unknown): Step => {
+  const [tag, index, count, id, classes] = list(value, 5)
+  return [exact(tag, 40), number(index, 0, 1e6), number(count, 1, 1e6), exact(id, 200), exact(classes, 2000)]
+}
+
 function detail(value: unknown): Detail | null {
   if (!value) return null
   const item = record(value), parent = record(item.parent)
   return {
     tag: matching(item.tag, /^[a-z][a-z\d-]{0,30}$/i, 'div').toLowerCase(), words: text(item.words, 60), box: box(item.box),
+    trail: list(item.trail, 64).map(step), link: exact(item.link, 300),
     svg: item.svg === true, text: item.text === true, plain: item.plain === true,
     kids: number(item.kids, 0, 10000), alike: Math.round(number(item.alike, 1, 200)),
     parent: { display: word(parent.display), direction: word(parent.direction) }, style: computed(item.style),
@@ -80,6 +92,7 @@ export function readReport(data: unknown): Report | undefined {
     type: 'ref', id: number(item.id), ref: ref(item.ref), deeper: item.deeper === true,
     index: Number.isInteger(item.index) ? number(item.index, 0, 1000) : undefined,
   }
+  if (item.type === 'where') return { type: 'where', id: number(item.id), x: number(item.x, 0), y: number(item.y, 0) }
   if (item.type === 'tokens') {
     const numbers = (value: unknown) => list(value, 8).map(n => Math.round(number(n, 0, 999)))
     return { type: 'tokens', sizes: numbers(item.sizes), spaces: numbers(item.spaces), radii: numbers(item.radii),
