@@ -64,7 +64,7 @@ function Roster({ session, room }: { session: StudioProps; room: Room }) {
     let current = true
     client.people(room).then(({ people }) => { if (current) show(people) }, () => { /* The names of those present still show. */ })
     return () => { current = false }
-  }, [room])
+  }, [room, session.access])
   // Documents and boards know what each person is doing. Other works only know the names.
   const here = new Map<string, { agent: boolean; doing?: string; color?: string }>(session.names.map(name => [name, { agent: false }]))
   for (const seat of seats) here.set(seat.name, { agent: seat.agent, doing: seat.doing && doingWords[seat.doing], color: seat.color })
