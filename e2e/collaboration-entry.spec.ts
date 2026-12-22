@@ -29,7 +29,6 @@ test('顶部邀请打开同一份可编辑文档，公开阅读页不跟随草�
     await expect(button(peer, '生成邀请链接')).toHaveCount(0)
     await button(peer, '关闭面板').click()
     await button(page, '关闭面板').click()
-    await button(page, '展开 inkFlow 菜单').click()
     await button(page, '发布').click()
     await button(page, '确认发布').click()
     const published = await page.getByLabel('公开链接', { exact: true }).inputValue()
@@ -162,16 +161,18 @@ test('五人同写一份文档，窄窗口仍能看到人数和使用编辑工�
   const peers = await Promise.all(Array.from({ length: 4 }, () => browser.newPage()))
   try {
     await Promise.all(peers.map(peer => peer.goto(url)))
-    const group = page.getByRole('group', { name: '共 5 人编辑' })
-    await expect(group).toBeVisible()
+    const group = page.getByRole('group', { name: /^在线：/ }), faces = group.locator('.ink-face')
+    await expect(faces).toHaveCount(4)
     for (const width of [320, 1031, 1231]) {
       await page.setViewportSize({ width, height: 740 })
       await reachable(button(page, '重做'))
       await reachable(button(page, '邀请协作'))
-      if (width < 1231) await expect(group.getByText('5 人', { exact: true })).toBeVisible()
+      // A narrow bar keeps two pictures and says how many more there are.
+      if (width < 600) await expect(group.getByText('+2', { exact: true })).toBeVisible()
+      else await expect(faces.filter({ visible: true })).toHaveCount(4)
     }
     await peers[0].close()
-    await expect(page.getByRole('group', { name: '共 4 人编辑' })).toBeVisible()
+    await expect(faces).toHaveCount(3)
   } finally {
     await Promise.all(peers.map(peer => peer.close()))
   }

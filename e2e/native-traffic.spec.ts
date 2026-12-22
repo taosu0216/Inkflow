@@ -1,15 +1,12 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { describeNative } from '../sdk/native'
+import { side } from './side'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const editor = (page: Page) => page.getByRole('textbox', { name: '文档正文' })
 const viewer = (page: Page) => page.getByRole('document', { name: '文档正文' })
 const saved = (page: Page) => expect(page.getByTitle('已保存', { exact: true })).toBeVisible()
-const menu = async (page: Page, action: string) => {
-  await button(page, '展开 inkFlow 菜单').click()
-  await button(page, action).click()
-}
 
 async function open(page: Page, peer: Page, observer: Page) {
   await page.request.post('/api/session', {data:{}})
@@ -51,12 +48,12 @@ test('连续输入通过协作连接传给编辑者，评论者能看到整句�
     expect.soft(reads.slice(0,2)).toEqual([0, 0])
     expect.soft(reads[2]).toBeLessThan(phrase.length / 2)
 
-    await menu(peer, '设置')
+    await side(peer, '设置')
     const [download] = await Promise.all([peer.waitForEvent('download'), button(peer, '下载草稿').click()])
     const project = JSON.parse(readFileSync(await download.path(), 'utf8'))
     expect(JSON.stringify(describeNative(project))).toContain(phrase)
     await button(peer, '关闭面板').click()
-    await menu(peer, '发布')
+    await button(peer, '发布').click()
     await button(peer, '确认发布').click()
     const link = await peer.getByLabel('公开链接', {exact:true}).inputValue()
     await publicPage.goto(link)
@@ -82,7 +79,7 @@ test('同伴的正文先于改名请求到达，两处更改都保留；核对�
   const resume = Promise.withResolvers<void>()
   try {
     const path = await open(page, peer, observer)
-    await menu(page, '设置')
+    await side(page, '设置')
     await page.getByLabel('作品名称').fill('步道记录')
     let first = true
     await page.route(path, async route => {
@@ -109,7 +106,7 @@ test('同伴的正文先于改名请求到达，两处更改都保留；核对�
     await expect(page.getByText(/草稿已更新/)).toBeVisible()
     await expect(button(page,'确认发布')).toBeDisabled()
     await button(page,'关闭面板').click()
-    await menu(page,'演示')
+    await side(page,'演示')
     await expect(viewer(page)).toContainText('到堤坝')
     await peer.keyboard.insertText('传回新消息')
     await expect(viewer(page)).toContainText('传回新消息')
@@ -124,9 +121,9 @@ test('两人修改作品名称，保留同伴先保存的名字和自己尚未�
   const observer = await browser.newPage()
   try {
     const path = await open(page, peer, observer)
-    await menu(page, '设置')
+    await side(page, '设置')
     await page.getByLabel('作品名称').fill('沿线笔记')
-    await menu(peer, '设置')
+    await side(peer, '设置')
     await peer.getByLabel('作品名称').fill('新版路线')
     await button(peer,'修改名称').click()
     await expect(page.getByRole('alert')).toContainText('新版路线')
@@ -146,8 +143,7 @@ test('协作文档关联外部操作后，刷新仍保留操作声明和正文',
   const path = '/api/rooms/' + id
   await page.goto('/room/' + id)
   await saved(page)
-  await menu(page, '空间与项目')
-  await button(page,'连接器').click()
+  await side(page, '连接器')
   await button(page,'添加操作').click()
   await page.getByLabel('服务地址').fill('https://example.org/items/{id}')
   await page.getByLabel('作品调用的名称').fill('items.get')
@@ -236,7 +232,7 @@ test('断网期间从作品设置下载草稿，副本包含本机刚写的内�
     await expect(page.getByRole('status').filter({hasText:'连接中断'})).toBeVisible()
     await editor(page).click()
     await page.keyboard.insertText('临时封闭')
-    await menu(page, '设置')
+    await side(page, '设置')
     const [copy] = await Promise.all([page.waitForEvent('download'),button(page,'下载草稿').click()])
     const project = JSON.parse(readFileSync(await copy.path(),'utf8'))
     expect(JSON.stringify(describeNative(project))).toContain('临时封闭')

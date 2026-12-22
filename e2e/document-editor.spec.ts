@@ -131,6 +131,9 @@ test('折叠只影响自己，读者视角显示全文，本节链接能直接�
 test('在正文旁评论、回复和解决，正文不移动', async ({ page, peer }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await open(page, [heading(1, '搬家'), text('周六早上八点楼下集合。')], peer, 'edit')
+  // At this width the text keeps a column for comments once the list on the left is closed.
+  await button(page, '收起侧边栏').click()
+  await expect.poll(async () => (await page.getByRole('complementary', { name: 'inkFlow' }).boundingBox())!.width).toBe(56)
   const before = await body(page).getByText('周六早上').boundingBox()
   await body(peer).getByText('周六早上').click({ clickCount: 3 })
   await button(peer, '评论选中文字').click()

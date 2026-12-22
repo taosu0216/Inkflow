@@ -1,13 +1,17 @@
 import { test,expect,type Page } from '@playwright/test'
 import { InkflowClient } from '../sdk/client'
+import { manageSpaces, members, side } from './side'
 
 const button=(page:Page,name:string)=>page.getByRole('button',{name,exact:true})
 const selection=(page:Page)=>page.getByLabel('当前空间与项目')
+/** Only someone with an account has a space in the list. A first visit does not make one. */
+const signIn=(page:Page)=>page.request.post('/api/session',{data:{}})
 async function space(page:Page){
-  await button(page,'展开 inkFlow 菜单').click()
-  await button(page,'空间与项目').click()
+  await manageSpaces(page)
   await ready(page)
 }
+// The list on the left also links recent works, so links are looked for in the panel.
+const panel=(page:Page)=>page.getByRole('dialog')
 async function ready(page:Page){
   await expect(selection(page)).toBeVisible()
   await expect(selection(page)).toBeEnabled()
@@ -25,6 +29,7 @@ async function createRoom(page:Page,title:string) {
 }
 
 test('切换空间、新建项目，复制作品后原稿和副本互相独立',async({page})=>{
+  await signIn(page)
   await page.goto('/new')
   await space(page)
   const original=await selection(page).inputValue()
@@ -32,7 +37,7 @@ test('切换空间、新建项目，复制作品后原稿和副本互相独立',
   await page.goto('/room/'+id)
   await expect(page.frameLocator('iframe').getByRole('heading')).toHaveText('独立项目')
   await space(page)
-  await expect(page.getByRole('link',{name:/独立项目/})).toBeVisible()
+  await expect(panel(page).getByRole('link',{name:/独立项目/})).toBeVisible()
   await add(page,'空间','展览')
   await add(page,'项目','装置')
   await expect(page.getByText('这个项目还没有作品')).toBeVisible()
@@ -41,22 +46,22 @@ test('切换空间、新建项目，复制作品后原稿和副本互相独立',
   const copyId=new URL(page.url()).pathname.split('/').at(-1)
   await expect(page.frameLocator('iframe').getByRole('heading')).toHaveText('独立项目')
   await space(page)
-  await expect(page.getByRole('link',{name:/独立项目 · 副本/})).toBeVisible()
+  await expect(panel(page).getByRole('link',{name:/独立项目 · 副本/})).toBeVisible()
   const data=await (await page.request.get('/api/rooms/'+copyId)).json()
   data.draft.files['index.html']='<h1>更改副本</h1>'
   expect((await page.request.put('/api/rooms/'+copyId,{data})).ok()).toBe(true)
   await selection(page).selectOption(original)
-  await expect(page.getByRole('link',{name:/独立项目/})).toHaveCount(1)
-  await expect(page.getByRole('link',{name:/独立项目/})).toHaveAttribute('href','/room/'+id)
-  await page.getByRole('link',{name:/独立项目/}).click()
+  await expect(panel(page).getByRole('link',{name:/独立项目/})).toHaveCount(1)
+  await expect(panel(page).getByRole('link',{name:/独立项目/})).toHaveAttribute('href','/room/'+id)
+  await panel(page).getByRole('link',{name:/独立项目/}).click()
   await expect(page).toHaveURL(new RegExp('/room/'+id+'$'))
   await expect(page.frameLocator('iframe').getByRole('heading')).toHaveText('独立项目')
 })
 
 test('改变团队邀请的权限后需重新生成链接，已发出的邀请保留原权限',async({page,browser})=>{
+  await signIn(page)
   await page.goto('/new')
-  await space(page)
-  await button(page,'成员').click()
+  await side(page,members)
   const role=page.getByLabel('邀请权限')
   await role.selectOption('edit')
   await button(page,'生成团队邀请').click()
@@ -76,7 +81,7 @@ test('改变团队邀请的权限后需重新生成链接，已发出的邀请�
       await guest.goto(url)
       await button(guest,'接受邀请').click()
       await ready(guest)
-      await expect(guest.getByText(access,{exact:true})).toBeVisible()
+      await expect(panel(guest).getByText(access,{exact:true})).toBeVisible()
     } finally {await guest.close()}
   }
 })
@@ -105,7 +110,7 @@ test('另一个窗口切换空间后，新建与导入仍保存到作者选定�
   expect(await titles(team)).toEqual([])
   await space(page)
   await expect(selection(page)).toHaveValue(personal)
-  await expect(page.getByRole('link',{name:/个人草稿/})).toBeVisible()
+  await expect(panel(page).getByRole('link',{name:/个人草稿/})).toBeVisible()
   await page.goto('/new')
   await button(page,'新建作品').click()
   await page.getByLabel('导入 inkFlow 草稿').setInputFiles({
@@ -114,7 +119,7 @@ test('另一个窗口切换空间后，新建与导入仍保存到作者选定�
   })
   await dest.selectOption(team)
   await selection(peer).selectOption(personal)
-  await expect(peer.getByRole('link',{name:/个人草稿/})).toBeVisible()
+  await expect(panel(peer).getByRole('link',{name:/个人草稿/})).toBeVisible()
   await button(page,'创建并打开').click()
   await expect(page.frameLocator('iframe').getByRole('heading',{name:'夏季展板'})).toBeVisible()
   expect(await titles(personal)).toEqual(['个人草稿'])
@@ -130,8 +135,7 @@ test('成员接受一次性邀请，权限变更和移除会作用于已打开�
     await page.request.post('/api/session',{data:{name:'管理者'}})
     const room=await createRoom(page,'团队任务')
     await page.goto('/new')
-    await space(page)
-    await button(page,'成员').click()
+    await side(page,members)
     await page.getByLabel('邀请权限').selectOption('read')
     await button(page,'生成团队邀请').click()
     const link=await page.getByLabel(/团队邀请链接/).inputValue()
@@ -139,17 +143,19 @@ test('成员接受一次性邀请，权限变更和移除会作用于已打开�
     await guest.goto(link)
     await button(guest,'接受邀请').click()
     await ready(guest)
-    await guest.getByRole('link',{name:/团队任务/}).click()
-    await button(guest,'展开 inkFlow 菜单').click()
-    await expect(guest.getByText('仅查看',{exact:true})).toBeVisible()
-    await expect(guest.getByText(/人在线/)).toBeVisible()
-    await button(page,'作品').click()
-    await button(page,'成员').click()
+    await panel(guest).getByRole('link',{name:/团队任务/}).click()
+    // The open work says what the guest may do, and lists who can open it.
+    await button(guest,'仅查看').click()
+    const own=guest.getByRole('list',{name:'能打开这件作品的人'}).getByRole('listitem').filter({hasText:'伙伴'})
+    await expect(own).toContainText('仅查看')
+    await expect(own).toContainText('你')
+    await manageSpaces(page)
+    await side(page,members)
     await page.getByLabel('伙伴的权限').selectOption('edit')
     const url='/api/rooms/'+room+'?access=1'
     await expect.poll(async()=> (await(await guest.request.get(url)).json()).access).toBe('edit')
-    await expect(guest.getByText('已保存',{exact:true})).toBeVisible()
-    await expect(guest.getByText(/人在线/)).toBeVisible()
+    await expect(guest.locator('.if-top [role=status]')).toHaveText('已保存')
+    await expect(own).toContainText('可编辑')
     await button(page,'移除').click()
     await button(page,'确认移除').click()
     await expect.poll(async()=> (await guest.request.get(url)).status()).toBe(403)
@@ -161,11 +167,12 @@ test('成员接受一次性邀请，权限变更和移除会作用于已打开�
 })
 
 test('Agent 凭证能在指定空间创作、发布、接手评论，撤销后失效',async({page,baseURL,browser})=>{
+  await signIn(page)
   await page.goto('/new')
   await space(page)
   const first=await selection(page).inputValue()
   await add(page,'空间','共同创作')
-  await button(page,'Agent').click()
+  await side(page,'连接 AI 助手')
   await page.getByLabel('Agent 名称').fill('作图助手')
   await button(page,'生成凭证').click()
   const input=page.getByLabel(/访问凭证只显示一次/)
@@ -196,10 +203,11 @@ test('Agent 凭证能在指定空间创作、发布、接手评论，撤销后�
 
 test('从手机视口创建个人登录链接，只能在第二台设备使用一次',async({page,browser})=>{
   await page.setViewportSize({width:375,height:720})
+  await signIn(page)
   await page.goto('/new')
   await space(page)
   const original=await selection(page).inputValue()
-  await button(page,'成员').click()
+  await side(page,members)
   await page.getByText('在另一台设备登录').click()
   await button(page,'生成登录链接').click()
   const url=await page.getByLabel(/个人登录链接/).inputValue()

@@ -1,22 +1,24 @@
 import { expect, test, type Page } from '@playwright/test'
+import { manageSpaces, side, sidebar } from './side'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const frame = (page: Page) => page.frameLocator('main > iframe[title="作品预览"]')
-const open = async (page: Page, item: string) => {
-  await button(page, '展开 inkFlow 菜单').click()
-  await button(page, item).click()
-}
+const roster = (page: Page) => page.getByRole('list', { name: '能打开这件作品的人' }).getByRole('listitem')
+/** The status in the head of the source editor, where saving was asked for. */
+const sourceSaved = (page: Page) => expect(page.getByRole('complementary', { name: '编辑源码' }).getByText('已保存', { exact: true })).toBeVisible()
 const close = (page: Page) => button(page, '关闭面板').click()
 
 async function saveExample(page: Page) {
   await page.goto('/new')
-  await open(page, '保存到我的空间')
+  await button(page, '保存到我的空间').click()
   await page.waitForURL(/\/room\//)
-  await expect(page.getByText('1 人在线', { exact: true })).toBeVisible()
+  await button(page, '邀请协作').click()
+  await expect(roster(page)).toHaveCount(1)
+  await expect(roster(page)).toContainText('你')
   await close(page)
 }
 
-test('访客能使用作品、拖动和收起入口，窄屏仍能打开菜单', async ({ page }) => {
+test('访客能使用作品、收起和展开侧边栏，窄屏仍能打开菜单', async ({ page }) => {
   await page.goto('/new')
   const work = frame(page)
   await expect(work.getByRole('heading', { name: '镰仓一日漫游' })).toBeVisible()
@@ -32,33 +34,36 @@ test('访客能使用作品、拖动和收起入口，窄屏仍能打开菜单',
   await work.getByRole('button', { name: '撤票' }).click()
   await expect(work.getByText('试投 0 票')).toBeVisible()
 
+  await button(page, '收起侧边栏').click()
+  await expect.poll(async () => (await sidebar(page).boundingBox())!.width).toBe(56)
+  await button(page, '展开侧边栏').click()
+  await expect.poll(async () => (await sidebar(page).boundingBox())!.width).toBe(264)
   const entry = button(page, '展开 inkFlow 菜单')
-  const initial = (await entry.boundingBox())!
-  await page.mouse.move(initial.x + 20, initial.y + 20)
-  await page.mouse.down()
-  await page.mouse.move(170, 128, { steps: 12 })
-  await page.mouse.up()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  expect((await entry.boundingBox())!.x).toBeLessThan(225)
-  await button(page, '收起悬浮入口').click()
-  await expect(button(page, '新建作品')).toHaveCount(0)
-  await entry.click()
-  await button(page, '展开入口').click()
+  const fits = (role: 'complementary' | 'dialog') => {
+    const target = role === 'dialog' ? page.getByRole('dialog') : sidebar(page)
+    return Promise.all([
+      expect(target).toBeInViewport({ ratio: 1 }),
+      expect.poll(() => target.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true),
+    ])
+  }
   for (const size of [{ width: 320, height: 620 }, { width: 710, height: 340 }]) {
     await page.setViewportSize(size)
-    await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 })
-    await expect(page.getByRole('dialog').evaluate(node => node.scrollWidth <= node.clientWidth)).resolves.toBe(true)
+    await entry.click()
+    await fits('complementary')
+    await sidebar(page).getByRole('button', { name: '分享', exact: true }).click()
+    await fits('dialog')
+    await close(page)
   }
-  await button(page, '关闭面板').click()
-  await open(page, '演示')
-  await expect(button(page, '展开 inkFlow 菜单')).toHaveCount(0)
+  await side(page, '演示')
+  await expect(entry).toHaveCount(0)
+  await expect(sidebar(page)).toHaveCount(0)
   await button(page, '退出演示').click()
-  await expect(button(page, '展开 inkFlow 菜单')).toBeVisible()
+  await expect(entry).toBeVisible()
 })
 
 test('多人可定位评论、回复、解决讨论，撤销邀请会断开访问', async ({ page, browser }) => {
   await saveExample(page)
-  await open(page, '成员')
+  await button(page, '邀请协作').click()
   await page.getByLabel('我的昵称').fill('海风')
   await button(page, '更新昵称').click()
   await button(page, '可评论').click()
@@ -68,17 +73,21 @@ test('多人可定位评论、回复、解决讨论，撤销邀请会断开访�
   const peer = await browser.newPage()
   try {
     await peer.goto(invite)
-    await button(peer, '展开 inkFlow 菜单').click()
+    await expect(sidebar(peer).getByRole('button', { name: '设置', exact: true })).toBeVisible()
     await expect(button(peer, '发布')).toHaveCount(0)
     await expect(button(peer, '编辑源码')).toHaveCount(0)
-    await expect(peer.getByText('2 人在线')).toBeVisible()
-    await button(peer, '评论').click()
+    await button(peer, '可评论').click()
+    await expect(roster(peer)).toHaveCount(2)
+    await expect(roster(peer).filter({ hasText: '海风' })).toContainText('在线')
+    await close(peer)
+    await button(peer, '查看评论').click()
     await peer.getByLabel('评论内容').fill('@海风 这里加一站吗？')
     await button(peer, '标记位置').click()
-    await peer.mouse.click(150, 210)
+    const work = (await peer.locator('main > iframe').boundingBox())!
+    await peer.mouse.click(work.x + 150, work.y + 210)
     await button(peer, '发送').click()
     await expect(peer.getByText('@海风 这里加一站吗？')).toBeVisible()
-    await open(page, '评论')
+    await button(page, '查看评论').click()
     await expect(button(page, '查看位置 1')).toBeVisible()
     await button(page, '回复').click()
     await page.getByLabel('评论内容').fill('好，去海边吧。')
@@ -90,8 +99,8 @@ test('多人可定位评论、回复、解决讨论，撤销邀请会断开访�
     await expect(page.getByText('好，去海边吧。')).toBeVisible()
     await button(page, '重新打开').click()
     await expect(peer.getByText('好，去海边吧。')).toBeVisible()
-    await button(page, '返回菜单').click()
-    await button(page, '成员').click()
+    await close(page)
+    await button(page, '邀请协作').click()
     await button(page, '撤销').click()
     await button(page, '确认撤销').click()
     await expect(peer.getByText(/此邀请已失效/)).toBeVisible()
@@ -100,7 +109,7 @@ test('多人可定位评论、回复、解决讨论，撤销邀请会断开访�
 
 test('发布保留独立版本，修改源码可回看、恢复及撤下', async ({ page, browser }) => {
   await saveExample(page)
-  await open(page, '发布')
+  await button(page, '发布').click()
   await button(page, '确认发布').click()
   const published = await page.getByLabel('公开链接').inputValue()
   await close(page)
@@ -108,9 +117,9 @@ test('发布保留独立版本，修改源码可回看、恢复及撤下', async
   try {
     await viewer.goto(published)
     await expect(frame(viewer).getByText('镰仓一日漫游')).toBeVisible()
-    await expect(button(viewer, '展开 inkFlow 菜单')).toHaveCount(0)
+    await expect(sidebar(viewer)).toHaveCount(0)
 
-    await open(page, '编辑源码')
+    await side(page, '编辑源码')
     await button(page, '新建文件').click()
     await page.getByRole('textbox', { name: '新建文件' }).fill('base.css')
     await button(page, '确定').click()
@@ -124,13 +133,13 @@ test('发布保留独立版本，修改源码可回看、恢复及撤下', async
     await page.keyboard.press('ControlOrMeta+a')
     await page.keyboard.insertText('<h1>沿海散步</h1>')
     await button(page, '保存').click()
-    await expect(page.getByText('已保存', { exact: true })).toBeVisible()
+    await sourceSaved(page)
     await button(page, '关闭源码，查看作品').click()
     await expect(frame(page).getByRole('heading', { name: '沿海散步' })).toBeVisible()
     await viewer.reload()
     await expect(frame(viewer).getByText('镰仓一日漫游')).toBeVisible()
 
-    await open(page, '版本')
+    await side(page, '版本')
     const first = page.locator('.if-version').filter({ hasText: '已发布' })
     await first.getByRole('button', { name: '预览' }).click()
     await expect(page.frameLocator('.if-history iframe').getByText('镰仓一日漫游')).toBeVisible()
@@ -138,7 +147,7 @@ test('发布保留独立版本，修改源码可回看、恢复及撤下', async
     await first.getByRole('button', { name: '恢复此版本' }).click()
     await button(page, '确认恢复').click()
     await expect(frame(page).getByText('镰仓一日漫游')).toBeVisible()
-    await open(page, '分享')
+    await side(page, '分享')
     await button(page, '撤下公开作品').click()
     await button(page, '确认撤下').click()
     await expect(button(page, '发布作品')).toBeVisible()
@@ -151,7 +160,7 @@ test('保存期间收到他人的版本，留住本地内容直到作者选定�
   await saveExample(page)
   const url = '/api/rooms/' + new URL(page.url()).pathname.split('/').pop()
   const { draft, revision } = await (await page.request.get(url)).json()
-  await open(page, '编辑源码')
+  await side(page, '编辑源码')
   let release!: () => void
   const hold = new Promise<void>(resolve => { release = resolve })
   await page.route('**/api/rooms/*', async route => {
@@ -181,37 +190,38 @@ test('手机上能新建和重访不同类型的作品', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto('/new')
   for (const [template, text] of [['手冲咖啡配方', '粉水比'], ['周末出行清单', '行李清单'], ['网页', '我的网页']]) {
-    await button(page, '新建作品').click()
+    await side(page, '新建作品')
     await page.getByRole('button', { name: new RegExp('^' + template) }).click()
     await page.getByLabel('作品名称').fill(template)
     await button(page, '创建并打开').click()
     await expect(frame(page).getByText(text, { exact: true })).toBeVisible()
   }
-  await open(page, '空间与项目')
-  await page.getByRole('link', { name: /手冲咖啡配方/ }).click()
+  await manageSpaces(page)
+  await page.getByRole('dialog').getByRole('link', { name: /手冲咖啡配方/ }).click()
   await expect(frame(page).getByText('粉水比')).toBeVisible()
 })
 
 test('修改名称、预览手机尺寸并用导出的草稿新建独立作品', async ({ page }) => {
   await saveExample(page)
   const source = page.url()
-  await open(page, '设置')
+  await side(page, '设置')
   await page.getByLabel('作品名称').fill('沿海一日游')
   await button(page, '修改名称').click()
-  await expect(button(page, '沿海一日游')).toBeVisible()
-  await button(page, '设置').click()
+  await expect(page.locator('.if-top strong')).toHaveText('沿海一日游')
+  await side(page, '设置')
   await button(page, '预览手机尺寸').click()
   await expect(page.locator('main.if-surface')).toHaveCSS('width', '390px')
-  await open(page, '设置')
+  await side(page, '设置')
   await button(page, '恢复全宽').click()
-  const viewport = page.viewportSize()!
-  await expect(page.locator('main.if-surface')).toHaveCSS('width', viewport.width + 'px')
-  await open(page, '设置')
+  // Full width is everything beside the list.
+  const list = (await sidebar(page).boundingBox())!
+  await expect(page.locator('main.if-surface')).toHaveCSS('width', page.viewportSize()!.width - list.width + 'px')
+  await side(page, '设置')
   const download = page.waitForEvent('download')
   await button(page, '下载草稿').click()
   const file = await (await download).path()
   await close(page)
-  await open(page, '新建作品')
+  await side(page, '新建作品')
   const upload = page.getByLabel('导入 inkFlow 草稿')
   await upload.setInputFiles({ name: 'oops.json', mimeType: 'application/json', buffer: Buffer.from('{}') })
   await expect(page.getByRole('alert')).toBeVisible()
@@ -221,7 +231,8 @@ test('修改名称、预览手机尺寸并用导出的草稿新建独立作品',
   await button(page, '创建并打开').click()
   await page.waitForURL(url => url.href !== source && url.pathname.startsWith('/room/'))
   await expect(frame(page).getByText('镰仓一日漫游')).toBeVisible()
-  await open(page, '空间与项目')
-  await expect(page.getByRole('link', { name: /沿海一日游/ })).toHaveAttribute('href', new URL(source).pathname)
-  await expect(page.getByRole('link', { name: /旅游副本/ })).toHaveAttribute('aria-current', 'page')
+  await manageSpaces(page)
+  const works = page.getByRole('dialog')
+  await expect(works.getByRole('link', { name: /沿海一日游/ })).toHaveAttribute('href', new URL(source).pathname)
+  await expect(works.getByRole('link', { name: /旅游副本/ })).toHaveAttribute('aria-current', 'page')
 })
