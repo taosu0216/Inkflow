@@ -6,7 +6,7 @@
 
 ## 先创建一份可试用的草稿
 
-需要 Node.js 24。浏览器打开 inkFlow，从「空间与项目 → Agent」复制说明，把访问凭证放进环境变量 `INKFLOW_CREATE_KEY`。生成凭证的人决定权限，凭证有效期为 30 天，可以撤销。`INKFLOW_PROJECT` 指定项目，省略时使用当前项目。
+需要 Node.js 24。浏览器打开 inkFlow，从左侧栏的「连接 AI 助手」复制说明，把访问凭证放进环境变量 `INKFLOW_CREATE_KEY`。生成凭证的人决定权限，凭证有效期为 30 天，可以撤销。`INKFLOW_PROJECT` 指定项目，省略时使用当前项目。
 
 ```sh
 export INKFLOW_ORIGIN=https://inkflow.page

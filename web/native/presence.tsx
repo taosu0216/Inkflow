@@ -2,27 +2,26 @@ import type { CSSProperties } from 'react'
 import { Pencil } from 'lucide-react'
 import type { Awareness } from 'y-protocols/awareness'
 import type { Doc, Transaction } from 'yjs'
-import { AgentMark } from './toolbar'
+import { AgentMark } from './mark'
+import { doingWords, type Doing, type Seat } from './seats'
 import './presence.css'
 
-export type Doing = 'type' | 'drag' | 'edit' | 'read' | 'comment'
-export type Seat = { id: number; name: string; color: string; agent: boolean; doing?: Doing }
-const words: Record<Doing, string> = { type: '正在输入', drag: '正在移动内容', edit: '正在改', read: '正在看', comment: '正在看评论' }
 const busy = (seat: Seat) => seat.doing === 'type' || seat.doing === 'drag' || seat.doing === 'edit'
 
 /** Everyone here, with what each one is doing shown on their picture. */
-export function Presence({ seats, onPick }: { seats: Seat[]; onPick?: (id: number) => void }) {
+export function Presence({ seats, onPick, following }: { seats: Seat[]; onPick?: (id: number) => void; following?: number }) {
   if (!seats.length) return null
   // Agents and busy people come last, where the caption begins.
   const shown = [...seats].sort((a, b) => Number(busy(a)) - Number(busy(b))).slice(-5), more = seats.length - shown.length, active = seats.filter(busy)
-  const caption = active.length > 1 ? active.length + ' 位正在改' : active.length ? active[0].name + words[active[0].doing!] : ''
-  return <div className="ink-crew" role="group" aria-label={'在线：' + seats.map(seat => seat.name + (seat.doing ? words[seat.doing] : '')).join('、')}>
+  const lead = seats.find(seat => seat.id === following)
+  const caption = lead ? '正在跟着' + lead.name + '看' : active.length > 1 ? active.length + ' 位正在改' : active.length ? active[0].name + doingWords[active[0].doing!] : ''
+  return <div className="ink-crew" role="group" aria-label={'在线：' + seats.map(seat => seat.name + (seat.doing ? doingWords[seat.doing] : '')).join('、')}>
     {more > 0 && <small>+{more}</small>}
     <span>{shown.map(seat => {
-      const label = seat.name + (seat.doing ? words[seat.doing] : ''), props = { className: 'ink-face' + (seat.agent ? ' is-agent' : ''), 'data-doing': seat.doing, style: { '--c': seat.color } as CSSProperties, title: label }
+      const label = seat.name + (seat.doing ? doingWords[seat.doing] : ''), props = { className: 'ink-face' + (seat.agent ? ' is-agent' : ''), 'data-doing': seat.doing, style: { '--c': seat.color } as CSSProperties, title: label + (onPick ? '。点一下跟着看' : '') }
       const inside = <>{seat.agent ? <AgentMark name={seat.name} /> : Array.from(seat.name)[0]}
         {!seat.agent && busy(seat) && <i aria-hidden="true">{seat.doing === 'drag' ? <Pencil size={9} strokeWidth={2.8} /> : <><u /><u /><u /></>}</i>}</>
-      return onPick ? <button type="button" key={seat.id} {...props} aria-label={'查看 ' + seat.name + ' 的位置'} onClick={() => onPick(seat.id)}>{inside}</button> : <b key={seat.id} {...props}>{inside}</b>
+      return onPick ? <button type="button" key={seat.id} {...props} aria-label={'查看 ' + seat.name + ' 的位置'} aria-pressed={seat.id === following} onClick={() => onPick(seat.id)}>{inside}</button> : <b key={seat.id} {...props}>{inside}</b>
     })}</span>
     {caption && <em role="status">{caption}</em>}
   </div>

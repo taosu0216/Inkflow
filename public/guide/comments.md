@@ -22,16 +22,20 @@ review --wait 在这几种情况下返回，--wait 最多 3600 秒：
 
 - 用户提交了一轮，submitted 是 true。
 - 用户只写了评论、没按提交：评论停了约 20 秒，且没有未提交的选择。submitted 是 false。
-- 到了等待时间。
+- 用户在正文里写了「@AI 助手」，那一行约 12 秒没有再变。submitted 是 false，asked 列出这些行。处理完把那个 @ 从正文里去掉。
+- 到了等待时间。submitted 是 false，需要继续等就再执行一次。
+
+comments 每次都带全部未解决的讨论。读到哪里记在当前目录的 .inkflow 里，只凭作品编号执行时也记。
 
 wait_feedback 一次最多等 50 秒，只在用户提交后返回。用户可能只写评论不提交，所以还没提交时，用 list_comments 或 wait_comments 看一下。
 
-读取就算收到：页面显示你已收到，用户不能再撤回这一轮。只想看一眼，命令行加 --peek，MCP 用 read_feedback 并传 peek:true。标记收到需要编辑权限。
+读取就算收到：页面显示你已收到，用户不能再撤回这一轮。只想看一眼，命令行加 --peek，MCP 用 read_feedback 并传 peek:true。标记收到需要编辑权限。只有评论权限时，命令行照样返回内容，用 notMarked 说明页面上不会显示已收到，并在本机记下，下次不再返回这几轮。
 
 ## 返回内容
 
 | 字段 | 含义 |
 | --- | --- |
+| asked | 正文里 @AI 助手 的几行，每一行就是一件要你做的事 |
 | rounds | 还没处理的几轮。每轮有提交人 by、补充说明 note 和决定 decisions |
 | decided | 提交过、现在仍然有效的决定。改内容时不要改回去 |
 | undecided | 有几项选了但没提交。不要照着做，用户可能还会改 |
@@ -95,6 +99,7 @@ inkflow preview http://localhost:5173
 - 每条评论带元素和上面的文字。React 开发模式下还有组件名和源码文件、行号 source。其他页面没有源码位置。
 - 评论存在一件新建的草稿里，同一端口再次执行会用回它。--work 作品 指定已有作品，--port 端口 固定本机端口。
 - 命令要一直开着，用户才能打开这个网址。
+- 开发服务器看到的请求来源是它自己的地址，表单和热更新照常可用。别的网站发来的写请求和热更新连接会被拒绝。
 
 ## 下次对话自动看到反馈
 
@@ -106,4 +111,4 @@ inkflow install --agent claude-code --hooks
 
 这条命令安装技能，并在 ~/.claude/settings.json 里加两条 hook（Claude Code 在固定时机自动运行的命令）：开始对话时、用户发消息时。设置了 CLAUDE_CONFIG_DIR 时改那个目录里的文件。第一次修改前的文件备份为 settings.json.before-inkflow，以后不会覆盖它。
 
-hook 检查当前目录 .inkflow/works.json 里最近的 5 件作品。有提交了的评审或新评论就提示你，没有就什么也不输出。它不会把反馈标为收到。Claude Code 换了配置目录时，这个设置不会生效。
+hook 检查当前目录 .inkflow/works.json 里最近的 5 件作品。只看本地文件还在、文件名是普通路径的作品，以及 preview 建的记录。有提交了的评审或新评论就提示你，没有就什么也不输出。服务器两秒内没有答复时也不输出。它不会把反馈标为收到。Claude Code 换了配置目录时，这个设置不会生效。

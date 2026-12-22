@@ -4,7 +4,11 @@ import { PluginKey } from '@tiptap/pm/state'
 import Suggestion, { exitSuggestion, type SuggestionProps } from '@tiptap/suggestion'
 import { action, placeMenu } from './action'
 import { dayCommands, findCommands, type BlockCommand, type Insert } from './commands'
-import { findPeople, usePeople } from './people'
+import { findPeople, usePeople, useWorks } from './people'
+import { tint } from '../mark'
+import { Plug } from 'lucide-react'
+import { useConnections } from './live/connections'
+import { kindIcons } from '../../shell/kinds'
 import type { Workspace } from '../toolbar'
 
 type Session = { char: string; range: Range; query: string; rect: DOMRect | null; key: PluginKey }
@@ -13,7 +17,7 @@ export type SlashBridge = {
   press: (event: KeyboardEvent) => boolean
 }
 
-/** One menu for both keys: / puts something in, @ names someone or a day. */
+/** One menu for both keys: / puts something in, @ names someone, a work or a day. */
 export const slashCommands = (bridge: RefObject<SlashBridge | null>) => Extension.create({
   name: 'slashCommands',
   addProseMirrorPlugins() {
@@ -49,29 +53,32 @@ export const slashCommands = (bridge: RefObject<SlashBridge | null>) => Extensio
 
 type Entry = { id: string; title: string; hint: string; group: string; mark?: string; sign: ReactNode; run?: (chain: ChainedCommands) => ChainedCommands; open?: Insert; preset?: string }
 const entry = ({ icon: Icon, ...item }: BlockCommand): Entry => ({ ...item, sign: <Icon size={16} strokeWidth={1.75} /> })
-const tints = ['#c23b22', '#2f6db3', '#2c7d59', '#7a55b0', '#b5651d', '#0f7f8a']
-const tint = (name: string) => tints[[...name].reduce((sum, letter) => sum + letter.codePointAt(0)!, 0) % tints.length]
-
-export function SlashMenu({ editor, bridge, open, workspace, connectors }: {
+export function SlashMenu({ editor, bridge, open, workspace }: {
   editor: Editor
   bridge: RefObject<SlashBridge | null>
   open: (name: Insert, preset?: string) => void
   workspace: Workspace
-  connectors: BlockCommand[]
 }) {
   const [session, show] = useState<Session>()
   const [index, move] = useState(0)
   const [place, setPlace] = useState<{ left: number; top: number }>()
   const menu = useRef<HTMLDivElement>(null), name = useId()
   const naming = session?.char === '@', query = session?.query ?? ''
+  const operations = useConnections(session && !naming ? workspace.room : undefined)
+  const connectors = useMemo(() => operations.map(({ id, name, description, service }): BlockCommand => ({
+    id: 'live-' + id, title: name, hint: description || '从 ' + service + ' 取数据', icon: Plug, keys: 'live ' + service + ' ' + description, group: '外部数据', open: 'live', preset: id,
+  })), [operations])
   const people = usePeople(workspace.room, workspace.awareness, naming)
+  const works = useWorks(naming ? query : undefined, workspace.room?.id)
   const items = useMemo((): Entry[] => !session ? [] : !naming ? findCommands(query, connectors).map(entry) : [
     ...findPeople(query, people).map((person): Entry => ({ id: person.group + person.name + person.id, title: person.name, hint: person.hint, group: person.group,
       sign: person.logo ? <img src={person.logo} alt="" /> : <b style={{ color: tint(person.name) }}>{Array.from(person.name)[0]}</b>,
       run: chain => chain.insertContent([{ type: 'mention', attrs: { name: person.name, id: person.id ?? null } }, { type: 'text', text: ' ' }]) })),
+    ...works.map(({ id, title, kind }): Entry => { const Icon = kindIcons[kind]; return { id: 'work' + id, title, hint: '插入这件作品的链接', group: '作品', sign: <Icon size={16} strokeWidth={1.75} />,
+      run: chain => chain.insertContent([{ type: 'text', text: '《' + title + '》', marks: [{ type: 'link', attrs: { href: location.origin + '/room/' + id } }] }, { type: 'text', text: ' ' }]) } }),
     ...(query ? dayCommands(query) : ['今天', '明天'].flatMap(dayCommands)).map(entry),
   // People arrive after the menu opens. Their list is new on every render, so its length and names stand in for it.
-  ], [session, naming, query, connectors, people.map(person => person.name).join('\n')])
+  ], [session, naming, query, connectors, works, people.map(person => person.name).join('\n')])
   const count = items.length, current = Math.min(index, Math.max(0, count - 1)), chosen = items[current]
   useEffect(() => move(0), [query])
 

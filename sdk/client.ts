@@ -117,7 +117,7 @@ export class InkflowClient {
     return this.request<Room & {revision:number}>('/api/rooms'+(projectId?'?project='+validId(projectId):''),creationKey,'POST',project)
   }
   /** Members who can be named in a work. Empty for someone who holds only a link. */
-  people(room:Room) {return this.request<{people:{id:string;name:string}[]}>('/api/rooms/'+validId(room.id)+'/people',room.key)}
+  people(room:Room) {return this.request<{people:{id:string;name:string;role:'owner'|'edit'|'comment'|'read'}[]}>('/api/rooms/'+validId(room.id)+'/people',room.key)}
   /** Titles and the words of drafts. `excerpt` shows the match. */
   search(query:string,projectId?:string) {
     return this.request<{rooms:(RoomSummary&{excerpt?:string})[]}>('/api/rooms?q='+encodeURIComponent(query)+(projectId?'&project='+validId(projectId):''))
@@ -205,6 +205,8 @@ export class InkflowClient {
     if(!response.ok||!result.src) throw result.message?new RequestError(response.status,result.message):apiError(response.status,false)
     return {src:result.src,bytes:Number(result.bytes)}
   }
+  /** Temporary until the files branch: the server decides the type from the bytes. */
+  uploadAsset(room:Room,bytes:Uint8Array):Promise<{src:string;bytes:number}>{return this.uploadImage(room,bytes)}
   /** The picture behind an asset address. Published pictures are fetched without credentials. */
   async image(room:Room,src:string,published=false){
     const [,hash,type]=/^asset:([a-f0-9]{64})\.(png|jpg|webp|gif)$/.exec(src)??[]

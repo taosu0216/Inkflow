@@ -13,9 +13,11 @@ import type { Project } from '../src/domain'
 import { ReviewContext, useReview } from './review'
 import { ReviewBar } from './shell/ReviewBar'
 import { Surface } from './shell/Surface'
-import { kindIcons, Mentions, Sidebar, useSidebar, type Row } from './shell/Sidebar'
+import { kindIcons } from './shell/kinds'
+import { Mentions, Sidebar, useSidebar, type Row } from './shell/Sidebar'
 import { Sheet } from './shell/Sheet'
 import { Presence } from './native/presence'
+import { tint } from './native/mark'
 import { downloadProject } from './shell/api'
 import { Members, Publish, Share } from './shell/Publication'
 
@@ -32,7 +34,6 @@ const panels = {
 }
 type Panel = keyof typeof panels
 const spacePanels = { workspace: 'works', people: 'people', connections: 'connections', agents: 'agents' } as const
-const tint = (name: string) => ['#c23b22', '#2f6db3', '#2c7d59', '#7a55b0', '#b5651d', '#0f7f8a'][[...name].reduce((sum, letter) => sum + letter.codePointAt(0)!, 0) % 6]
 
 function Rename({ session, close }: { session: StudioProps; close: () => void }) {
   const [original] = useState(session.draft.title)
@@ -164,7 +165,7 @@ export default function Studio(session: StudioProps) {
       case 'workspace': case 'people': case 'connections': case 'agents':
         return <WorkspacePanel key={panel} tab={spacePanels[panel]} room={editable ? room : undefined} project={draft} change={session.change} close={close} />
       case 'mentions': return <Mentions room={room?.id} />
-      case 'members': return <Members session={session} />
+      case 'members': return <Members session={session} manage={() => open('people')} />
       case 'share': return <Share session={session} publish={() => open('publish')} members={() => open('members')} />
       case 'publish': return editable && <Publish session={session} done={() => open('share')} />
       case 'comments': return <Comments session={session} picking={picking} pick={pick} selection={selection} />
@@ -216,7 +217,7 @@ export default function Studio(session: StudioProps) {
   const Kind = kindIcons[draft.kind]
   const seats = session.names.filter(name => name !== session.author).map((name, id) => ({ id, name, color: tint(name), agent: false }))
   return <ReviewContext.Provider value={review.context}><div className="if-stage" style={{ '--side': (presenting ? 0 : side.width) + 'px' } as CSSProperties}>
-    {!presenting && <Sidebar side={side} room={room} title={draft.title} kind={draft.kind} status={status} rows={rows} active={panel} open={open} create={() => open('create')} />}
+    {!presenting && <Sidebar side={side} room={room} title={draft.title} kind={draft.kind} status={status} rows={rows} active={panel} open={open} create={() => open('create')} known={session.known} />}
     {editing && sourceAvailable && <div className="if-ui if-source-slot">
       <Suspense fallback={<p role="status">正在打开源码…</p>}><Source session={session} close={() => edit(false)} /></Suspense>
     </div>}
@@ -241,7 +242,7 @@ export default function Studio(session: StudioProps) {
       {presenting ? <button className="if-exit" title="退出演示" aria-label="退出演示" onClick={exitPresentation}>
         <Close trigger="auto" size={17} />
       </button> : <>
-        {panel && <Sheet title={panels[panel]} hidden={picking} close={close}>
+        {panel && <Sheet title={panels[panel]} right={panel === 'comments' || panel === 'members' || panel === 'publish'} hidden={picking} close={close}>
           <Suspense fallback={<p role="status">正在打开…</p>}>{content()}</Suspense>
         </Sheet>}
         {!picking && <ReviewBar review={review} />}

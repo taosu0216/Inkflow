@@ -36,6 +36,23 @@ export function blockLine(block: Fields): string {
   return (mark + String(text)).replace(/\s+/g, ' ').trim().slice(0, 200) || '（' + block.type + '）'
 }
 
+export type Named = { id?: string; name: string; excerpt: string }
+/** Every person named in a document, with the block around the name. */
+export function namesIn(composition: unknown): Named[] {
+  const found: Named[] = []
+  const visit = (value: unknown, block?: Fields) => {
+    if (Array.isArray(value)) return value.forEach(item => visit(item, block))
+    if (!value || typeof value !== 'object') return
+    const item = value as Fields
+    if (item.mention) found.push({ id: item.mention.id, name: item.mention.name, excerpt: block ? blockLine(block) : '' })
+    else Object.values(item).forEach(child => visit(child, typeof item.type === 'string' && item.text !== undefined ? item : block))
+  }
+  visit((composition as Fields).blocks)
+  return found
+}
+/** Lines where a person called the assistant from inside the document. */
+export const askedIn = (composition: unknown) => [...new Set(namesIn(composition).filter(item => item.id === 'agent').map(item => item.excerpt))]
+
 /** What people changed since an agent last saved, without sending both copies. */
 export function describeChanges(before: unknown, after: unknown): Fields[] {
   const a = before as Fields, b = after as Fields, found: Fields[] = []

@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import {
-  AppWindow, AtSign, Atom, Bot, Check, ChevronsUpDown, FileText, FileType, Package, PanelLeftClose, PanelLeftOpen, PenTool, Plug, Plus, Search, Users, X, type LucideIcon,
+  AtSign, Bot, Check, ChevronsUpDown, PanelLeftClose, PanelLeftOpen, Plug, Plus, Search, Users, X, type LucideIcon,
 } from 'lucide-react'
 import type { RoomSummary } from '../../src/platform'
 import { roleName, workspaceApi as api, type WorkspaceInfo } from '../workspace-api'
 import { destinationFor, readPreference, rememberDestination, writePreference } from './api'
 import { when } from './discussion'
+import { kindIcons } from './kinds'
 import './sidebar.css'
 
-export const kindIcons: Record<RoomSummary['kind'], LucideIcon> = { document: FileText, board: PenTool, html: AppWindow, react: Atom, markdown: FileType, bundle: Package }
 export type Row = { id: string; label: string; icon: LucideIcon; note?: string; alert?: boolean; disabled?: boolean; run: () => void }
 type Found = RoomSummary & { excerpt?: string }
 export type Notice = { room: string; title: string; excerpt: string; author: string; created: number; seen: number }
@@ -32,7 +32,9 @@ export function useSidebar() {
 }
 
 /** Only someone with an account has a space. Looking must not create one for a visitor. */
-function useSpace(roomId?: string) {
+function useSpace(roomId: string | undefined, known: (name: string) => void) {
+  const greet = useRef(known)
+  greet.current = known
   const [info, know] = useState<WorkspaceInfo | null>()
   const [project, choose] = useState<string>()
   const [rooms, list] = useState<RoomSummary[]>()
@@ -41,21 +43,23 @@ function useSpace(roomId?: string) {
     try {
       const next = await api<WorkspaceInfo>('session')
       know(next)
+      greet.current(next.user.name)
       const at = destinationFor(roomId, next)
       choose(at)
+      // Opening a work is reading what was said about it.
+      if (roomId) await api('mentions/' + roomId, 'POST', {}).catch(() => {})
       const [works, named] = await Promise.all([api<{ rooms: RoomSummary[] }>('rooms?project=' + at), api<{ mentions: Notice[] }>('mentions')])
       list(works.rooms)
       notify(named.mentions)
     } catch { know(old => old ?? null) }
   }, [roomId])
   useEffect(() => {
-    // Opening a work is reading what was said about it.
-    void (roomId ? api('mentions/' + roomId, 'POST', {}).catch(() => {}) : Promise.resolve()).then(load)
+    void load()
     const again = () => { if (document.visibilityState === 'visible') void load() }
     document.addEventListener('visibilitychange', again)
     window.addEventListener('inkflow:space', again)
     return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('inkflow:space', again) }
-  }, [load, roomId])
+  }, [load])
   async function pick(id: string) {
     choose(id)
     list(undefined)
@@ -102,7 +106,7 @@ function Spaces({ info, project, pick, manage, load }: { info: WorkspaceInfo; pr
   </div>
 }
 
-export function Sidebar({ side, room, title, kind, status, rows, active, open, create }: {
+export function Sidebar({ side, room, title, kind, status, rows, active, open, create, known }: {
   side: ReturnType<typeof useSidebar>
   room?: { id: string; key: string }
   title: string
@@ -112,8 +116,10 @@ export function Sidebar({ side, room, title, kind, status, rows, active, open, c
   active?: string
   open: (panel: 'people' | 'connections' | 'agents' | 'mentions' | 'workspace') => void
   create: () => void
+  /** The name on this person's account. */
+  known: (name: string) => void
 }) {
-  const { info, project, rooms, notices, pick, load } = useSpace(room?.id)
+  const { info, project, rooms, notices, pick, load } = useSpace(room?.id, known)
   const [query, search] = useState('')
   const [found, show] = useState<Found[]>()
   const field = useRef<HTMLInputElement>(null), panel = useRef<HTMLElement>(null)

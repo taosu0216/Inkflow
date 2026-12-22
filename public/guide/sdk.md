@@ -10,7 +10,7 @@ curl -fsS "$INKFLOW_ORIGIN/sdk.js" -o inkflow-sdk.mjs
 
 ## 登录和新建
 
-访问凭证放在环境变量 INKFLOW_CREATE_KEY，由用户在「空间与项目 → Agent」里生成，有效期 30 天。没有凭证时，下面的脚本会新建空间，并把登录链接写进本地文件，交给用户接管。把 .inkflow-private* 排除在版本库和上传内容之外。
+访问凭证放在环境变量 INKFLOW_CREATE_KEY，由用户在左侧栏的「连接 AI 助手」里生成，有效期 30 天。没有凭证时，下面的脚本会新建空间，并把登录链接写进本地文件，交给用户接管。把 .inkflow-private* 排除在版本库和上传内容之外。
 
 ```js
 import { InkflowClient, createWorkspace } from './inkflow-sdk.mjs'

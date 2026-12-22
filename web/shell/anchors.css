@@ -9,7 +9,7 @@
   font-size: 13px;
   color: var(--if-sub);
 }
-.if-stage:has(.if-stack[data-locating]) :is(.if-panel, .if-launch) { visibility: hidden }
+.if-stage:has(.if-stack[data-locating]) .if-sheet { visibility: hidden }
 /* Leave the marked word or shape readable while the thread is collapsed. */
 .if-annotations:has(.if-anchor-back) .if-pin.is-active {
   transition: none;

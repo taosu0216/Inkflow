@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Awareness } from 'y-protocols/awareness'
 import { client } from '../../session'
+import type { RoomSummary } from '../../../src/platform'
 import type { Workspace } from '../toolbar'
 import { agentLogo } from '../logos'
 
@@ -30,6 +31,19 @@ export function usePeople(room: Workspace['room'], awareness: Awareness | undefi
     ...[...new Set(here.filter(item => !item.agent && !known.has(item.name)).map(item => item.name))].map((name): Person => ({ name, group: '正在这里', hint: '通过链接加入，不会收到提醒' })),
     ...[...agents, 'AI 助手'].map((name): Person => ({ id: 'agent', name, group: '助手', hint: '助手下次读取这件作品时会看到这一段', logo: agentLogo(name) })),
   ]
+}
+
+type Work = { id: string; title: string; kind: RoomSummary['kind'] }
+/** Works of the reader's own space, by title or by the words in them. Someone who came by link has none. */
+export function useWorks(query: string | undefined, room?: string) {
+  const [works, show] = useState<Work[]>([])
+  useEffect(() => {
+    if (query === undefined || !room) return show([])
+    let current = true
+    const timer = setTimeout(() => (query.trim() ? client.search(query.trim()) : client.rooms()).then(({ rooms }) => { if (current) show(rooms.filter(item => item.id !== room).slice(0, query.trim() ? 6 : 4)) }, () => { if (current) show([]) }), query ? 200 : 0)
+    return () => { current = false; clearTimeout(timer) }
+  }, [query, room])
+  return works
 }
 
 export function findPeople(query: string, people: Person[]) {
