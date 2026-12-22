@@ -76,7 +76,14 @@ async function serve(req:Request,services:Services,call:(req:Request)=>Promise<R
   const doc=/^\/docs(?:\/([a-z]*(?:\.md)?))?$/.exec(url.pathname)
   if(doc) return docs(req,services,doc[1]??'')
   const mirror=/^\/p\/[\w-]+\.md$/.test(url.pathname)
-  if(!mirror&&!shell.test(url.pathname)) return services.assets(req)
+  if(!mirror&&!shell.test(url.pathname)) {
+    const file=await services.assets(req)
+    // These addresses change with their content.
+    if(file.status>=400||!url.pathname.startsWith('/assets/')&&!(url.pathname.startsWith('/home/')&&url.searchParams.has('v'))) return file
+    const kept=new Response(file.body,file)
+    kept.headers.set('Cache-Control','public, max-age=31536000, immutable')
+    return kept
+  }
   const {status,page,markdown}=await shellPage(req,call)
   if(mirror||markdown&&/\btext\/markdown\b/.test(req.headers.get('Accept')??'')) {
     return markdown?markdownPage(markdown,url.origin+url.pathname.replace(/\.md$/,''),false):missing()
@@ -91,7 +98,8 @@ async function serve(req:Request,services:Services,call:(req:Request)=>Promise<R
   response.headers.set('Link',pageLinks)
   if(url.pathname!=='/') response.headers.set('X-Robots-Tag','noindex, nofollow')
   response.headers.set('X-Content-Type-Options','nosniff')
-  response.headers.set('Cache-Control','no-cache, no-transform')
+  // no-transform keeps the text of a published work as it is, but also stops compression. The other pages hold no user text.
+  response.headers.set('Cache-Control',url.pathname.startsWith('/p/')?'no-cache, no-transform':'no-cache')
   response.headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()')
   return response
 }

@@ -464,6 +464,9 @@
     linear-gradient(#000 0 0);
   animation: ih-run 1s linear infinite;
 }
+.ink-home.moving .av::before {
+  animation-play-state: paused;
+}
 @keyframes ih-run {
   to {
     --run: 360deg;
@@ -2221,14 +2224,13 @@
   border-radius: 24px;
   corner-shape: superellipse(1.25);
   background: linear-gradient(rgb(255 255 255 / 0.96), rgb(247 248 249 / 0.94));
-  contain: layout paint;
+  contain: layout;
   box-shadow:
     0 0 0 1px rgb(18 21 26 / 0.09),
     inset 0 1px 0 #fff,
     inset 0 0 0 1px rgb(255 255 255 / 0.6),
     0 2px 4px rgb(18 21 26 / 0.06),
     0 18px 40px -14px rgb(18 21 26 / 0.34);
-  overflow: hidden;
   transition:
     width 0.62s var(--spring),
     height 0.62s var(--spring),
@@ -2331,14 +2333,20 @@
   transform-origin: 86% 116%;
   pointer-events: none;
   transition:
-    opacity 0.2s,
+    opacity 0.12s,
     scale 0.62s var(--spring);
 }
 .ink-home .open .isle-map {
   opacity: 1;
   scale: 1;
   pointer-events: auto;
-  transition-delay: 0.05s;
+  transition:
+    opacity 0.24s 0.16s,
+    scale 0.62s var(--spring);
+}
+/* What moves in the island is drawn apart from what stands still. Drawn together, one step of the lens would repaint every little scene and its shadow. */
+.ink-home :is(.isle, .isle-map, .isle-lines, .isle-ring, .lens) {
+  will-change: transform;
 }
 .ink-home .isle-lines {
   position: absolute;

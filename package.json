@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "runtime": "node scripts/build.mjs",
-    "build": "npm run runtime && vite build",
+    "build": "npm run runtime && vite build --config web/shell/home/vite.config.ts",
     "dev": "node scripts/local.mjs && npm run build && wrangler d1 migrations apply inkflow-local --config wrangler.jsonc --local && wrangler dev --config wrangler.jsonc",
     "check": "npm run runtime && tsc --noEmit",
     "deploy:test": "node scripts/deploy.mjs",
