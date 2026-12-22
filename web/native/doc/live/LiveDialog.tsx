@@ -86,13 +86,16 @@ export function LiveDialog({ room, preset, initial, close, apply }: {
             done={({ type: _, ...data }) => { apply(JSON.stringify(data)); close() }} close={close} />
         </> : <>
           {chosen && <p role="alert">选的连接器现在看不到了，请换一个。</p>}
-          {catalog.operations.length > 0 && <Pick catalog={catalog} first={latest} choose={item => { notify(''); choose(item.id) }} />}
+          {/* Adding takes the list's place, so the dialog never grows past the window. */}
+          {catalog.operations.length > 0 && (more
+            ? <button type="button" className="ink-live-back" onClick={() => offer(false)}><ChevronLeft size={15} />返回</button>
+            : <Pick catalog={catalog} first={latest} choose={item => { notify(''); choose(item.id) }} />)}
           <div className="ink-space">
             {/* Nothing connected yet: the row of services is the whole dialog. */}
             {(more || !catalog.operations.length) && <AddService done={id => { offer(false); connect(id); run(reload) }} picked={id => { offer(false); connect(id) }} />}
             {notice && <p role="status">{notice}</p>}
             <div className="ink-live-more-ways">
-              {catalog.operations.length > 0 && <button type="button" className="ink-live-add" aria-expanded={more} onClick={() => offer(!more)}><Plus size={15} />添加服务</button>}
+              {catalog.operations.length > 0 && !more && <button type="button" className="ink-live-add" onClick={() => offer(true)}><Plus size={15} />添加服务</button>}
               <button type="button" className="ink-quiet" onClick={() => add({})}>自定义接口</button>
             </div>
             {!!providers.length && <details>
