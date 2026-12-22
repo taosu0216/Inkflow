@@ -3284,7 +3284,8 @@
           "icon",
           "arrow",
           "line",
-          "pen"
+          "pen",
+          "image"
          ]
         },
         "id": {
@@ -3312,6 +3313,13 @@
          "type": "string"
         },
         "to": {
+         "type": "string"
+        },
+        "src": {
+         "type": "string",
+         "description": "图片图形的 asset: 地址"
+        },
+        "alt": {
          "type": "string"
         }
        }

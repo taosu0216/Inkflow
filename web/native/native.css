@@ -195,13 +195,7 @@
   .ink-top .ink-tools i { margin: 0 3px }
   .ink-native .ink-tool { height: 36px; min-width: 34px }
   .ink-native .ink-connection { font-size: 11px }
-  .ink-native .ink-swatch { padding: 5px }
   .ink-dialog :is(input,textarea,select) { font-size: 16px }
-}
-
-@container (max-width: 368px) {
-  .ink-native .ink-swatch { padding: 4px }
-  .ink-native .ink-swatch span { width: 17px; height: 17px }
 }
 
 @container ((min-width: 831px) and (max-width: 1230px)) or (max-width: 585px) {
