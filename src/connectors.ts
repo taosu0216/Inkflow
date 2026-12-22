@@ -1,13 +1,13 @@
 import { forbidden, identifier, invalid, json, object } from './http'
 import { remoteMcp, responseBody, sendRequest, type Sender } from './remote'
 
-type Input=string[]|'string'|'number'|'boolean'|'json'
+export type Input=string[]|'string'|'number'|'boolean'|'json'
 export type Action = {
   name:string; description:string; url:string; inputs:Record<string,Input>; fields:string[]
   method?:'GET'|'POST'|'PUT'|'PATCH'|'DELETE'|'MCP'; tool?:string
   token?:string; header?:'Authorization'|'X-API-Key'; body?:string
 }
-const validField=(name:string)=>/^[a-zA-Z0-9_.-]{1,100}$/.test(name)&&!Object.hasOwn(Object.prototype,name)
+export const validField=(name:string)=>/^[a-zA-Z0-9_.-]{1,100}$/.test(name)&&!Object.hasOwn(Object.prototype,name)
 export const providerError=()=>json({error:'provider_error'},502)
 
 // A diagnostic service may echo its request headers in a JSON response.
@@ -51,7 +51,7 @@ export function credentials(action:Pick<Action,'token'|'header'>) {
   return headers
 }
 
-function validInput(rule:Input,value:unknown) {
+export function validInput(rule:Input,value:unknown) {
   if(Array.isArray(rule)) return typeof value==='string'&&rule.includes(value)
   return rule==='json'||(typeof value===rule&& (typeof value!=='string'||value.length<=8192))
 }

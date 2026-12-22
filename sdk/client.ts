@@ -11,6 +11,8 @@ export type { Room }
 export type ConnectionInfo={
   id:string;name:string;method:string;description:string;workspace:string|null
   owned:boolean;inputs:Record<string,string[]|string>;fields:string[]
+  /** Set for operations of a connected account: the service, the inputs that may be left out, and whether it only queries. */
+  from?:string;optional?:string[];reads?:boolean
 }
 export type Audience='team'|'personal'|'public'
 export type Discovery = {
@@ -79,8 +81,8 @@ export class InkflowClient {
       redirect:'error',signal:AbortSignal.timeout(15000),
     })
     if(!response.ok) {
-      const detail=await response.json().catch(()=>({})) as {message?:string}
-      if([400,413].includes(response.status)&&typeof detail.message==='string') throw new RequestError(response.status,detail.message)
+      const detail=await response.json().catch(()=>({})) as {message?:string;error?:string}
+      if(([400,413].includes(response.status)||detail.error==='needs_person')&&typeof detail.message==='string') throw new RequestError(response.status,detail.message)
       if((path.endsWith('/composition')||path.startsWith('/api/compose'))&&[400,413].includes(response.status)){
         throw new RequestError(response.status,response.status===413?'内容超出容量。请拆分改动或缩小文档。'
           :'请检查文档段落、白板图形与引用，或重新读取作品后核对修改位置。')
@@ -93,6 +95,9 @@ export class InkflowClient {
   discover(){return this.request<Discovery>('/api/sdk')}
   connections(workspace?:string){
     return this.request<{connections:ConnectionInfo[]}>('/api/connections'+(workspace?'?workspace='+validId(workspace):''))
+  }
+  invoke(connection:string,input:unknown){
+    return this.request<unknown>('/api/connections/'+validId(connection)+'/invoke',undefined,'POST',{input})
   }
   links(room:Room){
     return this.request<{links:{connection:string;name:string;audience:Audience}[]}>('/api/rooms/'+validId(room.id)+'/links',room.key)

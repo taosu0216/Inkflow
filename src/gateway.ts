@@ -6,6 +6,8 @@ import { actorEndpoint } from './actor'
 import { compose, composition } from './compose'
 import { upload, download, runBundle, copyBundle } from './bundle'
 import { connectors, links, liveBlock, invoke as callConnection } from './connections'
+import { clientDocument } from './connect/discover'
+import { panel } from './connect/panel'
 import { packageLimits } from './archive'
 import type { Metadata } from './platform'
 import { forbidden, invalid, json, missing, payload, readBytes, tooLarge, unavailable } from './http'
@@ -128,6 +130,12 @@ function carry(response:Response,cookies:string[]) {
 async function handle(input:Request,services:Services):Promise<Response> {
   const url=new URL(input.url), path=url.pathname
   if(path.startsWith('/.well-known/oauth-')) return services.db&&services.mcp&&input.method==='GET'&&oauthMetadata(url.origin,path)||missing()
+  // Another authorization server fetches this to learn who this site is, before anyone there signs in.
+  const client=/^\/oauth\/clients\/(x[a-f0-9]{32})\.json$/.exec(path)?.[1]
+  if(client) {
+    const known=services.db&&input.method==='GET'&&await services.db.one("SELECT 1 AS found FROM oauth_clients WHERE key=? AND origin=? AND kind='document'",client,url.origin)
+    return known?json(clientDocument(url.origin,client),200,{'Cache-Control':'public, max-age=3600'}):missing()
+  }
   // A client opens the consent address from another site. Its other two calls come from outside a browser page.
   const consent=path==='/oauth/authorize'
   if(!path.startsWith('/api/')&&path!=='/mcp'&&!/^\/oauth\/(?:authorize|token|register)$/.test(path)) return serve(input,services,r=>handle(r,services))
@@ -184,6 +192,7 @@ async function route(req:Request,services:Services,user:Identity|null,bytes:Uint
   if(invited) return services.db?invitations(req,services,user,invited[1]):missing()
   if(path==='/api/compose'&&method==='POST') return compose(req,services,user)
   if(/^\/api\/connections(?:\/[\w-]+(?:\/(?:activity|invoke))?)?$/.test(path)) return connectors(req,services,user)
+  if(/^\/api\/services(?:\/(?:address|requests\/[\w-]{36}|[\w-]{36}(?:\/(?:signin|refresh))?))?$/.test(path)) return panel(req,services,user)
   if(path==='/api/bundles'&&method==='POST') return upload(req,services,user,bytes)
   if(path==='/api/rooms'&&method==='POST') {
     const permit=await creation(req,services,user)
