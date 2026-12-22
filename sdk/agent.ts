@@ -591,7 +591,7 @@ const listable = (name: string) => /^preview:(?:localhost|127\.0\.0\.1|\[::1\])(
 
 /** Printed into a new turn. It must stay quick and silent when there is nothing to say. */
 async function hook() {
-  const input = await Promise.race([new Promise<string>(done => { let all = ''; process.stdin.on('data', part => { all += part }).on('end', () => done(all)) }), new Promise<string>(done => setTimeout(() => done(''), 300).unref())])
+  const input = await Promise.race([new Promise<string>(done => { let all = ''; process.stdin.on('data', (part: Buffer) => { all += part }).on('end', () => done(all)) }), new Promise<string>(done => setTimeout(() => done(''), 300).unref())])
   process.stdin.destroy()
   try { const { cwd } = JSON.parse(input); if (typeof cwd === 'string') process.chdir(cwd) } catch { /* The current folder is right when no program describes it. */ }
   const site = config().sites[origin()], recent = Object.entries(works()).filter(([path, work]) => work.origin === origin() && listable(path)).slice(-5)

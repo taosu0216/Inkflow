@@ -87,13 +87,7 @@ npm run dev
 
 打开 [本机页面](http://127.0.0.1:8787)。首次运行会生成本机密钥、创建数据库并构建前端。改动网页后，运行 `npm run build` 刷新静态文件。
 
-```sh
-npx playwright install chromium webkit
-npm run verify -- --portable
-npm run verify -- --webkit
-```
-
-每次验收使用独立数据库和临时密钥。加 `--external` 会访问真实外部测试服务。另见[正式站部署和排错](docs/DEPLOY.md)。
+提交前运行 `npm run check` 检查类型。另见[正式站部署和排错](docs/DEPLOY.md)。
 
 ## 了解设计选择
 
