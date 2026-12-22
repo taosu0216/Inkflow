@@ -37,7 +37,7 @@ export function discovery(origin: string, path: string): Response | undefined {
   if (path === '/mcp/server-card' || path === '/.well-known/mcp/server-card.json') return send(serverCard(origin), 'application/mcp-server-card+json')
   if (path === '/.well-known/ai-catalog.json') return send(catalog(origin), 'application/json')
   // One rule for every agent. Published works stay out of search results through X-Robots-Tag, which a crawler must be able to read.
-  if (path === '/robots.txt') return send('User-agent: *\nDisallow: /api/\nDisallow: /room/\n\nSitemap: ' + origin + '/sitemap.xml\n', 'text/plain; charset=utf-8')
+  if (path === '/robots.txt') return send('User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /room/\n\nSitemap: ' + origin + '/sitemap.xml\n', 'text/plain; charset=utf-8')
   if (path === '/sitemap.xml') return send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     [origin + '/', ...pages.map(page => origin + '/docs' + (page && '/' + page))].map(url => '  <url><loc>' + escape(url) + '</loc></url>\n').join('') + '</urlset>\n', 'application/xml; charset=utf-8')
 }
@@ -49,16 +49,33 @@ export const pageLinks = [
 
 type Page = { title: string; description: string; html: string; head?: string; complete?: boolean }
 export function homePage(origin: string): Page {
+  const image = origin + '/og.jpg'
   const data = {
-    '@context': 'https://schema.org', '@type': 'WebApplication', name: 'inkFlow', url: origin + '/', description: summary,
-    applicationCategory: 'BusinessApplication', operatingSystem: 'Web', inLanguage: 'zh-CN', isAccessibleForFree: true,
-    offers: { '@type': 'Offer', price: '0', priceCurrency: 'CNY', url: origin + '/docs/pricing' },
-    featureList: ['多人文档', '多人白板', '交互网页', '评论', '版本记录', 'MCP 服务', '命令行工具'],
-    softwareHelp: { '@type': 'CreativeWork', url: origin + '/docs' }, sameAs: ['https://github.com/taosu0216/Inkflow'],
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite', '@id': origin + '/#website', name: 'inkFlow', url: origin + '/', description: summary,
+        inLanguage: 'zh-CN', publisher: { '@id': origin + '/#organization' },
+      },
+      {
+        '@type': 'Organization', '@id': origin + '/#organization', name: 'inkFlow', url: origin + '/',
+        logo: origin + '/inkflow.svg', sameAs: ['https://github.com/taosu0216/Inkflow'],
+      },
+      {
+        '@type': 'WebApplication', '@id': origin + '/#app', name: 'inkFlow', url: origin + '/', description: summary,
+        applicationCategory: 'BusinessApplication', operatingSystem: 'Web', inLanguage: 'zh-CN', isAccessibleForFree: true,
+        image, screenshot: image,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'CNY', url: origin + '/docs/pricing' },
+        featureList: ['多人文档', '多人白板', '交互网页', '评论', '版本记录', 'MCP 服务', '命令行工具'],
+        softwareHelp: { '@type': 'CreativeWork', url: origin + '/docs' },
+        publisher: { '@id': origin + '/#organization' },
+        sameAs: ['https://github.com/taosu0216/Inkflow'],
+      },
+    ],
   }
   return {
     title: 'inkFlow · 人和 AI 助手一起做网页、文档和白板', description: summary,
-    head: `<link rel="canonical" href="${origin}/">${homeFonts.map(url => `<link rel="preload" href="${url}" as="font" type="font/woff2" crossorigin>`).join('')}<style>${homeStyle}</style><script>if(/^#(?:agent|join|transfer)=/.test(location.hash))document.documentElement.classList.add('ink-app')</script><script type="application/ld+json">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>`,
+    head: `<link rel="canonical" href="${origin}/"><meta property="og:type" content="website"><meta property="og:site_name" content="inkFlow"><meta property="og:locale" content="zh_CN"><meta property="og:url" content="${origin}/"><meta property="og:image" content="${origin}/og.jpg"><meta property="og:image:width" content="2000"><meta property="og:image:height" content="1194"><meta property="og:image:alt" content="inkFlow 首页"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="inkFlow · 人和 AI 助手一起做网页、文档和白板"><meta name="twitter:description" content="${escape(summary)}"><meta name="twitter:image" content="${origin}/og.jpg">${homeFonts.map(url => `<link rel="preload" href="${url}" as="font" type="font/woff2" crossorigin>`).join('')}<style>${homeStyle}</style><script>if(/^#(?:agent|join|transfer)=/.test(location.hash))document.documentElement.classList.add('ink-app')</script><script type="application/ld+json">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>`,
     html: homeMarkup(origin), complete: true,
   }
 }

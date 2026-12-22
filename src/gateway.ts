@@ -47,7 +47,18 @@ async function docs(req:Request,services:Services,name:string) {
   }
   const result=await file('/docs/'+(name||'index')+'.html')
   if(!result.ok) return missing()
-  const response=new Response(result.body,result)
+  // Static docs are built without a host. Crawlers and link previews want absolute addresses.
+  const origin=new URL(req.url).origin
+  const source=await result.text()
+  const split=source.indexOf('</head>')
+  const head=(split<0?source:source.slice(0,split))
+    .replace(/(<link rel="canonical" href=")(\/[^"]*)/g, '$1'+origin+'$2')
+    .replace(/(<meta property="og:(?:url|image)" content=")(\/[^"]*)/g, '$1'+origin+'$2')
+    .replace(/(<meta name="twitter:image" content=")(\/[^"]*)/g, '$1'+origin+'$2')
+    .replace(/"(url|image)":"(\/[^"]*)"/g, '"$1":"'+origin+'$2"')
+  const html=split<0?head:head+source.slice(split)
+  const response=new Response(html,result)
+  response.headers.delete('Content-Length')
   response.headers.set('Content-Type','text/html; charset=utf-8')
   response.headers.set('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
   response.headers.set('X-Content-Type-Options','nosniff')
