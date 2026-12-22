@@ -71,7 +71,7 @@
     {
       "service": "dingtalk_bot", "label": "钉钉群机器人", "group": "办公", "sign": "paste", "auth": "api_key",
       "fields": [
-        {"name": "apiKey", "label": "Webhook 地址", "secret": true, "help": "群设置里添加自定义机器人后复制的整条地址。", "link": "https://open.dingtalk.com/document/robots/custom-robot-access"},
+        {"name": "apiKey", "label": "Webhook 地址", "secret": true, "help": "群设置里添加自定义机器人，安全设置选“加签”，复制整条地址。", "link": "https://open.dingtalk.com/document/robots/custom-robot-access"},
         {"name": "signingSecret", "label": "加签密钥", "secret": true, "help": "安全设置选“加签”时给出的密钥。"}
       ]
     },

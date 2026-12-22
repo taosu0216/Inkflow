@@ -194,9 +194,13 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
         await record(owner.person, service, id, '')
         return { id, service, sign: item.sign }
       }
+      // The panel's field for a new key calls it `key`, whatever the service calls it. It holds one value.
+      const renewed = row && values.key
+      if (renewed && item.fields?.length !== 1) throw new SourceProblem('这个服务要填的不止一项，请先断开，再重新添加。')
+      const entered = renewed ? { [item.fields![0].name]: renewed } : values
       const given: Record<string, string> = {}
       for (const { name } of item.fields ?? []) {
-        const value = values[name]
+        const value = entered[name]
         if (typeof value === 'string' && value.trim() && value.length <= 4096) given[name] = value.trim()
       }
       const { apiKey, ...extra } = given
