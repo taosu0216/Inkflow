@@ -9,6 +9,7 @@ import { workspaceApi, type WorkspaceInfo } from '../workspace-api'
 import { createRoom, destinationFor } from './api'
 import { kindIcons } from './kinds'
 import Package from '../bundle/Upload'
+import { Pick } from './Pick'
 
 const blank: Project[] = [
   templates.find(item => item.title === '空白网页')!,
@@ -142,7 +143,7 @@ export function CopyPublished({ project, close }: { project: Project; close: () 
       if (Object.keys(collections).length) files['inkflow.json'] = JSON.stringify({ collections })
       const room = await createRoom(client, { title, kind: project.kind, files }, '', projectId)
       // The copy is made on the public page, so its address names the source of the files.
-      if (project.kind === 'document') await client.copyAssets(room, location.pathname.split('/')[2])
+      if (project.kind === 'document' || project.kind === 'board') await client.copyAssets(room, location.pathname.split('/')[2])
       location.assign(client.inviteUrl(room))
     } catch (error) {
       setError(messageFor(error))
@@ -207,15 +208,11 @@ function CreateForm({ initialTitle, busy, create, cancel, session, children }: {
     {!hasGrant && (destinationError ? <div className="if-actions">
       <p role="alert">无法读取项目，已保留作品内容。</p>
       <button type="button" className="if-secondary" onClick={() => setDestinationError(false)}>重新读取项目</button>
-    </div> : destinations && choose && <label className="if-label">保存到项目
-      <select aria-label="保存到项目" className="if-input" value={projectId} disabled={busy}
-        onChange={event => setProjectId(event.target.value)}>
-        {!projectId && <option value="" disabled>请选择可编辑的项目</option>}
-        {destinations.workspaces.map(space => <optgroup key={space.id} label={space.name} disabled={!writable(space.role)}>
-          {space.projects.map(item => <option key={item.id} value={item.id}>{space.name} / {item.name}</option>)}
-        </optgroup>)}
-      </select>
-    </label>)}
+    </div> : destinations && choose && <div className="if-label">保存到项目
+      <Pick label="保存到项目" value={projectId} change={setProjectId} disabled={busy} empty="请选择可编辑的项目"
+        choices={destinations.workspaces.flatMap(space => space.projects.map(item =>
+          ({ value: item.id, label: item.name, group: space.name, disabled: !writable(space.role) })))} />
+    </div>)}
     {(session?.dirty || session?.pending) && <p>请保存当前作品，再新建作品。</p>}
     <div className="if-actions">
       <button type="button" className="if-secondary" disabled={busy} onClick={cancel}>{session ? '重新选择' : '取消'}</button>

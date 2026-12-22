@@ -9,7 +9,7 @@ import { prosemirrorJSONToYDoc, yDocToProsemirrorJSON } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
 import type { Project } from '../../src/domain.ts'
 
-import { reviewTypes } from '../../src/review.ts'
+import { assetPattern, reviewTypes } from '../../src/review.ts'
 import { boardIcons, boardItems, boardShapeTypes, boardStyles, encodeNative, openNative } from '../../src/native.ts'
 import type { BoardShape } from '../../src/native.ts'
 export { addShape, boardItems, createBoard, documentSettings, documentTheme, editLabel, nativeData, openNative, saveNative, type BoardShape } from '../../src/native.ts'
@@ -175,6 +175,8 @@ export function readShapes(doc: Y.Doc) {
     if (!/^#[0-9a-f]{6}$/i.test(shape.color)) shape.color = '#1d1c1a'
     if (typeof shape.text !== 'string') shape.text = ''
     if (shape.type === 'icon' && !boardIcons.includes(shape.icon ?? '')) return
+    if (shape.type === 'image' && !assetPattern.test(shape.src ?? '')) return
+    if (shape.alt !== undefined && typeof shape.alt !== 'string') delete shape.alt
     // A newer editor may store a style that this one cannot draw.
     for (const [name, values] of Object.entries(boardStyles)) {
       const key = name as keyof typeof boardStyles

@@ -72,7 +72,7 @@ function insertIntoOption(editor: Editor, id: string, data: string) {
 }
 
 /** fetch cannot report how much has been sent, so this uses the older interface. */
-function send(room: NonNullable<Workspace['room']>, file: File, progress: (part: number) => void) {
+export function send(room: NonNullable<Workspace['room']>, file: File, progress: (part: number) => void) {
   return new Promise<string>((resolve, reject) => {
     const request = new XMLHttpRequest()
     request.open('POST', '/api/rooms/' + encodeURIComponent(room.id) + '/assets')

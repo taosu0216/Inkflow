@@ -84,7 +84,7 @@ NODE
 }
 ```
 
-- 可画的内容：便签 `note`、文字 `text`、矩形 `rect`、椭圆 `ellipse`、菱形 `diamond`、三角形 `triangle`、六边形 `hexagon`、星形 `star`、云朵 `cloud`、画框 `frame`、图标 `icon`、箭头 `arrow`、直线 `line`、画笔 `pen`。
+- 可画的内容：便签 `note`、文字 `text`、矩形 `rect`、椭圆 `ellipse`、菱形 `diamond`、三角形 `triangle`、六边形 `hexagon`、星形 `star`、云朵 `cloud`、画框 `frame`、图标 `icon`、图片 `image`、箭头 `arrow`、直线 `line`、画笔 `pen`。
 - `x`、`y` 表示左上角坐标，右方和下方为正。可填写正数宽高 `w`、`h` 和六位颜色值 `#RRGGBB`。除画笔和图标外都能写文字 `text`，箭头和直线的文字是线上的标签。
 - 图形编号 `id` 是唯一的非空字符串。省略时会生成编号。图形按数组顺序叠放，也可用 `order` 指定顺序，数值越大越靠上。
 - 箭头 `arrow` 的 `from` 和 `to` 引用两个不同的图形编号。端点可选画笔、箭头、直线以外的图形。直线 `line` 的写法与箭头相同。自由箭头用 `x,y` 指定起点，`w,h` 表示终点相对起点的位移，可为负数。画笔 `pen` 的各点从笔迹左上角起算，坐标不能为负。

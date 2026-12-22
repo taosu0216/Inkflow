@@ -18,10 +18,11 @@ import Line from 'kubai-icons-react/line/icons/minus'
 import Laser from 'kubai-icons-react/line/icons/sparkle'
 import Smile from 'kubai-icons-react/line/icons/smile'
 import Shapes from 'kubai-icons-react/line/icons/shapes'
+import { Image } from 'lucide-react'
 import type { BoardShape } from '../model'
 import { Tool } from '../toolbar'
 
-export type Mode = 'select' | 'hand' | 'erase' | 'laser' | Exclude<BoardShape['type'], 'icon'>
+export type Mode = 'select' | 'hand' | 'erase' | 'laser' | Exclude<BoardShape['type'], 'icon' | 'image'>
 type Item = readonly [Mode, typeof Cursor, string, string]
 
 const first: Item[] = [
@@ -43,9 +44,11 @@ export function toolFor(key: string): Mode | undefined {
   return all.find(item => item[3].toLowerCase() === key && key)?.[0]
 }
 
-export function Toolbar({ mode, compact, choose, popover, open }: {
+export function Toolbar({ mode, compact, choose, popover, open, picture }: {
   mode: Mode; compact: boolean; choose: (mode: Mode) => void
   popover?: 'shapes' | 'icons'; open: (name?: 'shapes' | 'icons') => void
+  /** Ask the system for a picture file. */
+  picture: () => void
 }) {
   const button = ([key, icon, label, shortcut]: Item) => <Tool key={key} icon={icon} shortcut={shortcut || undefined}
     label={label} active={mode === key} onClick={() => choose(key)} />
@@ -56,6 +59,7 @@ export function Toolbar({ mode, compact, choose, popover, open }: {
     <i />
     {second.map(button)}
     {!compact && <>{button(ellipse)}
+      <Tool icon={Image} label="图片" onClick={picture} />
       <Tool icon={Smile} label="图标" shortcut="I" active={popover === 'icons'} onClick={() => open(popover === 'icons' ? undefined : 'icons')} />
     </>}
     <Tool icon={active?.[1] ?? Shapes} label="更多图形" active={!!active || popover === 'shapes'}
@@ -63,8 +67,8 @@ export function Toolbar({ mode, compact, choose, popover, open }: {
   </>
 }
 
-export function ShapeMenu({ mode, compact, choose, icons }: {
-  mode: Mode; compact: boolean; choose: (mode: Mode) => void; icons: () => void
+export function ShapeMenu({ mode, compact, choose, icons, picture }: {
+  mode: Mode; compact: boolean; choose: (mode: Mode) => void; icons: () => void; picture: () => void
 }) {
   const items = compact ? [ellipse, ...rest] : rest
   // The list takes the keyboard without ringing any one shape, so Tab starts inside it.
@@ -74,6 +78,7 @@ export function ShapeMenu({ mode, compact, choose, icons }: {
     {items.map(([key, Icon, label, shortcut]) => <button key={key} type="button" aria-pressed={mode === key}
       title={shortcut ? label + ' · ' + shortcut : label} onClick={() => choose(key)}><Icon size={20} trigger="parent" /><span>{label}</span></button>)}
     {compact && <button type="button" onClick={icons}><Smile size={20} trigger="parent" /><span>图标</span></button>}
+    {compact && <button type="button" onClick={picture}><Image size={20} strokeWidth={1.75} /><span>图片</span></button>}
   </div>
 }
 

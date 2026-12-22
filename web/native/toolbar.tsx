@@ -4,6 +4,7 @@ import type { Doc } from 'yjs'
 import { CloudCheck, CloudOff, FileText as File, PenTool as Board, Redo2 as Redo, RefreshCw as CloudSync, Undo2 as Undo } from 'lucide-react'
 import { agentLogo } from './logos'
 import type { Project } from '../../src/domain'
+import type { RoomComment } from '../../src/room/types'
 import { Presence } from './presence'
 import { publishSeats, type Doing, type Seat } from './seats'
 import type { Connection } from './session'
@@ -18,6 +19,9 @@ export type NativeActions = {
   presenting?: boolean
   /** Discussion beside the text. The document decides where the column sits. */
   margin?: ReactNode
+  /** Open comment threads, for the marks a board keeps on their places. */
+  threads?: RoomComment[]
+  onThread?: (id: string) => void
 }
 
 export type Workspace = NativeActions & {

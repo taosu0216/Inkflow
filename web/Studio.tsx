@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react'
 import Download from 'kubai-icons-react/line/icons/download'
 import Close from 'kubai-icons-react/line/icons/x'
-import { Code2, Copy, Download as Save, History, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Share2, Smartphone, UserPlus } from 'lucide-react'
+import { Code2, Copy, Download as Save, History, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Smartphone, UserPlus } from 'lucide-react'
 import type { StudioProps } from './session'
 import type { Project } from '../src/domain'
 import { ReviewContext, useReview } from './review'
@@ -15,7 +15,8 @@ import { tint } from './native/mark'
 import { destinationFor, downloadProject, messageFor, rememberDestination } from './shell/api'
 import { workspaceApi, type WorkspaceInfo } from './workspace-api'
 import type { SettingsPart } from './shell/Settings'
-import { Members, Publish, Share } from './shell/Publication'
+import { Members, Publish } from './shell/Publication'
+import { useThreads } from './shell/discussion'
 
 const NewWork = lazy(() => import('./shell/NewWork'))
 const Margin = lazy(() => import('./shell/Margin'))
@@ -26,7 +27,7 @@ const Settings = lazy(() => import('./shell/Settings'))
 const WorkspacePanel = lazy(() => import('./WorkspacePanel'))
 
 const panels = {
-  comments: '评论', versions: '版本', members: '成员', share: '分享', create: '新建作品',
+  comments: '评论', versions: '版本', members: '成员', create: '新建作品',
   connections: '连接器', agents: '连接 AI 助手', mentions: 'Inbox', publish: '发布作品', reload: '读取最新版本',
 }
 type Panel = keyof typeof panels
@@ -48,6 +49,9 @@ export default function Studio(session: StudioProps) {
   const wide = span - side.width >= 1120
   const editable = access === 'edit'
   const review = useReview(session, presenting)
+  const threads = useThreads(session, draft.kind === 'board' && !presenting)
+  // A new object each time, so pressing the same mark again opens its thread again.
+  const [focus, setFocus] = useState<{ id: string }>()
   const native = draft.kind === 'document' || draft.kind === 'board'
   const nativeDraft = useRef<(() => Project) | null>(null)
   const download = () => downloadProject(nativeDraft.current?.() ?? draft)
@@ -104,6 +108,7 @@ export default function Studio(session: StudioProps) {
   }
 
   function close() {
+    setFocus(undefined)
     open(undefined)
     pick(false)
   }
@@ -165,9 +170,8 @@ export default function Studio(session: StudioProps) {
         return <WorkspacePanel key={panel} tab={panel} room={editable ? room : undefined} project={draft} change={session.change} close={close} />
       case 'mentions': return <Mentions room={room?.id} />
       case 'members': return <Members session={session} manage={() => { close(); arrange('people') }} />
-      case 'share': return <Share session={session} />
       case 'publish': return editable && <Publish session={session} />
-      case 'comments': return <Comments session={session} picking={picking} pick={pick} selection={selection} />
+      case 'comments': return <Comments session={session} picking={picking} pick={pick} selection={selection} focus={focus} />
       case 'versions': return editable && <Versions session={session} close={close} />
       case 'reload': return <div className="if-stack">
         <p>读取新版本会替换未保存的更改。可以下载当前草稿留作副本。</p>
@@ -189,10 +193,8 @@ export default function Studio(session: StudioProps) {
   </>
   const menu = side.narrow && !presenting && <button type="button" className="if-open" aria-label="展开 inkFlow 菜单" aria-expanded={side.open} onClick={() => side.toggle(true)}>
     <Menu size={19} strokeWidth={1.75} />{(error || conflict || dirty) && <i />}</button>
-  // Talking, inviting and publishing stay in the top right corner. This list holds the rest.
+  // Talking, inviting, publishing and the public link stay in the top right corner. This list holds the rest.
   const rows: Row[] = [
-    // Until there is a public link, publishing in the corner is the only thing to do about it.
-    ...session.publishedUrl ? [{ id: 'share', label: '分享', icon: Share2, run: press('share') }] : [],
     ...editable ? [{ id: 'versions', label: '版本', icon: History, run: press('versions') }] : [],
     { id: 'present', label: '演示', icon: Presentation, run: () => settled(startPresentation) },
     ...sourceAvailable ? [{ id: 'source', label: editing ? '关闭源码' : '编辑源码', icon: Code2, run: () => { edit(!editing); close() } }] : [],
@@ -228,7 +230,8 @@ export default function Studio(session: StudioProps) {
         margin={beside && <Suspense fallback={null}>
           {/* The space stays when the cards hide, so the text never moves sideways under the pointer. */}
           {panel !== 'comments' && !picking && <Margin session={session} selection={selection} clear={() => setSelection(undefined)} />}</Suspense>}
-        actions={native && collaboration} menu={menu} presenting={presenting} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
+        actions={native && collaboration} menu={menu} presenting={presenting}
+        threads={threads} onThread={picking ? undefined : id => { setFocus({ id }); open('comments') }} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
         onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} />
     </main></div>
     <div className="if-ui">
