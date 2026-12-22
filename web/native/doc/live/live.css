@@ -117,7 +117,7 @@
 .ink-live-settings [role="alert"] { color: var(--seal) }
 .ink-live-settings :is(label, .ink-live-field) { display: grid; gap: 3px; min-width: 0 }
 .ink-live-settings :is(label, .ink-live-field) em { margin-left: 8px; font-style: normal; font-size: 12px; color: var(--muted) }
-.ink-native .ink-live-settings :is(input:not([type="checkbox"],[type="radio"]), textarea) {
+.ink-native .ink-live-settings :is(input:not([type="checkbox"],[type="radio"]), textarea), .ink-native :is(.ink-live-settings, .ink-live-dialog) .if-choose-value {
   width: 100%; margin: 0; padding: 7px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit;
 }
 .ink-live-settings input:is([type="checkbox"],[type="radio"]) { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--solid) }
