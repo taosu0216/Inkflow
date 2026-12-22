@@ -69,12 +69,12 @@ function permitted(item: Service, action: Declared, held: Set<string>) {
 }
 
 export function openConnector({ db, cipher, token: admin, send }: Context): Gateway {
-  async function call(method: string, path: string, bearer: string, body?: unknown, headers?: Record<string, string>) {
+  async function call(method: string, path: string, bearer?: string, body?: unknown, headers?: Record<string, string>) {
     try {
       // The host name is never looked up: a service binding goes to the gateway whatever it says.
       return await send(new Request('https://connectors.internal' + path, {
         method, redirect: 'manual', signal: AbortSignal.timeout(30000),
-        headers: { Authorization: 'Bearer ' + bearer, ...body !== undefined && { 'Content-Type': 'application/json' }, ...headers },
+        headers: { ...bearer && { Authorization: 'Bearer ' + bearer }, ...body !== undefined && { 'Content-Type': 'application/json' }, ...headers },
         body: body === undefined ? undefined : JSON.stringify(body),
       }))
     } catch { throw unreachable() }
@@ -292,7 +292,7 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
       if (!row) return denied()
       try {
         // Its page is not shown: the gateway puts nothing on this site's address.
-        await call('GET', '/oauth/callback' + url.search, admin)
+        await call('GET', '/oauth/callback' + url.search)
         const result = await progress({ person: user.id }, row.request)
         return result.state === 'connected' ? finish(200, '授权成功', channel) : finish(400, result.reason ?? '授权没有完成。', channel)
       } catch { return finish(502, '服务未能完成授权，请稍后重试。', channel) }
