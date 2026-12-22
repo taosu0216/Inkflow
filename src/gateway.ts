@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { account } from './account'
-import { assets } from './assets'
+import { assets, assetLimits } from './assets'
 import { actorEndpoint } from './actor'
 import { compose, composition } from './compose'
 import { upload, download, runBundle, copyBundle } from './bundle'
@@ -22,7 +22,7 @@ const shell=/^\/(?:room\/[\w-]+|p\/[\w-]+|index\.html|new)?$/
 const contentSecurity=[
   "default-src 'self'", "frame-src data: blob:", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'none'",
   "script-src 'self' 'unsafe-inline' data: blob:", "style-src 'self' 'unsafe-inline' data:",
-  "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self'", "media-src data: blob:",
+  "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self'", "media-src 'self' data: blob:",
 ].join('; ')
 
 const markdownPage=(text:string,canonical:string,index=true)=>new Response(text,{headers:{
@@ -114,14 +114,17 @@ async function handle(input:Request,services:Services):Promise<Response> {
   const callback=input.method==='GET'&&/^\/api\/connections\/oauth\/[a-z][a-z0-9-]{0,39}\/callback$/.test(path)
   if(input.headers.get('Sec-Fetch-Site')==='cross-site'&&!callback&&!consent) return forbidden()
   const isZip=path==='/api/bundles'||/^\/api\/rooms\/[\w-]+\/bundle$/.test(path)
-  const isPicture=/^\/api\/rooms\/[\w-]+\/assets$/.test(path)
-  const limit=isZip||isPicture?4*1024*1024:1024*1024
-  if(Number(input.headers.get('Content-Length'))>limit) return tooLarge()
+  // Only an upload may be this large. Every other request keeps its own limit.
+  const isFile=input.method==='POST'&&/^\/api\/rooms\/[\w-]+\/assets$/.test(path)
+  const limit=isFile?assetLimits.bytes:isZip?4*1024*1024:1024*1024
+  const oversized=()=>isFile?json({error:'limit_exceeded',message:'单个文件最大 25 MiB。'},413):tooLarge()
+  if(Number(input.headers.get('Content-Length'))>limit) return oversized()
   const bytes=await readBytes(input.body,limit)
   // A change to a document or board carries no kind. Its address already says what it is.
   const isChange=/^\/api\/rooms\/[\w-]+\/composition$/.test(path)
-  if(!bytes||(!isZip&&!isPicture&&!isChange&&path!=='/mcp'&&bytes.length>128*1024&&!isNative(bytes))) return tooLarge()
-  const req=input.body?new Request(input.url,{method:input.method,headers:input.headers,body:bytes}):input
+  if(!bytes||(!isZip&&!isFile&&!isChange&&path!=='/mcp'&&bytes.length>128*1024&&!isNative(bytes))) return oversized()
+  // A file is passed on as bytes. Wrapping it in a second request would hold it in memory twice.
+  const req=input.body&&!isFile?new Request(input.url,{method:input.method,headers:input.headers,body:bytes}):input
   const method=req.method
   if(path.startsWith('/oauth/')) return services.db?oauthServer(req,services.db,path):missing()
   if(path==='/mcp'&&services.mcp) return services.mcp(req,r=>handle(r,services))

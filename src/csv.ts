@@ -2,7 +2,7 @@ import { cellProblem, isReference, type Cell, type Column, type Records } from '
 import { ContentError } from './errors.ts'
 
 /** RFC 4180 rows. Quoted fields may hold commas, quotes and line breaks. */
-export function parseCsv(source: string) {
+export function parseCsv(source: string, separator = ',') {
   const text = source.replace(/^\ufeff/, ''), rows: string[][] = []
   let row: string[] = [], field = '', quoted = false
   const end = () => { row.push(field); field = '' }
@@ -13,7 +13,7 @@ export function parseCsv(source: string) {
       else if (text[at + 1] === '"') { field += '"'; at++ }
       else quoted = false
     } else if (char === '"' && !field) quoted = true
-    else if (char === ',') end()
+    else if (char === separator) end()
     else if (char === '\n' || char === '\r') {
       if (char === '\r' && text[at + 1] === '\n') at++
       end(); rows.push(row); row = []
