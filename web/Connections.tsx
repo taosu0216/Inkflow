@@ -63,7 +63,7 @@ export default function Connections({run,busy,space,room,project,change}:Props) 
   return <>
     <div className="ink-line">
       <span><strong>外部服务</strong><small>每个操作都有独立的使用范围。</small></span>
-      <button onClick={()=>open(true)}><Plus size={16}/>添加操作</button>
+      <button onClick={()=>open(true)}><Plus size={16} trigger="auto"/>添加操作</button>
     </div>
     {!room&&<p>请保存作品，再关联云端操作。</p>}
     {message&&<p role="status">{message}</p>}

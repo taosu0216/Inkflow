@@ -68,7 +68,8 @@ export function ShapeMenu({ mode, compact, choose, icons }: {
 }) {
   const items = compact ? [ellipse, ...rest] : rest
   return <div className="ink-popover ink-shapes" role="group" aria-label="更多图形列表">
-    {items.map(([key, Icon, label, shortcut]) => <button key={key} type="button" aria-pressed={mode === key}
+    {items.map(([key, Icon, label, shortcut], index) => <button key={key} type="button" aria-pressed={mode === key}
+      autoFocus={mode === key || (index === 0 && !items.some(item => item[0] === mode))}
       title={shortcut ? label + ' · ' + shortcut : label} onClick={() => choose(key)}><Icon size={20} trigger="parent" /><span>{label}</span></button>)}
     {compact && <button type="button" onClick={icons}><Smile size={20} trigger="parent" /><span>图标</span></button>}
   </div>

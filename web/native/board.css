@@ -58,6 +58,7 @@
 .ink-line-label { display: grid; place-content: center; height: 100%; text-align: center }
 .ink-line-label span { background: color-mix(in srgb, var(--canvas) 88%, transparent); border-radius: 6px; padding: 1px 7px; overflow-wrap: anywhere; white-space: pre-wrap }
 .ink-board .ink-label-frame { padding: 0 2px; font: 550 14px/22px var(--ui); text-align: left; align-content: start }
+.ink-board .ink-writing.ink-label-line { width: max-content; height: max-content; min-width: 56px; max-width: 220px; padding: 2px 7px }
 .ink-writing { position: absolute; z-index: 2; transform-origin: left top; user-select: text; -webkit-user-select: text }
 .ink-writing > * { grid-area: 1 / 1; min-width: 0 }
 .ink-mirror { visibility: hidden }
@@ -89,10 +90,13 @@
   content: ''; position: absolute; right: -1px; top: 50%; margin-top: -4px; border: 4px solid transparent; border-left: 6px solid var(--muted);
 }
 .ink-following { position: absolute; inset: 0; z-index: 4; border: 3px solid; pointer-events: none }
+/* Below the header, where it covers neither the title nor the buttons. The banner says who is followed, once. */
 .ink-native .ink-following button {
-  position: absolute; left: 50%; top: 0; transform: translateX(-50%); pointer-events: auto; color: white;
-  font-size: 13px; font-weight: 550; padding: 5px 14px 6px; border-radius: 0 0 10px 10px;
+  position: absolute; left: 50%; top: 62px; transform: translateX(-50%); pointer-events: auto; color: white;
+  font-size: 13px; font-weight: 550; padding: 5px 14px 6px; border-radius: 10px; white-space: nowrap;
 }
+.ink-board:has(> .ink-canvas[data-layout="short"]) .ink-following button { top: 96px }
+.ink-board:has(> .ink-following) .ink-crew > em { display: none }
 .ink-chat {
   position: absolute; z-index: 4; width: 190px; padding: 8px 12px; border: 0; border-radius: 4px 14px 14px 14px;
   background: var(--solid); outline: 0;
@@ -149,7 +153,7 @@
 .ink-native .ink-choices button { display: grid; place-items: center; height: 34px; font-size: 13px; font-weight: 600; color: var(--body) }
 .ink-choices:is([aria-label="填充"], [aria-label="文字对齐"], [aria-label="箭头"]) { grid-template-columns: repeat(3, 1fr) }
 .ink-choices.is-words { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)) }
-.ink-native .ink-choices button:hover, .ink-native .ink-popover button:hover, .ink-native .ink-menu button:not(:disabled):hover { background: var(--hover) }
+.ink-native .ink-choices button:hover, .ink-native .ink-popover button:hover, .ink-native .ink-menu button:not(:disabled):is(:hover, :focus) { background: var(--hover) }
 .ink-native .ink-choices button[aria-pressed="true"] { background: var(--press); color: var(--ink) }
 .ink-actions { display: flex; justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--line) }
 .ink-actions .ink-tool { flex: 1 }
@@ -168,7 +172,7 @@
 .ink-icons p { margin: 0; padding: 22px 8px; text-align: center; color: var(--muted) }
 .ink-icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); max-height: min(276px, 46cqh); overflow-y: auto; margin-top: 8px; overscroll-behavior: contain }
 .ink-native .ink-icon-grid button { display: grid; place-items: center; height: 42px; color: var(--ink) }
-.ink-board .ink-menu { position: absolute; z-index: 6; width: 190px; padding: 5px; animation: ink-rise .12s var(--ease) }
+.ink-board .ink-menu { position: absolute; z-index: 6; width: 190px; padding: 5px; animation: ink-rise .12s var(--ease); outline: 0 }
 .ink-native .ink-menu button { display: flex; width: 100%; align-items: center; justify-content: space-between; height: 33px; padding: 0 10px; font-size: 13px; text-align: left }
 .ink-menu kbd { font: 12px var(--ui); color: var(--faint) }
 

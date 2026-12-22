@@ -106,8 +106,8 @@ export default function WorkspacePanel(props:Props){
         <input autoFocus required maxLength={60} name="name" aria-label="名称" placeholder={adding==='workspaces'?'空间名称':'项目名称'}/>
         <button type="button" onClick={()=>showForm(undefined)}>取消</button><button disabled={busy} className="ink-accent">创建</button>
       </form>:<div className="ink-line">
-        {canEdit&&<button onClick={()=>showForm('projects')}><Plus size={15}/>新建项目</button>}
-        <button onClick={()=>showForm('workspaces')}><Plus size={15}/>新建空间</button>
+        {canEdit&&<button onClick={()=>showForm('projects')}><Plus size={15} trigger="auto"/>新建项目</button>}
+        <button onClick={()=>showForm('workspaces')}><Plus size={15} trigger="auto"/>新建空间</button>
       </div>}
       {props.room&&!props.room.key&&canEdit&&<button className="ink-wide" disabled={busy} onClick={()=>run(async()=>{
         const result=await api<{id:string}>('rooms/'+props.room!.id+'/clone?project='+current,'POST',{})

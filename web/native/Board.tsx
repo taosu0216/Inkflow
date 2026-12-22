@@ -23,7 +23,7 @@ import { IconPicker, ShapeMenu, Toolbar, toolFor, type Mode } from './board/tool
 type Gesture =
   | { kind: 'pan'; start: Point; view: View; target?: string }
   | { kind: 'pinch'; center: Point; distance: number; view: View }
-  | { kind: 'move'; start: Point; shapes: BoardShape[]; copies: Map<string, string> }
+  | { kind: 'move'; start: Point; shapes: BoardShape[]; copies: Map<string, string>; only?: string[] }
   | { kind: 'resize'; start: Point; shapes: BoardShape[]; handle: Handle }
   | { kind: 'turn'; start: Point; shapes: BoardShape[] }
   | { kind: 'end'; start: Point; shape: BoardShape; end: 'from' | 'to' | 'bend' }
@@ -102,7 +102,6 @@ export default function Whiteboard(workspace: Workspace) {
   const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 })
   const [area, setArea] = useState<Viewport>()
   const [mode, setMode] = useState<Mode>(readOnly ? 'hand' : 'select')
-  const [locked, lock] = useState(false)
   const [space, setSpace] = useState(false)
   const [selection, setSelection] = useState<string[]>([])
   const [entered, enter] = useState<string>()
@@ -116,6 +115,10 @@ export default function Whiteboard(workspace: Workspace) {
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [popover, open] = useState<'shapes' | 'icons'>()
   const [menu, showMenu] = useState<Point>()
+  const [refused, refuse] = useState(false)
+  const menuBox = useRef<HTMLDivElement>(null)
+  // Where the keyboard was before a popover opened.
+  const opener = useRef<HTMLElement | null>(null)
   const [following, follow] = useState<number>()
   const [chatting, chat] = useState<Point>()
   const gesture = useRef<Gesture | undefined>(undefined)
@@ -126,14 +129,15 @@ export default function Whiteboard(workspace: Workspace) {
   const drawingColor = mode === 'note' ? noteColor : color
   const painted = useMemo(() => {
     const patches = new Map(preview.map(s => [s.id, s]))
-    const all = shapes.filter(s => !hidden.has(s.id)).map(s => {
+    const all = shapes.map(s => {
       const patch = patches.get(s.id)
       patches.delete(s.id)
       return patch ?? s
     })
     all.push(...patches.values())
     const lookup = new Map(all.map(s => [s.id, s]))
-    return all.map(s => anchoredArrow(s, lookup))
+    // A line keeps its place while the eraser is over its target.
+    return all.map(s => anchoredArrow(s, lookup)).filter(s => !hidden.has(s.id))
   }, [shapes, preview, hidden])
   const selected = painted.filter(s => selection.includes(s.id))
   const single = selected.length === 1 ? selected[0] : undefined
@@ -148,6 +152,12 @@ export default function Whiteboard(workspace: Workspace) {
     follow(undefined)
     setView(next)
   }, [])
+  useLayoutEffect(() => { if (menu) menuBox.current?.focus({ preventScroll: true }) }, [menu])
+  useEffect(() => {
+    if (!refused) return
+    const timer = setTimeout(() => refuse(false), 3000)
+    return () => clearTimeout(timer)
+  }, [refused])
   useLayoutEffect(() => boardAnchors(canvas.current!, epoch, painted, view, navigate, area),
     [epoch, painted, view, area, navigate])
 
@@ -173,14 +183,18 @@ export default function Whiteboard(workspace: Workspace) {
       viewport = next
     })
     observer.observe(node)
+    // A fast swipe on a touchpad looks like a mouse wheel, so a pan in progress stays a pan.
+    let panned = -Infinity
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
       showMenu(undefined)
       const pointer = eventPoint(e, node)
-      if (e.ctrlKey || e.metaKey || e.deltaMode || (Math.abs(e.deltaY) >= 70 && !e.deltaX && !e.shiftKey)) {
+      const notch = Math.abs(e.deltaY) >= 70 && !e.deltaX && !e.shiftKey && e.timeStamp - panned > 200
+      if (e.ctrlKey || e.metaKey || e.deltaMode || notch) {
         const factor = Math.exp(Math.max(-1, Math.min(1, -e.deltaY * (e.ctrlKey ? 0.01 : 0.002))))
         navigate(v => zoomAt(v, pointer, v.zoom * factor))
       } else {
+        panned = e.timeStamp
         navigate(v => ({ ...v, x: v.x - (e.shiftKey ? e.deltaY : e.deltaX), y: v.y - (e.shiftKey ? 0 : e.deltaY) }))
       }
     }
@@ -264,6 +278,10 @@ export default function Whiteboard(workspace: Workspace) {
     open(undefined)
     showMenu(undefined)
   }
+  function reveal(name?: 'shapes' | 'icons') {
+    if (name && !popover) opener.current = document.activeElement as HTMLElement | null
+    open(name)
+  }
   function choose(tool: Mode) {
     cancelGesture()
     dismiss()
@@ -287,7 +305,6 @@ export default function Whiteboard(workspace: Workspace) {
     const order = shape.type === 'frame' ? (shapes[0]?.order ?? 0) - 1 : last() + 1
     commit(() => addShape(items, { ...shape, id, order }))
     if (shape.type === 'pen') return
-    if (locked && shape.type !== 'note' && shape.type !== 'text') return
     setMode('select')
     setSelection([id])
     if (shape.type === 'note' || shape.type === 'text') edit(id)
@@ -540,9 +557,13 @@ export default function Whiteboard(workspace: Workspace) {
     if (!lines) return
     const at = pointer.current ?? fromScreen(center(), view)
     const id = crypto.randomUUID()
-    const count = lines.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 18)), 0)
+    const count = lines.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 15)), 0)
+    const w = 360, h = Math.max(48, count * 34 + 8)
+    // Keep the whole paragraph above the tools when it fits there.
+    const low = area ? fromScreen({ x: 0, y: area.height - area.bottom }, view).y : Infinity
+    const high = area ? fromScreen({ x: 0, y: area.top }, view).y : -Infinity
     commit(() => addShape(items, { ...drawing({ type: 'text', start: at, color, points: [], styles }, at, [], 1), id,
-      text: lines, w: 360, h: Math.max(48, count * 34 + 8), order: last() + 1 }))
+      text: lines, x: at.x - w / 2, y: Math.max(high, Math.min(at.y - 24, low - h)), w, h, order: last() + 1 }))
     setMode('select')
     setSelection([id])
   }
@@ -588,11 +609,13 @@ export default function Whiteboard(workspace: Workspace) {
     } else if (id) {
       if (groupOf(id) !== entered) enter(undefined)
       const own = groupOf(id) && groupOf(id) === entered ? [id] : whole([id])
+      // Pressing one of several selected shapes may start a drag of all. Without a drag it picks that one.
+      const only = !e.shiftKey && selection.includes(id) && selection.length > own.length ? own : undefined
       const ids = selection.includes(id) ? (e.shiftKey ? selection.filter(s => !own.includes(s)) : selection) :
         e.shiftKey ? [...selection, ...own] : own
       setSelection(ids)
       const moving = carried(ids)
-      gesture.current = { kind: 'move', start, shapes: painted.filter(s => moving.includes(s.id)), copies: new Map() }
+      gesture.current = { kind: 'move', start, shapes: painted.filter(s => moving.includes(s.id)), copies: new Map(), only }
     } else if (area?.compact && e.pointerType === 'touch') {
       setSelection([])
       gesture.current = { kind: 'pan', start: screen, view }
@@ -680,7 +703,8 @@ export default function Whiteboard(workspace: Workspace) {
           const next = changed(drag, point, e).shapes
           save(next, 'shapes' in drag ? drag.shapes : [drag.shape])
           if (drag.kind === 'move' && e.altKey) setSelection(selection.map(id => drag.copies.get(id) ?? id))
-        } else if (drag.kind === 'move' && drag.shapes.length === 1) focusShape(drag.shapes[0])
+        } else if (drag.kind === 'move' && drag.only) setSelection(drag.only)
+        else if (drag.kind === 'move' && drag.shapes.length === 1) focusShape(drag.shapes[0])
       }
     }
     cancelGesture()
@@ -694,9 +718,10 @@ export default function Whiteboard(workspace: Workspace) {
     const keydown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing) return
       if (e.key === 'Escape' && (popover || menu || following !== undefined)) {
+        const back = popover && opener.current?.isConnected ? opener.current : canvas.current
         dismiss()
         follow(undefined)
-        canvas.current?.focus({ preventScroll: true })
+        back?.focus({ preventScroll: true })
         e.preventDefault()
         return
       }
@@ -737,8 +762,7 @@ export default function Whiteboard(workspace: Workspace) {
       else if (key === '/' && awareness) {
         const at = pointer.current && toScreen(pointer.current, view)
         chat(at ?? center())
-      } else if (key === 'q') lock(!locked)
-      else if (key === 'i') open('icons')
+      } else if (key === 'i') reveal('icons')
       else if (key === 'enter' && single && labelable(single)) edit(single.id)
       else if (key === 'delete' || key === 'backspace') remove(selection)
       else if (key.startsWith('arrow') && selected.length) {
@@ -766,7 +790,11 @@ export default function Whiteboard(workspace: Workspace) {
     const insert = (e: ClipboardEvent) => {
       if (readOnly || !idle(e.target) || !e.clipboardData) return
       const board = e.clipboardData.getData(clipboardType)
-      if (!board || !paste(board)) pasteText(e.clipboardData.getData('text/plain'))
+      const text = e.clipboardData.getData('text/plain')
+      if (!board || !paste(board)) {
+        if (text.trim()) pasteText(text)
+        else if (e.clipboardData.files.length) refuse(true)
+      }
       e.preventDefault()
     }
     window.addEventListener('keydown', keydown)
@@ -807,8 +835,8 @@ export default function Whiteboard(workspace: Workspace) {
   const menuItems: [string, string, () => void, boolean?][] = menu ? [
     ...(single && labelable(single) ? [['编辑文字', 'Enter', () => edit(single.id)] as [string, string, () => void]] : []),
     ...(selected.length ? [
-      ['剪切', '⌘X', () => { copyOut(); remove(selection) }], ['拷贝', '⌘C', () => copyOut()],
-      ['创建副本', '⌘D', () => duplicate()],
+      ['剪切', '⌘X', () => { copyOut(); remove(selection) }], ['复制', '⌘C', () => copyOut()],
+      ['复制一份', '⌘D', () => duplicate()],
     ] as [string, string, () => void][] : []),
     ['粘贴', '⌘V', () => { paste(clipboard, fromScreen(menu, view)) }, !clipboard],
     ...(selected.length ? [
@@ -821,12 +849,14 @@ export default function Whiteboard(workspace: Workspace) {
     ] as [string, string, () => void][]),
   ] : []
 
-  const field = writing && (isConnector(writing) ? { x: curve(writing).middle.x - 110, y: curve(writing).middle.y - 60, w: 220, h: 120 }
+  // A line's label has no box, so its field takes the size of the words around the middle of the line.
+  const onLine = !!writing && isConnector(writing)
+  const field = writing && (onLine ? { ...curve(writing).middle, w: undefined, h: undefined }
     : writing.type === 'frame' ? { x: writing.x, y: writing.y - 30, w: writing.w, h: 26 } : writing)
 
   return <>
     <TopBar workspace={workspace} onPeer={id => follow(old => old === id ? undefined : id)} following={following}>
-      <Toolbar mode={mode} compact={compact} choose={choose} popover={popover} open={open} />
+      <Toolbar mode={mode} compact={compact} choose={choose} popover={popover} open={reveal} />
       {area?.layout === 'short' && <><i />{history}</>}
     </TopBar>
     <div ref={canvas} className="ink-canvas" tabIndex={0} aria-label="白板画布"
@@ -847,12 +877,23 @@ export default function Whiteboard(workspace: Workspace) {
         open(undefined)
         showMenu(eventPoint(e, e.currentTarget))
       }}
+      onDragOver={e => { if (!readOnly && e.dataTransfer.types.includes('Files')) e.preventDefault() }}
+      onDrop={e => {
+        // Without this the browser leaves the board to show the file.
+        if (!e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        refuse(true)
+      }}
       onDoubleClick={e => {
         if (readOnly || mode !== 'select') return
-        const id = hit(e)
+        // The canvas holds the pointer, so the event does not say what lies under it.
+        const under = document.elementFromPoint(e.clientX, e.clientY)
+        const handle = under?.closest('[data-handle]')?.getAttribute('data-handle')
+        // The middle handle of a line sits on its label.
+        const id = handle === 'bend' ? single?.id : hit(e)
         const shape = painted.find(s => s.id === id)
         if (!shape) {
-          if (!(e.target as Element).closest('[data-handle], button')) place('text', fromScreen(eventPoint(e, e.currentTarget), view))
+          if (!handle && !under?.closest('button')) place('text', fromScreen(eventPoint(e, e.currentTarget), view))
         } else if (shape.group && shape.group !== entered) {
           enter(shape.group)
           setSelection([shape.id])
@@ -877,18 +918,20 @@ export default function Whiteboard(workspace: Workspace) {
       <Pointers awareness={awareness} view={view} width={area?.width ?? 0} height={area?.height ?? 0} follow={follow} />
     </div>
     {mate && <div className="ink-following" style={{ borderColor: mate.color }}>
-      <button type="button" style={{ backgroundColor: mate.color }} onClick={() => follow(undefined)}>正在跟随 {mate.name} · 停止</button>
+      <button type="button" style={{ backgroundColor: mate.color }} onClick={() => follow(undefined)}>正在跟着 {mate.name} 看 · 停止</button>
     </div>}
+    {refused && <div className="ink-warning" role="status">白板还不能放图片和文件</div>}
     {!readOnly && !shapes.length && mode === 'select' && !marquee && !popover &&
       <button className="ink-board-empty" onClick={() => place('note', fromScreen(center(), view))}>
         <StickyNote size={34} trigger="parent" />写下第一张便签
       </button>}
     {writing && field && <div className={'ink-writing ink-label ink-label-' + (isConnector(writing) ? 'line' : writing.type)}
       style={{ left: view.x + field.x * view.zoom, top: view.y + field.y * view.zoom, width: field.w, height: field.h,
-        transform: 'scale(' + view.zoom + ')' + (writing.rotation && isBox(writing) ? ' translate(' + field.w / 2 + 'px,' + field.h / 2 + 'px) rotate(' +
-          writing.rotation + 'deg) translate(' + -field.w / 2 + 'px,' + -field.h / 2 + 'px)' : ''), ...labelStyle(writing) }}>
+        transform: 'scale(' + view.zoom + ')' + (onLine ? ' translate(-50%,-50%)' : writing.rotation && isBox(writing)
+          ? ' translate(' + writing.w / 2 + 'px,' + writing.h / 2 + 'px) rotate(' + writing.rotation + 'deg) translate(' +
+            -writing.w / 2 + 'px,' + -writing.h / 2 + 'px)' : ''), ...labelStyle(writing) }}>
       <div className="ink-mirror" ref={mirror} aria-hidden>{(writing.text ?? '') + '\u200b'}</div>
-      <textarea ref={input} aria-label="编辑文字" value={writing.text ?? ''} spellCheck={false}
+      <textarea ref={input} aria-label="编辑文字" value={writing.text ?? ''} spellCheck={false} rows={1} cols={1}
         onChange={e => {
           const item = items.get(writing.id)
           const { value } = e.currentTarget
@@ -918,7 +961,17 @@ export default function Whiteboard(workspace: Workspace) {
       onChange={e => awareness.setLocalStateField('chat', e.target.value)}
       onKeyDown={e => { if (!e.nativeEvent.isComposing && (e.key === 'Escape' || e.key === 'Enter')) canvas.current?.focus() }}
       onBlur={() => { awareness.setLocalStateField('chat', undefined); chat(undefined) }} />}
-    {menu && <div className="ink-menu" role="menu" aria-label="图形操作" style={{
+    {menu && <div ref={menuBox} className="ink-menu" role="menu" aria-label="图形操作" tabIndex={-1}
+      onMouseDown={e => e.preventDefault()}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) showMenu(undefined) }}
+      onKeyDown={e => {
+        if (e.key === 'Tab') { e.preventDefault(); showMenu(undefined); canvas.current?.focus({ preventScroll: true }) }
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+        e.preventDefault()
+        const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+        const at = all.indexOf(document.activeElement as HTMLButtonElement)
+        all.at(e.key === 'ArrowDown' ? (at + 1) % all.length : Math.max(at, 0) - 1)?.focus()
+      }} style={{
       left: Math.min(menu.x, (area?.width ?? 0) - 200), top: Math.max(8, Math.min(menu.y, (area?.height ?? 0) - menuItems.length * 33 - 20)) }}>
       {menuItems.map(([label, shortcut, run, off]) => <button key={label} type="button" role="menuitem" disabled={off}
         onClick={() => { showMenu(undefined); canvas.current?.focus({ preventScroll: true }); run() }}><span>{label}</span><kbd>{shortcut}</kbd></button>)}
