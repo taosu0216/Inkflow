@@ -2,13 +2,13 @@ import * as Y from 'yjs'
 import { ContentError } from './errors.ts'
 import { parseProject, validateProject, type Project } from './domain.ts'
 import { voteLimits } from './votes.ts'
-import { assetsIn, isDay, isReference, isReviewType, readReviewBlock, reviewTypes, uniqueReviewIds, type Check, type Gallery, type Notes, type Picture } from './review.ts'
+import { assetPattern, assetsIn, isDay, isReference, isReviewType, readReviewBlock, reviewTypes, uniqueReviewIds, type Check, type Gallery, type Notes, type Picture } from './review.ts'
 import { itemFields, readCalendar, storedCalendar } from './calendar.ts'
 
 export { isDay }
 
 export const boardShapeTypes = ['note', 'text', 'rect', 'ellipse', 'diamond', 'triangle', 'hexagon', 'star', 'cloud',
-  'frame', 'icon', 'arrow', 'line', 'pen'] as const
+  'frame', 'icon', 'arrow', 'line', 'pen', 'image'] as const
 
 /** Boards store a name from this list. Icon markup never travels in a shape. */
 export const boardIcons: readonly string[] = `
@@ -60,6 +60,9 @@ export type BoardShape = BoardStyle & {
   /** Shapes that share a name are selected and moved together. */
   group?: string
   icon?: string
+  /** The asset address of a picture, the same kind a document stores. */
+  src?: string
+  alt?: string
   order?: number
 }
 
@@ -74,6 +77,7 @@ export function boardFields(type: BoardShape['type']): (keyof BoardShape)[] {
     return [...common, 'from', 'to', 'bend', 'stroke', 'size', 'font', ...(type === 'arrow' ? ['heads' as const] : [])]
   }
   if (type === 'icon') return [...common, 'icon', 'rotation', 'size']
+  if (type === 'image') return [...common, 'src', 'alt', 'rotation']
   if (type === 'frame') return common
   return [...common, 'rotation', 'size', 'font', 'align', ...(outlined.includes(type) ? ['fill', 'stroke'] as const : [])]
 }
@@ -187,9 +191,12 @@ function element(name: string, children: Inline[] = [], attrs: Record<string, st
 
 /** The format version that first had each kind of node. Released pages are version 1 and need no entry.
  * An editor deletes a node it does not know, for everyone, so the room turns that page away instead. */
-export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, calendar: 6, calendarItem: 6, ...Object.fromEntries(reviewTypes.map(name => [name, 2])),
+export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, calendar: 5, calendarItem: 5, ...Object.fromEntries(reviewTypes.map(name => [name, 2])),
   ...Object.fromEntries(['compare', 'compareTitle', 'compareOption', 'compareName', 'compareBody', 'verify', 'verifyClaim', 'verifyReason', 'verifyShot', 'verifyText', 'verifyEvidence', 'speakerNotes'].map(name => [name, 4])), words: 5 }
-export const documentFormat = Math.max(1, ...Object.values(nodeFormats))
+/** The same for shapes on a board. A page from before a shape existed does not draw it, and would move and copy around it. */
+export const shapeFormats: Record<string, number> = { image: 5 }
+/** The newest version of either kind of work. A page says which version it knows when it connects. */
+export const documentFormat = Math.max(1, ...Object.values(nodeFormats), ...Object.values(shapeFormats))
 
 const elements = (doc: Y.Doc) => doc.getXmlFragment('default').createTreeWalker(node => node instanceof Y.XmlElement) as Iterable<Y.XmlElement>
 
@@ -218,10 +225,14 @@ function typed(node: Y.XmlElement) {
 }
 const words = (text: string) => element('words', text ? [new Y.XmlText(text)] : [])
 
-/** The version a page needs before it may edit this document. */
+/** The version a page needs before it may edit this document or board. */
 export function formatNeeded(doc: Y.Doc) {
+  // Asking for a missing part would add it to the work, so look before reading.
   // A page from before these changes shows the old value and would write it back.
-  let needed = fieldChanges(doc).size ? 5 : 1
+  let needed = doc.share.has('fields') && fieldChanges(doc).size ? 5 : 1
+  if (doc.share.has('shapes')) for (const item of boardItems(doc).values()) {
+    needed = Math.max(needed, shapeFormats[String(item.get('type'))] ?? 1)
+  }
   // A page that does not know a poll is anonymous would drop that as it edits, and later votes would carry names.
   for (const node of elements(doc)) needed = Math.max(needed, node.nodeName === 'poll' && node.getAttribute('anonymous') ? 4 : node.getAttribute('alt') !== undefined || node.getAttribute('width') !== undefined || node.getAttribute('name') !== undefined ? 5 : nodeFormats[node.nodeName] ?? 1)
   return needed
@@ -784,6 +795,7 @@ export function boardSize(type: BoardShape['type']): [number, number] {
   if (type === 'text') return [220, 48]
   if (type === 'icon') return [72, 72]
   if (type === 'frame') return [480, 320]
+  if (type === 'image') return [320, 240]
   if (type === 'star' || type === 'hexagon' || type === 'cloud') return [176, 144]
   return [176, 110]
 }
@@ -821,7 +833,7 @@ function normalizedShapes(input: unknown, deferLinks = false): BoardShape[] {
     const color = raw.color === undefined ? (known === 'note' ? '#ca871c' : '#1d1c1a') : string(raw.color)
     check(/^#[a-f0-9]{6}$/i.test(color), 'color 请写成 #2f6db3 这样的六位颜色值，' + received(color) + '。')
     const text = raw.text === undefined ? '' : string(raw.text)
-    check(!text || (known !== 'pen' && known !== 'icon'), '请用文字图形标注画笔或图标。')
+    check(!text || (known !== 'pen' && known !== 'icon' && known !== 'image'), '请用文字图形标注画笔、图标或图片。')
     const shape: BoardShape = { type: known, id, text, color, order: number(raw.order, index), x: 0, y: 0, w: 0, h: 0 }
     Object.assign(shape, shapeStyle(raw))
     ids.set(id, shape)
@@ -830,6 +842,11 @@ function normalizedShapes(input: unknown, deferLinks = false): BoardShape[] {
       const close = boardIcons.filter(name => name.split('-').some(part => wanted.includes(part))).slice(0, 6)
       check(boardIcons.includes(wanted), '没有图标 ' + shown(wanted) + '。' + (close.length ? '相近的有 ' + close.join('、') + '。' : '完整名单见 /guide/board.md。'))
       shape.icon = string(raw.icon)
+    }
+    if (known === 'image') {
+      shape.src = string(raw.src, true)
+      check(assetPattern.test(shape.src), 'src 请填上传图片后得到的 asset: 地址，' + received(raw.src) + '。')
+      if (raw.alt !== undefined) shape.alt = string(raw.alt).slice(0, 300)
     }
     if (isConnector(shape)) {
       if (raw.from !== undefined) shape.from = string(raw.from, true)
@@ -955,7 +972,10 @@ export function describeNative(project: Project) {
 
 /** Pictures a draft or a publication may show. */
 export function nativeAssets(project: Project) {
-  return project.kind === 'document' ? assetsIn((describeNative(project) as Fields).blocks) : new Set<string>()
+  if (project.kind === 'document') return assetsIn((describeNative(project) as Fields).blocks)
+  if (project.kind !== 'board') return new Set<string>()
+  // Read the addresses alone. One odd shape drawn by hand must not hide every picture from readers.
+  return assetsIn(Array.from(boardItems(openNative(project)).values(), item => item.get('src')))
 }
 
 function rawShapes(doc: Y.Doc) {

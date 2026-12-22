@@ -3,6 +3,7 @@ import type { BoardShape } from './model'
 import { boardFields, boardSize } from '../../src/native'
 import { anchorAt, bounds, center, curve, isBox, rect, type Bounds, type Handle, type Point } from './geometry'
 import { inkPath, linePath, outline } from './board/sketch'
+import { Picture } from './board/picture'
 
 const BoardIcon = lazy(() => import('./board/icons').then(m => ({ default: m.BoardIcon })))
 
@@ -12,7 +13,6 @@ export const palette = [
   ['天蓝', '#2f9bb8', '#c9edf5'], ['松绿', '#1d876b', '#c4f1d9'], ['草绿', '#6f972c', '#e2f0bd'], ['金黄', '#ca871c', '#fff0a4'],
   ['橙色', '#da7027', '#ffdfc0'], ['珊瑚红', '#d25d54', '#ffd6c5'], ['粉色', '#cd5a91', '#ffd8e8'], ['棕色', '#8c6448', '#ecdccd'],
 ]
-export const core = ['墨黑', '松绿', '金黄', '珊瑚红', '蓝色', '紫色'].map(name => palette.find(p => p[0] === name)!)
 // Boards saved before the palette changed keep their own black.
 const legacyInk = '#293c36'
 export const sameColor = (a: string, b: string) => a === b || (a === legacyInk && b === palette[0][1])
@@ -126,6 +126,7 @@ function ShapeBody({ shape, editing }: { shape: BoardShape; editing: boolean }) 
       <div className="ink-frame-title">{!editing && (text || '画框')}</div>
     </foreignObject>
   </>
+  if (type === 'image') return <Picture shape={shape} />
   if (type === 'icon') return <>
     <rect width={w} height={h} fill="transparent" />
     <Suspense fallback={null}><BoardIcon name={shape.icon!} color={color} width={w} height={h}
@@ -188,7 +189,8 @@ export function Selection({ shapes, size, resize, turn, compact }: {
     </g>}
     {resize && handles.map(([name, fx, fy, cursor]) => {
       const corner = name.length === 2
-      if ((compact && name !== 'se') || (tight && name !== 'se' && name !== 'nw') || (!single && !corner)) return null
+      // A group and a picture keep their proportions, so only their corners pull.
+      if ((compact && name !== 'se') || (tight && name !== 'se' && name !== 'nw') || ((!single || single.type === 'image') && !corner)) return null
       return <g key={name} data-handle={name} {...(name === 'se' ? { 'data-resize': '' } : {})} style={{ cursor: cursor + '-resize' }}
         transform={'translate(' + (x + w * fx) + ' ' + (y + h * fy) + ') scale(' + size + ')'}>
         {corner ? <><rect x={-13} y={-13} width={26} height={26} fill="transparent" /><rect x={-5} y={-5} rx={2} width={10} height={10} className="ink-knob" /></>

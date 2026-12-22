@@ -3,6 +3,7 @@ import { RequestError } from '../src/errors'
 import { BindHint } from './login/Entry'
 import { workspaceApi, type WorkspaceInfo } from './workspace-api'
 import './workspace.css'
+import { Pick } from './shell/Pick'
 
 type Request = { code: string; name: string; site: string | null }
 
@@ -59,9 +60,8 @@ export default function AgentApproval() {
           </>}
         </div>
         <p>它能读取和修改这个空间的作品，回复评论，也能发布作品。30 天后失效，可以随时在左侧栏的「连接 AI 助手」里撤销。</p>
-        {info!.workspaces.length > 1 ? <select aria-label="允许使用的空间" value={space} onChange={e => setSpace(e.target.value)}>
-          {info!.workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select> : <p>空间：{info!.workspaces[0]?.name ?? '没有可编辑的空间'}</p>}
+        {info!.workspaces.length > 1 ? <Pick label="允许使用的空间" value={space} change={setSpace}
+          choices={info!.workspaces.map(item => ({ value: item.id, label: item.name }))} /> : <p>空间：{info!.workspaces[0]?.name ?? '没有可编辑的空间'}</p>}
         <p>如果不是你刚刚发起的，请拒绝。</p>
         <div className="ink-line">
           <button disabled={state === 'busy'} onClick={() => decide('refuse')}>拒绝</button>

@@ -15,8 +15,9 @@
 .is-part b { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; color: #fff; font-size: 13px; font-weight: 650 }
 .is-who { display: flex; align-items: flex-end; gap: 16px; padding: 4px 0 8px } .is-who b { width: 56px; height: 56px; font-size: 21px }
 .is-who label { flex: 1; display: grid; gap: 5px; font-size: 12.5px; color: var(--if-sub) }
-.is-part .is-who input, .is-part select { min-height: 34px; padding: 5px 10px; border: 1px solid var(--if-border); border-radius: 9px; background: var(--if-paper); color: var(--if-ink); font-size: 14px } .is-who input { width: min(260px, 100%) }
-.is-part ul li select { border-color: transparent; padding-inline: 4px; color: var(--if-sub); font-size: 13px } .is-part ul li select:hover { background: var(--if-wash) }
+.is-part .is-who input { min-height: 34px; padding: 5px 10px; border: 1px solid var(--if-border); border-radius: 9px; background: var(--if-paper); color: var(--if-ink); font-size: 14px } .is-who input { width: min(260px, 100%) }
+.is-part .if-choose { flex: none; width: 128px }
+.is-part ul li .if-choose-value { border-color: transparent; padding-inline: 8px; color: var(--if-sub); font-size: 13px } .is-part ul li .if-choose-value:hover { background: var(--if-wash) }
 .is-item { display: flex; align-items: center; gap: 8px; padding: 14px 0; border-top: 1px solid var(--if-line) } .is-part > .is-item:first-child { border-top: 0; padding-top: 4px }
 .is-item > span { flex: 1; min-width: 0; font-weight: 520 } .is-item small { display: block; margin-top: 1px; font-weight: 400 }
 .is-part :is(.if-secondary, .if-primary) { min-height: 34px; padding: 5px 13px; border-radius: 9px; font-size: 13px }
@@ -26,7 +27,7 @@
 .is-part li .if-quiet { opacity: 0; transition: opacity .15s } .is-part li:is(:hover, :focus-within) .if-quiet { opacity: 1 } .is-part .if-quiet[data-sure] { color: var(--if-seal) }
 .is-part h3 { margin-top: 8px; font-size: 13px; color: var(--if-sub); font-weight: 500 }
 /* On /new the same lists stand in a panel with its own idea of fields and buttons. */
-.ink-space .is-part { padding-bottom: 6px } .ink-space .is-part select { width: auto } .ink-space .is-part :is(small, em) { font-size: 12px } .ink-space .is-part .if-quiet { background: none } .ink-space .is-part li small { display: inline } .ink-space .is-part + .is-part { border-top: 1px solid var(--if-line); padding-top: 18px }
+.ink-space .is-part { padding-bottom: 6px } .ink-space .is-part :is(small, em) { font-size: 12px } .ink-space .is-part .if-quiet { background: none } .ink-space .is-part li small { display: inline } .ink-space .is-part + .is-part { border-top: 1px solid var(--if-line); padding-top: 18px }
 .is-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px } .is-fields > label { display: flex; align-items: center; gap: 7px; flex: 1; font-size: 13px }
 .is-part .is-fields input:not([type="checkbox"]) { flex: 1 1 150px; min-width: 0; width: auto; min-height: 34px; padding: 5px 10px; border: 1px solid var(--if-border); border-radius: 9px; background: var(--if-paper); color: var(--if-ink); font-size: 14px }
 .is-fields input[type="checkbox"] { flex: none; width: auto }
@@ -37,5 +38,5 @@
 @media (hover: none) { .is-part li .if-quiet { opacity: 1 } }
 @media (max-width: 599px) {
   .is-settings { width: 100%; height: 88dvh; margin: auto 0 0; border-radius: 18px 18px 0 0 } .is-settings > div { grid-template: auto 1fr / 1fr } .is-settings nav { flex-direction: row; padding: 10px 12px } .is-settings nav button { flex: 1; justify-content: center; min-height: 40px }
-  .is-settings main { padding: 0 16px 20px } .is-item { flex-wrap: wrap } .is-item > span { flex: 1 0 100% } .is-item select { flex: 1 } .is-item > button { flex: 1 } .is-part :is(input, select) { font-size: 16px } .is-part :is(input, select, button) { min-height: 40px !important }
+  .is-settings main { padding: 0 16px 20px } .is-item { flex-wrap: wrap } .is-item > span { flex: 1 0 100% } .is-item .if-choose { flex: 1 } .is-item > button { flex: 1 } .is-part input { font-size: 16px } .is-part :is(input, button) { min-height: 40px !important }
 }

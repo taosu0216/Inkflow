@@ -65,9 +65,10 @@ function blocks(input: Fields[], depth = 0): Part[] {
 }
 
 function board(shapes: Fields[]): Part[] {
-  const name = (id: string) => flat(shapes.find(shape => shape.id === id)?.text ?? '') || id
+  const name = (id: string) => { const found = shapes.find(shape => shape.id === id); return flat(found?.text || found?.alt || '') || id }
   const items = (list: string[]): Part[] => list.map(text => ({ type: 'item', text, depth: 0, mark: '-' }))
-  const words = shapes.filter(shape => shape.text && !shape.from && !shape.to).map(shape => flat(shape.text))
+  const words = shapes.filter(shape => (shape.text || shape.type === 'image') && !shape.from && !shape.to)
+    .map(shape => shape.type === 'image' ? '［图片：' + flat(shape.alt || '图片') + '］' : flat(shape.text))
   const links = shapes.filter(shape => shape.from && shape.to).map(shape => name(shape.from) + ' → ' + name(shape.to) + (shape.text ? '（' + flat(shape.text) + '）' : ''))
   return [...words.length ? [{ type: 'heading', level: 2, text: '内容' } as Part, ...items(words)] : [],
     ...links.length ? [{ type: 'heading', level: 2, text: '连线' } as Part, ...items(links)] : []]

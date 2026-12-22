@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { workspaceApi as api, type RunTask, type Space } from './workspace-api'
+import { Pick } from './shell/Pick'
 import type { Provider } from './ConnectionOAuth'
 
 type Tool={name:string;description?:string;readOnly?:boolean;inputSchema?:{properties?:Record<string,{type?:string}>;required?:string[]}}
@@ -110,7 +111,7 @@ export default function ConnectionForm({space,run,busy,done,providers,personalNa
         }
       })}>{discoveryError?'重新读取可用工具':'读取可用工具'}</button>
       {discoveryError&&<p role="alert">{discoveryError}</p>}
-      {tools.length?<><label>选择工具<select value={tool} onChange={e=>choose(e.target.value)}>{tools.map(t=><option key={t.name}>{t.name}</option>)}</select></label>
+      {tools.length?<><div className="ink-field">选择工具<Pick label="选择工具" value={tool} change={value=>choose(value)} choices={tools.map(t=>({value:t.name,label:t.name}))}/></div>
         <p>{tools.find(t=>t.name===tool)?.description?.slice(0,240)}</p></>:<label>工具名称<input required value={tool} onChange={e=>setTool(e.target.value)}/></label>}
     </>}
     <label>作品调用的名称<input required readOnly={!!personalName} pattern="[a-z][a-zA-Z0-9._\-]{0,63}" maxLength={64} placeholder="items.list" value={name} onChange={e=>setName(e.target.value)}/></label>

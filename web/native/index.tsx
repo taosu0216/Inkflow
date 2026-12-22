@@ -125,7 +125,8 @@ function Editor({ epoch, replaced, retry, localCopy, ...props }: NativeSurfacePr
   const download = () => downloadProject(draft())
   return <section className={'ink-native ink-' + project.kind} aria-label={project.title}>
     <Surface {...data} project={project} room={props.room} publishedId={publishedId} connection={connection}
-      pending={pending} readOnly={readOnly} actions={props.actions} menu={props.menu} onAnnotate={props.onAnnotate} margin={props.margin} presenting={props.presenting} />
+      pending={pending} readOnly={readOnly} actions={props.actions} menu={props.menu} onAnnotate={props.onAnnotate} margin={props.margin} presenting={props.presenting}
+      threads={props.threads} onThread={props.onThread} />
     {readOnly && localCopy && <div className="ink-warning" role="status">
       编辑权限已变更。未同步的内容只保存在本机，离开前请下载。
       <button onClick={() => downloadProject(localCopy)}>下载副本</button>
