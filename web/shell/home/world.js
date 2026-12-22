@@ -1,4 +1,4 @@
-import { root, $, $$, frames, F, still, clamp, lerp, at, on, bell, follow } from './core.js'
+import { root, $, $$, frames, F, still, clamp, lerp, at, on, follow } from './core.js'
 import { drawFlow, measure, redraw } from './flow.js'
 import { lines, paint } from './lines.js'
 import { animate } from 'kubai-icons/runtime'
@@ -35,7 +35,13 @@ export let shots = [],
   vw = innerWidth,
   vh = innerHeight,
   dpr = 1
-const glide = { x: scrollY, v: 0 } // where the camera is along the scroll
+/* Scrolling only says which scene comes next. The camera then goes there in one go, however long the trackpad keeps rolling.
+   Two springs, one after the other: the speed swells and fades like a bell, and a new goal on the way never shows as a jerk. */
+let goal = 0 // the scene it goes to
+const lead = { x: 0, v: 0 },
+  trip = { x: 0, v: 0 }, // where the camera is, in scenes
+  SPRING = 13,
+  jump = i => (Object.assign(lead, { x: i, v: 0 }), Object.assign(trip, { x: i, v: 0 }))
 let lastDrawn = '',
   dots = null
 const union = (a, b) => {
@@ -46,93 +52,97 @@ const union = (a, b) => {
 const fit = (b, pad = 26, max = 1.25) => Math.min((vw - pad * 2) / b.w, (vh - NAV - pad * 2) / b.h, max)
 const NAMES = { hero: '首页', board: '白板', doc: '文档', web: '网页', pick: '挑方案', agents: '连接 agent', close: '开一张新的' }
 function buildShots() {
-  let y = 0
-  const list = [
-    ['hero', 0.28, 1],
-    ['board', 0.8, 1],
-    ['doc', 0.8, 0.95],
-    ['web', 0.9, 1],
-    ['pick', 2.2, 1],
-    ['agents', 0.55, 1.05],
-    ['close', 0.12, 0],
-  ]
-  shots = list.map(([id, hold, move]) => {
-    const f = F[id],
-      s = { id, name: NAMES[id], box: f, start: y * vh, hold: hold * vh, move: move * vh, cx: f.x + f.w / 2, cy: f.y + f.h / 2, z: fit(f, id === 'close' ? 14 : 28, 1.2) }
-    y += hold + move
-    return s
+  shots = Object.keys(NAMES).map(id => {
+    const f = F[id]
+    return { id, box: f, cx: f.x + f.w / 2, cy: f.y + f.h / 2, z: fit(f, id === 'close' ? 14 : 28, 1.2) }
   })
-  // A move starts softly inside the stop before it and ends softly inside the one after. Nothing starts or stops at once.
-  shots.forEach((s, i) => {
-    const next = shots[i + 1]
-    if (!next) return
-    s.from = s.start + s.hold - Math.min(s.hold * 0.3, vh * 0.24)
-    s.to = next.start + Math.min(next.hold * (next.id === 'pick' ? 0.06 : 0.3), vh * 0.24)
-  })
-  spacer.style.height = `${Math.round(y * vh + vh)}px`
+  spacer.style.height = `${Math.round(anchor(shots.length - 1) + vh)}px`
 }
-export const shotY = (id, into = 0.5) => {
-  const s = shots.find(s => s.id === id)
-  return s ? Math.round(s.start + s.hold * into) : 0
-}
-const DOLLY = 0.022 // while it rests, the camera still creeps closer as the page scrolls
-const rest = (s, sy) => {
-  const p = clamp((sy - s.start) / (s.hold || 1), 0, 1)
-  return { p, z: s.z * (1 + (s.id === 'pick' ? 0.3 : 1) * DOLLY * (p - 0.5)) }
-}
-function cameraAt(sy) {
-  let i = 0
-  while (i < shots.length - 1 && sy >= shots[i].to) i++
-  const a = shots[i],
+const indexOf = id => shots.findIndex(s => s.id === id),
+  anchor = i => Math.round(i * vh * 1.5), // where the page rests for a scene, with room to roll on both sides
+  nearest = y => clamp(Math.round(y / (vh * 1.5)), 0, shots.length - 1)
+function cameraAt(c) {
+  const i = clamp(Math.floor(c), 0, shots.length - 1),
+    a = shots[i],
     b = shots[i + 1],
-    { p, z: za } = rest(a, sy)
-  if (!b || sy <= a.from) return { x: a.cx, y: a.cy, z: za, r: 0, i, t: 0, p }
-  const e = bell((sy - a.from) / (a.to - a.from)),
-    zb = rest(b, sy).z,
-    mid = Math.min(za, zb, Math.max(fit(union(a.box, b.box), 40), Math.min(za, zb) * 0.42)),
-    ctrl = 2 * Math.log(mid) - (Math.log(za) + Math.log(zb)) / 2,
-    z = Math.exp((1 - e) ** 2 * Math.log(za) + 2 * e * (1 - e) * ctrl + e * e * Math.log(zb))
-  return { x: lerp(a.cx, b.cx, e), y: lerp(a.cy, b.cy, e), z, r: Math.sin(Math.PI * e) * (b.cx >= a.cx ? -0.7 : 0.7), i, t: e, p }
+    e = b ? clamp(c - i, 0, 1) : 0
+  if (!e) return { x: a.cx, y: a.cy, z: a.z, r: 0, i, t: 0 }
+  const mid = Math.min(a.z, b.z, Math.max(fit(union(a.box, b.box), 40), Math.min(a.z, b.z) * 0.42)),
+    ctrl = 2 * Math.log(mid) - (Math.log(a.z) + Math.log(b.z)) / 2,
+    z = Math.exp((1 - e) ** 2 * Math.log(a.z) + 2 * e * (1 - e) * ctrl + e * e * Math.log(b.z))
+  return { x: lerp(a.cx, b.cx, e), y: lerp(a.cy, b.cy, e), z, r: Math.sin(Math.PI * e) * (b.cx >= a.cx ? -0.7 : 0.7), i, t: e }
 }
-/* Left halfway between two scenes, the camera finishes the move by itself, in the direction it was going. */
-const HANDS = ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown']
-let quiet = 0,
-  lastY = scrollY,
-  heading = 1,
-  pull = null
-for (const n of HANDS)
+const STEP = 30 // so little scrolling is enough to set off
+let lastY = 0,
+  from = 0, // where this stretch of scrolling began
+  need = STEP,
+  way = 0,
+  low = Infinity, // the slowest the roll has become since the last step
+  steppedAt = 0,
+  movedAt = 0,
+  readAt = 0,
+  touchedAt = -1e4,
+  wheelAt = -1e4,
+  stroke = false, // the hand began anew; told by the time of the events, so a busy moment of the page is never taken for a pause
+  held = false
+for (const n of ['wheel', 'touchstart', 'touchmove', 'touchend', 'touchcancel', 'keydown'])
   addEventListener(
     n,
-    () => {
-      quiet = performance.now()
-      pull = null
+    e => {
+      touchedAt = performance.now()
+      if (e.touches) held = e.touches.length > 0
+      if (e.type === 'wheel') {
+        if (e.timeStamp - wheelAt > 140) stroke = true
+        wheelAt = e.timeStamp
+      } else if (e.type === 'touchstart' || (e.type === 'keydown' && !e.repeat)) stroke = true
     },
     { passive: true, capture: true },
   )
-function settle(now, y, dt) {
-  if (y !== lastY) {
-    if (!pull) {
-      heading = Math.sign(y - lastY)
-      quiet = now
-    }
-    lastY = y
-  }
-  if (pull) {
-    const at = follow(pull, pull.to, dt, 7)
-    if (Math.abs(at - pull.to) < 0.6 && Math.abs(pull.v) < 8) pull = null
-    else {
-      lastY = Math.round(at)
-      scrollTo({ top: lastY, behavior: 'instant' })
-    }
+const settlePage = i => {
+  lastY = from = anchor(i)
+  need = STEP
+  if (Math.abs(scrollY - lastY) > 1) scrollTo({ top: lastY, behavior: 'instant' })
+}
+/** Goes to a scene, or with `now` is there at once. */
+export function visit(id, now) {
+  const i = indexOf(id)
+  if (i < 0) return
+  goal = i
+  if (now) jump(i)
+  settlePage(i)
+}
+/** Reads the scrolling: one stroke, one scene. What a trackpad rolls on afterwards counts for nothing, a new stroke does. */
+function listen(now) {
+  const y = scrollY,
+    moved = y - lastY,
+    speed = (Math.abs(moved) / Math.max(now - readAt, 8)) * 16
+  lastY = y
+  readAt = now
+  if (!moved) {
+    // the page goes back to the middle of its room, which nobody sees
+    if (y !== anchor(goal) && !held && now - movedAt > 160 && now - touchedAt > 160) settlePage(goal)
     return
   }
-  if (now - quiet < 110) return
-  const { i, t } = cameraAt(y)
-  if (t < 0.015 || t > 0.985) return
-  const a = shots[i],
-    on = heading > 0 ? t > 0.22 : t > 0.78
-  // it keeps the speed it had
-  pull = { x: y, v: on === heading > 0 ? glide.v : 0, to: on ? a.to + 2 : a.from - 2 }
+  if (now - touchedAt > 700)
+    goal = nearest(y) // the scroll bar
+  else {
+    const fresh = stroke || Math.sign(moved) !== way || (now - steppedAt > 300 && speed > low * 2.2 + 10)
+    if (fresh && Math.abs(trip.x - goal) < 0.5) {
+      from = y - moved
+      need = STEP
+      stroke = false
+    }
+    way = Math.sign(moved)
+    if (now - steppedAt > 250) low = Math.min(low, speed)
+    if (Math.abs(y - from) >= need) {
+      goal = clamp(goal + Math.sign(y - from), 0, shots.length - 1)
+      from = y
+      need = vh * 3.2
+      low = Infinity
+      steppedAt = now
+    }
+  }
+  movedAt = now
 }
 const sx = x => vw / 2 + (x - cam.x) * cam.z,
   sy = y => NAV + (vh - NAV) / 2 + (y - cam.y) * cam.z
@@ -230,7 +240,7 @@ function buildIsle() {
     b.hidden = !s
     if (!s) return
     b.style.cssText = `left:${(s.box.x * M + mo[0]).toFixed(1)}px;top:${(s.box.y * M + mo[1]).toFixed(1)}px;width:${(s.box.w * M).toFixed(1)}px;height:${(s.box.h * M).toFixed(1)}px`
-    b.onclick = () => scrollTo({ top: shotY(s.id), behavior: 'smooth' })
+    b.onclick = () => visit(s.id)
   })
   stops = $$('button', map)
   const ways = ROUTES.map(({ centre }) => centre.map(([x, y], n) => `${n ? 'L' : 'M'}${(x * M + mo[0]).toFixed(1)} ${(y * M + mo[1]).toFixed(1)}`).join(''))
@@ -281,12 +291,16 @@ function drawIsle(shot, next, moving, now, resting) {
   if (pill !== isle.classList.contains('pill')) on(isle, pill, 'pill')
   if (resting) return
   const w = (vw / cam.z) * M,
-    h = ((vh - NAV) / cam.z) * M
-  lens.style.transform = `translate(${(cam.x * M + mo[0] - w / 2).toFixed(1)}px,${(cam.y * M + mo[1] - h / 2).toFixed(1)}px)`
-  lens.style.width = w.toFixed(1) + 'px'
-  lens.style.height = h.toFixed(1) + 'px'
-  const total = shots.at(-1).start || 1
-  ring.style.strokeDashoffset = (1 - clamp(glide.x / total, 0, 1)).toFixed(3)
+    h = ((vh - NAV) / cam.z) * M,
+    x = cam.x * M + mo[0] - w / 2,
+    y = cam.y * M + mo[1] - h / 2,
+    left = Math.max(4, x),
+    top = Math.max(4, y)
+  lens.style.transform = `translate(${left.toFixed(1)}px,${top.toFixed(1)}px)`
+  // whole pixels: most frames then only move it
+  lens.style.width = Math.round(Math.min(W - 4, x + w) - left) + 'px'
+  lens.style.height = Math.round(y + h - top) + 'px'
+  ring.style.strokeDashoffset = (1 - clamp(trip.x / (shots.length - 1), 0, 1)).toFixed(3)
   $$('path[data-link]', map).forEach((p, i) => (p.style.strokeDashoffset = i < next.i ? 0 : i > next.i ? 1 : 1 - next.t))
 }
 isle.addEventListener('pointerenter', () => (over = true))
@@ -294,18 +308,16 @@ isle.addEventListener('pointerleave', () => (over = false))
 isle.addEventListener('focusin', () => (over = true))
 isle.addEventListener('focusout', () => (over = false))
 
-let movingUntil = 0,
-  groundAt = 0
-/** Once a display frame. Says whether the camera is on its way, so that the scenes can hold still and leave it the machine. */
+let groundAt = 0
+/** Once a display frame. Says whether the camera is on its way, so that the canvases can hold still and leave it the machine. */
 export function step(now, dt, stories) {
-  const target = scrollY
-  settle(now, target, dt)
-  follow(glide, target, dt, 9.5)
-  if (Math.abs(target - glide.x) < 0.3 && Math.abs(glide.v) < 4) Object.assign(glide, { x: target, v: 0 })
-  else movingUntil = now + 120
-  const next = cameraAt(glide.x),
-    moving = now < movingUntil,
-    travelling = moving && next.t > 0.02 && next.t < 0.98
+  listen(now)
+  follow(lead, goal, dt, SPRING)
+  follow(trip, lead.x, dt, SPRING)
+  if (Math.abs(goal - trip.x) < 0.0004 && Math.abs(trip.v) < 0.004) jump(goal)
+  const next = cameraAt(trip.x),
+    moving = trip.x !== goal,
+    travelling = moving && Math.abs(goal - trip.x) > 0.01
   Object.assign(cam, next)
   if (moving !== root.classList.contains('moving')) {
     on(root, moving, 'moving')
@@ -326,8 +338,7 @@ export function step(now, dt, stories) {
   const shot = shots[next.i],
     after = shots[next.i + 1]
   drawIsle(next.t > 0.5 && after ? after : shot, next, travelling, now, still)
-  const pi = shots.findIndex(s => s.id === 'pick')
-  stories.pick?.at(next.i < pi ? (next.i === pi - 1 && next.t > 0.8 ? 0 : -1) : next.i > pi || next.t > 0.02 ? 99 : next.p)
+  stories.pick?.at(shots[goal].id === 'pick', travelling ? 0 : dt)
   return travelling
 }
 
@@ -356,8 +367,11 @@ export function layout(stories) {
     buildShots()
     buildIsle()
     lastDrawn = ''
-    Object.assign(glide, { x: scrollY, v: 0 })
-    const first = cameraAt(glide.x)
+    // a new size keeps the scene, a new visit starts where the browser put the page
+    if (changed) goal = nearest(scrollY)
+    jump(goal)
+    settlePage(goal)
+    const first = cameraAt(goal)
     Object.assign(cam, first)
     placeFrames(true, stories, first.i)
     flow.textContent = ''
@@ -402,7 +416,7 @@ export function navigation() {
     if (!F[id]) return
     e.preventDefault()
     history.pushState(null, '', '#' + id)
-    scrollTo({ top: shotY(id), behavior: 'smooth' })
+    visit(id)
   })
   let pointer = false
   addEventListener('pointerdown', () => (pointer = true), true)
@@ -410,13 +424,10 @@ export function navigation() {
   stage.addEventListener('focusin', e => {
     if (!canvasMode || pointer) return
     const f = frames.find(f => f.el.contains(e.target))
-    if (f && shots[cameraAt(scrollY).i].id !== f.id) {
-      scrollTo({ top: shotY(f.id), behavior: 'instant' })
-      Object.assign(glide, { x: scrollY, v: 0 })
-    }
+    if (f && shots[goal].id !== f.id) visit(f.id, true)
   })
   addEventListener('hashchange', () => {
     const id = location.hash.slice(1)
-    if (canvasMode && F[id]) scrollTo({ top: shotY(id) })
+    if (canvasMode && F[id]) visit(id)
   })
 }
