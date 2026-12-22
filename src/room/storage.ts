@@ -36,6 +36,7 @@ export class RoomStore {
       );
       CREATE TABLE IF NOT EXISTS comments (id TEXT PRIMARY KEY, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS assets (hash TEXT PRIMARY KEY, bytes INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS asset_tickets (ticket TEXT PRIMARY KEY, hash TEXT NOT NULL, inviteId TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS feedback (target TEXT PRIMARY KEY, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS feedback_rounds (number INTEGER PRIMARY KEY, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS feedback_round_entries (number INTEGER NOT NULL, part INTEGER NOT NULL, body TEXT NOT NULL,
@@ -149,13 +150,34 @@ export class RoomStore {
       comment.id, JSON.stringify(comment))
   }
 
-  /** False when one more picture would pass the limit for a work. */
-  keepAsset(hash: string, bytes: number, limits: { files: number; total: number }) {
-    if (this.sql.exec('SELECT 1 FROM assets WHERE hash = ?', hash).toArray().length) return true
-    const { files, total } = this.sql.exec<{ files: number; total: number }>('SELECT COUNT(*) AS files, COALESCE(SUM(bytes), 0) AS total FROM assets').one()
-    if (files >= limits.files || total + bytes > limits.total) return false
-    this.sql.exec('INSERT INTO assets VALUES (?, ?)', hash, bytes)
+  /** All or none. False when they would pass the limit of a work. */
+  keepAssets(files: { hash: string; bytes: number }[], limits: { files: number; total: number }) {
+    const fresh = new Map(files.filter(file => this.assetBytes(file.hash) === undefined).map(file => [file.hash, file.bytes]))
+    if (!fresh.size) return true
+    const { count, total } = this.sql.exec<{ count: number; total: number }>('SELECT COUNT(*) AS count, COALESCE(SUM(bytes), 0) AS total FROM assets').one()
+    if (count + fresh.size > limits.files || [...fresh.values()].reduce((sum, bytes) => sum + bytes, total) > limits.total) return false
+    for (const [hash, bytes] of fresh) this.sql.exec('INSERT INTO assets VALUES (?, ?)', hash, bytes)
     return true
+  }
+
+  assetBytes(hash: string) {
+    return this.sql.exec<{ bytes: number }>('SELECT bytes FROM assets WHERE hash = ?', hash).toArray().at(0)?.bytes
+  }
+
+  /** An hour of access to one file, for one invitation. A recent ticket is handed out again, so players keep one address. */
+  ticket(hash: string, inviteId: string, code: string, now = Math.floor(Date.now() / 1000)) {
+    this.sql.exec('DELETE FROM asset_tickets WHERE expires <= ?', now)
+    const current = this.sql.exec<{ ticket: string }>('SELECT ticket FROM asset_tickets WHERE hash = ? AND inviteId = ? AND expires > ?', hash, inviteId, now + 1800)
+      .toArray().at(0)
+    if (current) return current.ticket
+    this.sql.exec('INSERT INTO asset_tickets VALUES (?, ?, ?, ?)', code, hash, inviteId, now + 3600)
+    return code
+  }
+
+  /** Withdrawing the invitation ends its tickets at once. */
+  ticketed(ticket: string, hash: string, now = Math.floor(Date.now() / 1000)) {
+    return this.sql.exec('SELECT 1 FROM asset_tickets t JOIN grants g ON g.inviteId = t.inviteId WHERE t.ticket = ? AND t.hash = ? AND t.expires > ?',
+      ticket, hash, now).toArray().length > 0
   }
 
   entries(): FeedbackEntry[] {

@@ -1,10 +1,11 @@
 import { Hono } from 'hono'
 import { account } from './account'
-import { assets } from './assets'
+import { assets, assetLimits } from './assets'
+import { people } from './mentions'
 import { actorEndpoint } from './actor'
 import { compose, composition } from './compose'
 import { upload, download, runBundle, copyBundle } from './bundle'
-import { connectors, links, invoke as callConnection } from './connections'
+import { connectors, links, liveBlock, invoke as callConnection } from './connections'
 import { packageLimits } from './archive'
 import type { Metadata } from './platform'
 import { forbidden, invalid, json, missing, payload, readBytes, tooLarge, unavailable } from './http'
@@ -22,7 +23,7 @@ const shell=/^\/(?:room\/[\w-]+|p\/[\w-]+|index\.html|new)?$/
 const contentSecurity=[
   "default-src 'self'", "frame-src data: blob:", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'none'",
   "script-src 'self' 'unsafe-inline' data: blob:", "style-src 'self' 'unsafe-inline' data:",
-  "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self'", "media-src data: blob:",
+  "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self'", "media-src 'self' data: blob:",
 ].join('; ')
 
 const markdownPage=(text:string,canonical:string,index=true)=>new Response(text,{headers:{
@@ -114,14 +115,17 @@ async function handle(input:Request,services:Services):Promise<Response> {
   const callback=input.method==='GET'&&/^\/api\/connections\/oauth\/[a-z][a-z0-9-]{0,39}\/callback$/.test(path)
   if(input.headers.get('Sec-Fetch-Site')==='cross-site'&&!callback&&!consent) return forbidden()
   const isZip=path==='/api/bundles'||/^\/api\/rooms\/[\w-]+\/bundle$/.test(path)
-  const isPicture=/^\/api\/rooms\/[\w-]+\/assets$/.test(path)
-  const limit=isZip||isPicture?4*1024*1024:1024*1024
-  if(Number(input.headers.get('Content-Length'))>limit) return tooLarge()
+  // Only an upload may be this large. Every other request keeps its own limit.
+  const isFile=input.method==='POST'&&/^\/api\/rooms\/[\w-]+\/assets$/.test(path)
+  const limit=isFile?assetLimits.bytes:isZip?4*1024*1024:1024*1024
+  const oversized=()=>isFile?json({error:'limit_exceeded',message:'单个文件最大 25 MiB。'},413):tooLarge()
+  if(Number(input.headers.get('Content-Length'))>limit) return oversized()
   const bytes=await readBytes(input.body,limit)
   // A change to a document or board carries no kind. Its address already says what it is.
   const isChange=/^\/api\/rooms\/[\w-]+\/composition$/.test(path)
-  if(!bytes||(!isZip&&!isPicture&&!isChange&&path!=='/mcp'&&bytes.length>128*1024&&!isNative(bytes))) return tooLarge()
-  const req=input.body?new Request(input.url,{method:input.method,headers:input.headers,body:bytes}):input
+  if(!bytes||(!isZip&&!isFile&&!isChange&&path!=='/mcp'&&bytes.length>128*1024&&!isNative(bytes))) return oversized()
+  // A file is passed on as bytes. Wrapping it in a second request would hold it in memory twice.
+  const req=input.body&&!isFile?new Request(input.url,{method:input.method,headers:input.headers,body:bytes}):input
   const method=req.method
   if(path.startsWith('/oauth/')) return services.db?oauthServer(req,services.db,path):missing()
   if(path==='/mcp'&&services.mcp) return services.mcp(req,r=>handle(r,services))
@@ -150,7 +154,7 @@ async function handle(input:Request,services:Services):Promise<Response> {
     if(data.kind==='bundle') return invalid('项目包请上传 ZIP，地址是 POST /api/bundles。')
     return makeRoom(req,services,permit,crypto.randomUUID(),data)
   }
-  if(services.db&&(/^\/api\/(session|workspaces|projects)(?:\/|$)/.test(path)||path==='/api/rooms'&&method==='GET')) {
+  if(services.db&&(/^\/api\/(session|workspaces|projects|mentions)(?:\/|$)/.test(path)||path==='/api/rooms'&&method==='GET')) {
     return account(req,{db:services.db,user,disconnect:(space,person)=>disconnect(services,space,person)})
   }
   const match=/^\/api\/(rooms|p)\/([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})(?:\/([a-z]+)(?:\/([\w-]{1,96}))?)?$/.exec(path)
@@ -158,8 +162,10 @@ async function handle(input:Request,services:Services):Promise<Response> {
   const [,group,id,route='',child]=match
   const reader=group==='p'
   if(!route&&method!=='GET'&&(reader||method!=='PUT')) return missing()
-  if(reader&&!['','data','changes','invoke','bundle','run','links','actor','assets'].includes(route)) return missing()
+  if(reader&&!['','data','changes','invoke','bundle','run','links','actor','assets'].includes(route)&&!(route==='live'&&child)) return missing()
   const scope=await scopeFor(req,services,user,id,reader)
+  // Without a block id, live is the editor's notification socket.
+  if(route==='live'&&child) return method==='POST'?liveBlock(scope,child):missing()
   if(route==='actor'&&!child&&method==='POST') return actorEndpoint(scope)
   if(route==='browser'&&!reader&&!child&&method==='POST'&&services.db) return preparePreview(services.db,user,req,id)
   if(route==='composition'&&!reader&&!child&&(method==='GET'||method==='PUT')) return composition(scope)
@@ -172,6 +178,7 @@ async function handle(input:Request,services:Services):Promise<Response> {
   }
   if(route==='assets') return assets(scope,child,bytes)
   if(route==='links') return links(scope,child)
+  if(route==='people'&&!reader&&!child&&method==='GET') return people(scope)
   const invoke=(state:Metadata,name:string,input:unknown)=>callConnection(scope,state,name,input)
   if(route==='run'&&!child&&method==='POST') return runBundle(scope,(state,name,input)=>callConnection(scope,state,name,input,undefined,true))
   if(route==='invoke'&&!child&&method==='POST') {

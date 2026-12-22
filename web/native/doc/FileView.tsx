@@ -1,5 +1,98 @@
+import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react'
+import { ChevronDown, Download, Maximize2 } from 'lucide-react'
 import type { Attachment } from '../../../src/review'
+import { Dialog } from './blocks'
+import { useAddress, type Address } from './files/address'
+import { iconOf, kindOf, sizeOf, type Kind } from './files/kinds'
+import { Media, Missing } from './files/Media'
+import { TextContent } from './files/Text'
+import './files.css'
+
+// The PDF reader is large. It is fetched when the first PDF comes into view.
+const PdfView = lazy(() => import('./files/PdfView'))
+
+// The page around a card changes with every keystroke. A long table or a PDF must not be laid out again for that.
+const Content = memo(function Content({ kind, file, address }: { kind: Exclude<Kind, 'other'>; file: Attachment; address: Address }) {
+  if (kind === 'pdf') return <Suspense fallback={<Missing>正在打开 PDF…</Missing>}><PdfView name={file.name} address={address} /></Suspense>
+  if (kind === 'image' || kind === 'video' || kind === 'audio') return <Media kind={kind} name={file.name} address={address} />
+  return <TextContent kind={kind} name={file.name} size={file.size} address={address} />
+})
+
+/** The editor must not treat a click, a drag or a copy here as selecting or moving the whole block. The name still does. */
+function guardSelection(node: HTMLElement) {
+  const own = (event: Event) => {
+    const target = event.target instanceof Element ? event.target : (event.target as Node).parentElement
+    // A press on the backdrop of the large view is left alone, so that it still closes the view.
+    return target?.nodeName !== 'DIALOG' && !!target?.closest('button,.ink-attach-body,dialog')
+  }
+  const stop = (event: Event) => { if (own(event)) event.stopPropagation() }
+  const press = (event: Event) => {
+    if (!own(event)) return
+    event.stopPropagation()
+    const block = node.closest<HTMLElement>('[draggable="true"]')
+    if (!block) return
+    block.draggable = false
+    addEventListener('mouseup', () => { block.draggable = true }, { once: true, capture: true })
+  }
+  const events = ['copy', 'cut', 'dragstart'] as const
+  events.forEach(name => node.addEventListener(name, stop))
+  node.addEventListener('mousedown', press)
+  return () => {
+    events.forEach(name => node.removeEventListener(name, stop))
+    node.removeEventListener('mousedown', press)
+  }
+}
+
+/** Files further down are not fetched until someone scrolls there. */
+function useSeen() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [seen, see] = useState(false)
+  useEffect(() => {
+    if (seen) return
+    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) see(true) }, { rootMargin: '400px' })
+    observer.observe(ref.current!)
+    return () => observer.disconnect()
+  }, [seen])
+  return [ref, seen] as const
+}
 
 export function FileView({ file }: { file: Attachment }) {
-  return <p>{file.name}</p>
+  const kind = kindOf(file), Icon = iconOf(kind, file.name), shows = kind !== 'other'
+  const address = useAddress(file.src)
+  const [folded, fold] = useState(!!file.folded)
+  const [large, enlarge] = useState(false)
+  const [failed, fail] = useState(false)
+  const [card, seen] = useSeen()
+  useEffect(() => guardSelection(card.current!), [card])
+  // The author's choice is where it starts. Opening it here changes nothing for anyone else.
+  useEffect(() => fold(!!file.folded), [file.folded])
+
+  async function download() {
+    fail(false)
+    try {
+      const link = document.createElement('a')
+      link.href = await address!()
+      link.download = file.name
+      link.click()
+    } catch { fail(true) }
+  }
+  const content = shows && (address ? <Content kind={kind} file={file} address={address} /> : <Missing>保存作品后，才能在这里打开文件。</Missing>)
+
+  return <div className="ink-attach" ref={card} data-kind={kind}>
+    <div className="ink-attach-bar">
+      <Icon size={18} strokeWidth={1.7} aria-hidden="true" />
+      <span title={file.name}>{file.name}</span>
+      <small>{sizeOf(file.size)}</small>
+      {shows && <button type="button" aria-expanded={!folded} aria-label={folded ? '展开' : '收起'} title={folded ? '展开' : '收起'} onClick={() => fold(!folded)}><ChevronDown size={16} /></button>}
+      {shows && address && <button type="button" aria-label="全屏查看" title="全屏查看" onClick={() => enlarge(true)}><Maximize2 size={15} /></button>}
+      {address && <button type="button" aria-label="下载" title="下载" onClick={() => void download()}><Download size={16} /></button>}
+    </div>
+    {failed && <p role="alert" className="ink-attach-note">下载失败，请检查网络和访问权限。</p>}
+    {shows && !folded && <div className="ink-attach-body">{seen && !large ? content : <div className="ink-attach-wait" />}</div>}
+    {file.caption && <p className="ink-attach-caption">{file.caption}</p>}
+    {large && <Dialog label={file.name} close={() => enlarge(false)}>
+      <div className="ink-attach-full" data-kind={kind}>{content}</div>
+      <footer><button type="button" onClick={() => void download()}>下载</button><button type="button" onClick={() => enlarge(false)}>关闭</button></footer>
+    </Dialog>}
+  </div>
 }

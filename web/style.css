@@ -254,11 +254,12 @@
 .if-upload:focus-within { outline: 2px solid var(--if-focus) }
 .if-note { border-radius: 12px; padding: 12px; background: var(--if-wash); font-size: 13px; overflow-wrap: anywhere }
 .if-divider { border-top: 1px solid var(--if-line); margin-top: 3px; padding-top: 15px }
-.if-members { margin-block: 8px; display: flex; gap: 7px; flex-wrap: wrap }
-.if-members span { display: flex; align-items: center; gap: 5px; overflow-wrap: anywhere; font-size: 13px }
-.if-members b { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #2f5d8a; background: #e6edf5 }
-.if-members span:nth-child(3n+2) b { color: #8a6410; background: #f8efd6 }
-.if-members span:nth-child(3n+3) b { color: #8d3c2a; background: #f8e8e3 }
+.if-roster { display: grid; margin: -4px 0 0; padding: 0; list-style: none }
+.if-roster li { display: flex; align-items: center; gap: 11px; padding: 9px 0; min-width: 0 } .if-roster li + li { border-top: 1px solid var(--if-line) }
+.if-roster b { position: relative; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: #fff; font-size: 13px }
+.if-roster b[data-agent] { border-radius: 10px; background: #fff; color: var(--if-ink); box-shadow: 0 0 0 1px #14171c1f } .if-roster b img { width: 19px; height: 19px }
+.if-roster b i { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border: 2px solid var(--if-paper); border-radius: 50%; background: #2c9d63 }
+.if-roster span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 550; color: var(--if-ink); line-height: 1.4 } .if-roster small { display: block; font-weight: 400 } .if-roster em { flex: none; font-style: normal; font-size: 13px; color: var(--if-sub) }
 .if-tabs { display: flex; padding: 3px; border-radius: 10px; background: var(--if-wash) }
 .if-tabs button { flex: 1; font-size: 13px; color: var(--if-body); padding: 7px 0; border-radius: 8px }
 .if-tabs button[aria-pressed=true] { background: var(--if-paper); color: var(--if-ink); font-weight: 600; box-shadow: 0 1px 4px #1a1b1e1a }
@@ -372,7 +373,7 @@
 .ink-space .if-tabs button[aria-pressed=true] { background: var(--if-paper) }
 
 .if-review {
-  position: fixed; z-index: 30; left: 50%; bottom: 84px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; box-sizing: border-box; width: max-content; max-width: min(720px, calc(100vw - 24px));
+  position: fixed; z-index: 30; left: calc(50% + var(--side) / 2); bottom: 84px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; box-sizing: border-box; width: max-content; max-width: min(720px, calc(100vw - 24px));
   padding: 7px 8px 7px 16px; transform: translateX(-50%); border-radius: 14px; background: var(--if-paper); border: 1px solid var(--if-line); box-shadow: 0 2px 6px #1a1b1e0d, 0 12px 34px #1a1b1e1f; font-size: 13.5px;
 }
 .if-review > div { display: flex; align-items: center; gap: 7px; min-height: 34px; padding-right: 8px }

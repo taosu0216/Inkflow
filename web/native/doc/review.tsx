@@ -8,7 +8,6 @@ import {
 } from '../../../src/review'
 import type { FeedbackEntry } from '../../../src/feedback'
 import { decidedCell, outdatedCell } from '../../../src/decisions'
-import { recordsFromCsv } from '../../../src/csv'
 import { client } from '../../session'
 import { ReviewContext } from '../../review'
 import { reviewNodes } from '../model'
@@ -19,6 +18,7 @@ import { FileView } from './FileView'
 import { LiveView } from './LiveView'
 import { Chart } from './Chart'
 import { findGallery, matching, renameCopies, show, tableText } from './reviewIndex'
+import { DataDialog } from './forms'
 
 const cache = new Map<string, Promise<string>>()
 /** Pictures need the same permission as the work, so they are fetched rather than linked. */
@@ -58,64 +58,25 @@ function read<T extends ReviewBlock>(type: ReviewType, data: unknown): T | undef
 
 const signed = (entry: FeedbackEntry) => entry.author + (entry.round === undefined ? ' · 还没提交' : '')
 
-/** `current` is the block's data as it is now, when the dialog edits one that is already in the document. */
-export function DataDialog({ type, initial, current, apply, close }: { type: ReviewType; initial: object; current?: string; apply: (data: string) => void; close: () => void }) {
-  const [text, write] = useState(() => JSON.stringify(initial, null, 2))
-  const [error, report] = useState('')
-  // The version this text started from, and a newer one the person has been warned about.
-  const [opened, reopen] = useState(current)
-  const [warned, warn] = useState<string>()
-  const changed = current !== opened
-  return <Dialog label={'编辑' + titles[type]} close={close}>
-    <form onSubmit={event => {
-      event.preventDefault()
-      try {
-        const { type: _, ...data } = readReviewBlock({ type, ...JSON.parse(text) })
-        if (changed && current !== warned) return warn(current)
-        apply(JSON.stringify(data))
-        close()
-      } catch (error) { report(error instanceof SyntaxError ? '内容格式有误，请检查引号、逗号和括号。' : (error as Error).message) }
-    }}>
-      {type === 'records' && <label className="ink-file">从 CSV 导入，替换现有的行
-        <input type="file" accept=".csv,text/csv" onChange={event => {
-          const file = event.target.files?.[0]
-          if (file) void file.text().then(source => {
-            const now = JSON.parse(text)
-            write(JSON.stringify({ ...now, ...recordsFromCsv(source, now.columns) }, null, 2))
-            report('')
-          }).catch(error => report(error instanceof SyntaxError ? '请先改好下面的内容，再导入。' : (error as Error).message))
-        }} /></label>}
-      <label>内容
-        <textarea aria-label="内容" className="ink-data" spellCheck={false} required autoFocus value={text} onChange={event => write(event.target.value)} />
-      </label>
-      {error && <p role="alert">{error}</p>}
-      {changed && warned !== undefined && <p role="alert">你编辑的时候，这一块被别人改过了。继续应用会盖掉对方的改动。
-        <button type="button" onClick={() => {
-          write(JSON.stringify(JSON.parse(current!), null, 2))
-          reopen(current)
-          warn(undefined)
-          report('')
-        }}>换成最新内容</button></p>}
-      <footer><button type="button" onClick={close}>取消</button><button type="submit">{changed && warned !== undefined ? '仍然应用我的' : '应用'}</button></footer>
-    </form>
-  </Dialog>
-}
+export { DataDialog }
 
 export const titles: Record<ReviewType, string> = { gallery: '方案组', check: '验收项', records: '数据表', chart: '图表', image: '图片', notes: '演讲者备注', file: '文件', live: '实时数据' }
 
 function Shell({ type, view, label, children }: { type: ReviewType; view: ReactNodeViewProps; label: string; children: ReactNode }) {
   const { editing } = useContext(DocumentContext)
-  const [open, setOpen] = useState(false)
+  // What the block held when its form opened. Someone else may change it meanwhile.
+  const [base, open] = useState<string>()
   const { node, editor, updateAttributes, deleteNode } = view
   return <NodeViewWrapper contentEditable={false} className={'ink-review ink-' + type} role="group" aria-label={label}
     onKeyDown={(event: React.KeyboardEvent) => { if ((event.target as HTMLElement).matches('input,select,textarea')) event.stopPropagation() }}>
     {editing && <div className="ink-embed-actions">
       <span data-drag-handle="" title={'拖动' + titles[type]}><GripVertical size={15} />{titles[type]}</span>
-      <Tool icon={Pencil} label={'编辑' + titles[type]} onClick={() => setOpen(true)} />
+      {/* Live data edits itself: its settings sit beside its numbers. */}
+      {type !== 'live' && <Tool icon={Pencil} label={'编辑' + titles[type]} onClick={() => open(node.attrs.data)} />}
       <Tool icon={Trash2} label={'删除' + titles[type]} onClick={() => action(editor, deleteNode)} />
     </div>}
     {children}
-    {open && <DataDialog type={type} initial={JSON.parse(node.attrs.data)} current={node.attrs.data} close={() => setOpen(false)} apply={data => action(editor, () => updateAttributes({ data }))} />}
+    {base !== undefined && <DataDialog type={type} initial={JSON.parse(base)} changed={node.attrs.data !== base} reload={() => open(node.attrs.data)} close={() => open(undefined)} apply={data => action(editor, () => updateAttributes({ data }))} />}
   </NodeViewWrapper>
 }
 const Broken = () => <p role="alert" className="ink-missing">这一块的内容无法读取。</p>
@@ -370,13 +331,12 @@ export const richReviewNodes = reviewNodes.map((node, index) => node.extend({
 }))
 
 const fresh = () => Math.random().toString(36).slice(2, 8)
+/** A new block starts empty and the form shows hints, so no sample words can end up in the text by accident. */
 export const samples: Record<Exclude<ReviewType, 'image' | 'file' | 'live'>, () => object> = {
-  gallery: () => ({ id: 'choice-' + fresh(), question: '选哪个方案？', recommend: 'a', options: [
-    { id: 'a', label: '方案一', text: '写下这个方案的做法。', note: '好处和代价' }, { id: 'b', label: '方案二', text: '写下这个方案的做法。' }] }),
-  check: () => ({ id: 'check-' + fresh(), claim: '写下要确认的结果', by: 'person', after: { text: '写下实际结果，或换成图片。' } }),
-  records: () => ({ id: 'table-' + fresh(), title: '待办清单', columns: [{ id: 'title', label: '事项', type: 'text' },
-    { id: 'state', label: '决定', type: 'select', options: ['做', '以后再说', '不做'], editable: true }, { id: 'days', label: '天数', type: 'number', editable: true, total: 'sum' }],
-    rows: [{ id: 'one', title: '第一件事', state: '做', days: 2 }, { id: 'two', title: '第二件事', days: 1 }] }),
-  chart: () => ({ id: 'chart-' + fresh(), title: '每周访问', form: 'line', unit: '次', x: ['第 1 周', '第 2 周', '第 3 周', '第 4 周'], series: [{ name: '访问', values: [120, 180, 160, 240] }] }),
-  notes: () => ({ text: '写下讲到这里要说的话。' }),
+  gallery: () => ({ id: 'choice-' + fresh(), question: '', options: [{ id: 'a', label: '', text: '' }, { id: 'b', label: '', text: '' }] }),
+  check: () => ({ id: 'check-' + fresh(), claim: '', by: 'person' }),
+  records: () => ({ id: 'table-' + fresh(), columns: [{ id: 'col-1', label: '', type: 'text' }, { id: 'col-2', label: '', type: 'text' }],
+    rows: [{ id: 'r' + fresh() }, { id: 'r' + fresh() }, { id: 'r' + fresh() }] }),
+  chart: () => ({ id: 'chart-' + fresh(), form: 'line', x: ['', '', ''], series: [{ name: '', values: [null, null, null] }] }),
+  notes: () => ({ text: '' }),
 }

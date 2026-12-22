@@ -1,5 +1,6 @@
 import { accountInfo, authorization, cookie, currentProject, editable, issue, type Identity } from './identity'
 import { digest, forbidden, invalid, json, label, missing, payload } from './http'
+import { notices } from './mentions'
 import type { Database, RoomSummary, Statement } from './platform'
 
 const uuid = () => crypto.randomUUID()
@@ -141,6 +142,7 @@ export async function account(req:Request,{db,user,disconnect}:Options):Promise<
     }
     if(id==='join'&&method==='POST') return join(db,user,data.code)
   }
+  if(route==='mentions') return notices(db,user,method,id)
   if(route==='workspaces') {
     if(!id&&method==='POST') {
       if(!name) return invalid()

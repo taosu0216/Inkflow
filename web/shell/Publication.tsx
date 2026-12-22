@@ -8,6 +8,8 @@ import UserPlus from 'kubai-icons-react/line/icons/user-plus'
 import Globe from 'kubai-icons-react/icons/globe'
 import { manifest, type Project } from '../../src/domain'
 import { client, messageFor, type StudioProps } from '../session'
+import { AgentMark, tint } from '../native/mark'
+import { doingWords, useSeats } from '../native/seats'
 
 export function SavePrompt({ session, children }: { session: StudioProps; children: string }) {
   return <div className="if-stack">
@@ -51,26 +53,56 @@ export function Identity({ session }: { session: StudioProps }) {
   </form>
 }
 
-export function Members({ session }: { session: StudioProps }) {
+type Member = Awaited<ReturnType<typeof client.people>>['people'][number]
+const ranks = { owner: '所有者', edit: '可编辑', comment: '可评论', read: '仅查看' }
+
+/** Everyone who can open this work, one row each: the space's members, visitors by link, and assistants at work. */
+function Roster({ session, room }: { session: StudioProps; room: Room }) {
+  const [members, show] = useState<Member[]>([])
+  const seats = useSeats()
+  useEffect(() => {
+    let current = true
+    client.people(room).then(({ people }) => { if (current) show(people) }, () => { /* The names of those present still show. */ })
+    return () => { current = false }
+  }, [room])
+  // Documents and boards know what each person is doing. Other works only know the names.
+  const here = new Map<string, { agent: boolean; doing?: string; color?: string }>(session.names.map(name => [name, { agent: false }]))
+  for (const seat of seats) here.set(seat.name, { agent: seat.agent, doing: seat.doing && doingWords[seat.doing], color: seat.color })
+  const known = new Set(members.map(member => member.name)), others = [...here].filter(([name]) => !known.has(name) && name !== session.author)
+  const mine = members.some(member => member.name === session.author)
+  const row = (key: string, name: string, role: string, agent = false) => {
+    const now = name === session.author ? { agent: false, doing: '你' } : here.get(name)
+    return <li key={key}>
+      <b data-agent={agent || undefined} style={agent ? undefined : { background: tint(name) }}>{agent ? <AgentMark name={name} /> : Array.from(name)[0]}{now && <i />}</b>
+      <span>{name}<small>{now ? now.doing ?? '在线' : '不在线'}</small></span><em>{role}</em>
+    </li>
+  }
+  return <ul className="if-roster" aria-label="能打开这件作品的人">
+    {!mine && row('me', session.author, roles[session.access])}
+    {members.map(member => row(member.id, member.name, ranks[member.role]))}
+    {others.map(([name, { agent }]) => row(name, name, agent ? 'AI 助手' : '通过链接', agent))}
+  </ul>
+}
+
+export function Members({ session, manage }: { session: StudioProps; manage: () => void }) {
   const { room, access, canInvite } = session
   const sharedEdit = !canInvite && access === 'edit' && room?.key.startsWith('room_') &&
     new URLSearchParams(location.hash.slice(1)).get('edit') === room.key
   return <div className="if-stack">
-    <div>
-      <h3>{session.room ? session.connected ? session.peers + ' 人在线' : '连接中…' : '我的昵称'}</h3>
-      {session.names.length > 0 && <div className="if-members">
-        {session.names.map((name, i) => <span key={i}><b>{Array.from(name)[0]}</b>{name}</span>)}
-      </div>}
-      <Identity session={session} />
-    </div>
+    {room && <Roster session={session} room={room} />}
     <div className="if-stack if-divider">
-      <h3>{canInvite ? '邀请协作' : '当前权限 · ' + roles[access]}</h3>
+      <h3>{canInvite ? '用链接邀请' : '当前权限 · ' + roles[access]}</h3>
       {!room ? <SavePrompt session={session}>保存一份自己的作品，邀请朋友或助手一起编辑。</SavePrompt>
         : canInvite ? <Invites room={room} /> : sharedEdit ? <>
           <p>这是你收到的编辑邀请。持有它的人能修改同一份草稿、发布作品。请只发给共同创作者。</p>
           <LinkBox url={client.inviteUrl(room)} invite />
         </> : <p>如需其他权限，请向作品所有者索取新的邀请链接。</p>}
     </div>
+    {canInvite && <div className="if-stack if-divider">
+      <h3>加入整个空间</h3><p>空间成员能打开这个空间的全部作品。</p>
+      <button className="if-secondary" onClick={manage}>管理空间成员</button>
+    </div>}
+    <div className="if-stack if-divider"><h3>我的昵称</h3><Identity session={session} /></div>
   </div>
 }
 

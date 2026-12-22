@@ -40,7 +40,7 @@ inkflow push plan.md
 
 `preview` 只能在运行它的那台电脑上用，源码行号只支持 React 开发模式。
 
-用 Claude Code 时，可以执行 `inkflow install --agent claude-code --hooks`，让它下次开始对话就看到你还没被处理的反馈。这条命令会改 `~/.claude/settings.json`，原文件留一份备份。
+用 Claude Code 时，可以执行 `inkflow install --agent claude-code --hooks`，让它下次开始对话就看到你还没被处理的反馈。这条命令会改 `~/.claude/settings.json`（设置了 `CLAUDE_CONFIG_DIR` 时改那个目录里的），原文件留一份备份。
 
 ## 请你评审
 
@@ -50,6 +50,12 @@ inkflow push plan.md
 2. 点「提交给助手」。提交前可以随时改，助手读取前可以撤回。
 
 能评论的人就能选和提交。公开页的读者不能选。
+
+想让助手处理文档里的某一段，在那一行输入 `@`，选「AI 助手」。它下次读取这件作品时会看到。
+
+## 让文档显示外部数据
+
+文档里的「连接器数据」块每次打开时去取最新结果。连接器由你添加和授权，助手只能选用，不能替你授权。见[连接器说明](https://github.com/taosu0216/Inkflow/blob/main/docs/CONNECTORS.md)。
 
 ## 技能
 
@@ -86,7 +92,7 @@ Cursor，加进 `~/.cursor/mcp.json`：
 
 ## HTTP 接口
 
-接口描述在 [/openapi.json](/openapi.json)。凭证在「空间与项目 → Agent」里生成，放进请求头。
+接口描述在 [/openapi.json](/openapi.json)。凭证在左侧栏的「连接 AI 助手」里生成，放进请求头。
 
 ```sh
 curl https://inkflow.page/api/compose \
@@ -99,7 +105,7 @@ curl https://inkflow.page/api/compose \
 
 ## 权限和撤销
 
-批准后，助手得到你选中的那个空间的凭证，权限和你在该空间的权限相同，30 天后失效。它不能邀请成员，也不能批准其他助手。在「空间与项目 → Agent」可以随时撤销。
+批准后，助手得到你选中的那个空间的凭证，权限和你在该空间的权限相同，30 天后失效。它不能邀请成员，也不能批准其他助手。在左侧栏的「连接 AI 助手」里可以随时撤销。
 
 ## 读取公开作品
 

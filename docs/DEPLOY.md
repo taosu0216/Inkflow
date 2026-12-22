@@ -101,7 +101,7 @@ curl -fsS "https://$INKFLOW_DOMAIN/api/health"
 
 ### 这一版的数据库变更
 
-这一版新增 `migrations/0006_work_text.sql`，建一张保存作品正文的表，供搜索使用。新代码上线前必须先应用它，否则搜索会报错。
+这一版新增 `migrations/0006_work_text.sql`，建一张保存作品正文的表，供搜索使用。`0007_mentions.sql` 建一张记录谁被点名的表，供「提到我的」使用。`0008_work_files.sql` 随文件上传功能合入，记录每件作品有哪些上传文件，用来算空间总量。新代码上线前必须先应用它们，否则搜索、点名和上传会报错。
 
 `npm run deploy:test` 和 `npm run deploy:prod` 会在上传代码前自动应用。不用脚本手动发布时，先执行下面的命令。本机的 `npm run dev` 会应用到本机数据库。
 

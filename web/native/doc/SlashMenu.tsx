@@ -1,33 +1,45 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { Extension, type Editor, type Range } from '@tiptap/core'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Extension, type ChainedCommands, type Editor, type Range } from '@tiptap/core'
 import { PluginKey } from '@tiptap/pm/state'
 import Suggestion, { exitSuggestion, type SuggestionProps } from '@tiptap/suggestion'
 import { action, placeMenu } from './action'
-import { findCommands, type BlockCommand, type Insert } from './commands'
+import { dayCommands, findCommands, type BlockCommand, type Insert } from './commands'
+import { findPeople, usePeople, useWorks } from './people'
+import { tint } from '../mark'
+import { Plug } from 'lucide-react'
+import { useConnections } from './live/connections'
+import { kindIcons } from '../../shell/kinds'
+import type { Workspace } from '../toolbar'
 
-type Session = { items: BlockCommand[]; range: Range; query: string; rect: DOMRect | null; key: PluginKey }
+type Session = { char: string; range: Range; query: string; rect: DOMRect | null; key: PluginKey }
 export type SlashBridge = {
   show: (session?: Session) => void
   press: (event: KeyboardEvent) => boolean
 }
 
+/** One menu for both keys: / puts something in, @ names someone, a work or a day. */
 export const slashCommands = (bridge: RefObject<SlashBridge | null>) => Extension.create({
   name: 'slashCommands',
   addProseMirrorPlugins() {
     // Chinese keyboards produce 、 on the same key as the slash.
-    return ['/', '、'].map(char => {
+    return ['/', '、', '@'].map(char => {
       const pluginKey = new PluginKey('slash' + char)
-      const show = ({ items, range, query, clientRect }: SuggestionProps<BlockCommand>) =>
-        bridge.current?.show({ items, range, query, rect: clientRect?.() ?? null, key: pluginKey })
-      return Suggestion<BlockCommand>({
+      const show = ({ range, query, clientRect }: SuggestionProps<never>) =>
+        bridge.current?.show({ char, range, query, rect: clientRect?.() ?? null, key: pluginKey })
+      return Suggestion<never>({
         editor: this.editor,
         char,
         pluginKey,
         startOfLine: char === '、',
+        // Chinese has no spaces between words, so a name may follow any of them.
+        allowedPrefixes: char === '@' ? null : [' '],
         // A peer can type a slash as well. Only the person at this keyboard opens a menu.
         shouldShow: ({ editor }) => editor.isFocused && editor.isEditable,
-        allow: ({ state, range }) => !state.doc.resolve(range.from).parent.type.spec.code,
-        items: ({ query }) => findCommands(query),
+        allow: ({ state, range }) => {
+          const at = state.doc.resolve(range.from)
+          return !at.parent.type.spec.code && !(char === '@' && /[\w.+-]$/.test(at.parent.textBetween(0, at.parentOffset, undefined, '\ufffc')))
+        },
+        items: () => [],
         render: () => ({
           onStart: show,
           onUpdate: show,
@@ -39,29 +51,47 @@ export const slashCommands = (bridge: RefObject<SlashBridge | null>) => Extensio
   },
 })
 
-export function SlashMenu({ editor, bridge, open }: {
+type Entry = { id: string; title: string; hint: string; group: string; mark?: string; sign: ReactNode; run?: (chain: ChainedCommands) => ChainedCommands; open?: Insert; preset?: string }
+const entry = ({ icon: Icon, ...item }: BlockCommand): Entry => ({ ...item, sign: <Icon size={16} strokeWidth={1.75} /> })
+export function SlashMenu({ editor, bridge, open, workspace }: {
   editor: Editor
   bridge: RefObject<SlashBridge | null>
-  open: (name: Insert) => void
+  open: (name: Insert, preset?: string) => void
+  workspace: Workspace
 }) {
   const [session, show] = useState<Session>()
   const [index, move] = useState(0)
   const [place, setPlace] = useState<{ left: number; top: number }>()
-  const menu = useRef<HTMLDivElement>(null)
-  const count = session?.items.length ?? 0
-  const current = Math.min(index, Math.max(0, count - 1))
-  useEffect(() => move(0), [session?.query])
+  const menu = useRef<HTMLDivElement>(null), name = useId()
+  const naming = session?.char === '@', query = session?.query ?? ''
+  const operations = useConnections(session && !naming ? workspace.room : undefined)
+  const connectors = useMemo(() => operations.map(({ id, name, description, service }): BlockCommand => ({
+    id: 'live-' + id, title: name, hint: description || '从 ' + service + ' 取数据', icon: Plug, keys: 'live ' + service + ' ' + description, group: '外部数据', open: 'live', preset: id,
+  })), [operations])
+  const people = usePeople(workspace.room, workspace.awareness, naming)
+  const works = useWorks(naming ? query : undefined, workspace.room?.id)
+  const items = useMemo((): Entry[] => !session ? [] : !naming ? findCommands(query, connectors).map(entry) : [
+    ...findPeople(query, people).map((person): Entry => ({ id: person.group + person.name + person.id, title: person.name, hint: person.hint, group: person.group,
+      sign: person.logo ? <img src={person.logo} alt="" /> : <b style={{ color: tint(person.name) }}>{Array.from(person.name)[0]}</b>,
+      run: chain => chain.insertContent([{ type: 'mention', attrs: { name: person.name, id: person.id ?? null } }, { type: 'text', text: ' ' }]) })),
+    ...works.map(({ id, title, kind }): Entry => { const Icon = kindIcons[kind]; return { id: 'work' + id, title, hint: '插入这件作品的链接', group: '作品', sign: <Icon size={16} strokeWidth={1.75} />,
+      run: chain => chain.insertContent([{ type: 'text', text: '《' + title + '》', marks: [{ type: 'link', attrs: { href: location.origin + '/room/' + id } }] }, { type: 'text', text: ' ' }]) } }),
+    ...(query ? dayCommands(query) : ['今天', '明天'].flatMap(dayCommands)).map(entry),
+  // People arrive after the menu opens. Their list is new on every render, so its length and names stand in for it.
+  ], [session, naming, query, connectors, works, people.map(person => person.name).join('\n')])
+  const count = items.length, current = Math.min(index, Math.max(0, count - 1)), chosen = items[current]
+  useEffect(() => move(0), [query])
 
-  function run(item?: BlockCommand) {
+  function run(item?: Entry) {
     if (!session || !item) return false
     const { range } = session
+    show(undefined)
     action(editor, () => {
       const chain = editor.chain().focus().deleteRange(range)
       if (item.run) item.run(chain).run()
       else chain.run()
     })
-    show(undefined)
-    if (item.open) open(item.open)
+    if (item.open) open(item.open, item.preset)
     return true
   }
 
@@ -78,7 +108,7 @@ export function SlashMenu({ editor, bridge, open }: {
         move((current + (event.key === 'ArrowDown' ? 1 : count - 1)) % count)
         return true
       }
-      return (event.key === 'Enter' || event.key === 'Tab') && !event.isComposing && run(session.items[current])
+      return (event.key === 'Enter' || event.key === 'Tab') && !event.isComposing && run(chosen)
     },
   }
 
@@ -86,19 +116,23 @@ export function SlashMenu({ editor, bridge, open }: {
     const node = menu.current, frame = node?.closest('.ink-native')?.getBoundingClientRect()
     if (!session?.rect || !node || !frame) return
     setPlace(placeMenu(session.rect, frame, { width: node.offsetWidth, height: node.offsetHeight }))
-  }, [session])
+  }, [session, count])
   useLayoutEffect(() => {
-    menu.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+    const option = menu.current?.querySelector('[aria-selected="true"]')
+    // The first item brings its group name along.
+    if (current) option?.scrollIntoView({ block: 'nearest' }); else option?.closest('[role="listbox"]')?.scrollTo({ top: 0 })
   }, [current, session])
 
   if (!session || !count) return null
-  return <div ref={menu} className="ink-menu ink-slash" role="listbox" aria-label="插入内容"
-    style={place ?? { visibility: 'hidden' }} onMouseDown={event => event.preventDefault()}>
-    {session.items.map((item, i) => <div key={item.id}>
-      {!session.query && item.group !== session.items[i - 1]?.group && <small>{item.group}</small>}
-      <div role="option" aria-selected={i === current} className="ink-item" onPointerMove={() => move(i)} onClick={() => run(item)}>
-        <item.icon size={17} strokeWidth={1.75} /><span>{item.title}</span><em>{item.hint}</em>
-      </div>
-    </div>)}
+  return <div ref={menu} className="ink-menu ink-slash" style={place ?? { visibility: 'hidden' }} onMouseDown={event => event.preventDefault()}>
+    <div role="listbox" aria-label={naming ? '提到' : '插入内容'} aria-describedby={name}>
+      {items.map((item, i) => <div key={item.id}>
+        {(naming || !query) && item.group !== items[i - 1]?.group && <small>{item.group}</small>}
+        <div role="option" aria-selected={i === current} className="ink-item" onPointerMove={() => move(i)} onClick={() => run(item)}>
+          <i>{item.sign}</i><span>{item.title}</span>{item.mark && <kbd>{item.mark}</kbd>}
+        </div>
+      </div>)}
+    </div>
+    <p id={name}>{chosen?.hint}</p>
   </div>
 }

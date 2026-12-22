@@ -2,7 +2,7 @@ import { cellProblem, isReference, type Cell, type Column, type Records } from '
 import { ContentError } from './errors.ts'
 
 /** RFC 4180 rows. Quoted fields may hold commas, quotes and line breaks. */
-export function parseCsv(source: string) {
+export function parseCsv(source: string, separator = ',') {
   const text = source.replace(/^\ufeff/, ''), rows: string[][] = []
   let row: string[] = [], field = '', quoted = false
   const end = () => { row.push(field); field = '' }
@@ -13,7 +13,7 @@ export function parseCsv(source: string) {
       else if (text[at + 1] === '"') { field += '"'; at++ }
       else quoted = false
     } else if (char === '"' && !field) quoted = true
-    else if (char === ',') end()
+    else if (char === separator) end()
     else if (char === '\n' || char === '\r') {
       if (char === '\r' && text[at + 1] === '\n') at++
       end(); rows.push(row); row = []
@@ -43,8 +43,33 @@ export function chartFromCsv(source: string) {
   }) })) }
 }
 
-/** Match headers to known columns, or name and type new ones from their values. A row keeps its id when the file has one. */
-export function recordsFromCsv(source: string, known: Column[] = []): Pick<Records, 'columns' | 'rows'> {
+function hash(text: string) {
+  let value = 0x811c9dc5
+  for (const char of text) value = Math.imul(value ^ char.codePointAt(0)!, 0x01000193) >>> 0
+  return value.toString(36)
+}
+
+/** Decisions are remembered by row id. Without an id column, a row is the same row when its first cell is the same. */
+function carryIds(rows: Records['rows'], first: string, previous: Records['rows']) {
+  const taken = new Set(previous.map(row => row.id)), before = new Map<string, string[]>()
+  const content = (row: Records['rows'][number]) => String(row[first] ?? '')
+  for (const row of previous) before.set(content(row), [...before.get(content(row)) ?? [], row.id])
+  for (const row of rows) {
+    let id = before.get(content(row))?.shift()
+    if (!id) {
+      // Made from the content, so a removed row's number is not handed to a different row later.
+      const base = 'r' + hash(content(row))
+      id = base
+      for (let n = 2; taken.has(id); n++) id = base + '-' + n
+      taken.add(id)
+    }
+    row.id = id
+  }
+}
+
+/** Match headers to known columns, or name and type new ones from their values. A row keeps its id when the file has one.
+ * `previous` is the table being replaced. Editable columns added by hand stay, with what was in them. */
+export function recordsFromCsv(source: string, known: Column[] = [], previous?: Records['rows']): Pick<Records, 'columns' | 'rows'> {
   const [head, ...body] = parseCsv(source)
   if (!head?.length) throw new ContentError('CSV 里没有内容。第一行要写列名。')
   const names = head.map(name => name.trim())
@@ -74,5 +99,18 @@ export function recordsFromCsv(source: string, known: Column[] = []): Pick<Recor
     })
     return row
   })
-  return { columns: columns.filter(column => column !== undefined), rows }
+  const found = columns.filter(column => column !== undefined)
+  if (previous && idAt < 0 && found.length) carryIds(rows, found[0].id, previous)
+  const old = new Map(previous?.map(row => [row.id, row]))
+  known.forEach((column, at) => {
+    if (!column.editable || used.has(column.id)) return
+    // Beside the neighbour it had. With no neighbour here it goes last, because the first column names each row.
+    const left = found.indexOf(known[at - 1]), right = found.indexOf(known[at + 1])
+    found.splice(left >= 0 ? left + 1 : right >= 0 ? right : found.length, 0, column)
+    for (const row of rows) {
+      const value = old.get(row.id)?.[column.id]
+      if (value !== undefined && !cellProblem(column, value)) row[column.id] = value
+    }
+  })
+  return { columns: found, rows }
 }

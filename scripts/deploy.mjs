@@ -38,7 +38,7 @@ const publicDir=join(root,'assets'),privateValues=[database,...Object.values(sec
 for(const asset of readdirSync(publicDir,{recursive:true})) {
   const file=join(publicDir,asset)
   if(!statSync(file).isFile())continue
-  if(!/^(?:assets\/[\w.-]+\.(js|css|woff2|svg|webp|png|bin)|index\.html|inkflow\.svg|llms\.txt|guide\/[a-z]+\.md|docs\/(?:[a-z]+\.(?:html|md)|page\.js)|openapi\.json|home\/(?:agents|people|fonts)\/[a-z0-9]+\.(?:svg|webp|woff2)|\.well-known\/agent-skills\/(?:index\.json|inkflow\/SKILL\.md)|inkflow\.mjs|sdk\.js|inkflow\.d\.ts|inkflow\.schema\.json)$/.test(asset))fail('检查发布目录中额外的文件。')
+  if(!/^(?:assets\/[\w.-]+\.(js|mjs|css|woff2|svg|webp|png|bin)|pdfjs\/(?:cmaps|fonts|wasm|iccs)\/(?:LICENSE\w*|[\w-]+\.(?:bcmap|pfb|ttf|wasm|js|icc))|index\.html|inkflow\.svg|llms\.txt|guide\/[a-z]+\.md|docs\/(?:[a-z]+\.(?:html|md)|page\.js)|openapi\.json|home\/(?:agents|people|fonts)\/[a-z0-9]+\.(?:svg|webp|woff2)|\.well-known\/agent-skills\/(?:index\.json|inkflow\/SKILL\.md)|inkflow\.mjs|sdk\.js|inkflow\.d\.ts|inkflow\.schema\.json)$/.test(asset))fail('检查发布目录中额外的文件。')
   const data=readFileSync(file)
   if(privateValues.some(value=>data.includes(value))) fail('前端文件含有不应公开的配置。')
 }

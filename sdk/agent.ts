@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { homedir, hostname } from 'node:os'
-import { basename, dirname, extname, join, relative, resolve } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { unzipSync } from 'fflate'
 import { InkflowClient, RequestError } from './client.ts'
@@ -11,11 +11,11 @@ import { compositionChanges } from './diff.ts'
 import { boardWarnings, commentPlace, composeNative, describeNative } from './native.ts'
 import { pack } from './public.ts'
 import { annotate, runSource } from './annotate.ts'
-import { blockLine, describeChanges } from '../src/changes.ts'
+import { askedIn, blockLine, describeChanges } from '../src/changes.ts'
 import { chartFromCsv, recordsFromCsv } from '../src/csv.ts'
 import { describeDecisions, describeRound, pendingRounds } from '../src/decisions.ts'
-import { isReference, reviewBlocks, type Column } from '../src/review.ts'
-import { pictureType } from '../src/picture.ts'
+import { isReference, reviewBlocks, type Column, type Records } from '../src/review.ts'
+import { assetType, pictureType } from '../src/picture.ts'
 import { capture, findChrome } from './shot.ts'
 import { projectProblem, publishableSegment, type Project } from '../src/domain.ts'
 import { ContentError } from '../src/errors.ts'
@@ -30,16 +30,16 @@ const usage = {
     'login [--site 地址]': '登录。给出网址和短码，由用户在浏览器里批准',
     'guide [主题]': '读创作说明。主题有 page、document、board、bundle、data、comments、release、sdk',
     'list [关键词]': '列出作品。填关键词时在标题和正文里搜索',
-    'check 路径': '上传前检查内容，不联网',
-    'push 路径 [--title 名称] [--project 编号]': '保存草稿并返回网址。同一路径再次执行会更新同一件作品',
+    'check 路径 [--allow-outside]': '上传前检查内容，不联网',
+    'push 路径 [--title 名称] [--project 编号] [--allow-outside]': '保存草稿并返回网址。同一路径再次执行会更新同一件作品。JSON 里引用的本机文件要和它在同一目录内，--allow-outside 放行目录外的文件，只在用户同意后用',
     'pull 作品 路径 [--overwrite]': '把已有作品取到本地，之后可以 push 回去',
     'show 作品': '查看文档段落、白板图形或文件清单',
-    'patch 作品 改动.json [--revision 版本]': '只改几个段落或图形，不打断其他人编辑。改动写 - 时从标准输入读取',
+    'patch 作品 改动.json [--revision 版本] [--allow-outside]': '只改几个段落或图形，不打断其他人编辑。改动写 - 时从标准输入读取',
     'shot 作品 图片.png [--phone] [--width 宽] [--height 高]': '用本机的 Chrome 打开草稿并截图，同时列出页面报错',
-    'comments 作品 [--open] [--after 编号] [--wait 秒数]': '读取评论。--open 只看未解决，--wait 等到有新评论再返回',
-    'review 作品 [--wait 秒数] [--peek]': '读取用户提交的评审：选了哪个方案、验收是否通过、改过的格子和参数，以及没解决的评论。--wait 等到用户提交再返回，--peek 只看不标记收到',
+    'comments 作品 [--open] [--after 编号] [--wait 秒数]': '读取评论。--open 只看未解决，--wait 等到有新评论再返回，最多 3600 秒',
+    'review 作品 [--wait 秒数] [--peek]': '读取用户提交的评审：选了哪个方案、验收是否通过、改过的格子和参数，以及没解决的评论。--wait 等到用户提交或只写了评论再返回，最多 3600 秒，--peek 只看不标记收到',
     'changes 作品 [--since 版本]': '列出你上次保存以后别人改了什么',
-    'refresh 本地文件 [--only 名称] [--every 分钟]': '重跑 sources 目录里的取数脚本，更新图表和数据表',
+    'refresh 本地文件 [--only 名称] [--every 分钟] [--trust]': '重跑 sources 目录里的取数脚本，更新图表和数据表。从作品里下载来的脚本，读过内容并加 --trust 才运行',
     'preview 本机网址 [--work 作品] [--port 端口]': '给本机正在运行的网页加上评论按钮，评论会带上组件和源码位置',
     'reply 作品 讨论编号 文字': '回复一条讨论',
     'resolve 作品 讨论编号': '把讨论标为已解决',
@@ -76,7 +76,7 @@ function remember(origin: string, site: Site) {
 }
 
 const args: string[] = [], flags: Record<string, string | true> = {}
-const switches = ['peek', 'hooks', 'open', 'phone', 'overwrite', 'help', 'version']
+const switches = ['peek', 'hooks', 'open', 'phone', 'overwrite', 'trust', 'allow-outside', 'help', 'version']
 for (let input = process.argv.slice(2), i = 0; i < input.length; i++) {
   const word = input[i]
   if (!word.startsWith('--')) { args.push(word); continue }
@@ -121,30 +121,46 @@ const agent = () => (flag('as') || process.env.INKFLOW_AGENT || marks.find(([mar
 const client = async () => new InkflowClient(origin(), await token(), agent())
 
 // Work IDs are not credentials. They may live in the project beside the files.
-type Work = { origin: string; id: string; revision: number; heard?: string; sent?: string[] }
+/** `heard` and `round` are what this folder has already been told, so the same answer is not returned again. */
+type Read = { heard?: string; round?: number; asked?: string[] }
+type Work = Read & { origin: string; id: string; revision: number; sent?: string[] }
 const ledger = join('.inkflow', 'works.json')
+/** Works opened by ID have no local file, so what was read is noted apart from the ledger. */
+const notes = join('.inkflow', 'read.json')
+/** Scripts that came with someone's work. They run only after a person or an agent has looked at them. */
+const fetched = join('.inkflow', 'fetched.json')
 const key = (path: string) => relative('.', resolve(path)) || '.'
-function works(): Record<string, Work> {
-  try { return JSON.parse(readFileSync(ledger, 'utf8')) } catch { return {} }
+function saved<T>(file: string): Record<string, T> {
+  try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return {} }
 }
-function record(path: string, id: string, revision: number) {
+function store(file: string, value: object) {
   mkdirSync('.inkflow', { recursive: true })
-  writeFileSync(ledger, JSON.stringify({ ...works(), [key(path)]: { ...works()[key(path)]?.id === id && works()[key(path)], origin: origin(), id, revision } }, null, 1) + '\n')
+  writeFileSync(file, JSON.stringify(value, null, 1) + '\n')
+}
+const works = () => saved<Work>(ledger)
+function record(path: string, id: string, revision: number) {
+  store(ledger, { ...works(), [key(path)]: { ...works()[key(path)]?.id === id && works()[key(path)], origin: origin(), id, revision } })
 }
 function recordedBy(id: string) {
   return Object.entries(works()).find(([, work]) => work.id === id && work.origin === origin())
 }
+const position = (id: string): Read => recordedBy(id)?.[1] ?? saved<Read>(notes)[origin() + '/room/' + id] ?? {}
+function keep(id: string, read: Read) {
+  const local = recordedBy(id), address = origin() + '/room/' + id
+  if (local) store(ledger, { ...works(), [local[0]]: { ...local[1], ...read } })
+  else store(notes, { ...saved(notes), [address]: { ...saved<Read>(notes)[address], ...read } })
+}
 function target(value?: string) {
   if (!value) stop('请填写作品网址、编号或本地路径。')
-  const saved = works()[key(value)]
-  if (saved?.origin === origin()) return saved.id
+  const known = works()[key(value)]
+  if (known?.origin === origin()) return known.id
   const id = /(?:^|\/(?:room|p)\/)([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})(?:[/?#]|$)/i.exec(value)?.[1]
   if (!id) stop('没有找到「' + value + '」对应的作品。可以用 list 查询编号。', 'not_found')
   if (URL.canParse(value) && new URL(value).origin !== origin()) stop('这件作品在 ' + new URL(value).origin + '，请加 --site ' + new URL(value).origin + '。')
   return id
 }
 
-type Content = { composition: { kind: string; title: string; blocks?: unknown }; pictures: Map<string, Uint8Array> } | { project: Project } | { archive: Uint8Array; title: string }
+type Content = { composition: { kind: string; title: string; blocks?: unknown }; uploads: Uploads } | { project: Project } | { archive: Uint8Array; title: string }
 const text = (path: string) => {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(path)) } catch { stop('无法按 UTF-8 文字读取 ' + path + '。') }
 }
@@ -161,48 +177,83 @@ function walk(root: string, at = ''): string[] {
   })
 }
 
-/** Authors write paths beside their file. A picture becomes an address and a CSV becomes rows before anything is sent. */
-function readLocal(composition: any, root: string) {
-  const pictures = new Map<string, Uint8Array>()
-  const picture = (value: string) => {
-    if (/^(?:asset|data):/.test(value)) return value
-    if (/^https?:/.test(value)) stop('图片 ' + value + ' 是外部地址。请先下载到本地，再填本地路径。')
-    const file = resolve(root, value)
-    if (!existsSync(file)) stop('找不到图片 ' + value + '。路径从 JSON 文件所在的目录算起。')
-    const data = new Uint8Array(readFileSync(file))
-    const type = pictureType(data)
-    if (!type || data.length > 4 * 1024 * 1024) stop('图片 ' + value + ' 需要是 PNG、JPEG、WebP 或 GIF，最大 4 MiB。')
-    // The address is made from the contents, so it is known before the upload.
-    const address = 'asset:' + createHash('sha256').update(data).digest('hex') + '.' + type
-    pictures.set(address, data)
-    return address
+/** A path in a JSON file may have come with someone else's work. It may only name an ordinary file beside that JSON. */
+function localFile(value: string, root: string, limit = Infinity) {
+  if (/^https?:/.test(value)) stop(value + ' 是外部地址。请先下载到本地，再填本地路径。')
+  const file = resolve(root, value)
+  if (!existsSync(file)) stop('找不到 ' + value + '。路径从 JSON 文件所在的目录算起。')
+  const real = realpathSync(file), within = relative(realpathSync(root), real), info = statSync(real)
+  if (!info.isFile()) stop(value + ' 不是文件。')
+  // Both spellings are checked, because an ordinary name can be a link to a private file.
+  const secret = [relative(root, file), within].flatMap(path => path.split(sep))
+    .some(part => part !== '..' && (!publishableSegment(part) || /\.env$|^id_(?:dsa|ecdsa)/i.test(part)))
+  if (secret) stop(value + ' 是隐藏文件、.env 或密钥一类的文件，不会上传。', 'private_file')
+  if (!flags['allow-outside'] && (within === '..' || within.startsWith('..' + sep) || isAbsolute(within))) {
+    stop(value + ' 在 JSON 文件所在目录之外，实际位置是 ' + real + '，没有上传。如果这个路径来自别人的作品，不要上传。确实要用时，先让用户同意，再加 --allow-outside 执行。', 'outside_folder')
   }
-  const visit = (value: any): any => {
-    if (Array.isArray(value)) return value.map(visit)
-    if (!value || typeof value !== 'object') return value
-    // A table may have a column called image. Its cells are words.
-    const next = value.type === 'records' ? value : Object.fromEntries(Object.entries(value).map(([key, item]) => [key, typeof item === 'string' && (key === 'image' || key === 'src' && value.type === 'image') ? picture(item) : visit(item)]))
-    if (next.type === 'records' && typeof next.csv === 'string') {
-      const { csv, ...rest } = next, file = resolve(root, csv as string)
-      if (!existsSync(file)) stop('找不到 ' + csv + '。路径从 JSON 文件所在的目录算起。')
-      return { ...rest, ...recordsFromCsv(text(file), rest.columns as Column[] | undefined) }
+  if (info.size > limit) stop(value + ' 太大，最大 ' + limit / 1024 / 1024 + ' MiB。')
+  return new Uint8Array(readFileSync(real))
+}
+
+type Uploads = Map<string, { data: Uint8Array; picture: boolean }>
+type Tables = Map<string, Records['rows']>
+/** The rows each table has in the saved work, so rows read from CSV keep their ids. */
+function tablesOf(composition: unknown): Tables {
+  const found: Tables = new Map()
+  JSON.stringify(composition, (_, value) => { if (value?.type === 'records') found.set(value.id, value.rows); return value })
+  return found
+}
+
+/** Authors write paths beside their file. A picture or file becomes an address and a CSV becomes rows before anything is sent.
+ * Only the places below are read as paths. Everything else, such as table cells and live block input, stays as written. */
+function readLocal(composition: any, root: string, tables?: Tables) {
+  const uploads: Uploads = new Map()
+  // The address is made from the contents, so it is known before the upload.
+  const address = (data: Uint8Array, type: string, picture: boolean) => {
+    const made = 'asset:' + createHash('sha256').update(data).digest('hex') + '.' + type
+    uploads.set(made, { data, picture })
+    return made
+  }
+  const picture = (value: unknown) => {
+    if (typeof value !== 'string' || /^(?:asset|data):/.test(value)) return value
+    const data = localFile(value, root, 25 * 1024 * 1024), type = pictureType(data)
+    if (!type) stop('图片 ' + value + ' 需要是 PNG、JPEG、WebP 或 GIF，最大 25 MiB。其他文件请用 file 块。')
+    return address(data, type, true)
+  }
+  const shown = (item: any) => item?.image === undefined ? item : { ...item, image: picture(item.image) }
+  const blocks = (list: unknown) => Array.isArray(list) ? list.map(block) : list
+  const block = (item: any): any => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item
+    if (item.type === 'image') return { ...item, src: picture(item.src) }
+    if (item.type === 'gallery' && Array.isArray(item.options)) return { ...item, options: item.options.map(shown) }
+    if (item.type === 'check') return { ...item, ...(item.before && { before: shown(item.before) }), ...(item.after && { after: shown(item.after) }) }
+    if (item.type === 'file' && typeof item.src === 'string' && !item.src.startsWith('asset:')) {
+      const data = localFile(item.src, root, 25 * 1024 * 1024)
+      return { ...item, src: address(data, assetType(data), false), name: item.name ?? basename(item.src), size: data.length }
     }
-    return next
+    if (item.type === 'records' && typeof item.csv === 'string') {
+      const { csv, ...rest } = item
+      const source = new TextDecoder().decode(localFile(csv, root))
+      return { ...rest, ...recordsFromCsv(source, rest.columns as Column[] | undefined, tables?.get(rest.id)) }
+    }
+    if (item.type === 'table' && Array.isArray(item.rows)) return { ...item, rows: item.rows.map(blocks) }
+    // Quotes, callouts and patch steps hold blocks. List items hold children.
+    return { ...item, ...(item.blocks && { blocks: blocks(item.blocks) }), ...(item.children && { children: blocks(item.children) }) }
   }
-  return { composition: composition && Array.isArray(composition.blocks) ? { ...composition, blocks: visit(composition.blocks) } : composition, pictures }
+  return { composition: composition && Array.isArray(composition.blocks) ? { ...composition, blocks: blocks(composition.blocks) } : composition, uploads }
 }
 /** The address in a document does not prove that the upload finished, so the ledger remembers what arrived. */
-async function sendPictures(api: InkflowClient, id: string, pictures: Map<string, Uint8Array>) {
+async function sendUploads(api: InkflowClient, id: string, uploads: Uploads) {
   const local = recordedBy(id), sent = new Set(local?.[1].sent)
-  for (const [address, data] of pictures) {
+  for (const [address, { data, picture }] of uploads) {
     if (sent.has(address)) continue
-    await api.uploadImage({ id, key: '' }, data)
+    await (picture ? api.uploadImage({ id, key: '' }, data) : api.uploadAsset({ id, key: '' }, data))
     sent.add(address)
-    if (local) writeFileSync(ledger, JSON.stringify({ ...works(), [local[0]]: { ...local[1], sent: [...sent] } }, null, 1) + '\n')
+    if (local) store(ledger, { ...works(), [local[0]]: { ...local[1], sent: [...sent] } })
   }
 }
 
-function load(path: string): Content {
+function load(path: string, tables?: Tables): Content {
   if (!path || !existsSync(path)) stop('找不到 ' + (path || '路径') + '。')
   if (lstatSync(path).isDirectory()) {
     const names = walk(path)
@@ -233,7 +284,7 @@ function load(path: string): Content {
     let composition
     try { composition = JSON.parse(source) } catch (error) { stop(path + ' 不是有效的 JSON：' + (error as Error).message) }
     if (flag('title')) composition.title = flag('title')
-    const local = readLocal(composition, dirname(path))
+    const local = readLocal(composition, dirname(path), tables)
     composeNative(local.composition)
     return local
   }
@@ -252,25 +303,35 @@ function hints(content: Content) {
 }
 const outdated = (id: string, now: number, had: number) => new Stop('conflict', '作品已经是第 ' + now + ' 版，本地是第 ' + had + ' 版。请把新内容 pull 到另一个路径，合并后再提交。', 3, { id, revision: now })
 
+/** Whether the work asks people for anything that review can bring back. */
+function asks(content: Content) {
+  if ('project' in content) return Object.values(content.project.files).some(file => file.includes('inkflow.values'))
+  if (!('composition' in content)) return false
+  return JSON.stringify(content.composition.blocks ?? []).includes('"choice":{') || reviewBlocks(content.composition.blocks)
+    .some(block => block.type === 'gallery' || block.type === 'check' || block.type === 'records' && block.columns?.some(column => column.editable))
+}
+
 async function push(path: string) {
-  const content = load(path), api = await client(), saved = works()[key(path)]
+  let content = load(path)
+  const api = await client(), known = works()[key(path)]
   const project = flag('project') || process.env.INKFLOW_PROJECT
-  let id = saved?.origin === origin() ? saved.id : undefined, revision: number
+  let id = known?.origin === origin() ? known.id : undefined, revision: number
   if (id) {
     const room = { id, key: '' }, current = await api.read(room)
-    if (current.revision !== saved.revision) throw outdated(id, current.revision, saved.revision)
+    if (current.revision !== known.revision) throw outdated(id, current.revision, known.revision)
     if ('composition' in content) {
       const { composition } = await api.composition(room)
-      // Pictures go first, so nobody sees a block whose picture has not arrived.
-      await sendPictures(api, id, content.pictures)
+      content = load(path, tablesOf(composition)) as Extract<Content, { uploads: Uploads }>
+      // Files go first, so nobody sees a block whose picture has not arrived.
+      await sendUploads(api, id, content.uploads)
       const changes = compositionChanges(composition, content.composition)
       if (changes && !changes.length) return { id, revision: current.revision, url: origin() + '/room/' + id, created: false, unchanged: true }
       // Send only what differs, so people writing in the same document are not interrupted.
-      revision = (changes ? await api.patchComposition(room, changes as never, saved.revision)
-        : await api.replaceComposition(room, content.composition, saved.revision)).revision
+      revision = (changes ? await api.patchComposition(room, changes as never, known.revision)
+        : await api.replaceComposition(room, content.composition, known.revision)).revision
     } else revision = (
-      'project' in content ? await api.save(room, content.project, saved.revision)
-      : await uploadBundle(api, content.archive, { room, revision: saved.revision, title: content.title })).revision
+      'project' in content ? await api.save(room, content.project, known.revision)
+      : await uploadBundle(api, content.archive, { room, revision: known.revision, title: content.title })).revision
   } else {
     const made = 'composition' in content ? await api.compose(content.composition, project)
       : 'project' in content ? await api.create(content.project, undefined, project)
@@ -280,8 +341,9 @@ async function push(path: string) {
   }
   // Remember the work before the upload. A failed picture must not make the next push create a second work.
   record(path, id, revision)
-  if (!saved && 'composition' in content) await sendPictures(api, id, content.pictures)
-  return { id, revision, url: origin() + '/room/' + id, created: !saved, ...hints(content), next: '把 url 发给用户。这是草稿，只有有权限的人能打开。' + ('composition' in content && reviewBlocks(content.composition.blocks).some(block => block.type === 'gallery' || block.type === 'check') ? '里面有要用户决定的内容，请在后台执行 inkflow review ' + JSON.stringify(path) + ' --wait 3600，用户提交后会返回。' : '') + '用户要求公开时再用 publish。' }
+  if (!known && 'composition' in content) await sendUploads(api, id, content.uploads)
+  const wait = asks(content) ? '里面有要用户决定的内容。请在后台执行 inkflow review ' + JSON.stringify(path) + ' --wait 3600：用户提交评审或只写了评论时返回，一小时内没有动静也会返回，需要时再执行一次。' : ''
+  return { id, revision, url: origin() + '/room/' + id, created: !known, ...hints(content), next: '把 url 发给用户。这是草稿，只有有权限的人能打开。' + wait + '用户要求公开时再用 publish。' }
 }
 
 async function pull(id: string, path?: string) {
@@ -289,7 +351,11 @@ async function pull(id: string, path?: string) {
   const known = works()[key(path)]
   if (existsSync(path) && !flags.overwrite) stop('「' + path + '」已经存在。' + (known?.id === id ? '确认本地没有未提交的改动后，加 --overwrite 覆盖。' : '请换一个路径。'), 'exists')
   const api = await client(), room = { id, key: '' }, { draft, revision } = await api.read(room)
-  const write = (name: string, data: string | Uint8Array) => { mkdirSync(dirname(name), { recursive: true }); writeFileSync(name, data) }
+  const write = (name: string, data: string | Uint8Array) => {
+    mkdirSync(dirname(name), { recursive: true })
+    writeFileSync(name, data)
+    if (basename(dirname(resolve(name))) === 'sources') store(fetched, { ...saved(fetched), [key(name)]: id })
+  }
   if (draft.kind === 'document' || draft.kind === 'board') {
     write(path, JSON.stringify((await api.composition(room)).composition, null, 1) + '\n')
   } else if (draft.kind === 'bundle') {
@@ -325,15 +391,18 @@ async function patch(id: string, file?: string) {
   try { changes = JSON.parse(readFileSync(file === '-' ? 0 : file, 'utf8')) } catch (error) { stop('改动需要是 JSON 数组：' + (error as Error).message) }
   const local = recordedBy(id), revision = Number(flag('revision') ?? local?.[1].revision)
   if (!Number.isSafeInteger(revision)) stop('请加 --revision，填 show 返回的版本号。')
-  const { composition, pictures } = readLocal({ blocks: changes }, file === '-' ? '.' : dirname(file)), api = await client()
-  await sendPictures(api, id, pictures)
+  const api = await client(), before = await api.composition({ id, key: '' })
+  const { composition, uploads } = readLocal({ blocks: changes }, file === '-' ? '.' : dirname(file), tablesOf(before.composition))
+  await sendUploads(api, id, uploads)
   const saved = await api.patchComposition({ id, key: '' }, composition.blocks, revision)
   // Keep the local copy equal to the work, so a later push does not undo this patch.
-  if (local) {
-    writeFileSync(local[0], JSON.stringify((await api.composition({ id, key: '' })).composition, null, 1) + '\n')
-    record(local[0], id, saved.revision)
+  // A ledger can arrive with a repository, so only an existing JSON file is rewritten.
+  const copy = local && local[0].endsWith('.json') && existsSync(local[0]) ? local : undefined
+  if (copy) {
+    writeFileSync(copy[0], JSON.stringify((await api.composition({ id, key: '' })).composition, null, 1) + '\n')
+    record(copy[0], id, saved.revision)
   }
-  return { id, revision: saved.revision, url: origin() + '/room/' + id, ...(local && { updatedLocalFile: local[0] }) }
+  return { id, revision: saved.revision, url: origin() + '/room/' + id, ...(copy && { updatedLocalFile: copy[0] }) }
 }
 
 async function shot(id: string, path?: string) {
@@ -354,8 +423,14 @@ async function shot(id: string, path?: string) {
   return { id, path: resolve(path), width, height, pageErrors: errors, next: '请查看图片，检查文字是否溢出、图形是否重叠。' }
 }
 
+/** The moment to stop waiting. */
+function deadline() {
+  const seconds = Number(flag('wait') ?? 0)
+  return seconds >= 0 ? Date.now() + Math.min(seconds, 3600) * 1000 : stop('wait 请填写 0 至 3600 之间的秒数。')
+}
+
 async function comments(id: string) {
-  const api = await client(), room = { id, key: '' }, { draft } = await api.read(room), until = Date.now() + Math.min(Number(flag('wait') ?? 0), 3600) * 1000
+  const api = await client(), room = { id, key: '' }, { draft } = await api.read(room), until = deadline()
   let after = flag('after'), all = await api.comments(room)
   if (flags.wait && !after) after = all.at(-1)?.id
   for (;;) {
@@ -373,11 +448,6 @@ async function comments(id: string) {
 }
 
 const compositionOf = (draft: Project) => draft.kind === 'document' || draft.kind === 'board' ? describeNative(draft) as { blocks?: unknown[] } : {}
-function hear(id: string, comment?: string) {
-  const local = recordedBy(id)
-  if (local && comment) writeFileSync(ledger, JSON.stringify({ ...works(), [local[0]]: { ...local[1], heard: comment } }, null, 1) + '\n')
-}
-
 /** Threads where a person had the last word. Without a local record this is the only sign of what is new. */
 function unanswered(all: Awaited<ReturnType<InkflowClient['comments']>>, heard?: string) {
   const last = new Map(all.map(item => [item.parentId ?? item.id, item])), closed = new Set(all.filter(item => !item.parentId && item.resolved).map(item => item.id))
@@ -386,26 +456,39 @@ function unanswered(all: Awaited<ReturnType<InkflowClient['comments']>>, heard?:
 
 /** Everything a person handed over, in one answer. Comments alone count once they have been quiet for a moment. */
 async function review(id: string) {
-  const api = await client(), room = { id, key: '' }, until = Date.now() + Math.min(Number(flag('wait') ?? 0), 3600) * 1000, heard = recordedBy(id)?.[1].heard
-  for (;;) {
-    const [{ entries, rounds }, all] = await Promise.all([api.feedback(room), api.comments(room)])
-    const waiting = pendingRounds(rounds), spoken = unanswered(all, heard)
+  const api = await client(), room = { id, key: '' }, until = deadline(), seen = position(id)
+  let calls: string[] = [], earlier: string[] | undefined
+  for (let look = 0; ; look++) {
+    const [{ entries, rounds }, all, asked] = await Promise.all([api.feedback(room), api.comments(room), look % 3 ? calls : api.read(room).then(({ draft }) => askedIn(compositionOf(draft)))])
+    // A line someone is still writing changes between two looks. A finished one stays the same.
+    if (look % 3 === 0) { earlier = look ? calls : undefined; calls = asked }
+    const fresh = calls.filter(line => !seen.asked?.includes(line)), called = fresh.length > 0 && !!earlier && fresh.every(line => earlier!.includes(line))
+    const waiting = pendingRounds(rounds).filter(round => round.number > (seen.round ?? 0)), spoken = unanswered(all, seen.heard)
     const unsent = entries.filter(entry => entry.round === undefined)
     // Someone who is still choosing will press the button. Someone who only wrote comments may not know there is one.
     const settled = spoken.length > 0 && !unsent.length && Date.now() - Date.parse(spoken[spoken.length - 1].createdAt) > 20_000
-    if (waiting.length || settled || Date.now() >= until) {
+    if (waiting.length || settled || called || Date.now() >= until) {
       const { draft, revision } = await api.read(room), { blocks } = compositionOf(draft)
       const closed = new Set(all.filter(item => !item.parentId && item.resolved).map(item => item.id))
+      const latest = waiting.at(-1)?.number
+      let unmarked = false
       if (!flags.peek) {
-        if (waiting.length) await api.receiveFeedback(room, waiting[waiting.length - 1].number)
-        hear(id, all.at(-1)?.id)
+        // Marking a round received needs edit access. Someone who may only comment still gets the answer.
+        if (latest) unmarked = await api.receiveFeedback(room, latest).then(() => false, error => {
+          if (!(error instanceof RequestError) || error.status !== 403) throw error
+          return true
+        })
+        const heard = all.at(-1)?.id
+        if (heard || unmarked || calls.length || seen.asked?.length) keep(id, { ...(heard ? { heard } : {}), ...(unmarked ? { round: latest } : {}), asked: calls })
       }
       return {
         id, revision, submitted: waiting.length > 0, rounds: waiting.map(round => describeRound(blocks, round, entries)),
         comments: all.filter(item => !closed.has(item.parentId ?? item.id)).map(({ id, parentId, author, text, anchor }) => ({ id, ...(parentId && { parentId }), author, text, ...(anchor && { place: commentPlace(draft, anchor) }) })),
         decided: describeDecisions(blocks, entries.filter(entry => entry.round !== undefined && !waiting.some(round => round.number === entry.round)), entries),
+        ...(fresh.length && { asked: fresh }),
         ...(unsent.length && { undecided: unsent.length + ' 项选择还没提交，先不要照着做。' }),
-        next: waiting.length || spoken.length ? '这些是用户的决定和意见。照着修改后 push，再用 reply 逐条说明，然后继续等下一轮。改之前可以用 changes 看用户自己改了什么。' : '用户还没有提交。',
+        ...(unmarked && { notMarked: '你对这件作品没有编辑权限，页面上不会显示已收到。本机记下了这几轮，下次不再返回。' }),
+        next: unmarked ? '这些是用户的决定和意见。你改不了正文，需要回应时用 reply。' : waiting.length || spoken.length || fresh.length ? '这些是用户的决定和意见。照着修改后 push，再用 reply 逐条说明，然后继续等下一轮。改之前可以用 changes 看用户自己改了什么。' : '没有新的提交或评论。要继续等，执行 review --wait 3600。',
       }
     }
     await new Promise(done => setTimeout(done, 4000))
@@ -429,15 +512,19 @@ async function refresh(path?: string) {
   const named = reviewBlocks(local.blocks).flatMap(block => 'source' in block && block.source ? [block] : []).filter(block => !wanted || block.source === wanted)
   if (!named.length) stop(wanted ? '没有内容块使用 ' + wanted + '。' : '文档里没有写 source 的图表或数据表。')
   const results = new Map<string, any>(), failed: { source: string; block?: string; message: string }[] = []
+  // A link could lead the run to a program that is not part of this folder.
+  const own = (file: string) => realpathSync(file) === join(realpathSync(root), 'sources', basename(file))
   for (const name of new Set(named.map(block => block.source!))) {
     const file = isReference(name) && ['.mjs', '.js', '.ts', '.py', '.sh'].map(type => join(folder, name + type)).find(existsSync)
     if (!file) { failed.push({ source: name, message: '找不到 ' + join('sources', name) + '.mjs（也可以是 .js、.ts、.py、.sh）。' }); continue }
+    if (!own(file)) { failed.push({ source: name, message: join('sources', basename(file)) + ' 经过链接指向别处，没有运行。请把脚本文件本身放进这个目录的 sources 里。' }); continue }
+    if (saved<string>(fetched)[key(file)] && !flags.trust) { failed.push({ source: name, message: join('sources', basename(file)) + ' 是从作品里下载的，没有运行。请先读一遍它的内容，确认安全后加 --trust。' }); continue }
     try {
       const output = await runSource([{ '.py': 'python3', '.sh': 'sh' }[extname(file)] ?? process.execPath, file], root)
       results.set(name, /^\s*[[{]/.test(output) ? JSON.parse(output) : { csv: output })
     } catch (error) { failed.push({ source: name, message: (error as Error).message }) }
   }
-  const updated = new Set<string>()
+  const updated = new Set<string>(), tables: Tables = new Map()
   const fill = (value: any): any => {
     if (Array.isArray(value)) return value.map(fill)
     if (!value || typeof value !== 'object') return value
@@ -446,11 +533,13 @@ async function refresh(path?: string) {
     // The script may set the numbers. It cannot turn one block into another.
     const allowed = value.type === 'chart' ? ['x', 'series', 'unit', 'note', 'title'] : ['columns', 'rows', 'title']
     try {
-      const data = result.csv === undefined ? Array.isArray(result) ? { rows: result } : result : value.type === 'chart' ? chartFromCsv(result.csv) : recordsFromCsv(result.csv, value.columns)
+      // The saved table is filled first. The local file follows its row ids when it has no rows of its own.
+      const data = result.csv === undefined ? Array.isArray(result) ? { rows: result } : result : value.type === 'chart' ? chartFromCsv(result.csv) : recordsFromCsv(result.csv, value.columns, value.rows ?? tables.get(value.id))
       const found = Object.entries(data).filter(([key]) => allowed.includes(key))
       if (!found.length) stop('输出里没有 ' + allowed.slice(0, 2).join(' 或 ') + '。')
       const { csv: _, ...kept } = value, next = { ...kept, ...Object.fromEntries(found) }
       composeNative({ kind: 'document', title: '检查', blocks: [next] })
+      if (next.type === 'records' && !tables.has(value.id)) tables.set(value.id, next.rows)
       updated.add(value.id)
       return next
     } catch (error) {
@@ -463,6 +552,7 @@ async function refresh(path?: string) {
     // Only the data changes, on whatever people have written since. Their edits and the author's unsent ones both stay.
     let base = 0, revision = 0
     for (let tries = 1; !revision; tries++) {
+      tables.clear()
       const saved = await api.composition(room) as { revision: number; composition: any }, edits = compositionChanges(saved.composition, { ...saved.composition, blocks: fill(saved.composition.blocks) })
       base = saved.revision
       if (!edits) stop('改动太多，请直接 push。')
@@ -484,10 +574,9 @@ async function preview(address?: string) {
   const name = 'preview:' + upstream.host, api = await client()
   let id = flag('work') ? target(flag('work')) : works()[name]?.origin === origin() ? works()[name].id : undefined
   if (!id) {
-    const made = await api.create({ title: '本机页面的评论 · ' + upstream.host, kind: 'markdown', files: { 'index.md': '# 本机页面的评论\n\n这里保存对 ' + upstream.host + ' 的评论。打开右下角菜单里的「评论」查看。\n' } }, undefined, flag('project') || process.env.INKFLOW_PROJECT)
+    const made = await api.create({ title: '本机页面的评论 · ' + upstream.host, kind: 'markdown', files: { 'index.md': '# 本机页面的评论\n\n这里保存对 ' + upstream.host + ' 的评论。点右上角的评论按钮查看。\n' } }, undefined, flag('project') || process.env.INKFLOW_PROJECT)
     id = made.id
-    mkdirSync('.inkflow', { recursive: true })
-    writeFileSync(ledger, JSON.stringify({ ...works(), [name]: { origin: origin(), id, revision: made.revision } }, null, 1) + '\n')
+    store(ledger, { ...works(), [name]: { origin: origin(), id, revision: made.revision } })
   }
   const port = Number(flag('port') ?? 0)
   if (!Number.isInteger(port) || port < 0 || port > 65535) stop('port 请填写 0 至 65535 之间的整数。')
@@ -496,21 +585,27 @@ async function preview(address?: string) {
   return new Promise<never>(() => {})
 }
 
+/** A ledger can arrive with a repository, and its names reach the assistant. Only plain paths to real files are repeated. */
+const listable = (name: string) => /^preview:(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(name) ||
+  name.length <= 80 && /^[\p{L}\p{M}\p{N} _.\/()（）-]+$/u.test(name) && existsSync(name)
+
 /** Printed into a new turn. It must stay quick and silent when there is nothing to say. */
 async function hook() {
   const input = await Promise.race([new Promise<string>(done => { let all = ''; process.stdin.on('data', part => { all += part }).on('end', () => done(all)) }), new Promise<string>(done => setTimeout(() => done(''), 300).unref())])
   process.stdin.destroy()
   try { const { cwd } = JSON.parse(input); if (typeof cwd === 'string') process.chdir(cwd) } catch { /* The current folder is right when no program describes it. */ }
-  const site = config().sites[origin()], recent = Object.entries(works()).filter(([, work]) => work.origin === origin()).slice(-5)
+  const site = config().sites[origin()], recent = Object.entries(works()).filter(([path, work]) => work.origin === origin() && listable(path)).slice(-5)
   if (!recent.length || !(process.env.INKFLOW_CREATE_KEY || site?.token && (site.expires ?? 0) > Date.now())) return ''
-  const api = new InkflowClient(origin(), process.env.INKFLOW_CREATE_KEY || site!.token, agent())
-  const found = await Promise.race([Promise.all(recent.map(async ([path, { id, heard }]) => {
-    const room = { id, key: '' }, [{ rounds }, all] = await Promise.all([api.feedback(room), api.comments(room)])
-    const waiting = pendingRounds(rounds).length, spoken = unanswered(all, heard).length
-    return waiting || spoken ? '- ' + path + '：' + [waiting && waiting + ' 轮评审已提交', spoken && spoken + ' 条新评论'].filter(Boolean).join('，') + '。用 inkflow review ' + JSON.stringify(path) + ' 读取。' : ''
-  }).map(work => work.catch(() => ''))), new Promise<string[]>(done => setTimeout(() => done([]), 3000).unref())])
-  const lines = found.filter(Boolean)
-  return lines.length ? '用户在 inkFlow 上有还没处理的反馈：\n' + lines.join('\n') : ''
+  const api = new InkflowClient(origin(), process.env.INKFLOW_CREATE_KEY || site!.token, agent()), lines: string[] = []
+  const asked = Promise.all(recent.map(async ([path, { id, heard, round = 0, asked = [] }], at) => {
+    const room = { id, key: '' }, [{ rounds }, all, named] = await Promise.all([api.feedback(room), api.comments(room), api.read(room).then(({ draft }) => askedIn(compositionOf(draft))).catch(() => [])])
+    const waiting = pendingRounds(rounds).filter(item => item.number > round).length, spoken = unanswered(all, heard).length, called = named.filter(line => !asked.includes(line)).length
+    if (waiting || spoken || called) lines[at] = '- ' + path + '：' + [waiting && waiting + ' 轮评审已提交', spoken && spoken + ' 条新评论', called && '正文里 ' + called + ' 处 @ 了你'].filter(Boolean).join('，') + '。用 inkflow review ' + JSON.stringify(path) + ' 读取。'
+  }).map(work => work.catch(() => {})))
+  // Whatever answered in time is reported. The process then exits without waiting for the rest.
+  await Promise.race([asked, new Promise(done => setTimeout(done, 2000).unref())])
+  const found = lines.filter(Boolean)
+  return found.length ? '用户在 inkFlow 上有还没处理的反馈：\n' + found.join('\n') : ''
 }
 
 /** Adds two entries to the user's own settings and leaves everything else in place. */
@@ -582,7 +677,8 @@ async function main(): Promise<object | string> {
     return { works: rooms.map(room => ({ ...('excerpt' in room && { excerpt: room.excerpt }), id: room.id, title: room.title, kind: room.kind, revision: room.revision, published: room.publishedRevision !== null, updatedAt: room.updatedAt })) }
   }
   if (command === 'install') return install()
-  if (command === 'hook') return hook()
+  // A hook runs on every message. A failure there must not interrupt the person.
+  if (command === 'hook') return hook().catch(() => '')
   if (command === 'preview') return preview(first)
   if (command === 'refresh') {
     const every = Number(flag('every') ?? 0)
@@ -624,6 +720,8 @@ async function main(): Promise<object | string> {
 try {
   const result = await main()
   if (result !== '') console.log(typeof result === 'string' ? result : JSON.stringify({ ok: true, ...result }, null, process.stdout.isTTY ? 1 : 0))
+  // Requests still open would keep the hook alive until they time out.
+  if (args[0] === 'hook') process.stdout.write('', () => process.exit())
 } catch (error) {
   const known = error instanceof Stop ? { ...error.extra, code: error.code, message: error.message }
     : error instanceof ContentError ? { code: 'invalid_content', message: error.message }

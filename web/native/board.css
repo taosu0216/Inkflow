@@ -173,7 +173,6 @@
 .ink-menu kbd { font: 12px var(--ui); color: var(--faint) }
 
 /* On a phone an open panel needs the corner where the site's floating button rests. */
-.if-stage:has(.ink-sheet, .ink-canvas:is([data-layout="tall"], [data-layout="short"]) ~ .ink-popover) .if-launch { visibility: hidden }
 
 /* Layout names come from Board.tsx, which also reserves the same space around the drawing. */
 .ink-board:has(> .ink-canvas[data-layout="medium"]) .ink-top .ink-tools { left: 12px; transform: none }
@@ -226,7 +225,7 @@
   .ink-board .ink-top.ink-top.ink-top.ink-viewing { grid-template-columns: minmax(0,1fr) auto }
   .ink-board .ink-top.ink-top.ink-top .ink-tools { grid-area: 1 / 2 }
   .ink-board .ink-top.ink-top.ink-top .ink-tools .ink-tool { min-width: clamp(24px, 5cqw, 34px) }
-  .ink-board .ink-name svg, .ink-board .ink-connection span, .ink-board .ink-collaborate span, .ink-board .ink-peers { display: none }
+  .ink-board .ink-name svg, .ink-board .ink-connection span, .ink-board .ink-collaborate span, .ink-board .ink-crew { display: none }
   .ink-board .ink-collaborate svg { display: block }
   .ink-board .ink-presence .ink-collaborate { width: 34px; padding: 0 }
   .ink-board .ink-top .ink-presence.ink-presence:not(:empty) { gap: 2px; padding: 0 4px }

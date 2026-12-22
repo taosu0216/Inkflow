@@ -1,15 +1,22 @@
 import { createRegistry, credentials, providerError, providerResult, validateAction, type Action } from './connectors'
+import { parseProject, type Project } from './domain'
 import { conflict, forbidden, identifier, invalid, json, missing, object, payload, unavailable } from './http'
 import { authorization, editable, type Identity } from './identity'
+import { readiness, shape, signature, unwrap } from './live'
+import { describeNative } from './native'
 import { oauth, renew } from './oauth'
 import type { Database, Metadata } from './platform'
-import { remoteMcp, type Sender } from './remote'
+import { remoteMcp, sendRequest, type Sender } from './remote'
+import { reviewBlocks, type Live } from './review'
 import type { RequestScope, Services } from './services'
 import { vault } from './vault'
 
 type Connection={id:string; name:string; description:string; owner:string; workspace:string|null; config:string; contract:string;oauth:string|null}
 type Linked=Connection & {audience:'personal'|'team'|'public'}
-const descriptor=({name,method='GET',inputs,description,fields,tool}:Action)=>({name,method,inputs,description,fields,tool})
+/** `reads` is a person's word that a POST or a remote tool only queries, so it may run by itself. */
+type Declared=Action & {reads?:boolean}
+const descriptor=({name,method='GET',inputs,description,fields,tool,reads}:Declared)=>({name,method,inputs,description,fields,tool,
+  ...(reads&&(method==='POST'||method==='MCP'))&&{reads}})
 const summary=(definition:Connection,user:Identity)=>({
   ...JSON.parse(definition.contract),id:definition.id,name:definition.name,description:definition.description,
   workspace:definition.workspace,owned:definition.owner===user.id,
@@ -59,7 +66,11 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
     try {
       const result=await remoteMcp(probe.url,credentials(probe),undefined,{},send)
       if(!Array.isArray(result?.tools)) return providerError()
-      return providerResult({tools:result.tools.filter(object).slice(0,100).map(({name,description,inputSchema})=>({name,description,inputSchema}))},probe.token)
+      return providerResult({tools:result.tools.filter(object).slice(0,100).map(({name,description,inputSchema,annotations})=>({
+        name,description,inputSchema,
+        // The service's own word. It only pre-fills the question a person answers.
+        ...object(annotations)&&annotations.readOnlyHint===true&&{readOnly:true},
+      }))},probe.token)
     } catch {return providerError()}
   }
   if(!id&&method==='GET') {
@@ -79,6 +90,7 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
     } else if(user.scope||body.workspace!=null) return forbidden()
     const action=body.action
     if(!validateAction(action,url.origin)) return invalid()
+    if((action as Declared).reads!==undefined&&typeof (action as Declared).reads!=='boolean') return invalid()
     if(services.registry.describe().some(item=>item.name===action.name)) return conflict()
     let grant:string|null=null
     if(body.oauth!==undefined) {
@@ -86,7 +98,8 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
       grant=await authorizations().select(user,body.oauth,action.url)
       if(!grant) return forbidden()
     }
-    const contract={...descriptor(action),oauth:body.oauth}
+    // Members see which service an operation reaches, never its path or query.
+    const contract={...descriptor(action),oauth:body.oauth,host:new URL(action.url).hostname}
     const key=crypto.randomUUID()
     const encrypted=await (await vault(cipher)).lock(key,action)
     const inserted=await db.run('INSERT OR IGNORE INTO connections(id,owner,workspace,name,description,config,contract,oauth) VALUES(?,?,?,?,?,?,?,?)',
@@ -106,6 +119,14 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
   if(!op&&method==='DELETE') {
     await db.run('DELETE FROM connections WHERE id=?',id)
     return json({revoked:true})
+  }
+  if(!op&&method==='PATCH'&&typeof body.reads==='boolean') {
+    const contract=JSON.parse(item.contract)
+    // Confirming is for a signed-in person, and only a POST or a remote tool is in doubt.
+    if(user.scope||user.preview) return forbidden()
+    if(contract.method!=='POST'&&contract.method!=='MCP') return invalid('只有 POST 和 MCP 工具需要确认是否只查询。')
+    await db.run('UPDATE connections SET contract=? WHERE id=?',JSON.stringify({...contract,reads:body.reads||undefined}),id)
+    return json({updated:true})
   }
   if(!op&&method==='PATCH'&&item.owner===user.id) {
     if(item.oauth) return forbidden()
@@ -132,7 +153,8 @@ export async function links(scope:RequestScope,child?:string) {
     const list=await db.all<{name:string;connection:string;audience:string}>(
       "SELECT name,connection,'personal' AS audience FROM personal_links WHERE room=? AND person=? AND ? IS NULL",id,user.id,user.scope)
     if(member) list.push(...await db.all<typeof list[number]>('SELECT name,connection,audience FROM links WHERE room=?',id))
-    return json({links:list})
+    // The editor lists the operations of the space this work belongs to.
+    return json({links:list,...member&&{workspace:member.workspace,role:member.role}})
   }
   const data=await payload(req)
   if(method==='DELETE'&&child) {
@@ -178,4 +200,169 @@ export async function invoke(scope:RequestScope,meta:Metadata,name:string,input:
     if(!member||member.workspace!==chosen.workspace) return forbidden()
   }
   return execute(services,chosen,user,input,id,new URL(scope.req.url).origin,send)
+}
+
+type Problem='timeout'|'provider_error'|'oauth_required'|'input_mismatch'|'provider_account'|'unavailable'
+type Outcome={data:unknown;at:number;size:number}|{problem:Problem;status?:number;at:number;size:number}
+
+// One answer serves everyone who may ask the same question with the same credential. Callers check
+// permission before they get here, so revoking access works at once.
+const answers=new Map<string,{started:number;result:Promise<Outcome>;done?:Outcome}>()
+const cached={entries:200,bytes:8*1024*1024,fresh:5000,answer:25_000,failure:5000,wait:12_000}
+
+async function ask(services:Services,entry:Connection,user:Identity|null,input:unknown,room:string,origin:string,send?:Sender):Promise<Outcome> {
+  let upstream:number|undefined
+  const watched:Sender=async(url,options)=>{
+    const response=await (send??sendRequest)(url,options)
+    if(!response.ok) upstream=response.status
+    return response
+  }
+  const started=Date.now()
+  const done=(value:{data:unknown}|{problem:Problem;status?:number},size=0)=>({...value,at:Date.now(),size})
+  try {
+    const response=await execute(services,entry,user,input,room,origin,watched)
+    if(response.ok) {
+      const text=await response.text()
+      return done({data:JSON.parse(text)},text.length)
+    }
+    switch(response.status) {
+      case 400: return done({problem:'input_mismatch'})
+      case 401: return done({problem:'oauth_required'})
+      case 403: return done({problem:'provider_account'})
+      // Both protocols give up after about nine seconds.
+      case 502: return done(Date.now()-started>8500?{problem:'timeout'}:{problem:'provider_error',status:upstream})
+      default: return done({problem:'unavailable'})
+    }
+  } catch {
+    return done({problem:'unavailable'})
+  }
+}
+
+function remember(key:string,entry:{started:number;result:Promise<Outcome>;done?:Outcome}) {
+  answers.delete(key)
+  answers.set(key,entry)
+  let bytes=0
+  for(const item of answers.values()) bytes+=item.done?.size??0
+  for(const [old,item] of answers) {
+    if(answers.size<=cached.entries&&bytes<=cached.bytes) break
+    bytes-=item.done?.size??0
+    answers.delete(old)
+  }
+}
+
+/** Repeats within a few seconds share one call, so a popular page cannot flood the service behind it. */
+function shared(key:string,fresh:boolean,run:()=>Promise<Outcome>):Promise<Outcome> {
+  const hit=answers.get(key),now=Date.now()
+  if(hit?.done) {
+    const age='problem' in hit.done?cached.failure:fresh?cached.fresh:cached.answer
+    if(now-hit.done.at<age) return Promise.resolve(hit.done)
+  } else if(hit&&now-hit.started<cached.wait) {
+    let timer:ReturnType<typeof setTimeout>
+    const late=new Promise<Outcome>(resolve=>{timer=setTimeout(()=>resolve({problem:'timeout',at:Date.now(),size:0}),cached.wait)})
+    return Promise.race([hit.result,late]).finally(()=>clearTimeout(timer))
+  }
+  const entry:{started:number;result:Promise<Outcome>;done?:Outcome}={started:now,result:run()}
+  remember(key,entry)
+  return entry.result.then(done=>{
+    entry.done=done
+    if(answers.get(key)===entry) remember(key,entry)
+    return done
+  })
+}
+
+const explain={
+  not_linked:[403,'这件作品还没有授权使用这个连接器。'],
+  forbidden:[403,'你没有查看这份数据的权限。'],
+  gone:[404,'这个连接器已经删除。请换一个操作，或删掉这一块。'],
+  writes_data:[403,'这个操作可能会改动数据，不能自动执行。'],
+  oauth_required:[401,'连接器的授权过期了。请添加它的人在左侧栏的「连接器」里重新授权。'],
+  provider_account:[403,'添加这个连接器用的账户已经不能再用了。请换一个操作。'],
+  input_mismatch:[400,'这一块填的内容和连接器现在要求的不一致。请在设置里重新填。'],
+  timeout:[504,'外部服务太久没有回应。'],
+  provider_error:[502,'外部服务返回了错误。'],
+  shape:[422,'返回的内容和这一块的设置对不上。'],
+  unavailable:[503,'暂时读不到数据。'],
+} as const
+function upstreamMessage(status?:number) {
+  if(status===401||status===403) return '外部服务不接受这个连接器的凭证。'
+  if(status===404) return '外部服务没有找到要查的内容。'
+  if(status===429) return '外部服务说请求太频繁，请稍后再试。'
+  return status?'外部服务返回了错误，代码 '+status+'。':undefined
+}
+function refuse(error:keyof typeof explain,extra:{message?:string;source?:string;label?:string;of?:string;fix?:string[]}={}) {
+  const [status,message]=explain[error]
+  return json({error,...extra,message:extra.message??message},status)
+}
+
+/** The draft or the public copy, read with the caller's own permission. */
+async function workOf(scope:RequestScope) {
+  const {services,id,reader,req,headers}=scope
+  const path=(reader?'/api/p/':'/api/rooms/')+id
+  const response=await services.rooms.dispatch(id,'read',new Request(new URL(path,req.url),{headers}))
+  if(!response.ok) return response.status
+  const body=await response.json() as {draft?:unknown}
+  return parseProject(reader?body:body.draft)??404
+}
+
+function liveIn(project:Project,id:string) {
+  if(project.kind!=='document') return
+  try {
+    const {blocks}=describeNative(project) as {blocks?:unknown}
+    return reviewBlocks(blocks).find((block):block is Live=>block.type==='live'&&block.id===id)
+  } catch {return}
+}
+
+/** Who may see the answer of this operation in this work, and what a person here could do about a refusal. */
+async function access(scope:RequestScope,db:NonNullable<Services['db']>,entry:Connection) {
+  const {user,id,reader}=scope
+  const member=await authorization(db,user,'room',id)
+  const own=user&&!user.scope?await db.one(
+    'SELECT 1 AS found FROM personal_links WHERE room=? AND connection=? AND person=?',id,entry.id,user.id):null
+  const link=await db.one<{audience:'team'|'public'}>('SELECT audience FROM links WHERE room=? AND connection=?',id,entry.id)
+  const audience=own?'personal' as const:link?.audience
+  const inside=!!member&&member.workspace===entry.workspace
+  const allowed=!!own&&entry.owner===user!.id||!!link&&(link.audience==='public'&&reader||inside)
+  const fix:('personal'|'team'|'public')[]=[]
+  if(!allowed&&!reader&&user&&(await scope.meta())?.canEdit) {
+    if(!entry.workspace) { if(entry.owner===user.id&&!user.scope) fix.push('personal') }
+    else if(inside&&editable(member.role)&&!link) {
+      fix.push('team')
+      if(!user.scope&&(entry.owner===user.id||member.role==='owner')) fix.push('public')
+    }
+  }
+  const linked=!!link||!!await db.one('SELECT 1 AS found FROM personal_links WHERE room=? AND connection=?',id,entry.id)
+  return {allowed,audience,fix,linked}
+}
+
+/** The answer behind one live block. The block in the saved work fixes the operation and its input,
+ * so a viewer can ask only the question the author wrote, and no manifest entry opens free calls. */
+export async function liveBlock(scope:RequestScope,blockId:string,send?:Sender) {
+  const {user,id,reader,req,services}=scope,{db,cipher}=services
+  if(!db||!cipher) return unavailable()
+  const {fresh}=await payload(req)
+  const project=await workOf(scope)
+  if(typeof project==='number') return project===404?missing():forbidden()
+  const block=liveIn(project,blockId)
+  if(!block) return missing()
+  const of=signature(block)
+  const entry=await db.one<Connection>('SELECT * FROM connections WHERE id=?',block.connection)
+  if(!entry) return refuse('gone',{of})
+  const {allowed,audience,fix,linked}=await access(scope,db,entry)
+  if(!allowed) {
+    const why=!linked?reader?'作者还没有向读者开放这份数据。':undefined
+      :!entry.workspace?'这份数据用的是作者的个人连接器，只有作者本人能看。'
+      :reader?'这份数据只给空间成员看。':'草稿里的这份数据只给空间成员看。'
+    return refuse(linked?'forbidden':'not_linked',{of,message:why,...fix.length&&{fix}})
+  }
+  const source=entry.name,label=entry.description||undefined
+  const contract=JSON.parse(entry.contract) as {method?:string;reads?:boolean}
+  if(readiness(contract.method,contract.reads)!=='yes') return refuse('writes_data',{of,source,label})
+  const origin=new URL(req.url).origin
+  // The sealed settings change with every new credential, so an old answer never outlives its token.
+  const outcome=await shared([entry.id,entry.config,JSON.stringify(block.input)].join('\n'),fresh===true,
+    ()=>ask(services,entry,user,block.input,id,origin,send))
+  if('problem' in outcome) return refuse(outcome.problem,{of,source,label,message:upstreamMessage(outcome.status)})
+  const shown=shape(unwrap(outcome.data,contract.method),block)
+  if('problem' in shown) return refuse('shape',{of,source,label,message:shown.problem})
+  return json({shown,at:outcome.at,source,label,of,...!reader&&{audience}})
 }
