@@ -13,7 +13,8 @@ import { changed, current, forPage, useTrials, type Item } from './trials'
 import './edit.css'
 
 type State = Extract<Report, { type: 'state' }>
-type Answer = Extract<Report, { type: 'ref' | 'where' }>
+type Answer = Extract<Report, { type: 'ref' }>
+type Reply = Extract<Report, { type: 'ref' | 'where' }>
 type Typing = { ref: Ref; index: number; start: string | null; base: string; draft: string }
 const narrow = () => innerWidth < 600
 // How long a second click of a double click can take.
@@ -45,7 +46,7 @@ const plain = (value: string) => words[value] ?? value.replace(/px/g, '')
 const place = ({ x, y, w, h }: Box): CSSProperties => ({ left: x, top: y, width: w, height: h })
 const itemFor = (list: Item[], ref: Ref) => list.find(item => item.selector === ref.selector)
 
-export default function Editor({ link, active, slot, done, source, count, text, write }: {
+export default function Editor({ link, active, slot, done, source, count, text, rewrite }: {
   link: PageLink
   active: boolean
   /** Where the buttons of this mode go, in the bar above the page. */
@@ -55,7 +56,7 @@ export default function Editor({ link, active, slot, done, source, count, text, 
   count: (changes: number) => void
   /** The page's source, to tell beforehand what cannot be written into it. */
   text: string
-  write: (make: (project: Project) => Project | undefined) => Promise<boolean>
+  rewrite: (make: (project: Project) => Project | undefined) => Promise<boolean>
 }) {
   const trials = useTrials()
   const [picked, pick] = useState<Ref[]>([])
@@ -83,13 +84,13 @@ export default function Editor({ link, active, slot, done, source, count, text, 
   const trail = useRef<Ref[][]>([])
   const turn = useRef(0), seq = useRef(0), asked = useRef(0), placed = useRef('')
   const watching = useRef<Ref[]>([])
-  const waiting = useRef(new Map<number, (answer: Answer | null) => void>())
+  const waiting = useRef(new Map<number, (reply: Reply | null) => void>())
 
   useEffect(() => link.listen(data => {
     if ((data as { type?: unknown }).type === 'attached') {
       const back = leaving.current?.back
       leaving.current = null
-      if (back) link.send({ type: 'return', ...back })
+      if (back) link.send({ type: 'return', x: back.x, y: back.y })
       return reload(n => n + 1)
     }
     const report = readReport(data)
@@ -101,11 +102,11 @@ export default function Editor({ link, active, slot, done, source, count, text, 
     }
   }), [link])
 
-  function ask(message: object) {
+  function ask<T extends Reply = Answer>(message: object) {
     const id = ++asked.current
     link.send({ ...message, id })
-    return new Promise<Answer | null>(resolve => {
-      waiting.current.set(id, resolve)
+    return new Promise<T | null>(resolve => {
+      waiting.current.set(id, resolve as (reply: Reply | null) => void)
       // A page that never answers must not leave the next press waiting.
       setTimeout(() => { if (waiting.current.delete(id)) resolve(null) }, 1000)
     })
@@ -142,12 +143,12 @@ export default function Editor({ link, active, slot, done, source, count, text, 
     hold(true)
     try {
       const { writeInto } = await import('./write')
-      const where = await ask({ type: 'where' })
+      const where = await ask<Extract<Reply, { type: 'where' }>>({ type: 'where' })
       let written: ReturnType<typeof writeInto> | undefined
-      const done = await write(project => {
+      const done = await rewrite(project => {
         written = writeInto(project.files['index.html']!, trials.items)
         if (!written.saved.length) return
-        leaving.current = { back: where?.type === 'where' ? where : undefined }
+        leaving.current = { back: where ?? undefined }
         return { ...project, files: { ...project.files, 'index.html': written.html } }
       })
       if (written) refuse(written.refused)
@@ -321,11 +322,19 @@ export default function Editor({ link, active, slot, done, source, count, text, 
   }
 
   const keys = useRef<(event: KeyboardEvent) => void>(() => {})
+  const saveNow = useRef(async () => {})
+  saveNow.current = save
   keys.current = event => {
     const target = event.target as HTMLElement
-    if (event.defaultPrevented || event.isComposing || target.closest?.('input, textarea, dialog, [contenteditable="true"]')) return
+    if (event.defaultPrevented || event.isComposing) return
     const took = () => { event.preventDefault(); event.stopPropagation() }
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && total) { took(); return void save() }
+    // ⌘S saves what is on trial, from a field too: leaving the field first hands over what is in it.
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && total && !target.closest?.('dialog')) {
+      took()
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      return void setTimeout(() => void saveNow.current())
+    }
+    if (!active || target.closest?.('input, textarea, dialog, [contenteditable="true"]')) return
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { took(); return event.shiftKey ? trials.redo() : trials.undo() }
     if (event.metaKey || event.ctrlKey || document.querySelector('.if-edit-float')) return
     if (event.key === 'Escape') {
@@ -356,11 +365,11 @@ export default function Editor({ link, active, slot, done, source, count, text, 
     })
   }
   useEffect(() => {
-    if (!active) return
+    if (!active && !total) return
     const key = (event: KeyboardEvent) => keys.current(event)
     addEventListener('keydown', key, true)
     return () => removeEventListener('keydown', key, true)
-  }, [active])
+  }, [active, total > 0])
 
   const at = (event: { clientX: number; clientY: number }) => {
     const box = canvas.current!.getBoundingClientRect()
@@ -419,7 +428,7 @@ export default function Editor({ link, active, slot, done, source, count, text, 
     else void press(x, y, event.shiftKey)
   }
 
-  const holding = {
+  const peek = {
     onPointerDown: (event: PointerEvent) => { event.currentTarget.setPointerCapture(event.pointerId); compare(true) },
     onPointerUp: () => compare(false), onPointerCancel: () => compare(false), onBlur: () => compare(false),
     onKeyDown: (event: ReactKey) => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); compare(true) } },
@@ -438,11 +447,19 @@ export default function Editor({ link, active, slot, done, source, count, text, 
     link.send({ type: 'reveal', ref, block: 'center' })
     choose([ref])
   }
-  const saves = slot && createPortal(<>
+  // One row, in this order whether or not the mode is on.
+  const bar = slot && createPortal(<>
+    {active && <>
+      <button type="button" className="is-talk" aria-label="撤销" title="撤销 ⌘Z" disabled={!trials.canUndo} onClick={trials.undo}><Undo2 size={16} /></button>
+      <button type="button" className="is-talk" aria-label="重做" title="重做 ⇧⌘Z" disabled={!trials.canRedo} onClick={trials.redo}><Redo2 size={16} /></button>
+      <button type="button" className="is-talk" aria-label="按住看修改前" title="按住看修改前" aria-pressed={before} disabled={!total} {...peek}><Eye size={17} /></button>
+      <button type="button" className="is-talk" aria-label="源码" title="源码" onClick={source}><Code2 size={17} /></button>
+    </>}
     {total > 0 && <>
       <button type="button" ref={counter} className="is-share is-line" aria-haspopup="dialog" aria-expanded={listing} aria-label={'看试改的 ' + total + ' 处'} title="看改了什么" onClick={() => list(!listing)}>{total} 处</button>
       <button type="button" className="is-share is-solid" disabled={saving || !savable} title={savable ? '写进源码 ⌘S' : '这些改动写不进源码'} onClick={() => void save()}>保存</button>
     </>}
+    {active && <button type="button" className="is-share is-line" onClick={done}>完成</button>}
     {listing && total > 0 && <Popover anchor={counter} close={() => list(false)} label="试改的地方" role="group">
       <div className="if-edit-changes">{tried.map(item => <div key={item.selector}>
         <button type="button" className="if-edit-what" onClick={() => void visit(item)}>
@@ -452,11 +469,11 @@ export default function Editor({ link, active, slot, done, source, count, text, 
         </button>
         <button type="button" className="if-edit-drop" aria-label={'撤掉' + item.name + item.words} title="撤掉这一处"
           onClick={() => trials.change('drop', items => items.filter(other => other.selector !== item.selector))}><X size={14} /></button>
-      </div>)}</div>
+      </div>)}
+      {total > 1 && <button type="button" className="if-edit-all" onClick={() => { trials.change('drop', () => []); list(false) }}>全部撤掉</button>}</div>
     </Popover>}
   </>, slot)
-  if (!active) return saves || null
-  return <><div className="if-ui if-edit" ref={root}>
+  return <>{active && <div className="if-ui if-edit" ref={root}>
     <div ref={canvas} className="if-edit-canvas" role="application" tabIndex={0} aria-label="编辑页面。回车选中第一块，再按回车进入里面，方向键挪动，Esc 退出"
       onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={() => { down.current = null }} onPointerCancel={() => { down.current = null }}
       onPointerLeave={() => point(null)} onClick={click} />
@@ -478,14 +495,7 @@ export default function Editor({ link, active, slot, done, source, count, text, 
       <Panel details={order.map(i => chosen[i]!)} items={order.map(i => itemFor(trials.items, picked[i]!))} tokens={tokens} set={set} reset={reset}
         settle={trials.settle} all={all} parent={() => void walk('parent')} close={() => { clear(); canvas.current?.focus() }} />
     </aside>}
-  </div>
-    {slot && createPortal(<>
-      <button type="button" className="is-talk" aria-label="撤销" title="撤销 ⌘Z" disabled={!trials.canUndo} onClick={trials.undo}><Undo2 size={16} /></button>
-      <button type="button" className="is-talk" aria-label="重做" title="重做 ⇧⌘Z" disabled={!trials.canRedo} onClick={trials.redo}><Redo2 size={16} /></button>
-      <button type="button" className="is-talk" aria-label="按住看修改前" title="按住看修改前" aria-pressed={before} disabled={!total} {...holding}><Eye size={17} /></button>
-      <button type="button" className="is-talk" aria-label="源码" title="源码" onClick={source}><Code2 size={17} /></button>
-      <button type="button" className="is-share is-line" onClick={done}>完成</button>
-    </>, slot)}
-    {saves}
+  </div>}
+    {bar}
   </>
 }

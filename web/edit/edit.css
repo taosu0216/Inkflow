@@ -82,6 +82,7 @@
 .if-ui .if-edit-what :is(small, em) { flex: 0 0 100%; font-style: normal; font-weight: 400 }
 .if-ui .if-edit-what em { font-size: 12px; color: var(--if-seal) }
 .if-ui .if-edit-drop { flex: none; width: 28px; height: 28px; margin-top: 5px; border-radius: 7px; color: var(--if-sub) }
+.if-ui .if-edit-changes .if-edit-all { width: 100%; min-height: 32px; margin-top: 4px; border-radius: 8px; font-size: 13px; color: var(--if-body) }
 .if-ui .if-edit-changes button:hover { background: var(--if-wash) }
 
 @media (max-width: 599px) {
