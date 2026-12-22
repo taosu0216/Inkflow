@@ -50,7 +50,7 @@
 | 调用 | 结果 |
 | --- | --- |
 | inkflow.values.get(name) | 上次记下的值，没有时是 null |
-| inkflow.values.set(name, value) | 记下 JSON 值。true 表示已保存，false 表示没有权限或保存失败。value 传 null 清除 |
+| inkflow.values.set(name, value) | 记下 JSON 值。只能在用户刚点过或按过页面时调用，例如事件处理函数里，加载时调用返回 false。true 表示已保存，false 表示没有权限或保存失败。value 传 null 清除 |
 
 - name 用 1 至 40 个字母、数字、横线或下划线，以字母或数字开头。同一件作品里同名就是同一个值。
 - 每个值最多 2 KiB。在松手时保存（change 事件），不要拖动中连续写。

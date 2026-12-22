@@ -1150,7 +1150,7 @@
    ],
    "get": {
     "operationId": "readFeedback",
-    "summary": "读取评审结果和提交过的轮次",
+    "summary": "读取评审结果和提交过的轮次。轮次默认只给还没被接收的、最近 5 轮和能撤回的那一轮",
     "responses": {
      "200": {
       "description": "评审结果",
@@ -1168,11 +1168,25 @@
      "404": {
       "$ref": "#/components/responses/NotFound"
      }
-    }
+    },
+    "parameters": [
+     {
+      "name": "rounds",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "all"
+       ]
+      },
+      "description": "填 all 返回全部轮次"
+     }
+    ]
    },
    "put": {
     "operationId": "decide",
-    "summary": "做一个选择。需要评论权限",
+    "summary": "做一个选择。需要评论权限。target 要在当前文档里，值要能放进那个位置。网页只能记 values",
     "requestBody": {
      "required": true,
      "content": {
@@ -1243,13 +1257,20 @@
       "$ref": "#/components/responses/NotFound"
      },
      "413": {
-      "$ref": "#/components/responses/TooLarge"
+      "description": "决定最多 1000 项，网页参数最多 200 个名字",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
      }
     }
    },
    "post": {
     "operationId": "submitFeedback",
-    "summary": "把还没提交的选择和新评论算作一轮。需要评论权限",
+    "summary": "把你自己还没提交的选择和新评论算作一轮。需要评论权限",
     "requestBody": {
      "required": false,
      "content": {
@@ -1264,6 +1285,10 @@
          "author": {
           "type": "string",
           "maxLength": 60
+         },
+         "all": {
+          "type": "boolean",
+          "description": "带上所有人还没提交的选择。需要编辑权限"
          }
         }
        }
@@ -1318,7 +1343,7 @@
    ],
    "delete": {
     "operationId": "withdrawFeedback",
-    "summary": "撤回最后一轮。助手收到后不能撤回",
+    "summary": "撤回最新的、还没撤回的一轮。只能撤自己提交的，能编辑的人可以撤任何人的。助手收到后不能撤回",
     "responses": {
      "200": {
       "description": "已撤回",
@@ -1378,6 +1403,28 @@
      },
      "409": {
       "$ref": "#/components/responses/Conflict"
+     }
+    }
+   },
+   "get": {
+    "operationId": "readRound",
+    "summary": "读取某一轮",
+    "responses": {
+     "200": {
+      "description": "这一轮",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedbackRound"
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
      }
     }
    }
@@ -2040,7 +2087,7 @@
    ],
    "get": {
     "operationId": "readPublished",
-    "summary": "读取公开作品",
+    "summary": "读取公开作品。文档里的演讲者备注不在其中",
     "responses": {
      "200": {
       "description": "公开的文件",
@@ -2794,6 +2841,23 @@
       "type": "integer",
       "minimum": 1,
       "description": "带走这个值的轮次。没提交时没有"
+     },
+     "was": {
+      "type": [
+       "string",
+       "number",
+       "boolean",
+       "null"
+      ],
+      "description": "只用于 cell：做决定时正文里的原值。原值后来改成别的，这个决定就不再生效"
+     },
+     "mine": {
+      "type": "boolean",
+      "description": "是不是你做的。按连接认人，不看 author"
+     },
+     "told": {
+      "type": "boolean",
+      "description": "还算数的某一轮带过这个 target"
      }
     }
    },
@@ -2840,6 +2904,10 @@
      "withdrawnAt": {
       "type": "string",
       "format": "date-time"
+     },
+     "mine": {
+      "type": "boolean",
+      "description": "是不是你提交的"
      }
     }
    },

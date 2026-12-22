@@ -12,7 +12,7 @@
 
 ## 开发与交接
 
-使用 Node.js 24 或更高版本。运行 `npm ci`、`npm test`、`npm run build`。测试检查价格、进度和各类访问者的权限。构建结果在 `dist/`。项目由 Vite 构建，两个入口为 `src/index.html` 与 `src/workshop.html`。React 组件和样式位于 `src/`。顾客页用站点的 `openPage` 打开技师页。
+使用 Node.js 24 或更高版本。运行 `npm ci`、`npm run build`。构建结果在 `dist/`。项目由 Vite 构建，两个入口为 `src/index.html` 与 `src/workshop.html`。React 组件和样式位于 `src/`。顾客页用站点的 `openPage` 打开技师页。
 
 服务端入口为根目录 `server.js`，服务名称、单价、工时、工单进度由该文件统一定义。新增项目时请在顾客页选择图标。`inkflow.json` 将工单设为仅服务端可访问，查看记录设为个人私有。查看列表和更新进度时，服务端会检查当前成员的编辑权限。试用站负责注入运行环境。直接打开构建结果或运行静态预览时没有数据服务。
 

@@ -1,7 +1,9 @@
 import * as Y from 'yjs'
 import { ContentError } from './errors.ts'
 import { parseProject, validateProject, type Project } from './domain.ts'
-import { assetsIn, isReviewType, readReviewBlock, reviewTypes, uniqueReviewIds } from './review.ts'
+import { assetsIn, isDay, isReviewType, readReviewBlock, reviewTypes, uniqueReviewIds } from './review.ts'
+
+export { isDay }
 
 export const boardShapeTypes = ['note', 'text', 'rect', 'ellipse', 'diamond', 'triangle', 'hexagon', 'star', 'cloud',
   'frame', 'icon', 'arrow', 'line', 'pen'] as const
@@ -181,6 +183,51 @@ function element(name: string, children: Inline[] = [], attrs: Record<string, st
   return node
 }
 
+/** The format version that first had each kind of node. Released pages are version 1 and need no entry.
+ * An editor deletes a node it does not know, for everyone, so the room turns that page away instead. */
+export const nodeFormats: Record<string, number> = { mention: 2, date: 2, ...Object.fromEntries(reviewTypes.map(name => [name, 2])) }
+export const documentFormat = Math.max(1, ...Object.values(nodeFormats))
+
+const elements = (doc: Y.Doc) => doc.getXmlFragment('default').createTreeWalker(node => node instanceof Y.XmlElement) as Iterable<Y.XmlElement>
+
+/** The version a page needs before it may edit this document. */
+export function formatNeeded(doc: Y.Doc) {
+  let needed = 1
+  for (const node of elements(doc)) needed = Math.max(needed, nodeFormats[node.nodeName] ?? 1)
+  return needed
+}
+
+/** What a document offers to decide on. It reads only those parts, so one odd paragraph cannot stop every decision. */
+export function decisionBlocks(project: Project): unknown[] {
+  if (project.kind !== 'document') return []
+  return Array.from(elements(openNative(project))).flatMap((node): unknown[] => {
+    const type = node.nodeName
+    if (type === 'choice') return [{ choice: { id: node.getAttribute('id'), options: String(node.getAttribute('options') ?? '').split('\n') } }]
+    if (!isReviewType(type)) return []
+    try { return [readReviewBlock({ type, ...JSON.parse(String(node.getAttribute('data'))) })] } catch { return [] }
+  })
+}
+
+/** The draft holds words for the speaker only. Every copy a reader can reach goes through here. */
+export function publicProject(project: Project): Project {
+  if (project.kind !== 'document') return project
+  const doc = openNative(project), fragment = doc.getXmlFragment('default')
+  const notes = Array.from(elements(doc)).filter(node => node.nodeName === 'notes')
+  if (!notes.length) return project
+  for (const node of notes) remove(node)
+  if (!fragment.length) fragment.insert(0, [element('paragraph')])
+  return saveNative(project, doc)
+}
+
+function remove(node: Y.XmlElement) {
+  const parent = node.parent as Y.XmlElement
+  parent.delete(parent.toArray().indexOf(node))
+  if (parent.length || !(parent instanceof Y.XmlElement)) return
+  // A container needs something inside. A cell keeps its place in the grid, anything else goes too.
+  if (parent.nodeName === 'tableCell' || parent.nodeName === 'tableHeader') parent.insert(0, [element('paragraph')])
+  else remove(parent)
+}
+
 const marks = ['bold', 'italic', 'underline', 'strike', 'code', 'highlight']
 export const documentThemes = ['ink', 'paper', 'pine', 'night'] as const
 export type DocumentTheme = typeof documentThemes[number]
@@ -203,10 +250,6 @@ function href(value: unknown) {
   check(url && ['http:', 'https:', 'mailto:'].includes(url.protocol), 'href 请使用完整的 https 或 mailto 地址，' + received(address) + '。')
   return address
 }
-
-/** A calendar day that exists. */
-export const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-  !Number.isNaN(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().startsWith(value)
 
 function inline(input: unknown): Inline[] {
   if (typeof input === 'string') return input ? [new Y.XmlText(input)] : []
@@ -661,8 +704,9 @@ function validateNative(project: Project): asserts project is Project & {kind: '
   check(!problem, problem)
 }
 
-/** Build an editable draft from JSON. The result has a new collaboration history. */
-export function composeNative(input: unknown): Project {
+/** Build an editable draft from JSON. The result has a new collaboration history.
+ * `replaced` holds the blocks this draft takes the place of. */
+export function composeNative(input: unknown, replaced?: unknown): Project {
   const data = fields(input)
   const { kind } = data
   check(kind === 'board' || kind === 'document', 'kind 可用 document 或 board，' + received(kind) + '。')
@@ -675,7 +719,7 @@ export function composeNative(input: unknown): Project {
     draft = createBoard(normalizedShapes(data.shapes), title)
   } else {
     const doc = new Y.Doc()
-    uniqueReviewIds(data.blocks)
+    uniqueReviewIds(data.blocks, replaced)
     const blocks = writeBlocks(data.blocks)
     doc.getXmlFragment('default').insert(0, blocks.length ? blocks : [element('paragraph')])
     if (data.theme !== undefined) {
@@ -760,6 +804,7 @@ function patchBlocks(doc: Y.Doc, edits: Fields[]) {
   // Public indices count each list item, whereas the editor stores a list as one parent.
   const parts: Part[] = nodes.flatMap((node, parent) =>
     readBlocks([node]).map((block, child) => ({ block, parent, child })))
+  const before = parts.map(part => part.block)
   edits.forEach((edit, step) => locate('changes[' + step + ']', () => {
     check(edit.op === 'splice', '修改文档请用 {"op":"splice","index":0,"deleteCount":0,"blocks":[]}，收到 op ' + shown(edit.op) + '。')
     only(edit, 'op', 'index', 'deleteCount', 'blocks')
@@ -769,7 +814,7 @@ function patchBlocks(doc: Y.Doc, edits: Fields[]) {
     writeBlocks(inserted)
     parts.splice(index, count, ...inserted.map(value => ({ block: fields(value) })))
   }))
-  uniqueReviewIds(parts.map(part => part.block))
+  uniqueReviewIds(parts.map(part => part.block), before)
   if (!parts.length) parts.push({ block: { type: 'paragraph', text: '' } })
 
   const groups: Group[] = []

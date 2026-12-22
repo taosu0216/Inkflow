@@ -94,6 +94,10 @@ function picture(value: unknown, field: string, required: boolean): Picture {
   }
 }
 
+/** A calendar day that exists. */
+export const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  !Number.isNaN(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().startsWith(value)
+
 const cellTypes = ['text', 'number', 'select', 'date', 'check', 'link'], totals = ['sum', 'average', 'min', 'max', 'count']
 /** Why a value does not fit its column. The editor, the import and the room share this rule. */
 export function cellProblem(column: Column, value: unknown): string | undefined {
@@ -102,7 +106,7 @@ export function cellProblem(column: Column, value: unknown): string | undefined 
     case 'number': return typeof value === 'number' && Number.isFinite(value) ? undefined : '请填写数字'
     case 'check': return typeof value === 'boolean' ? undefined : '请填写 true 或 false'
     case 'select': return typeof value === 'string' && column.options!.includes(value) ? undefined : '可用 ' + column.options!.join('、')
-    case 'date': return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(value + 'T00:00:00Z').toISOString().startsWith(value) ? undefined : '请写成 2026-01-31'
+    case 'date': return isDay(value) ? undefined : '请写成 2026-01-31'
     case 'link': return typeof value === 'string' && value.length <= 500 && /^https?:\/\/[^\s]+$/.test(value) ? undefined : '请填写 http 或 https 网址'
     default: return typeof value === 'string' && value.length <= 500 ? undefined : '请填写不超过 500 个字的文字'
   }
@@ -234,9 +238,13 @@ export function reviewBlocks(blocks: unknown): ReviewBlock[] {
     : [...reviewBlocks(block?.blocks), ...reviewBlocks(block?.children)])
 }
 
-export function uniqueReviewIds(blocks: unknown) {
-  const ids = reviewBlocks(blocks).flatMap(block => 'id' in block ? [block.id] : [])
-  const repeated = ids.find((id, index) => ids.indexOf(id) !== index)
+const reviewIds = (blocks: unknown) => reviewBlocks(blocks).flatMap(block => 'id' in block ? [block.id] : [])
+
+/** `before` is what the document already holds. An old pair must not stop edits elsewhere, so only a new one is refused. */
+export function uniqueReviewIds(blocks: unknown, before: unknown = []) {
+  const count = (ids: string[]) => ids.reduce((found, id) => found.set(id, (found.get(id) ?? 0) + 1), new Map<string, number>())
+  const had = count(reviewIds(before))
+  const repeated = [...count(reviewIds(blocks))].find(([id, times]) => times > Math.max(1, had.get(id) ?? 0))?.[0]
   check(repeated === undefined, '内容块的 id ' + JSON.stringify(repeated) + ' 重复了。每个方案组、验收项、表格和图表要用不同的 id。')
 }
 

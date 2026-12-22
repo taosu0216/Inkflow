@@ -13,6 +13,9 @@ function roomHeaders(req:Request) {
     const value=req.headers.get(name)
     if(value) headers.set(name,value)
   }
+  // Tells one browser from another when they share a link. The room sets it, and no other cookie is passed on.
+  const device=/(?:^|;\s*)ink_device=([\w-]{43})(?:;|$)/.exec(req.headers.get('Cookie')??'')?.[1]
+  if(device) headers.set('x-inkflow-device',device)
   return headers
 }
 
@@ -91,7 +94,9 @@ export async function makeRoom(req:Request,services:Services,permit:NonNullable<
 }
 
 export async function forward(scope:RequestScope,op:string,body?:Uint8Array|null) {
-  const {req,services,id,headers}=scope
+  const {req,services,id}=scope, headers=new Headers(scope.headers)
+  // A request a page sent straight here. The room holds back content that an outdated page would damage.
+  if(req.headers.get('Sec-Fetch-Site')==='same-origin') headers.set('x-inkflow-browser','1')
   const init:RequestInit={method:req.method,headers}
   if(body?.length) init.body=body as Uint8Array<ArrayBuffer>
   const response=await services.rooms.dispatch(id,op,new Request(req.url,init))

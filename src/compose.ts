@@ -37,7 +37,7 @@ export async function composition(scope:RequestScope) {
   if(!object(body.composition)||body.composition.kind!==draft.kind||!Number.isSafeInteger(body.revision)) return invalid()
   if(revision!==body.revision) return conflict(revision)
   let next
-  try { next=composeNative(body.composition) }
+  try { next=composeNative(body.composition,'blocks' in value?value.blocks:undefined) }
   catch (error) { return refused(error) }
   return forward({...scope,req:new Request(url,{method:'PUT'})},'save',new TextEncoder().encode(JSON.stringify({revision,draft:next})))
 }

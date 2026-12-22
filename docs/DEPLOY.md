@@ -11,19 +11,7 @@ npm run dev
 
 访问 [本机站点](http://127.0.0.1:8787)。`npm run dev` 生成本机密钥、构建静态文件、应用本机数据库变更并启动 Wrangler。密钥已存在时会保留。程序改动后端时，Wrangler 会重新加载。改动前端后，运行 `npm run build` 并刷新网页。
 
-| 要检查什么 | 命令 |
-| --- | --- |
-| 本地类型和浏览器运行代码 | `npm run check` |
-| 无需服务的单元测试 | `npm test`，需要站点或外部服务的用例会跳过 |
-| 临时站点、真实数据库接口、浏览器操作 | `npm run verify` |
-| 与正式站相同的轻量脚本环境 | `npm run verify -- --portable` |
-| 用 WebKit 检查另一套浏览器行为 | `npm run verify -- --webkit` |
-| 加上外部服务读写和远程 MCP | `npm run verify -- --portable --external` |
-| 不启动浏览器 | `npm run verify -- --no-browser` |
-
-先运行 `npx playwright install chromium webkit` 安装浏览器。机器装有 Google Chrome 时，默认用这套 Chrome。WebKit 使用 Playwright 的浏览器，不能代替实体 iPhone 上的 Safari。两项多指或拖动用例需要 Chrome 的触点模拟工具。
-
-验收命令会分配临时端口、创建独立密钥和数据库，运行结束后关闭服务并移除临时数据。`--external` 会向测试服务发送虚构数据，需要互联网连接。不要在这些用例里填入个人账号和真实业务数据。
+改完后运行 `npm run check` 检查类型和浏览器运行代码，再打开本机站点实际操作一遍。
 
 ## AEL 规格检查
 
@@ -111,24 +99,11 @@ npx cf d1 migrations apply "$INKFLOW_DB_ID" --dir migrations
 
 部署前就有的作品还没有正文记录，按正文搜不到。再编辑并保存一次后就能搜到。按标题搜索不受影响。
 
-## 在独立测试站运行整套验收
+## 先发布到测试站
 
-**请另开终端，加载测试站自己的配置。** 按上面的步骤为测试站准备独立资源，使用 `inkflow-test`、测试子域名、另一套数据库、存储桶和密钥，运行 `npm run deploy:test`。下列命令会创建账户、作品、评论、授权和公开版本。运行结束后，数据会保留。
+**请另开终端，加载测试站自己的配置。** 按上面的步骤为测试站准备独立资源，使用 `inkflow-test`、测试子域名、另一套数据库、存储桶和密钥，运行 `npm run deploy:test`。
 
-```sh
-(
-set -eu
-test "$INKFLOW_WORKER" = inkflow-test
-export ROOM_TEST_URL="https://$INKFLOW_DOMAIN"
-export ROOM_CREATE_KEY="$(node --input-type=module -e "import {parseEnv} from 'node:util'; import {readFileSync} from 'node:fs'; process.stdout.write(parseEnv(readFileSync(process.env.INKFLOW_SECRETS_FILE, 'utf8')).ROOM_CREATE_KEY)")"
-export INKFLOW_REMOTE_TEST=1
-npm test -- --maxWorkers=2 --testTimeout=60000
-npx playwright test --workers=2
-INKFLOW_ENGINE=webkit npx playwright test --workers=2
-)
-```
-
-公网复验不能代替检查真实作品。再用两个独立浏览器打开同一件作品，分别操作草稿和公开版。检查未登录访问、成员身份、断线重连、撤销授权和更新后原链接的行为。查看[验收记录](ACCEPTANCE.md)了解已覆盖的场景。
+再用两个独立浏览器打开同一件作品，分别操作草稿和公开版。检查未登录访问、成员身份、断线重连、撤销授权和更新后原链接的行为。
 
 ## 发布命令行工具
 
@@ -146,7 +121,7 @@ gh release create cli-v1.0.0 /tmp/inkflow.tgz --title "命令行工具 1.0.0"
 
 ## 助手能否读懂站点
 
-站点按 [AgentReady 2.0.1](https://agentready.org) 设计，`tests/agent-ready.test.ts` 按标准编号检查。部署后用下面的命令核对正文、状态码和入口。
+站点按 [AgentReady 2.0.1](https://agentready.org) 设计。部署后用下面的命令核对正文、状态码和入口。
 
 ```sh
 curl -A Claude-User/1.0 https://inkflow.page/

@@ -151,3 +151,6 @@
   .ink-review, .ink-option { break-inside: avoid } .ink-page[data-presenting] .tiptap :is(h1,h2,h3) { break-after: avoid }
   .ink-page[data-presenting] .ink-chart { max-width: 9.6in } .ink-page[data-presenting] .ink-plot svg { max-height: 4.2in }
 }
+.ink-outdated { margin: 8px 0 0; padding: 0; list-style: none; color: var(--body) }
+.ink-outdated li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; padding: 7px 11px; border: 1px dashed var(--line); border-radius: 8px }
+.ink-outdated button { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer }

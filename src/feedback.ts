@@ -9,11 +9,20 @@ export type FeedbackEntry = {
   text?: string | null
   /** The round that carried this value to an agent. Changing the value removes it. */
   round?: number
+  /** Cells only: the author's value when the person decided. */
+  was?: string | number | boolean | null
+  /** Who decided, from the connection and never from a name. Only the room sees it. */
+  who?: string
+  /** Set on reads: the person asking made this decision. */
+  mine?: boolean
+  /** Set on reads: a round that still counts has carried this target. */
+  told?: boolean
 }
 export type FeedbackRound = {
   number: number; author: string; at: string; revision: number; note?: string
   entries: Omit<FeedbackEntry, 'round'>[]
   receivedAt?: string; receivedBy?: string; withdrawnAt?: string
+  who?: string; mine?: boolean
 }
 export type Feedback = { entries: FeedbackEntry[]; rounds: FeedbackRound[] }
 
@@ -22,7 +31,8 @@ export type Feedback = { entries: FeedbackEntry[]; rounds: FeedbackRound[] }
 export const stands = (entry: { value: unknown; text?: string | null }, written: string | null) =>
   written === (entry.text ?? null) || written === null && entry.value !== entry.text
 
-export const feedbackLimits = { entries: 1000, value: 2048, note: 1000 }
+/** Page code names its own values, so they get a smaller share and cannot use up the room for reviews. */
+export const feedbackLimits = { entries: 1000, values: 200, value: 2048, note: 1000 }
 const kinds = ['pick', 'answer', 'verdict', 'cell', 'values']
 
 /** Undefined when the shape is right, otherwise what to change. */

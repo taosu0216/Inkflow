@@ -4,24 +4,74 @@ export type BlockChange = { index: number; before: unknown[]; after: unknown[]; 
 // An author rarely writes choice IDs. A generated one must not make an untouched paragraph look edited.
 const plain = (value: unknown) => JSON.stringify(value, (key, item) => key === 'choice' ? { ...item, id: undefined } : item)
 
+/** A table of every pair above this size takes too much memory for a Worker. */
+const largest = 4_000_000
+type Pair = [number, number]
+
+/** The longest set of pairs whose second places also keep their order. */
+function inOrder(pairs: Pair[]) {
+  const ends: number[] = [], before: number[] = []
+  pairs.forEach(([, j], index) => {
+    let low = 0, high = ends.length
+    while (low < high) { const middle = low + high >> 1; if (pairs[ends[middle]][1] < j) low = middle + 1; else high = middle }
+    before[index] = low ? ends[low - 1] : -1
+    ends[low] = index
+  })
+  const found: Pair[] = []
+  for (let index = ends.at(-1) ?? -1; index >= 0; index = before[index]) found.push(pairs[index])
+  return found.reverse()
+}
+
+/** Blocks that appear once on each side. They hold two long copies together without comparing every pair. */
+function anchors(from: string[], to: string[], i: number, n: number, j: number, m: number) {
+  const seen = new Map<string, { count: number; other: number; at: number }>()
+  for (let k = i; k < n; k++) seen.set(from[k], { count: (seen.get(from[k])?.count ?? 0) + 1, other: 0, at: -1 })
+  for (let k = j; k < m; k++) { const item = seen.get(to[k]); if (item) { item.other++; item.at = k } }
+  const pairs: Pair[] = []
+  for (let k = i; k < n; k++) { const item = seen.get(from[k])!; if (item.count === 1 && item.other === 1) pairs.push([k, item.at]) }
+  return inOrder(pairs)
+}
+
+function exact(from: string[], to: string[], i: number, n: number, j: number, m: number, found: Pair[]) {
+  const width = m - j + 1, common = new Uint32Array((n - i + 1) * width)
+  const top = i * width + j, at = (a: number, b: number) => a * width + b - top
+  for (let a = n - 1; a >= i; a--) for (let b = m - 1; b >= j; b--) {
+    common[at(a, b)] = from[a] === to[b] ? common[at(a + 1, b + 1)] + 1 : Math.max(common[at(a + 1, b)], common[at(a, b + 1)])
+  }
+  while (i < n && j < m) {
+    if (from[i] === to[j]) found.push([i++, j++])
+    else if (common[at(i + 1, j)] >= common[at(i, j + 1)]) i++
+    else j++
+  }
+}
+
+/** Equal blocks that keep their order, collected in reading order. */
+function match(from: string[], to: string[], i: number, n: number, j: number, m: number, found: Pair[]) {
+  while (i < n && j < m && from[i] === to[j]) found.push([i++, j++])
+  let tail = 0
+  while (i < n - tail && j < m - tail && from[n - tail - 1] === to[m - tail - 1]) tail++
+  const a = n - tail, b = m - tail
+  if ((a - i + 1) * (b - j + 1) <= largest) exact(from, to, i, a, j, b, found)
+  else {
+    // Without an anchor the whole stretch is reported as one change.
+    const held = anchors(from, to, i, a, j, b)
+    for (const [x, y] of held) { match(from, to, i, x, j, y, found); found.push([x, y]); i = x + 1; j = y + 1 }
+    if (held.length) match(from, to, i, a, j, b, found)
+  }
+  for (let k = tail; k > 0; k--) found.push([n - k, m - k])
+}
+
 /** Runs of blocks that differ, in reading order. `index` counts in the old list and `at` in the new one. */
 export function blockRuns(before: unknown[], after: unknown[]): BlockChange[] {
-  const from = before.map(plain), to = after.map(plain)
-  const width = to.length + 1, common = new Uint32Array((from.length + 1) * width)
-  for (let i = from.length - 1; i >= 0; i--) for (let j = to.length - 1; j >= 0; j--) {
-    common[i * width + j] = from[i] === to[j] ? common[(i + 1) * width + j + 1] + 1
-      : Math.max(common[(i + 1) * width + j], common[i * width + j + 1])
-  }
+  const from = before.map(plain), to = after.map(plain), found: Pair[] = []
+  match(from, to, 0, from.length, 0, to.length, found)
+  found.push([from.length, to.length])
   const runs: BlockChange[] = []
-  for (let i = 0, j = 0; i < from.length || j < to.length;) {
-    if (i < from.length && j < to.length && from[i] === to[j]) { i++; j++; continue }
-    const index = i, start = j
-    while (i < from.length || j < to.length) {
-      if (i < from.length && j < to.length && from[i] === to[j]) break
-      if (j === to.length || i < from.length && common[(i + 1) * width + j] >= common[i * width + j + 1]) i++
-      else j++
-    }
-    runs.push({ index, at: start, before: before.slice(index, i), after: after.slice(start, j) })
+  let index = 0, at = 0
+  for (const [i, j] of found) {
+    if (i > index || j > at) runs.push({ index, at, before: before.slice(index, i), after: after.slice(at, j) })
+    index = i + 1
+    at = j + 1
   }
   return runs
 }

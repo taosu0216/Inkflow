@@ -86,7 +86,7 @@ const versions = await client.history(target)
 | 查能点名的成员 | `client.people(target)` | 返回 `{people:[{id,name,role}]}`。凭链接访问时为空。把 `id` 写进文档的 `mention` |
 | 读评审结果 | `client.feedback(target)` | `entries` 是每一处现在的选择，`rounds` 是提交过的几轮 |
 | 做一个选择 | `client.decide(target, id, kind, value, {note, author})` | `kind` 为 `pick`、`answer`、`verdict`、`cell`、`values`。需要评论权限，`null` 清除 |
-| 提交和撤回一轮 | `client.submitFeedback(target, {note})`、`client.withdrawFeedback(target, n)` | 助手读取后不能撤回 |
+| 提交和撤回一轮 | `client.submitFeedback(target, {note})`、`client.withdrawFeedback(target, n)` | 只能撤自己提交的，能编辑的人可以撤任何人的。助手读取后不能撤回 |
 | 标记收到 | `client.receiveFeedback(target, n)` | 需要编辑权限。第 n 轮和更早的轮次一起算收到 |
 | 传图和取图 | `client.uploadImage(target, bytes)`、`client.image(target, src)` | 上传返回 `asset:` 地址。取公开版的图片时第三个参数传 `true` |
 | 传文件 | `client.uploadAsset(target, bytes)`、`client.assetLink(target, src)` | 任何类型，单个 25 MiB。`assetLink` 给出不带请求头也能打开的地址 |
