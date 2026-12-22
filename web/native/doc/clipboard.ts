@@ -1,13 +1,16 @@
 import { Extension } from '@tiptap/core'
-import { DOMParser, DOMSerializer, Fragment, type Node, type Schema } from '@tiptap/pm/model'
+import { DOMParser, DOMSerializer, Fragment, type DOMOutputSpec, type Node, type Schema } from '@tiptap/pm/model'
 import { Plugin } from '@tiptap/pm/state'
 import { reviewTypes } from '../../../src/review'
 import type { Workspace } from '../toolbar'
 import { send } from './files/upload'
 
-// These blocks keep their content in attributes that a rich-text copy leaves out. The content waits
-// here, and the clipboard carries only a number for it: nothing private travels, and no other site can forge it.
-const kept = ['embed', ...reviewTypes]
+// Some blocks keep part of what they hold out of a rich-text copy. It waits here, and the clipboard carries
+// only a number for it: nothing private travels, and no other site can forge a page that would run.
+/** Blocks that are one piece. Everything they hold waits here. */
+const whole = ['embed', ...reviewTypes]
+/** Blocks written on the page. Their words travel as usual, and their settings and pages wait here. */
+const shells = ['poll', 'pollOption', 'compare', 'compareOption', 'verify', 'verifyShot', 'speakerNotes']
 type Held = { ref: string; attrs: Record<string, unknown>; content?: unknown[]; from?: string }
 const store = 'inkflow.clip'
 let memory: Held[] = []
@@ -30,13 +33,25 @@ const find = (ref: string | null) => [...held(), ...memory].find(item => item.re
 function serializer(schema: Schema, from?: string) {
   const base = DOMSerializer.fromSchema(schema)
   const nodes = { ...base.nodes }
-  for (const name of kept) nodes[name] = (node: Node) => ['div', { 'data-type': name, 'data-ink': hold({ attrs: node.attrs, content: node.content.toJSON() ?? undefined, from }) }, name === 'embed' ? '交互内容' : '评审内容']
+  for (const name of whole) nodes[name] = (node: Node) => ['div', { 'data-type': name, 'data-ink': hold({ attrs: node.attrs, content: node.content.toJSON() ?? undefined, from }) }, name === 'embed' ? '交互内容' : '评审内容']
+  for (const name of shells) {
+    const usual = base.nodes[name]
+    nodes[name] = (node: Node) => {
+      const [tag, ...rest] = usual(node) as [string, ...unknown[]]
+      const attrs = typeof rest[0] === 'object' && !Array.isArray(rest[0]) ? rest.shift() as object : {}
+      return [tag, { ...attrs, 'data-ink': hold({ attrs: node.attrs, from }), 'data-ink-node': name }, ...rest] as unknown as DOMOutputSpec
+    }
+  }
   return new DOMSerializer(nodes, base.marks)
 }
 function parser(schema: Schema) {
-  return new DOMParser(schema, [...kept.map(name => ({ tag: `div[data-type="${name}"][data-ink]`, node: name,
-    getAttrs: (element: HTMLElement) => find(element.dataset.ink ?? null)?.attrs ?? false,
-    getContent: (element: globalThis.Node) => Fragment.fromJSON(schema, find((element as HTMLElement).dataset.ink ?? null)?.content ?? []) })), ...DOMParser.fromSchema(schema).rules])
+  const attrs = (element: HTMLElement) => find(element.dataset.ink ?? null)?.attrs ?? false
+  return new DOMParser(schema, [
+    ...whole.map(name => ({ tag: `div[data-type="${name}"][data-ink]`, node: name, getAttrs: attrs,
+      getContent: (element: globalThis.Node) => Fragment.fromJSON(schema, find((element as HTMLElement).dataset.ink ?? null)?.content ?? []) })),
+    ...shells.map(name => ({ tag: `[data-ink-node="${name}"]`, node: name, getAttrs: attrs, priority: 70, ...name === 'speakerNotes' && { preserveWhitespace: 'full' as const } })),
+    ...DOMParser.fromSchema(schema).rules,
+  ])
 }
 
 /** Files of another work that this one does not list yet. */

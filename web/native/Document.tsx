@@ -7,7 +7,7 @@ import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import { Placeholder } from '@tiptap/extensions'
 import {
-  Bold, ChevronDown, Code, Italic, Link, List, ListChecks, ListOrdered, PencilLine, Plus, Quote, Strikethrough, Table2, Underline,
+  Bold, Code, Italic, Link, List, ListChecks, ListOrdered, PencilLine, Plus, Quote, Strikethrough, Table2, Underline,
 } from 'lucide-react'
 import * as Y from 'yjs'
 import type { DocumentTheme } from '../../src/native'
@@ -91,7 +91,7 @@ function Formatting({ editor, open }: { editor: Editor; open: (name: 'link') => 
         <option value="1">标题 1</option>
         <option value="2">标题 2</option>
         <option value="3">标题 3</option>
-      </select><ChevronDown size={14} />
+      </select>
     </label>
     <i />
     <Tool label="加粗" shortcut="⌘ / Ctrl B" icon={Bold} active={editor.isActive('bold')} onClick={() => format(editor, c => c.toggleBold())} />

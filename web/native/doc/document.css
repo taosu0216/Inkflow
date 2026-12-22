@@ -154,11 +154,10 @@
 .ink-code pre code { font: inherit; background: none; padding: 0 }
 .ink-code pre[hidden] { display: none }
 .ink-code-bar { position: absolute; z-index: 1; inset: 6px 8px auto 10px; display: flex; align-items: center; gap: 2px; font: 12px/1 var(--ui); color: var(--muted); user-select: none }
-.ink-code-bar label { position: relative; display: flex; align-items: center; margin-right: auto }
+.ink-code-bar label { display: flex; align-items: center; margin-right: auto }
 .ink-code-bar > span { margin-right: auto; padding: 6px 8px }
-.ink-code-bar select { appearance: none; padding: 6px 22px 6px 8px; border: 0; border-radius: 7px; background: none; cursor: pointer; field-sizing: content }
-.ink-code-bar select:hover { background: var(--press); color: var(--ink) }
-.ink-code-bar label svg { position: absolute; right: 7px; pointer-events: none }
+.ink-code-bar select { padding: 6px 8px; border: 0; border-radius: 7px; background: none; field-sizing: content }
+.ink-code-bar select:hover { background-color: var(--press); color: var(--ink) }
 .ink-native .ink-code-bar button { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 7px }
 .ink-native .ink-code-bar button:hover { background: var(--press); color: var(--ink) }
 .ink-code[data-diagram] { background: var(--canvas) }
@@ -361,8 +360,7 @@
   .ink-native .ink-float .ink-tool { min-width: 0; height: 40px }
   /* The block style shows its name in one column, so sixteen tools make two full rows. */
   .ink-native .ink-float .ink-format { height: 40px }
-  .ink-native .ink-float .ink-format select { width: 100%; padding: 0; text-align: center; text-align-last: center; font-size: 12px }
-  .ink-native .ink-float .ink-format svg { display: none }
+  .ink-native.ink-document .ink-float .ink-format select:not([multiple]) { width: 100%; padding: 0; background-image: none; text-align: center; text-align-last: center; font-size: 12px }
   .ink-float > i { display: none }
   .ink-document > .ink-warning { bottom: 120px }
   .ink-paper .tiptap { padding: 24px 20px 40dvh; --size: 16px }

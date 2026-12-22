@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight'
 import { common, createLowlight } from 'lowlight'
-import { Check, ChevronDown, CodeXml, Copy, GripVertical, Info, Lightbulb, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, CodeXml, Copy, GripVertical, Info, Lightbulb, Trash2, TriangleAlert } from 'lucide-react'
 import type { Project } from '../../../src/domain'
 import { Preview } from '../../Preview'
 import { Callout, Embed, type Tone } from '../model'
@@ -179,7 +179,7 @@ function CodeNode({ node, editor, updateAttributes, getPos, deleteNode }: ReactN
       {editing ? <label><select aria-label="代码语言" value={language} onChange={event => action(editor, () => updateAttributes({ language: event.target.value || null }))}>
         {!languages.some(([id]) => id === language) && <option value={language}>{language}</option>}
         {languages.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select><ChevronDown size={12} /></label> : <span>{languages.find(([id]) => id === language)?.[1] ?? language}</span>}
+      </select></label> : <span>{languages.find(([id]) => id === language)?.[1] ?? language}</span>}
       {diagram && editing && <button type="button" onClick={() => reveal(!source)} aria-pressed={source}>代码</button>}
       <button type="button" aria-label="复制代码" title="复制代码" onClick={() => {
         void navigator.clipboard?.writeText(node.textContent).then(() => { mark(true); setTimeout(() => mark(false), 1400) }, () => {})
