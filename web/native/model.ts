@@ -58,6 +58,27 @@ export const Choice = Node.create({
   renderText: ({ node }) => node.attrs.answer || '［待选择：' + node.attrs.options.split('\n').join(' / ') + '］',
 })
 
+/** A person named in a sentence. The name is stored so the text reads well after someone leaves. */
+export const Mention = Node.create({
+  name: 'mention', group: 'inline', inline: true, atom: true,
+  addAttributes: () => ({
+    name: { default: '', parseHTML: node => node.dataset.name ?? '', renderHTML: a => ({ 'data-name': a.name }) },
+    id: { default: null, parseHTML: node => node.dataset.person || null, renderHTML: a => a.id ? { 'data-person': a.id } : {} },
+  }),
+  parseHTML: () => [{ tag: 'span[data-type="mention"]' }],
+  renderHTML: ({ node, HTMLAttributes }) => ['span', { ...HTMLAttributes, 'data-type': 'mention', class: 'ink-mention' }, '@' + node.attrs.name],
+  renderText: ({ node }) => '@' + node.attrs.name,
+})
+
+/** A day in a sentence. Stored as a plain date, so it means the same day for every reader. */
+export const Day = Node.create({
+  name: 'date', group: 'inline', inline: true, atom: true,
+  addAttributes: () => ({ value: { default: '', parseHTML: node => node.getAttribute('datetime') ?? '', renderHTML: a => ({ datetime: a.value }) } }),
+  parseHTML: () => [{ tag: 'time[data-type="date"]' }],
+  renderHTML: ({ node, HTMLAttributes }) => ['time', { ...HTMLAttributes, 'data-type': 'date', class: 'ink-date' }, node.attrs.value],
+  renderText: ({ node }) => node.attrs.value,
+})
+
 /** One value per block keeps two editors from merging halves of a list. The words stay out of a rich-text copy, like an embed. */
 export const reviewNodes = reviewTypes.map(name => Node.create({
   name, group: 'block', atom: true, draggable: true,
@@ -66,7 +87,7 @@ export const reviewNodes = reviewTypes.map(name => Node.create({
 }))
 
 // The interactive editor replaces some nodes with a richer view of the same schema.
-const plainNodes = [CodeBlock, Callout, Choice, Embed, ...reviewNodes]
+const plainNodes = [CodeBlock, Callout, Choice, Mention, Day, Embed, ...reviewNodes]
 
 export const writingExtensions = (readOnly = false, nodes: AnyExtension[] = plainNodes) => [
   ...nodes,

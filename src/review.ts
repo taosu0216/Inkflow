@@ -23,8 +23,21 @@ export type Chart = {
 }
 export type Image = { type: 'image'; src: string; alt: string; caption?: string; width?: number }
 export type Notes = { type: 'notes'; text: string }
-export type ReviewBlock = Gallery | Check | Records | Chart | Image | Notes
-export const reviewTypes = ['gallery', 'check', 'records', 'chart', 'image', 'notes'] as const
+/** Anything a person attaches. The page shows what it can and offers the rest as a download. */
+export type Attachment = { type: 'file'; src: string; name: string; size: number; caption?: string; folded?: boolean }
+/** An answer from an outside service, asked again for each viewer. The block fixes the question, so a viewer cannot change it. */
+export type Live = {
+  type: 'live'; id: string; connection: string; input: Record<string, unknown>; title?: string
+  view: 'table' | 'value' | 'bar' | 'line' | 'text'
+  /** Dotted path to the part of the answer to show. Empty means all of it. */
+  path?: string
+  /** Which fields to show, in order. For a drawing the first names the points. */
+  fields?: { key: string; label?: string }[]
+  /** Seconds between reloads while someone is looking. */
+  every?: number
+}
+export type ReviewBlock = Gallery | Check | Records | Chart | Image | Notes | Attachment | Live
+export const reviewTypes = ['gallery', 'check', 'records', 'chart', 'image', 'notes', 'file', 'live'] as const
 export type ReviewType = typeof reviewTypes[number]
 export const isReviewType = (type: unknown): type is ReviewType => reviewTypes.some(name => name === type)
 
@@ -62,6 +75,8 @@ const height = (item: Fields) => {
 }
 
 export const assetPattern = /^asset:([a-f0-9]{64})\.(png|jpg|webp|gif)$/
+/** Every kind of file that can be stored. txt is any plain text, whatever its name says. bin is only ever downloaded. */
+export const filePattern = /^asset:([a-f0-9]{64})\.(png|jpg|webp|gif|mp4|webm|mov|mp3|m4a|wav|ogg|pdf|txt|bin)$/
 /** A picture is stored with the work, or is small enough to travel inside it. Remote addresses would report readers to a third party. */
 function source(value: unknown, field: string) {
   check(typeof value === 'string' && (assetPattern.test(value) || /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(value) && value.length <= 200_000),
@@ -177,6 +192,27 @@ export function readReviewBlock(input: Fields): ReviewBlock {
     check(input.width === undefined || Number.isInteger(input.width) && Number(input.width) >= 80 && Number(input.width) <= 2400, 'width 请填写 80 至 2400 之间的整数。')
     return { type, src: source(input.src, 'src'), alt: words(input.alt, 'alt', 300), ...optional(input, 'caption', 300), ...input.width === undefined ? {} : { width: Number(input.width) } }
   }
+  if (type === 'file') {
+    only(input, 'type', 'src', 'name', 'size', 'caption', 'folded')
+    check(typeof input.src === 'string' && filePattern.test(input.src), 'src 请填写文件。用命令行上传时可以写本地路径，用接口时先上传文件，再填返回的 asset 地址。')
+    check(Number.isSafeInteger(input.size) && Number(input.size) >= 0, 'size 请填写文件的字节数。')
+    check(input.folded === undefined || typeof input.folded === 'boolean', 'folded 请填写 true 或 false。')
+    return { type, src: input.src, name: words(input.name, 'name', 200), size: Number(input.size), ...optional(input, 'caption', 300), ...input.folded === true && { folded: true } }
+  }
+  if (type === 'live') {
+    only(input, 'type', 'id', 'connection', 'input', 'title', 'view', 'path', 'fields', 'every')
+    const view = input.view ?? 'table', values = fields(input.input ?? {}, 'input')
+    check(['table', 'value', 'bar', 'line', 'text'].includes(String(view)), 'view 可用 table、value、bar、line、text。')
+    check(JSON.stringify(values).length <= 16_000, 'input 太长。')
+    check(input.every === undefined || Number.isInteger(input.every) && Number(input.every) >= 30 && Number(input.every) <= 86_400, 'every 请填写 30 至 86400 之间的整数，单位是秒。')
+    const shown = input.fields === undefined ? undefined : many(input.fields, 'fields', 1, 20).map((value, index) => {
+      const field = 'fields[' + index + ']', item = fields(value, field)
+      only(item, 'key', 'label')
+      return { key: words(item.key, field + '.key', 200), ...optional(item, 'label', 60) }
+    })
+    return { type, id: name(input.id, 'id'), connection: words(input.connection, 'connection', 40), input: values, ...optional(input, 'title', 120), view: view as Live['view'],
+      ...optional(input, 'path', 200), ...shown && { fields: shown }, ...input.every === undefined ? {} : { every: Number(input.every) } }
+  }
   only(input, 'type', 'text')
   return { type: 'notes', text: words(input.text, 'text', 4000) }
 }
@@ -185,7 +221,7 @@ export function readReviewBlock(input: Fields): ReviewBlock {
 export function assetsIn(blocks: unknown): Set<string> {
   const found = new Set<string>()
   JSON.stringify(blocks, (_, value) => {
-    if (typeof value === 'string' && assetPattern.test(value)) found.add(value.slice(6))
+    if (typeof value === 'string' && filePattern.test(value)) found.add(value.slice(6))
     return value
   })
   return found

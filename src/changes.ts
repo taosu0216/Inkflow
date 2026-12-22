@@ -27,11 +27,11 @@ export function blockRuns(before: unknown[], after: unknown[]): BlockChange[] {
 }
 
 const words = (value: unknown): string => typeof value === 'string' ? value : Array.isArray(value)
-  ? value.map(run => run?.break ? ' ' : run?.choice ? '〔' + (run.choice.answer ?? '待选：' + run.choice.options.join('/')) + '〕' : run?.text ?? '').join('') : ''
+  ? value.map(run => run?.break ? ' ' : run?.mention ? '@' + run.mention.name : run?.date ? run.date : run?.choice ? '〔' + (run.choice.answer ?? '待选：' + run.choice.options.join('/')) + '〕' : run?.text ?? '').join('') : ''
 /** One line that names a block, short enough to scan. */
 export function blockLine(block: Fields): string {
   const rows = block.type === 'table' ? (block.rows as unknown[][]).slice(0, 3).map(row => row.map(cell => words((cell as Fields)?.text ?? cell)).join(' | ')).join(' / ') : ''
-  const text = words(block.text) || block.question || block.claim || block.title || block.alt || rows || (block.blocks as Fields[] | undefined)?.map(blockLine).join(' ') || ''
+  const text = words(block.text) || block.question || block.claim || block.title || block.alt || block.name || rows || (block.blocks as Fields[] | undefined)?.map(blockLine).join(' ') || ''
   const mark = block.type === 'task' ? (block.checked ? '[x] ' : '[ ] ') : ''
   return (mark + String(text)).replace(/\s+/g, ' ').trim().slice(0, 200) || '（' + block.type + '）'
 }

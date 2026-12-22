@@ -326,7 +326,7 @@ export default function Document(workspace: Workspace) {
       ]).run())
     }} />}
     {dialog === 'image' && <ImageDialog close={close} insert={files => place.current?.(files)} />}
-    {dialog && dialog !== 'image' && isReviewType(dialog) && <DataDialog type={dialog} initial={samples[dialog]()} close={close}
+    {dialog && dialog !== 'image' && dialog !== 'file' && dialog !== 'live' && isReviewType(dialog) && <DataDialog type={dialog} initial={samples[dialog]()} close={close}
       apply={data => action(editor, () => insertBlock(editor, { type: dialog, attrs: { data } }))} />}
     {dialog === 'embed' && <EmbedDialog close={close} apply={attrs => {
       action(editor, () => editor.chain().focus().insertContent([{ type: 'embed', attrs }, { type: 'paragraph' }]).run())

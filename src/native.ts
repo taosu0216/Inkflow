@@ -204,6 +204,10 @@ function href(value: unknown) {
   return address
 }
 
+/** A calendar day that exists. */
+export const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  !Number.isNaN(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().startsWith(value)
+
 function inline(input: unknown): Inline[] {
   if (typeof input === 'string') return input ? [new Y.XmlText(input)] : []
   const nodes: Inline[] = []
@@ -227,6 +231,23 @@ function inline(input: unknown): Inline[] {
       only(run, 'choice')
       flush()
       nodes.push(choice(run.choice))
+      continue
+    }
+    if (run.mention !== undefined) {
+      only(run, 'mention')
+      const person = fields(run.mention)
+      only(person, 'name', 'id')
+      const name = string(person.name, true).trim()
+      check(name.length <= 60 && !/[\r\n]/.test(name), 'mention.name 最多 60 个字。')
+      flush()
+      nodes.push(element('mention', [], { name, ...person.id === undefined ? {} : { id: string(person.id, true).slice(0, 64) } }))
+      continue
+    }
+    if (run.date !== undefined) {
+      only(run, 'date')
+      check(isDay(run.date), 'date 请写成 2026-01-31，' + received(run.date) + '。')
+      flush()
+      nodes.push(element('date', [], { value: run.date }))
       continue
     }
     only(run, 'text', 'marks', 'href')
@@ -401,6 +422,16 @@ function readInline(parent: Y.XmlElement): string | Fields[] {
         const { options, ...attrs }: Fields = node.getAttributes()
         only(attrs, 'id', 'recommend', 'answer')
         runs.push({ choice: { ...attrs, options: string(options).split('\n') } })
+        continue
+      }
+      if (node.nodeName === 'mention') {
+        const { name, id, ...rest }: Fields = node.getAttributes()
+        only(rest)
+        runs.push({ mention: { name: string(name), ...id !== undefined && id !== null && { id } } })
+        continue
+      }
+      if (node.nodeName === 'date') {
+        runs.push({ date: string(node.getAttribute('value')) })
         continue
       }
       check(node.nodeName === 'hardBreak' && !node.length)
@@ -867,8 +898,8 @@ export function commentPlace(project: Project, anchor?: string): Fields | undefi
     const size = (item: typeof nodes[number]) => isList(item) ? (item as Y.XmlElement).length : 1
     const element = nodes[top] as Y.XmlElement
     if (isReviewType(element.nodeName)) {
-      const { id, question, claim, title, alt } = JSON.parse(String(element.getAttribute('data'))) as Fields
-      return { block: nodes.slice(0, top).reduce((sum, item) => sum + size(item), 0), type: element.nodeName, id, text: question ?? claim ?? title ?? alt }
+      const { id, question, claim, title, alt, name } = JSON.parse(String(element.getAttribute('data'))) as Fields
+      return { block: nodes.slice(0, top).reduce((sum, item) => sum + size(item), 0), type: element.nodeName, id, text: question ?? claim ?? title ?? alt ?? name }
     }
     const row = isList(element) ? Math.max(0, element.toArray().findIndex(item => item === child)) : 0
     return { block: nodes.slice(0, top).reduce((sum, item) => sum + size(item), 0) + row, ...quote,

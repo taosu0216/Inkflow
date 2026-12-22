@@ -19,6 +19,7 @@ function inline(value: unknown): string {
   if (!Array.isArray(value)) return ''
   return value.map((run: Fields) => run.break ? '\n' : run.choice
     ? run.choice.answer ?? '（待选：' + run.choice.options.join(' / ') + '）'
+    : run.mention ? '@' + run.mention.name : run.date ? run.date
     : run.href ? run.text + '（' + run.href + '）' : run.text ?? '').join('')
 }
 
@@ -48,6 +49,9 @@ function blocks(input: Fields[], depth = 0): Part[] {
         { type: 'table', rows: [['', ...block.series.map((item: Fields) => item.name)], ...block.x.map((label: string, index: number) => [label, ...block.series.map((item: Fields) => String(item.values[index] ?? ''))])] },
         ...block.note ? [{ type: 'paragraph', text: block.note } as Part] : []]
       case 'image': return [{ type: 'paragraph', text: '［图片：' + block.alt + '］' + (block.caption ?? '') }]
+      case 'file': return [{ type: 'paragraph', text: '［文件：' + block.name + '］' + (block.caption ?? '') }]
+      // The answer belongs to whoever asks. A plain reader gets the question's name only.
+      case 'live': return [{ type: 'paragraph', text: '［实时数据：' + (block.title ?? block.connection) + '］' }]
       default: return [{ type: 'paragraph', text }]
     }
   })

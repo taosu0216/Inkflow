@@ -4,7 +4,7 @@ import type { Editor } from '@tiptap/core'
 import { Check as Tick, CircleAlert, CircleHelp, GripVertical, Maximize2, MicVocal, Pencil, RotateCcw, Trash2, X } from 'lucide-react'
 import {
   cellProblem, fingerprint, isReviewType, readReviewBlock,
-  type Cell, type Chart as ChartData, type Check, type Column, type Gallery, type Image, type Notes, type Option, type Picture, type Records, type ReviewBlock, type ReviewType,
+  type Cell, type Chart as ChartData, type Check, type Column, type Gallery, type Attachment, type Image, type Live, type Notes, type Option, type Picture, type Records, type ReviewBlock, type ReviewType,
 } from '../../../src/review'
 import type { FeedbackEntry } from '../../../src/feedback'
 import { recordsFromCsv } from '../../../src/csv'
@@ -14,6 +14,8 @@ import { reviewNodes } from '../model'
 import { Tool } from '../toolbar'
 import { action } from './action'
 import { Dialog, DocumentContext, EmbedPreview } from './blocks'
+import { FileView } from './FileView'
+import { LiveView } from './LiveView'
 import { Chart } from './Chart'
 
 const cache = new Map<string, Promise<string>>()
@@ -97,7 +99,7 @@ export function DataDialog({ type, initial, apply, close }: { type: ReviewType; 
   </Dialog>
 }
 
-export const titles: Record<ReviewType, string> = { gallery: '方案组', check: '验收项', records: '数据表', chart: '图表', image: '图片', notes: '演讲者备注' }
+export const titles: Record<ReviewType, string> = { gallery: '方案组', check: '验收项', records: '数据表', chart: '图表', image: '图片', notes: '演讲者备注', file: '文件', live: '实时数据' }
 
 function Shell({ type, view, label, children }: { type: ReviewType; view: ReactNodeViewProps; label: string; children: ReactNode }) {
   const { editing } = useContext(DocumentContext)
@@ -300,11 +302,20 @@ function NotesNode(view: ReactNodeViewProps) {
   return editing ? <Shell type="notes" view={view} label="演讲者备注"><MicVocal size={15} /><p>{notes?.text}</p></Shell> : <NodeViewWrapper hidden />
 }
 
-const views: Record<ReviewType, (view: ReactNodeViewProps) => ReactNode> = { gallery: GalleryNode, check: CheckNode, records: RecordsNode, chart: ChartNode, image: ImageNode, notes: NotesNode }
+function FileNode(view: ReactNodeViewProps) {
+  const file = useMemo(() => read<Attachment>('file', view.node.attrs.data), [view.node.attrs.data])
+  return <Shell type="file" view={view} label={file?.name ?? '文件'}>{file ? <FileView file={file} /> : <Broken />}</Shell>
+}
+function LiveNode(view: ReactNodeViewProps) {
+  const live = useMemo(() => read<Live>('live', view.node.attrs.data), [view.node.attrs.data])
+  return <Shell type="live" view={view} label={live?.title ?? '实时数据'}>{live ? <LiveView live={live} /> : <Broken />}</Shell>
+}
+
+const views: Record<ReviewType, (view: ReactNodeViewProps) => ReactNode> = { gallery: GalleryNode, check: CheckNode, records: RecordsNode, chart: ChartNode, image: ImageNode, notes: NotesNode, file: FileNode, live: LiveNode }
 export const richReviewNodes = reviewNodes.map(node => isReviewType(node.name) ? node.extend({ addNodeView: () => ReactNodeViewRenderer(views[node.name as ReviewType]) }) : node)
 
 const fresh = () => Math.random().toString(36).slice(2, 8)
-export const samples: Record<Exclude<ReviewType, 'image'>, () => object> = {
+export const samples: Record<Exclude<ReviewType, 'image' | 'file' | 'live'>, () => object> = {
   gallery: () => ({ id: 'choice-' + fresh(), question: '选哪个方案？', recommend: 'a', options: [
     { id: 'a', label: '方案一', text: '写下这个方案的做法。', note: '好处和代价' }, { id: 'b', label: '方案二', text: '写下这个方案的做法。' }] }),
   check: () => ({ id: 'check-' + fresh(), claim: '写下要确认的结果', by: 'person', after: { text: '写下实际结果，或换成图片。' } }),
