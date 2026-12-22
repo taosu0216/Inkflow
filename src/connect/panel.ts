@@ -199,7 +199,8 @@ export async function retryClosing(services: Services, origin: string, send?: Se
   const db = services.db
   if (!db || !services.cipher) return
   const all = sources(services, origin, send)
-  const rows = await db.all<Row>('SELECT * FROM services WHERE closing>0 AND (?1 IS NULL OR owner=?1) ORDER BY closing LIMIT 20', owner ?? null)
+  // Someone opening the panel does not wait again for a service which has only just failed to answer.
+  const rows = await db.all<Row>("SELECT * FROM services WHERE closing>0 AND (?1 IS NULL OR owner=?1 AND (source<>'direct' OR closing<unixepoch()-60)) ORDER BY closing LIMIT 20", owner ?? null)
   for (const row of rows) {
     // To the back of the line, so one which keeps failing does not hold up the rest.
     if (!await remove(services, all.of(row.source), row)) await db.run('UPDATE services SET closing=unixepoch() WHERE id=? AND closing>0', row.id)
