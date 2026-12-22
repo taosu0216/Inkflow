@@ -198,11 +198,17 @@ export class InkflowClient {
     return this.request<{target:string;value:string[]|null}>('/api/rooms/'+validId(room.id)+'/feedback',room.key,'PUT',{target:poll,kind:'vote',value:options,author,anonymous})
   }
   feedback(room:Room){return this.request<Feedback>('/api/rooms/'+validId(room.id)+'/feedback',room.key)}
+  /** The same, with what people are trying on a web page. */
+  trials(room:Room){return this.request<Feedback>('/api/rooms/'+validId(room.id)+'/feedback?edits=1',room.key)}
+  /** Says a round's trials on a web page are now in the code, which takes them off the page. */
+  finishEdits(room:Room,round:number){
+    return this.request<FeedbackRound>('/api/rooms/'+validId(room.id)+'/feedback/'+Number(round),room.key,'PATCH',{done:true})
+  }
   /** Needs comment access. A null value clears the decision. */
   decide(room:Room,target:string,kind:FeedbackKind,value:unknown,details:{note?:string;author?:string;text?:string|null}={}){
     return this.request<FeedbackEntry>('/api/rooms/'+validId(room.id)+'/feedback',room.key,'PUT',{...details,target,kind,value})
   }
-  submitFeedback(room:Room,details:{note?:string;author?:string}={}){
+  submitFeedback(room:Room,details:{note?:string;author?:string;all?:boolean;edits?:string[]}={}){
     return this.request<FeedbackRound>('/api/rooms/'+validId(room.id)+'/feedback',room.key,'POST',details)
   }
   withdrawFeedback(room:Room,round:number){

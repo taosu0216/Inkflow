@@ -29,7 +29,7 @@ export class RoomFeedback {
   handle(method: string, id: string | undefined, body: Body, head: Head, by: Decider, query: URLSearchParams) {
     if (method === 'GET') {
       if (by.agent) this.sockets.visit(by.agent, 'read')
-      return id ? this.one(id, by) : this.list(query.get('rounds') === 'all', head, by)
+      return id ? this.one(id, by) : this.list(query.get('rounds') === 'all', query.get('edits') === '1', head, by)
     }
     if (!by.canDecide) return json({ error: 'forbidden' }, 403)
     if (method === 'PUT' && !id) return body.kind === 'vote' ? this.vote(body, head, by) : this.put(body, head, by)
@@ -38,7 +38,7 @@ export class RoomFeedback {
     if (!round) return missing()
     if (round.withdrawnAt) return conflict()
     if (method === 'DELETE') return this.withdraw(round, by)
-    if (method === 'PATCH') return this.receive(round, by)
+    if (method === 'PATCH') return body.done === true ? this.finish(round, by) : this.receive(round, by)
     return missing()
   }
 
@@ -50,10 +50,11 @@ export class RoomFeedback {
     return { ...round, mine: !!who && by.who.includes(who), entries: round.entries.map(entry => this.shown(entry, by)) }
   }
 
-  private list(all: boolean, head: Head, by: Decider) {
+  // Trials on a page are sent only to those who ask, so a page or a script from before them sees nothing new.
+  private list(all: boolean, edits: boolean, head: Head, by: Decider) {
     const told = this.store.toldTargets()
     return json({
-      entries: this.store.entries().map(entry => ({ ...this.shown(entry, by), ...(told.has(entry.target) && { told: true }) })),
+      entries: this.store.entries().filter(entry => edits || entry.kind !== 'edit').map(entry => ({ ...this.shown(entry, by), ...(told.has(entry.target) && { told: true }) })),
       rounds: this.store.rounds(all).map(round => this.round(round, by)),
       votes: shownVotes(this.blocks(head), this.store.votes(), by.who),
     })
@@ -95,11 +96,20 @@ export class RoomFeedback {
     const problem = feedbackProblem(target, kind, value, note)
     if (problem) return invalid(problem)
     const prior = this.store.entry(target)
+    if (kind === 'edit') {
+      // Saving writes these into the source, so only someone who may edit can put one there.
+      if (!by.canEdit) return refused('只有能编辑的人可以试改网页。')
+      // Taken back or saved, a trial is simply gone. There is nothing to tell an assistant.
+      if (value === null) {
+        if (prior) this.store.forget(target)
+        return this.done({ target, value: null }, by)
+      }
+    }
     // Clearing what is already recorded stays possible after its block has gone.
     if (value !== null || !prior) {
       const project: Project = this.store.project(head.revision)!
       const wrong = project.kind === 'document' ? decisionProblem(this.blocks(head), target, kind, value)
-        : kind !== 'values' ? '这件作品只能记录网页参数（values）。' : undefined
+        : kind === 'values' || kind === 'edit' && ['html', 'react', 'bundle'].includes(project.kind) ? undefined : '这件作品只能记录网页参数（values）。'
       if (wrong) return invalid(wrong)
     }
     // Once an agent holds a value, taking it back has to be said too.
@@ -119,6 +129,7 @@ export class RoomFeedback {
 
   private overLimit(kind: FeedbackKind, head: Head) {
     if (kind === 'values' && this.store.entryCount('values') >= feedbackLimits.values) return full('网页参数最多记录 ' + feedbackLimits.values + ' 个名字。')
+    if (kind === 'edit' && this.store.entryCount('edit') >= feedbackLimits.edits) return full('试改最多记录 ' + feedbackLimits.edits + ' 项。先保存或交给 AI 助手。')
     if (this.store.entryCount() < feedbackLimits.entries) return
     this.reclaim(head)
     if (this.store.entryCount() >= feedbackLimits.entries) return full('这件作品的反馈太多了。删掉不再需要的评审块，让助手读取后可以继续。')
@@ -129,7 +140,7 @@ export class RoomFeedback {
     const waiting = new Set(this.store.rounds(false).filter(round => !round.receivedAt && !round.withdrawnAt).map(round => round.number))
     const blocks = this.blocks(head)
     for (const entry of this.store.entries()) {
-      if (entry.kind === 'values' || entry.round !== undefined && waiting.has(entry.round)) continue
+      if (entry.kind === 'values' || entry.kind === 'edit' || entry.round !== undefined && waiting.has(entry.round)) continue
       if (decisionProblem(blocks, entry.target, entry.kind, null)) this.store.forget(entry.target)
     }
   }
@@ -138,17 +149,22 @@ export class RoomFeedback {
     const note = typeof body.note === 'string' ? body.note.trim() : ''
     if (note.length > feedbackLimits.note) return invalid('说明最多 ' + feedbackLimits.note + ' 个字。')
     if (body.all === true && !by.canEdit) return refused('只有能编辑的人可以带上别人的选择。')
+    // Trials go only when named, with the button beside them. The review button leaves them alone.
+    const named = Array.isArray(body.edits) ? new Set(body.edits) : undefined
+    if (named && !by.canEdit) return refused('只有能编辑的人可以把试改交给助手。')
     const entries = this.store.entries()
-    const own = entries.filter(entry => entry.round === undefined && (body.all === true || !!entry.who && by.who.includes(entry.who)))
+    const own = entries.filter(entry => (named ? entry.kind === 'edit' && named.has(entry.target) : entry.kind !== 'edit') &&
+      entry.round === undefined && (body.all === true || !!entry.who && by.who.includes(entry.who)))
     const blocks = own.length ? this.blocks(head) : []
     // What the page no longer shows as chosen is not sent.
     const chosen = own.filter(entry => !unfit(blocks, entry) && !outdatedCell(entry, written(blocks, entry.target)))
     const waiting = this.current(chosen, head)
-    const last = this.store.lastRound()
-    const talked = this.store.comments().some(comment => !comment.agent && comment.createdAt > (last?.at ?? ''))
+    // Handing over a page change says nothing about the comments, so it does not count as having told them.
+    const last = this.store.lastSpoken()
+    const talked = !named && this.store.comments().some(comment => !comment.agent && comment.createdAt > (last?.at ?? ''))
     if (!waiting.length && !note && !talked) return invalid('你还没有新的选择或评论，不用提交。')
     const round: FeedbackRound = { number: this.store.nextRound(), author: nameOf(body.author) || by.author, who: by.who[0],
-      at: new Date().toISOString(), revision: head.revision, ...(note && { note }), entries: waiting }
+      at: new Date().toISOString(), revision: head.revision, ...(note && { note }), ...(named && { edits: true }), entries: waiting }
     this.store.submit(round)
     return this.done(this.round(round, by), by)
   }
@@ -165,6 +181,16 @@ export class RoomFeedback {
     if (!by.canEdit) return json({ error: 'forbidden' }, 403)
     if (round.receivedAt) return json(this.round(round, by))
     this.store.receive(round.number, new Date().toISOString(), by.agent || by.author)
+    return this.done(this.round(this.store.round(round.number)!, by), by)
+  }
+
+  /** The assistant has written a round's trials into the code, so they come off the page. One changed since stays. */
+  private finish(round: FeedbackRound, by: Decider) {
+    if (!by.canEdit) return json({ error: 'forbidden' }, 403)
+    const at = new Date().toISOString()
+    if (!round.receivedAt) this.store.receive(round.number, at, by.agent || by.author)
+    for (const entry of this.store.entries()) if (entry.kind === 'edit' && entry.round === round.number) this.store.forget(entry.target)
+    this.store.finish(round.number, at)
     return this.done(this.round(this.store.round(round.number)!, by), by)
   }
 

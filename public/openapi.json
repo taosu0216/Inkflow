@@ -1224,12 +1224,24 @@
        ]
       },
       "description": "填 all 返回全部轮次"
+     },
+     {
+      "name": "edits",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1"
+       ]
+      },
+      "description": "填 1 时 entries 带上网页的试改（kind 为 edit）。不填就没有，轮次里的照常返回"
      }
     ]
    },
    "put": {
     "operationId": "decide",
-    "summary": "做一个选择，或投一票。需要评论权限。target 要在当前文档里，值要能放进那个位置。网页只能记 values。投票由人来投",
+    "summary": "做一个选择，或投一票。需要评论权限。target 要在当前文档里，值要能放进那个位置。网页记 values，html、react 和项目包作品还可以记 edit（网页试改，需要编辑权限）。投票由人来投",
     "requestBody": {
      "required": true,
      "content": {
@@ -1253,11 +1265,12 @@
            "verdict",
            "cell",
            "values",
+           "edit",
            "vote"
           ]
          },
          "value": {
-          "description": "pick 填方案 id。answer 填文字。verdict 填 {result: pass|reject|waive, seen: 内容指纹}。cell 填文字、数字、true/false 或 {cleared: true}。vote 填选项 id 的数组。null 表示清除。最多 2 KiB"
+          "description": "pick 填方案 id。answer 填文字。verdict 填 {result: pass|reject|waive, seen: 内容指纹}。cell 填文字、数字、true/false 或 {cleared: true}。edit 由网页编辑界面写入，一项是一个元素的一个属性。vote 填选项 id 的数组。null 表示清除。最多 2 KiB"
          },
          "note": {
           "type": "string",
@@ -1305,7 +1318,7 @@
       "$ref": "#/components/responses/NotFound"
      },
      "413": {
-      "description": "决定最多 1000 项，网页参数最多 200 个名字",
+      "description": "决定最多 1000 项，网页参数最多 200 个名字，网页试改最多 300 项",
       "content": {
        "application/json": {
         "schema": {
@@ -1337,6 +1350,13 @@
          "all": {
           "type": "boolean",
           "description": "带上所有人还没提交的选择。需要编辑权限"
+         },
+         "edits": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "只交这几项网页试改（填它们的 target）。需要编辑权限。不填时一轮里不带任何试改"
          }
         }
        }
@@ -1416,7 +1436,7 @@
    },
    "patch": {
     "operationId": "receiveFeedback",
-    "summary": "标记助手已收到这一轮和更早的轮次。需要编辑权限",
+    "summary": "标记助手已收到这一轮和更早的轮次，或者说这一轮的网页试改已写进代码。需要编辑权限",
     "requestBody": {
      "required": true,
      "content": {
@@ -1426,6 +1446,10 @@
         "properties": {
          "received": {
           "const": true
+         },
+         "done": {
+          "const": true,
+          "description": "这一轮的网页试改已写进代码，从页面上撤掉"
          }
         }
        }
