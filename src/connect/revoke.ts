@@ -7,10 +7,33 @@ import { vault } from '../vault'
 import { ofApp } from './catalog'
 import { direct, heard } from './direct'
 import { guarded } from './discover'
+import { SourceProblem } from './source'
 
 /** As long as anything is kept of a deleted account. */
 const kept = 7 * 86400
-type Later = { provider: Pick<Provider, 'revokeUrl' | 'clientId' | 'clientSecret' | 'auth'>; tokens: Tokens }
+/** A request the connector gateway could not deliver, to be sent exactly as it stands. */
+export type Undelivered = { url: string; method: string; headers: Record<string, string>; body?: string }
+type Later = { provider: Pick<Provider, 'revokeUrl' | 'clientId' | 'clientSecret' | 'auth'>; tokens: Tokens } | { request: Undelivered }
+
+/** Keeps what the gateway could not deliver, on the same terms as the rest. */
+export async function keep(db: Database, cipher: string, requests: Undelivered[]) {
+  const box = await vault(cipher)
+  for (const request of requests) {
+    const id = crypto.randomUUID()
+    await db.run('INSERT INTO revocations(id,sealed) VALUES(?,?)', id, await box.lock(id, { request } satisfies Later))
+  }
+}
+
+async function delivered(send: Sender, { url, ...request }: Undelivered) {
+  try {
+    const response = await send(url, request)
+    void response.body?.cancel().catch(() => {})
+    return response.status < 500 && response.status !== 429
+  } catch (error) {
+    // As above: an address this site will not call stays that way.
+    return error instanceof SourceProblem
+  }
+}
 
 /** What to keep of a person's approvals, as statements for the batch which deletes their account. */
 export async function leaving(services: Services, person: string, origin: string): Promise<Statement[]> {
@@ -54,8 +77,8 @@ export async function retryRevocations(services: Services, origin: string, send?
   await Promise.all(rows.map(async row => {
     let done = true
     try {
-      const { provider, tokens } = await box.open<Later>(row.id, row.sealed)
-      done = await heard(out, provider as Provider, tokens)
+      const later = await box.open<Later>(row.id, row.sealed)
+      done = 'request' in later ? await delivered(out, later.request) : await heard(out, later.provider as Provider, later.tokens)
     } catch { /* It no longer opens, so it is of no use to anyone. */ }
     await db.run(done ? 'DELETE FROM revocations WHERE id=?' : 'UPDATE revocations SET tried=unixepoch() WHERE id=?', row.id)
   }))
