@@ -67,7 +67,8 @@ function useMoving() {
         return
       }
       hold(undefined)
-      const slow = setTimeout(() => wait(true), 200)
+      // One overtaken by a quicker one must not start the line again.
+      const slow = setTimeout(() => { if (mine === asked) wait(true) }, 200)
       try {
         let stale = false
         const [opened, first] = await Promise.all([ahead(next).catch(() => { stale = true; return undefined }), leaveWork()])
