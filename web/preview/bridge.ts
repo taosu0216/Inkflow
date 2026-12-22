@@ -52,7 +52,7 @@ async function request<T = unknown>(path: string, data: unknown, session?: Room 
 /** Values a reviewer settles on inside a page. Absent on a published page, where controls still work but record nothing. */
 export type Settled={get(name:string):Promise<unknown>;set(name:string,value:unknown):Promise<unknown>}
 export type Place={selector:string;text:string;x:number;y:number}
-type Host = {room?:Room; onPage?:(path:string)=>void; review?:(request:URL|File)=>void; values?:()=>Settled|undefined; focused?:()=>boolean}
+type Host = {room?:Room; onPage?:(path:string)=>void; review?:(request:URL|File)=>void; values?:()=>Settled|undefined; focused?:()=>boolean; inspected?:(message:unknown)=>void}
 
 function exportFile(name:string, content:unknown) {
   if(!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._()-]{0,100}\.(?:csv|tsv|json|txt|md|ics|png|jpe?g|webp|pdf)$/iu.test(name))
@@ -225,6 +225,7 @@ export function attachBridge(target: Window, access: Manifest, publishedId: stri
   const captures = new Map<number,(place:Place|null)=>void>()
   port1.onmessage = async ({ data }) => {
     if (Array.isArray(data?.places)) { onPlaces?.(data.places); return }
+    if (data?.inspected) { host.inspected?.(data.inspected); return }
     if (data?.captured !== undefined) { captures.get(data.captured)?.(data.value); captures.delete(data.captured); return }
     if (!Number.isSafeInteger(data?.id)) return
     const { id, method, args } = data
@@ -253,5 +254,6 @@ export function attachBridge(target: Window, access: Manifest, publishedId: stri
     },
     watch(items:({key:string}&Place)[]) { port1.postMessage({place:{watch:items}}) },
     reveal(item:Place) { port1.postMessage({place:{reveal:item}}) },
+    inspect(message:object) { port1.postMessage({inspect:message}) },
   }
 }
