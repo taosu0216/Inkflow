@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react'
+import ChevronDown from 'kubai-icons-react/line/icons/chevron-down'
 import { workspaceApi as api } from '../workspace-api'
 import { said, type Ability } from './api'
 
@@ -11,6 +12,8 @@ function Tick({ label, checked, mixed, change }: { label?: string; checked: bool
 export function Grant({ service, actions, reload }: { service: string; actions: Ability[]; reload: () => Promise<void> }) {
   const [query, search] = useState('')
   const [pending, expect] = useState<Record<string, boolean>>({})
+  // A long list starts folded, so both kinds are in view at once.
+  const [open, fold] = useState<Record<string, boolean>>({})
   const [error, report] = useState('')
   const queue = useRef(Promise.resolve()), waiting = useRef(0)
   const title = useId()
@@ -54,15 +57,21 @@ export function Grant({ service, actions, reload }: { service: string; actions: 
         <label><Tick {...all(found)} />全选</label>
       </div>
       <div className="ink-ops-list">
-        {groups.map(([name, list, note]) => list.length > 0 && <div key={name} role="group" aria-label={name}>
-          <div className="ink-ops-head">
-            <label><Tick {...all(list)} />{name}<small>{list.length}</small></label>
-            {note && <em>{note}</em>}
+        {groups.map(([name, list, note]) => {
+          if (!list.length) return null
+          const shown = !!word || (open[name] ?? actions.length <= 7), some = list.filter(on).length
+          return <div key={name} role="group" aria-label={name}>
+            <div className="ink-ops-head">
+              <Tick label={'全选' + name} {...all(list)} />
+              <button type="button" aria-expanded={shown} disabled={!!word} onClick={() => fold({ ...open, [name]: !shown })}>
+                <span>{name}<small>{some ? some + ' / ' : ''}{list.length}</small></span>{note && <em>{note}</em>}<ChevronDown trigger="none" size={15} strokeWidth={1.9} />
+              </button>
+            </div>
+            {shown && <ul>{list.map(ability => <li key={ability.id}>
+              <label title={ability.description || undefined}><Tick checked={on(ability)} change={value => set([ability], value)} /><span>{ability.title}</span></label>
+            </li>)}</ul>}
           </div>
-          <ul>{list.map(ability => <li key={ability.id}>
-            <label title={ability.description || undefined}><Tick checked={on(ability)} change={value => set([ability], value)} /><span>{ability.title}</span></label>
-          </li>)}</ul>
-        </div>)}
+        })}
         {!found.length && <p>没有找到。</p>}
       </div>
     </div>
