@@ -8,6 +8,7 @@ import { loadPublished, messageFor, useSession } from '../session'
 
 const Studio = lazy(() => import('../Studio'))
 const Start = lazy(() => import('./Start'))
+const LoginPage = lazy(() => import('../login/Page'))
 const Join = lazy(() => import('../Join'))
 const AgentApproval = lazy(() => import('../WorkspaceApproval'))
 const ReaderConnections = lazy(() => import('../ConnectionReader'))
@@ -75,8 +76,7 @@ createRoot(document.getElementById('root')!).render(<>
   ) : location.pathname === '/' && /^#(join|transfer|invite)=/.test(location.hash) ? (
     <Suspense fallback={<Status />}><Join /></Suspense>
   ) : location.pathname === '/' && location.hash.startsWith('#account=') ? (
-    // Back from Google, or asked to sign in from the front page: the start page, with the window over it.
-    <Suspense fallback={null}><Start /></Suspense>
+    <Suspense fallback={null}><LoginPage /></Suspense>
   ) : location.pathname === '/new' ? (
     // The sample is there to play with. A server that limits creation sends its permit to the same editor.
     /[?&]sample\b/.test(location.search) || location.hash.startsWith('#start=') ? <Editor /> : <Suspense fallback={null}><Start /></Suspense>

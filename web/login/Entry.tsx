@@ -17,5 +17,5 @@ export function StartAccount() {
   // Reading the session creates no account. A visitor is answered with a refusal.
   useEffect(() => { void workspaceApi<WorkspaceInfo>('session').then(set, () => set(null)) }, [])
   if (!ways?.any || info === undefined || info && !info.user.temporary) return null
-  return <button type="button" className="if-quiet ink-corner" onClick={() => openAccount({ view: 'login' })}>{info ? '绑定邮箱' : '登录'}</button>
+  return <a className="if-quiet ink-corner" href="/#account=login">{info ? '绑定邮箱' : '登录'}</a>
 }

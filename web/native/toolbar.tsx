@@ -5,6 +5,7 @@ import { CloudCheck, CloudOff, FileText as File, PenTool as Board, Redo2 as Redo
 import { agentLogo } from './logos'
 import type { Project } from '../../src/domain'
 import type { RoomComment } from '../../src/room/types'
+import { Title } from '../shell/Title'
 import { Presence } from './presence'
 import { publishSeats, type Doing, type Seat } from './seats'
 import type { Connection } from './session'
@@ -131,7 +132,7 @@ export function TopBar({ workspace, children, menu, onPeer, following }: {
   const Status = online ? (pending ? CloudSync : CloudCheck) : connection === 'connecting' ? CloudSync : CloudOff
   const status = online ? pending ? '保存中' : '已保存' : connection === 'connecting' ? '连接中' : '未同步'
   return <header className={'ink-top' + (readOnly ? ' ink-viewing' : '')}>
-    <div className="ink-name">{workspace.menu}<Icon size={17} strokeWidth={1.75} /><span title={project.title}>{project.title}</span></div>
+    <div className="ink-name">{workspace.menu}<Icon size={17} strokeWidth={1.75} /><Title title={project.title} /></div>
     {!readOnly && children && <div className="ink-tools" role="toolbar" aria-label={project.kind === 'board' ? '白板工具' : '文档工具'}>{children}</div>}
     <div className="ink-presence">
       <Presence seats={seats} onPick={onPeer} following={following} />

@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react'
 import Download from 'kubai-icons-react/line/icons/download'
 import Close from 'kubai-icons-react/line/icons/x'
-import { Code2, Copy, Download as Save, History, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Smartphone, UserPlus } from 'lucide-react'
+import { Send, Code2, Copy, Download as Save, History, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Smartphone, UserPlus } from 'lucide-react'
 import type { StudioProps } from './session'
 import type { Project } from '../src/domain'
 import { ReviewContext, useReview } from './review'
-import { ReviewBar } from './shell/ReviewBar'
+import { ReviewPanel, sentIn, unsentIn } from './shell/ReviewPanel'
+import { RenameContext, Title } from './shell/Title'
 import { Surface } from './shell/Surface'
 import { kindIcons } from './shell/kinds'
 import { Mentions, Sidebar, useSidebar, type Action, type Row } from './shell/Sidebar'
@@ -27,6 +28,7 @@ const Settings = lazy(() => import('./shell/Settings'))
 const WorkspacePanel = lazy(() => import('./WorkspacePanel'))
 
 const panels = {
+  review: '提交给助手',
   comments: '评论', versions: '版本', members: '成员', create: '新建作品',
   connections: '连接器', agents: '连接 AI 助手', mentions: 'Inbox', publish: '发布作品', reload: '读取最新版本',
 }
@@ -170,6 +172,7 @@ export default function Studio(session: StudioProps) {
         return <WorkspacePanel key={panel} tab={panel} room={editable ? room : undefined} project={draft} change={session.change} close={close} />
       case 'mentions': return <Mentions room={room?.id} />
       case 'members': return <Members session={session} manage={() => { close(); arrange('people') }} />
+      case 'review': return <ReviewPanel review={review} />
       case 'publish': return editable && <Publish session={session} />
       case 'comments': return <Comments session={session} picking={picking} pick={pick} selection={selection} focus={focus} />
       case 'versions': return editable && <Versions session={session} close={close} />
@@ -184,7 +187,10 @@ export default function Studio(session: StudioProps) {
   const readOnly = !editable || presenting
   const permissions = session.canInvite ? '邀请协作' : editable ? '可编辑' : access === 'comment' ? '可评论' : '仅查看'
   const press = (name: Panel) => () => panel === name ? close() : open(name)
+  const unsent = unsentIn(review), sent = sentIn(review)
   const collaboration = room && !presenting && <>
+    {(unsent > 0 || sent || panel === 'review') && <button className="is-share is-line is-hand" type="button" title={unsent ? '提交给助手' : '已提交，等助手读取'} aria-label={unsent ? '提交给助手，' + unsent + ' 项' : '已提交，等助手读取'} disabled={picking} aria-expanded={panel === 'review'} onClick={press('review')}>
+      <Send size={14} strokeWidth={2} /><span>{unsent ? '提交给助手' : '已提交'}</span>{unsent > 0 && <b>{unsent}</b>}</button>}
     <button className="is-talk" type="button" title="查看评论" aria-label="查看评论" aria-description={unread ? '有新评论' : undefined} disabled={picking} aria-expanded={panel === 'comments'} onClick={press('comments')}>
       <MessageSquare size={17} strokeWidth={1.75} />{unread && <i />}</button>
     <button className="is-share is-line" type="button" title={permissions} aria-label={permissions} disabled={picking} aria-expanded={panel === 'members'} onClick={press('members')}>
@@ -210,7 +216,7 @@ export default function Studio(session: StudioProps) {
   // The draft name is in the list and in the bar. A page's own bar would repeat it over the page.
   const Kind = kindIcons[draft.kind]
   const seats = session.names.filter(name => name !== session.author).map((name, id) => ({ id, name, color: tint(name), agent: false }))
-  return <ReviewContext.Provider value={review.context}><div className="if-stage" style={{ '--side': (presenting ? 0 : side.width) + 'px' } as CSSProperties}>
+  return <ReviewContext.Provider value={review.context}><RenameContext.Provider value={rename}><div className="if-stage" style={{ '--side': (presenting ? 0 : side.width) + 'px' } as CSSProperties}>
     {!presenting && <Sidebar side={side} room={room} title={draft.title} kind={draft.kind} status={standing} rows={rows} actions={actions} rename={rename} active={panel} open={open} settings={() => { close(); arrange('account') }} create={() => open('create')} known={session.known} />}
     {editing && sourceAvailable && <div className="if-ui if-source-slot">
       <Suspense fallback={<p role="status">正在打开源码…</p>}><Source session={session} close={() => edit(false)} /></Suspense>
@@ -218,7 +224,7 @@ export default function Studio(session: StudioProps) {
     {/* The drawer covers the work, so the keyboard stays in the drawer. */}
     <div className="if-main" inert={side.narrow && side.open}>
     {!native && !presenting && <header className="if-ui if-top">
-      {menu}<strong><Kind size={17} strokeWidth={1.75} /><span>{draft.title}</span></strong>
+      {menu}<strong><Kind size={17} strokeWidth={1.75} /><Title title={draft.title} /></strong>
       <Presence seats={seats} />
       <small role="status">{status}</small>
       {editable && (!room || dirty || error) && <button className="is-share is-line" type="button" onClick={() => void session.save()} disabled={blocked}><span>{room ? '保存草稿' : '保存到我的空间'}</span></button>}
@@ -238,10 +244,9 @@ export default function Studio(session: StudioProps) {
       {presenting ? <button className="if-exit" title="退出演示" aria-label="退出演示" onClick={exitPresentation}>
         <Close trigger="auto" size={17} />
       </button> : <>
-        {panel && <Sheet title={panel === 'members' && session.canInvite ? '邀请协作' : panels[panel]} right={panel === 'comments' || panel === 'members' || panel === 'publish'} hidden={picking} close={close}>
+        {panel && <Sheet title={panel === 'members' && session.canInvite ? '邀请协作' : panels[panel]} right={panel === 'comments' || panel === 'members' || panel === 'publish' || panel === 'review'} hidden={picking} close={close}>
           <Suspense fallback={<p role="status">正在打开…</p>}>{content()}</Suspense>
         </Sheet>}
-        {!picking && <ReviewBar review={review} />}
         {session.visit && !conflict && !error && <div className="if-visit" role="status"><i aria-hidden="true" />{session.visit}</div>}
         {(conflict || error) && panel !== 'reload' && <div className="if-alert" role="alert">
           {conflict ? <>其他人保存了新版本。<button className="if-secondary" onClick={() => open('reload')}>读取最新版本</button></> : error}
@@ -249,5 +254,5 @@ export default function Studio(session: StudioProps) {
       </>}
     </div>
     {settings && <Suspense fallback={null}><Settings part={settings} roomId={room?.id} close={() => arrange(undefined)} /></Suspense>}
-  </div></ReviewContext.Provider>
+  </div></RenameContext.Provider></ReviewContext.Provider>
 }

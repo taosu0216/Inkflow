@@ -59,7 +59,9 @@ const compact=async(file,loader,target='es2022')=>(await transform(readFileSync(
 const css=await compact('docs.css','css')
 // The front page. The server sends its markup and its layout in the first response.
 const {home}=await import('../web/shell/home/markup.mjs')
-put('src/mcp/home.generated.json',JSON.stringify({html:home(),css:await compact('home/entries.css','css')+await compact('home/home.css','css')+await compact('home/ade.css','css')+await compact('home/phone.css','css',['safari15.4','chrome108'])}))
+// Each file is asked for by its content, so a browser keeps it for good and still sees a new one at once.
+const stamped=text=>text.replace(/\/home\/[\w/-]+\.(?:woff2|webp|svg)/g,path=>path+'?v='+createHash('sha256').update(readFileSync('public'+path)).digest('hex').slice(0,8))
+put('src/mcp/home.generated.json',JSON.stringify({html:stamped(home()),fonts:['display','heading'].map(name=>stamped('/home/fonts/'+name+'.woff2')),css:stamped(await compact('home/entries.css','css')+await compact('home/home.css','css')+await compact('home/ade.css','css')+await compact('home/phone.css','css',['safari15.4','chrome108']))}))
 put('public/docs/page.js','{'+await compact('docs.js','js')+'}\n')
 
 /** Give the headings addresses and list them for the outline. */

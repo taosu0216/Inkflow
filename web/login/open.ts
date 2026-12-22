@@ -7,6 +7,16 @@ export type Ask = {
   next?: string
   message?: string
 }
+/** What the address says after a round trip to Google, or after a link to sign in. */
+const arrivals: Record<string, Ask> = {
+  login: { view: 'login' },
+  'google-taken': { view: 'taken' },
+  'google-unverified': { view: 'login', message: '这个 Google 账号的邮箱还没有验证，请换一种方式。' },
+  'google-other': { view: 'notice', message: '请选邮箱和这个账户一致的 Google 账号。' },
+  'google-expired': { view: 'login', message: '登录状态变了，请重新试一次。' },
+  'google-failed': { view: 'login', message: 'Google 登录没有完成，请重新试一次。' },
+}
+export const arrival = () => arrivals[new URLSearchParams(location.hash.slice(1)).get('account') ?? '']
 export const openAccount = (ask: Ask) => window.dispatchEvent(new CustomEvent('inkflow:account', { detail: ask }))
 
 /** Which ways of signing in this site offers. None of them means no entry is shown anywhere. */

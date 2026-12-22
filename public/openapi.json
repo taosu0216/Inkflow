@@ -1186,7 +1186,7 @@
    },
    "put": {
     "operationId": "decide",
-    "summary": "做一个选择。需要评论权限。target 要在当前文档里，值要能放进那个位置。网页只能记 values",
+    "summary": "做一个选择，或投一票。需要评论权限。target 要在当前文档里，值要能放进那个位置。网页只能记 values。投票由人来投",
     "requestBody": {
      "required": true,
      "content": {
@@ -1209,11 +1209,12 @@
            "answer",
            "verdict",
            "cell",
-           "values"
+           "values",
+           "vote"
           ]
          },
          "value": {
-          "description": "pick 填方案 id。answer 填文字。verdict 填 {result: pass|reject|waive, seen: 内容指纹}。cell 填文字、数字、true/false 或 {cleared: true}。null 表示清除。最多 2 KiB"
+          "description": "pick 填方案 id。answer 填文字。verdict 填 {result: pass|reject|waive, seen: 内容指纹}。cell 填文字、数字、true/false 或 {cleared: true}。vote 填选项 id 的数组。null 表示清除。最多 2 KiB"
          },
          "note": {
           "type": "string",
@@ -1230,6 +1231,10 @@
           ],
           "maxLength": 200,
           "description": "只用于 answer：选完时正文里这一处写的答案"
+         },
+         "anonymous": {
+          "type": "boolean",
+          "description": "只用于 vote：投票人看到的是匿名投票。匿名投票里不带这个也不记名字"
          }
         }
        }
@@ -3728,6 +3733,13 @@
       "items": {
        "$ref": "#/components/schemas/FeedbackRound"
       }
+     },
+     "votes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Vote"
+      },
+      "description": "当前文档里各个投票的票"
      }
     }
    },
@@ -3828,6 +3840,43 @@
      },
      "of": {
       "type": "string"
+     }
+    }
+   },
+   "Vote": {
+    "type": "object",
+    "required": [
+     "poll",
+     "options",
+     "name",
+     "at",
+     "mine"
+    ],
+    "properties": {
+     "poll": {
+      "type": "string"
+     },
+     "options": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "name": {
+      "type": "string",
+      "description": "匿名时为空"
+     },
+     "at": {
+      "type": "string",
+      "description": "匿名时为空"
+     },
+     "anonymous": {
+      "type": "boolean",
+      "description": "匿名投的票，或现在匿名的投票里的票。匿名票按选项顺序返回，先后与投票时间无关"
+     },
+     "mine": {
+      "type": "boolean",
+      "description": "是不是请求的人自己投的"
      }
     }
    }
