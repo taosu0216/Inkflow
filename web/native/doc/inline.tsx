@@ -15,7 +15,10 @@ export function Calendar({ value, pick, close }: { value: string; pick: (value: 
   const month = (step: number) => move(new Date(at.getFullYear(), at.getMonth() + step, Math.min(at.getDate(), new Date(at.getFullYear(), at.getMonth() + step + 1, 0).getDate())))
   // Near the foot of the page it opens upwards, and near the right edge it moves left.
   useLayoutEffect(() => {
-    const node = root.current!, box = node.getBoundingClientRect(), page = node.closest('.ink-page')!.getBoundingClientRect()
+    // Inside another window, such as a todo's, that window already keeps it in view.
+    const node = root.current!, frame = node.closest('.ink-page')
+    if (!frame) return
+    const box = node.getBoundingClientRect(), page = frame.getBoundingClientRect()
     const bottom = Math.min(page.bottom, window.visualViewport?.height ?? page.bottom)
     if (box.right > page.right - 8) node.style.marginLeft = page.right - 8 - box.right + 'px'
     if (box.bottom <= bottom - 8) return

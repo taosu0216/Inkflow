@@ -424,6 +424,13 @@
              "type": "null"
             }
            ]
+          },
+          "publishedRevision": {
+           "type": [
+            "integer",
+            "null"
+           ],
+           "description": "公开链接现在显示的版本号"
           }
          }
         }
@@ -3314,6 +3321,7 @@
           "table",
           "callout",
           "poll",
+          "calendar",
           "embed",
           "divider",
           "gallery",
@@ -3328,7 +3336,7 @@
         }
        }
       },
-      "description": "字段见 /docs/document。文字片段可以是 {mention:{name,id?}} 点名，或 {date:\"2026-12-25\"} 日期"
+      "description": "字段见 /docs/document。calendar 是 {id?, span?, from, items:[{id?, text, date, end?, start?, finish?, done?, who?:{name,id?}}]}。文字片段可以是 {mention:{name,id?}} 点名，或 {date:\"2026-12-25\"} 日期"
      }
     }
    },

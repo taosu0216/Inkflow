@@ -210,20 +210,21 @@ function DataAccess({ project }: { project: Project }) {
 export function Publish({ session }: { session: StudioProps }) {
   const published = session.publishedUrl
   const [reviewed] = useState(session.draft)
-  const [sent, send] = useState(false)
+  // Readers already have exactly this draft, so there is nothing to send.
+  const current = !!published && !session.unpublished
   const [confirm, setConfirm] = useState(false)
   const changed = reviewed !== session.draft
   const native = session.draft.kind === 'document' || session.draft.kind === 'board'
   return <div className="if-stack">
-    {published && <LinkBox url={published} quiet={!sent} />}
-    {sent && published ? <p role="status">已发布。读者现在看到的是这一版。</p> : <>
+    {published && <LinkBox url={published} quiet={!current} />}
+    {current ? <p role="status">读者现在看到的就是这一版。</p> : <>
       <p>{published ? '公开链接会换成现在这一版。' : native ? '拿到链接的人能看，不能改。' : '拿到链接的人都能使用作品。'}
         {session.draft.kind === 'bundle' ? '读者可以下载前端文件。' : !native && '全部作品文件会公开，请先移除密钥和私人信息。'}</p>
       <DataAccess project={session.draft} />
       {session.pending && <p role="status">有更改尚未同步，请等待保存完成。</p>}
       {changed && <p role="alert">草稿已更新。请关闭面板，检查内容后再发布。</p>}
       <button className="if-primary" disabled={session.busy || session.pending || session.conflict || changed}
-        onClick={async () => { if (await session.publish()) send(true) }}>
+        onClick={() => void session.publish()}>
         {session.busy ? '发布中…' : published ? '更新发布' : '确认发布'}<Arrow trigger="auto" size={17} />
       </button>
     </>}
@@ -232,7 +233,7 @@ export function Publish({ session }: { session: StudioProps }) {
       <div className="if-actions">
         <button className="if-secondary" onClick={() => setConfirm(false)}>取消</button>
         <button className="if-secondary if-danger" disabled={session.busy || session.pending || session.conflict}
-          onClick={async () => { if (await session.unpublish()) { setConfirm(false); send(false) } }}>确认撤下</button>
+          onClick={async () => { if (await session.unpublish()) setConfirm(false) }}>确认撤下</button>
       </div>
     </div> : <button className="if-quiet if-danger" onClick={() => setConfirm(true)}>撤下公开作品</button>)}
   </div>

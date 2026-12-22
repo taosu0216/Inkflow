@@ -7,7 +7,7 @@ impl.Bind(ref.component("domain")) {
         impl.glob("src/http.ts"), impl.glob("src/archive.ts"), impl.glob("src/errors.ts"),
         impl.glob("src/platform.ts"), impl.glob("src/functions-host.ts"), impl.glob("src/native.ts"),
         impl.glob("src/review.ts"), impl.glob("src/decisions.ts"), impl.glob("src/feedback.ts"), impl.glob("src/votes.ts"), impl.glob("src/changes.ts"),
-        impl.glob("src/live.ts"), impl.glob("src/csv.ts"), impl.glob("src/picture.ts"),
+        impl.glob("src/live.ts"), impl.glob("src/csv.ts"), impl.glob("src/picture.ts"), impl.glob("src/calendar.ts"),
     ]
 }
 impl.Bind(ref.component("gateway")) {

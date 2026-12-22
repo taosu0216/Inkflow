@@ -3,7 +3,8 @@ export type Project = {
   kind: 'html' | 'markdown' | 'react' | 'document' | 'board' | 'bundle'
   files: Record<string, string>
 }
-export type Snapshot = { draft: Project; revision: number; published: Project | null }
+/** `publishedRevision` is the revision readers see, so a page can tell whether the draft has moved on. */
+export type Snapshot = { draft: Project; revision: number; published: Project | null; publishedRevision?: number | null }
 export type Room = { id: string; key: string }
 
 export const entry = {

@@ -124,15 +124,6 @@ export const home = () => {
   <div class="hero-copy"><h1 id="h-hero"><span>多人多&nbsp;agent</span><span>协同工作区域</span></h1>
     ${quick()}<nav class="recent" id="recent" aria-labelledby="h-recent" hidden><h2 id="h-recent">接着写</h2><ul></ul><a class="all" href="/new?open=workspace">全部${line('arrow-right', 15)}</a></nav>${status}</div>
   <div class="pin"><canvas class="earth" aria-hidden="true"></canvas><p class="work-tag">${stack(['xiaolin', 'ayuan', 'you', 'claude', 'codex', 'cursor'])}<span>正在改<b>《头顶》</b></span></p>
-  <ul class="legend"><li><p>此刻在轨<b>16,957</b></p></li>${[
-    [0, '星链', '11,138', '#e8622c'],
-    [4, '科研遥感', '3,251', '#2c323a'],
-    [1, '其他宽带', '1,834', '#12a07a'],
-    [3, '静止轨道', '551', '#e8476a'],
-    [2, '导航', '167', '#e9a400'],
-  ]
-    .map(([k, n, c, col]) => `<li><button type="button" data-kind="${k}" style="--c:${col}"><i></i>${n}<b>${c}</b></button></li>`)
-    .join('')}</ul>
   <svg class="lead" aria-hidden="true"><path/></svg><div class="station" aria-hidden="true"><b>天宫</b><span>高 <output>389</output> 公里</span><span>每秒 <output>7.67</output> 公里</span></div>
   <div class="thread"><p class="q">${av('ayuan')}<span><b>阿远</b>天宫在哪？孩子一定会问。</span></p><p class="a">${av('claude')}<span><b>Claude Code</b>标出来了，跟着它飞。</span></p></div>
   ${['xiaolin', 'ayuan', 'claude', 'codex', 'cursor'].map(cur).join('')}</div>
@@ -218,7 +209,7 @@ export const home = () => {
     <p class="me">› <span class="t">请阅读 inkflow.page/llms.txt ，用 inkFlow 做一份《周末活动方案》，需要我决定的地方做成选项。</span></p><p data-w="500"><i class="b"></i>先读一下说明。</p><p data-w="500"><i class="b g"></i><b>Fetch</b>(inkflow.page/llms.txt)</p><p data-w="900"><i class="b g"></i><b>inkflow · create_document</b></p><p class="sub" data-w="400">⎿ 《周末活动方案》，14 段，1 处等你决定</p><p class="sub addr" data-w="300">⎿ inkflow.page/room/9c41d7</p><p data-w="1500"><i class="b o"></i>小林在文档里选了<u>做陶艺</u>，阿远留言：下午三点以后才有空。</p><p data-w="1100"><i class="b g"></i><b>inkflow · edit_document</b></p><p class="sub" data-w="400">⎿ 时间改到 15:30，预算按 6 个人重算</p><p data-w="600">改好了。还差集合地点，等你们定。</p></div></div>
 </section>
 <section class="frame f-close" data-frame="close" data-box="560,2320,1480,880" aria-labelledby="h-close"><div class="sky"><canvas class="horizon" aria-hidden="true"></canvas><h2 id="h-close">叫上你的 agent，<br>开一张新的</h2>${quick()}${status}${['xiaolin', 'ayuan', 'claude', 'codex', 'cursor'].map(cur).join('')}</div>
-  <footer class="foot"><div><p class="brand">${mark}inkFlow</p></div><ul><li><a href="/docs/start">做第一件作品</a></li><li><a href="/docs/agents">连接 agent</a></li><li><a href="/docs/pricing">免费，查看容量限制</a></li></ul><ul><li><a href="/docs/document">文档</a></li><li><a href="/docs/board">白板</a></li><li><a href="/docs/page">网页</a></li><li><a href="/docs/bundle">项目包</a></li></ul><ul><li><a href="/llms.txt">llms.txt</a></li><li><a href="/openapi.json">OpenAPI</a></li><li><a href="https://github.com/taosu0216/Inkflow">GitHub</a></li></ul><p class="credit">轨道数据 CelesTrak，2026 年 12 月 22 日。地面、灯光和云图来自 NASA。</p></footer></section>
+  <footer class="foot"><div><p class="brand">${mark}inkFlow</p></div><ul><li><a href="/docs/start">做第一件作品</a></li><li><a href="/docs/agents">连接 agent</a></li><li><a href="/docs/pricing">免费，查看容量限制</a></li><li><a href="/docs/privacy">隐私政策</a></li></ul><ul><li><a href="/docs/document">文档</a></li><li><a href="/docs/board">白板</a></li><li><a href="/docs/page">网页</a></li><li><a href="/docs/bundle">项目包</a></li></ul><ul><li><a href="/llms.txt">llms.txt</a></li><li><a href="/openapi.json">OpenAPI</a></li><li><a href="https://github.com/taosu0216/Inkflow">GitHub</a></li></ul><p class="credit">轨道数据 CelesTrak，2026 年 12 月 22 日。地面、灯光和云图来自 NASA。</p></footer></section>
 </div><svg class="links-flow" aria-hidden="true"></svg></main><div class="spacer" aria-hidden="true"></div>
 <aside class="isle" aria-label="画布地图"><div class="isle-map"><svg class="isle-lines" viewBox="0 0 252 164" aria-hidden="true"></svg>${[
     ['hero', '首页', '<u></u>'],

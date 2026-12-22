@@ -3,6 +3,7 @@ import { ContentError } from './errors.ts'
 import { parseProject, validateProject, type Project } from './domain.ts'
 import { voteLimits } from './votes.ts'
 import { assetPattern, assetsIn, isDay, isReference, isReviewType, readReviewBlock, reviewTypes, uniqueReviewIds, type Check, type Gallery, type Notes, type Picture } from './review.ts'
+import { itemFields, readCalendar, storedCalendar } from './calendar.ts'
 
 export { isDay }
 
@@ -190,7 +191,7 @@ function element(name: string, children: Inline[] = [], attrs: Record<string, st
 
 /** The format version that first had each kind of node. Released pages are version 1 and need no entry.
  * An editor deletes a node it does not know, for everyone, so the room turns that page away instead. */
-export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, ...Object.fromEntries(reviewTypes.map(name => [name, 2])),
+export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, calendar: 5, calendarItem: 5, ...Object.fromEntries(reviewTypes.map(name => [name, 2])),
   ...Object.fromEntries(['compare', 'compareTitle', 'compareOption', 'compareName', 'compareBody', 'verify', 'verifyClaim', 'verifyReason', 'verifyShot', 'verifyText', 'verifyEvidence', 'speakerNotes'].map(name => [name, 4])), words: 5 }
 /** The same for shapes on a board. A page from before a shape existed does not draw it, and would move and copy around it. */
 export const shapeFormats: Record<string, number> = { image: 5 }
@@ -233,7 +234,7 @@ export function formatNeeded(doc: Y.Doc) {
     needed = Math.max(needed, shapeFormats[String(item.get('type'))] ?? 1)
   }
   // A page that does not know a poll is anonymous would drop that as it edits, and later votes would carry names.
-  for (const node of elements(doc)) needed = Math.max(needed, node.nodeName === 'poll' && node.getAttribute('anonymous') ? 4 : node.getAttribute('alt') !== undefined || node.getAttribute('width') !== undefined || node.getAttribute('name') !== undefined ? 5 : nodeFormats[node.nodeName] ?? 1)
+  for (const node of elements(doc)) needed = Math.max(needed, node.nodeName === 'poll' && node.getAttribute('anonymous') ? 4 : blockFields[node.nodeName]?.some(key => node.getAttribute(key) !== undefined) ? 5 : nodeFormats[node.nodeName] ?? 1)
   return needed
 }
 
@@ -585,6 +586,10 @@ export function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
       blocks.push(element('callout', content, { tone }))
     } else if (type === 'poll') {
       blocks.push(poll(block, depth))
+    } else if (type === 'calendar') {
+      const { id, span, from, items } = readCalendar(block)
+      // A person is kept as one value, so two reassignments at once cannot mix a name with another number.
+      blocks.push(element('calendar', items.map(item => element('calendarItem', [], item as unknown as Record<string, string>)), { id, span, from }))
     } else if (type === 'embed') {
       only(block, 'type', 'html', 'height')
       // Empty is a block someone has just put in and not filled yet.
@@ -609,7 +614,7 @@ export function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
       const { caption = '', ...rest } = data
       blocks.push(blockFields[type] ? element(type, [words(string(caption))], { data: JSON.stringify(rest) }) : element(type, [], { data: JSON.stringify(data) }))
     } else {
-      check(type === 'divider', 'type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、poll、embed、divider、' + reviewTypes.join('、') + '，' + received(type) + '。')
+      check(type === 'divider', 'type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、poll、calendar、embed、divider、' + reviewTypes.join('、') + '，' + received(type) + '。')
       only(block, 'type')
       blocks.push(element('horizontalRule'))
     }
@@ -731,6 +736,14 @@ export function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 
           check(first instanceof Y.XmlElement && first.nodeName === 'paragraph')
           return { id: string(option.getAttribute('id') ?? ''), text: readInline(first), ...more.length && { blocks: readBlocks(more, depth + 1) } }
         }) })
+    } else if (type === 'calendar') {
+      only(attrs, 'id', 'span', 'from')
+      blocks.push(storedCalendar(attrs, node.toArray().map(item => {
+        check(item instanceof Y.XmlElement && item.nodeName === 'calendarItem' && !item.length)
+        const values: Fields = item.getAttributes()
+        only(values, ...itemFields, 'since')
+        return values
+      })))
     } else if (type === 'embed') {
       only(attrs, 'html', 'height')
       const html = typed(node)

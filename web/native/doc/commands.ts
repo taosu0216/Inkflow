@@ -1,11 +1,12 @@
 import type { ChainedCommands, Editor, JSONContent } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
 import {
-  Blocks, CalendarDays, ChartLine, Code, GalleryHorizontal, Heading1, Heading2, Heading3, ImageIcon, Info,
+  Blocks, CalendarDays, CalendarRange, ChartLine, Code, GalleryHorizontal, Heading1, Heading2, Heading3, ImageIcon, Info,
   List, ListChecks, ListOrdered, MicVocal, Minus, Pilcrow, Plug, Quote, Sheet, Table2, Vote, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { ReviewType } from '../../../src/review'
 import { insertPoll } from './Poll'
+import { insertCalendar } from './calendar/insert'
 import { insertData, insertTable } from './data/insert'
 import { insertCompare } from './decide/Compare'
 import { insertNotes } from './decide/Notes'
@@ -72,6 +73,7 @@ export const blockCommands: BlockCommand[] = [
   { id: 'embed', title: '网页片段', hint: '粘贴一段 HTML，直接能用', icon: Blocks, keys: 'embed html jiaohu jh wangye', group: '插入', rare: true, run: chain => { fresh.embed = true; return insertSelected(chain, { type: 'embed', content: [{ type: 'words' }] }) } },
   { id: 'poll', title: '投票', hint: '每个人投自己的一票，能看到谁投了什么', icon: Vote, keys: 'poll vote choice question toupiao tp xuanze xz xuanzeti 选择题 选项 多选 单选', group: '一起决定', run: insertPoll },
   { id: 'gallery', title: '方案对比', hint: '几个方案并排放，请人选一个', icon: GalleryHorizontal, keys: 'gallery options compare fanganzu fangan fa bijiao', group: '一起决定', run: insertCompare },
+  { id: 'calendar', title: '日历', hint: '一段时间的格子，在里面记待办、指派给人', icon: CalendarRange, keys: 'calendar schedule rili rl riqi 日期 日程 排期 待办', group: '数据', run: insertCalendar },
   { id: 'records', title: '数据表', hint: '列有类型，能排序、筛选和合计，可以导入 CSV', icon: Sheet, keys: 'records data csv shujubiao sjb', group: '数据', run: insertData('records') },
   { id: 'chart', title: '图表', hint: '折线图或柱状图', icon: ChartLine, keys: 'chart graph line bar tubiao tb', group: '数据', run: insertData('chart') },
   { id: 'live', title: '连接器数据', hint: '从已连接的服务取数据，显示成表格、数字或图', icon: Plug, keys: 'live connector data api mcp lianjieqi ljq shuju sj', group: '数据', open: 'live' },
