@@ -197,7 +197,7 @@ async function route(req:Request,services:Services,user:Identity|null,bytes:Uint
   if(invited) return services.db?invitations(req,services,user,invited[1]):missing()
   if(path==='/api/compose'&&method==='POST') return compose(req,services,user)
   if(/^\/api\/connections(?:\/[\w-]+(?:\/(?:activity|invoke))?)?$/.test(path)) return connectors(req,services,user)
-  if(/^\/api\/services(?:\/(?:address|requests\/[\w-]{36}|[\w-]{36}(?:\/(?:signin|refresh))?))?$/.test(path)) return panel(req,services,user)
+  if(/^\/api\/services(?:\/(?:address|requests\/[\w-]{36}|[\w-]{36}(?:\/(?:signin|refresh|another))?))?$/.test(path)) return panel(req,services,user)
   if(path==='/api/bundles'&&method==='POST') return upload(req,services,user,bytes)
   if(path==='/api/rooms'&&method==='POST') {
     const permit=await creation(req,services,user)

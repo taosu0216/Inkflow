@@ -164,14 +164,14 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
       }
     },
 
-    async start(owner, service, back, again) {
+    async start(owner, service, back, account, another) {
       if (services.get(service)?.sign !== 'approve') throw new SourceProblem('这个服务不能这样连接。')
       const application = (await applications()).find(item => item.service === service)
       if (!application) throw new SourceProblem('这个服务还没有配置好。', 503)
       const home = new URL(application.expectedRedirectUri).origin
       // The approval returns to one address, and only the browser that asked may finish it.
       if (new URL(back).origin !== home) throw new SourceProblem('请从 ' + home + ' 打开本站后再连接。')
-      const row = await own(owner, service, again)
+      const row = await own(owner, service, another ? undefined : account)
       const path = row ? '/v1/connections/by-id/' + row.id + '/connect' : '/v1/connections/' + service + '/connect'
       const started = await answer<{ authorizationUrl: string; stateHandle: string; connectionRequestId: string }>(
         await as(owner.person, 'POST', path, {}))
@@ -185,10 +185,10 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
 
     progress,
 
-    async paste(owner, service, values, again) {
+    async paste(owner, service, values, account, another) {
       const item = services.get(service)
       if (!item || item.sign === 'approve') throw new SourceProblem('这个服务不能这样连接。')
-      const row = await own(owner, service, again)
+      const row = await own(owner, service, another ? undefined : account)
       if (item.sign === 'none') {
         const id = row?.id ?? crypto.randomUUID()
         await record(owner.person, service, id, '')

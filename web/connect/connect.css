@@ -3,11 +3,14 @@
 
 .ink-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none }
 .ink-tiles li { display: grid; min-width: 0 }
-.ink-space .ink-tiles button.ink-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 10px 2px 8px; background: none; border: 0; border-radius: 12px; color: var(--if-ink); font-size: 12px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; cursor: pointer }
+.ink-space .ink-tiles button.ink-tile { position: relative; display: flex; flex-direction: column; justify-content: flex-start; align-items: center; gap: 6px; min-width: 0; padding: 10px 2px 8px; background: none; border: 0; border-radius: 12px; color: var(--if-ink); font-size: 12px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; cursor: pointer }
 .ink-space .ink-tiles button.ink-tile:hover { background: var(--if-wash) }
-.ink-tile > span { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--if-line); border-radius: 12px; background: var(--if-paper) }
-.ink-tile > span > .lucide { position: absolute; right: -4px; bottom: -4px; box-sizing: content-box; padding: 2px; border-radius: 50%; color: var(--if-on-solid); background: var(--if-solid) }
-.ink-tile[aria-busy="true"] > span { animation: ink-tile-wait 1.2s ease-in-out infinite }
+.ink-tile-mark { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--if-line); border-radius: 12px; background: var(--if-paper) }
+.ink-tile-mark > i { position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border: 2px solid var(--if-paper); border-radius: 50%; background: var(--if-seal) }
+.ink-tile-mark > svg.lucide { width: 22px; height: 22px; color: var(--if-sub) }
+.ink-tile small { max-width: 100%; overflow: hidden; color: var(--if-sub); font-size: 11px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap }
+.ink-unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.ink-tile[aria-busy="true"] .ink-tile-mark { animation: ink-tile-wait 1.2s ease-in-out infinite }
 @keyframes ink-tile-wait { 50% { opacity: .4 } }
 
 .ink-fields, .ink-paste { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0 }
@@ -22,40 +25,69 @@
 .ink-connected, .ink-adding { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0 }
 .ink-space :is(.ink-connected, .ink-adding) > h3 { margin: 0; color: var(--if-sub); font-size: 12px; font-weight: 600 }
 .ink-adding { gap: 12px }
-.ink-services { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none }
-.ink-service { display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--if-line); border-radius: 12px }
-.ink-service > :is(.ink-newkey, .ink-waiting, p) { margin: 0 8px 8px }
-.ink-service-head { display: flex; align-items: center; gap: 6px; padding-right: 0 }
-.ink-service-head:has(> .ink-accent) { padding-right: 8px }
-.ink-space .ink-service-head > button:first-child { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 7px 10px; border: 0; border-radius: 11px; background: none; text-align: left; color: var(--if-ink); cursor: pointer }
-.ink-space .ink-service-head > button:first-child:hover { background: var(--if-wash) }
-.ink-service-head > button > span { flex: 1; min-width: 0 }
-.ink-service-head strong { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere }
-.ink-space .ink-service-head small[data-expired] { color: var(--if-seal) }
-.ink-service-head .lucide { flex: none; color: var(--if-sub) }
-.ink-service[data-open] .ink-service-head .lucide { transform: rotate(180deg) }
+.ink-space [data-expired] { color: var(--if-seal) }
 
-.ink-service-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 10px 12px; border-top: 1px solid var(--if-line) }
-.ink-abilities { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px }
-.ink-space .ink-abilities h4 { display: flex; align-items: baseline; gap: 6px; margin: 0; color: var(--if-sub); font-size: 12px; font-weight: 600 }
-.ink-abilities ul { margin: 0; padding: 0; list-style: none }
-.ink-abilities li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 30px; font-size: 13px }
-.ink-abilities li > span { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere }
-.ink-abilities label, .ink-switch { display: flex; align-items: center; gap: 6px; color: var(--if-sub); font-size: 12px; cursor: pointer }
-.ink-space .ink-abilities input, .ink-space .ink-switch input { width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--if-solid) }
-.ink-switch { justify-content: space-between; min-height: 34px; color: var(--if-ink); font-size: 13px }
-.ink-space .ink-switch input[role="switch"] { appearance: none; position: relative; width: 34px; height: 20px; border: 0; border-radius: 10px; background: var(--if-border); cursor: pointer; transition: background .16s }
-.ink-switch input[role="switch"]::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--if-paper); transition: transform .16s }
-.ink-space .ink-switch input[role="switch"]:checked { background: var(--if-solid) }
-.ink-switch input[role="switch"]:checked::after { transform: translateX(14px) }
+/* The list and the page of one account take each other's place with a slight slide. */
+.ink-home, .ink-second, .ink-service-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0 }
+.ink-home[hidden] { display: none }
+.ink-space:has(> .ink-home) { overflow-x: clip }
+.ink-service-page:focus { outline: 0 }
+/* In the window in the middle, the list and an account's page stand about as tall as each other. */
+.if-sheet[data-center] :is(.ink-home, .ink-second) { min-height: min(470px, 56dvh); align-content: start }
+.if-sheet[data-center] .ink-second > .ink-service-page { align-content: start }
+.ink-second { grid-template-rows: 1fr }
+.ink-second > .ink-service-page { display: flex; flex-direction: column }
+.ink-second > .ink-service-page > .ink-page-foot { margin-top: auto }
+.ink-second > .ink-service-page > :is(button, label, form) { flex: none }
+.ink-home[data-back] { animation: ink-from-left .16s ease-out }
+.ink-second { animation: ink-from-right .16s ease-out }
+@keyframes ink-from-right { from { opacity: .3; transform: translateX(12px) } }
+@keyframes ink-from-left { from { opacity: .3; transform: translateX(-12px) } }
+.ink-space button.ink-return { justify-self: start; max-width: 100%; margin-left: -6px; padding-left: 2px; color: var(--if-ink); font-size: 15px; font-weight: 650; overflow-wrap: anywhere; text-align: left }
+.ink-space p.ink-page-who { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: -4px 0 0; font-size: 12.5px; overflow-wrap: anywhere }
+
+.ink-grant { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px }
+.ink-space .ink-grant > p { margin: 0; color: var(--if-ink); font-size: 13px; font-weight: 600 }
+.ink-ops { display: flex; flex-direction: column; min-width: 0; max-height: min(320px, 46dvh); min-height: 0; border: 1px solid var(--if-line); border-radius: 12px; overflow: hidden }
+.ink-ops[data-long] { height: max(180px, min(320px, 46dvh)); max-height: none }
+.ink-ops label { display: flex; align-items: center; gap: 9px; min-width: 0; cursor: pointer }
+.ink-space .ink-ops input[type="checkbox"] { width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--if-solid) }
+.ink-ops-top { display: flex; align-items: center; gap: 10px; flex: none; padding: 6px 12px 6px 6px; border-bottom: 1px solid var(--if-line) }
+.ink-space .ink-ops-top input[type="search"] { flex: 1; min-width: 0; width: auto; min-height: 32px; padding: 4px 8px }
+.ink-ops-top label { flex: none; font-size: 13px; color: var(--if-ink) }
+.ink-ops-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin }
+.ink-space .ink-ops-list p { padding: 14px 12px; margin: 0 }
+.ink-ops-head { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 6px 12px; background: var(--if-paper); border-bottom: 1px solid var(--if-line); color: var(--if-sub); font-size: 12px; font-weight: 600 }
+.ink-ops-head small { font-weight: 400 }
+.ink-ops-head em { flex: 1 1 150px; font-style: normal; font-weight: 400; font-size: 11.5px }
+.ink-ops ul { margin: 0; padding: 2px 0; list-style: none }
+.ink-ops li label { min-height: 32px; padding: 5px 12px; font-size: 13px; line-height: 1.45; color: var(--if-ink) }
+.ink-ops li label:hover { background: var(--if-wash) }
+.ink-ops li span { min-width: 0; overflow-wrap: anywhere }
+
+.ink-web { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px }
+.ink-space .ink-web > p { margin: 0; color: var(--if-ink); font-size: 13px; font-weight: 600 }
+.ink-web ul { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none }
+.ink-web li { padding: 3px 9px; border-radius: 7px; background: var(--if-wash); font-size: 12.5px; overflow-wrap: anywhere }
+
+.ink-share { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 34px; color: var(--if-ink); font-size: 13px; cursor: pointer }
+.ink-space .ink-share input { width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--if-solid) }
+.ink-space .ink-share input[role="switch"] { appearance: none; position: relative; width: 34px; height: 20px; border: 0; border-radius: 10px; background: var(--if-border); cursor: pointer; transition: background .16s }
+.ink-share input[role="switch"]::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--if-paper); transition: transform .16s }
+.ink-space .ink-share input[role="switch"]:checked { background: var(--if-solid) }
+.ink-share input[role="switch"]:checked::after { transform: translateX(14px) }
 .ink-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--if-wash) }
 .ink-space .ink-confirm p { flex: 1 1 100%; color: var(--if-ink); font-size: 13px }
-.ink-service-foot { display: flex; flex-wrap: wrap; gap: 4px }
-.ink-service-foot button:last-child { margin-left: auto }
+.ink-page-foot { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 10px; border-top: 1px solid var(--if-line) }
+.ink-page-foot button:last-child { margin-left: auto }
 .ink-space button.ink-quiet { justify-self: start; min-height: 30px; padding: 4px 8px; background: none; color: var(--if-sub); font-size: 12.5px; cursor: pointer }
 .ink-space button.ink-quiet:hover:not(:disabled) { background: var(--if-wash); color: var(--if-ink) }
 .ink-space button.ink-danger { color: var(--if-seal) }
+.ink-space button.ink-sure, .ink-space button.ink-sure:hover { min-height: 30px; padding: 4px 10px; background: var(--if-seal); color: var(--if-paper); font-size: 12.5px; cursor: pointer }
 .ink-adding > button.ink-quiet { margin-top: 4px }
 
-@media (hover: none) { .ink-space button.ink-quiet { min-height: 40px } }
-@media (prefers-reduced-motion: reduce) { .ink-tile[aria-busy="true"] > span { animation: none } .ink-switch input[role="switch"], .ink-switch input[role="switch"]::after { transition: none } }
+@media (hover: none) { .ink-space button.ink-quiet, .ink-space button.ink-sure { min-height: 40px } .ink-ops li label, .ink-ops-head { min-height: 42px } }
+@media (prefers-reduced-motion: reduce) { .ink-tile[aria-busy="true"] .ink-tile-mark, .ink-home[data-back], .ink-second { animation: none } .ink-share input[role="switch"], .ink-share input[role="switch"]::after { transition: none } }
+.ink-space .ink-service-page.ink-connector { border: 0 }
+.ink-space .ink-service-page .ink-stack { padding: 0; border: 0 }
+.ink-space .ink-service-page button[type="submit"] { justify-self: start }

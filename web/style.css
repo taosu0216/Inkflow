@@ -418,3 +418,9 @@
 .ink-worktitle > input, .ink-worktitle::after { grid-area: 1 / 1; min-width: 0; padding: 4px 7px; font: inherit; color: inherit }
 .ink-worktitle > input { width: 100%; border: 0 !important; outline: 0 !important; background: none !important; box-shadow: none !important; text-overflow: ellipsis; cursor: text }
 .ink-worktitle:hover { background: color-mix(in srgb, currentColor 7%, transparent) } .ink-worktitle:focus-within { background: var(--paper, #fff); box-shadow: 0 0 0 1px var(--edge, #1a1b1e2e); color: var(--ink, #1a1b1e) }
+
+/* The title of a panel's second level, which is also the way back. */
+.if-ui .if-back { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; margin-left: -6px; padding: 2px 6px 2px 2px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer }
+.if-ui .if-back:hover { background: var(--if-wash) }
+.if-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.if-back svg { flex: none; color: var(--if-sub) }

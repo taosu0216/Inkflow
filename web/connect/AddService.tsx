@@ -1,21 +1,28 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Check } from 'lucide-react'
 import { workspaceApi as api } from '../workspace-api'
 import { blank, loadServices, said, useApproval, type Offer, type Step } from './api'
 import { ServiceIcon } from './icons'
+import { Tile } from './Tile'
 import './connect.css'
 
 type Props = {
   /** Left out, the component reads them itself. */
   offers?: Offer[]
-  /** An account was connected or renewed. */
+  /** An account was connected. */
   done: (id?: string) => void
-  /** A service that is connected already was chosen. */
-  picked?: (id: string) => void
 }
 
-/** A row of services to click, and one box for any other address. Nothing to fill in for the first. */
-export function AddService({ offers: given, done, picked }: Props) {
+export function Fields({ fields, values, set }: { fields: NonNullable<Offer['fields']>; values: Record<string, string>; set: (values: Record<string, string>) => void }) {
+  return <>{fields.map((field, index) => <label key={field.name}>
+    <span>{field.label}{field.link && <a href={field.link} target="_blank" rel="noreferrer noopener">去哪里拿</a>}</span>
+    <input autoFocus={!index} required={!field.optional} placeholder={field.optional ? '可不填' : undefined} type={field.secret ? 'password' : 'text'} autoComplete="new-password" spellCheck={false}
+      value={values[field.name] ?? ''} onChange={event => set({ ...values, [field.name]: event.target.value })} />
+    {field.help && <small>{field.help}</small>}
+  </label>)}</>
+}
+
+/** Services not connected yet, to click, and one box for any other address. Nothing to fill in for the first. */
+export function AddService({ offers: given, done }: Props) {
   const [read, keep] = useState<Offer[]>()
   const [busy, work] = useState('')
   const [error, report] = useState('')
@@ -25,7 +32,7 @@ export function AddService({ offers: given, done, picked }: Props) {
   const [name, rename] = useState('')
   const [filling, fill] = useState<Offer>()
   const [values, set] = useState<Record<string, string>>({})
-  const offers = given ?? read
+  const offers = (given ?? read)?.filter(offer => !offer.connected)
 
   function finish(id?: string) {
     type('')
@@ -45,7 +52,6 @@ export function AddService({ offers: given, done, picked }: Props) {
   }
 
   function connect(offer: Offer) {
-    if (offer.connected && picked) return picked(offer.connected)
     if (offer.sign === 'paste') { set({}); return fill(filling?.service === offer.service ? undefined : offer) }
     const popup = offer.sign === 'approve' ? blank() : undefined
     void act(offer.service, async () => {
@@ -84,22 +90,13 @@ export function AddService({ offers: given, done, picked }: Props) {
 
   return <div className="ink-connect">
     {!!offers?.length && <ul className="ink-tiles">
-      {offers.map(offer => <li key={offer.service}>
-        <button type="button" className="ink-tile" aria-label={offer.connected ? offer.label + '，已连接' : '连接 ' + offer.label}
-          aria-busy={busy === offer.service} aria-expanded={offer.sign === 'paste' ? filling?.service === offer.service : undefined} onClick={() => connect(offer)}>
-          <span><ServiceIcon service={offer.service} name={offer.label} icon={offer.icon} />{offer.connected && <Check size={12} strokeWidth={3} />}</span>
-          {offer.label}
-        </button>
-      </li>)}
+      {offers.map(offer => <Tile key={offer.service} name={offer.label} busy={busy === offer.service}
+        mark={<ServiceIcon service={offer.service} name={offer.label} icon={offer.icon} />}
+        expanded={offer.sign === 'paste' ? filling?.service === offer.service : undefined} press={() => connect(offer)} />)}
     </ul>}
 
     {filling && <form className="ink-fields" aria-label={'连接 ' + filling.label} onSubmit={send} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); fill(undefined) } }}>
-      {filling.fields?.map((field, index) => <label key={field.name}>
-        <span>{field.label}{field.link && <a href={field.link} target="_blank" rel="noreferrer noopener">去哪里拿</a>}</span>
-        <input autoFocus={!index} required type={field.secret ? 'password' : 'text'} autoComplete="new-password" spellCheck={false}
-          value={values[field.name] ?? ''} onChange={event => set({ ...values, [field.name]: event.target.value })} />
-        {field.help && <small>{field.help}</small>}
-      </label>)}
+      <Fields fields={filling.fields ?? []} values={values} set={set} />
       <button type="submit" className="ink-accent" disabled={!!busy}>连接 {filling.label}</button>
     </form>}
 

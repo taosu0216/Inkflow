@@ -20,7 +20,7 @@ type Row = {
 }
 export type Contract = Shape & {
   name: string; method: 'MCP'; tool: string; title: string; reads?: boolean
-  /** A person's word that it only queries, and a person's permission for assistants to change data with it. */
+  /** A person's word that it only queries, and the owner's permission for their own assistants to use it. */
   confirmed?: boolean; agent?: boolean
   /** The service says it changes data. */
   writes?: boolean
@@ -66,15 +66,19 @@ export async function reachedThrough(db: Database, user: Identity, service: stri
     'WHERE s.service=? AND (? IS NULL OR s.workspace=?) LIMIT 1', user.id, service, user.scope, user.scope))?.workspace
 }
 
+/** Whether the account's owner lent this operation to the program's issuer, who is that owner. */
+export const lent = (owner: string, contract: Pick<Contract, 'agent'>, user: Identity) => owner === user.id && !!contract.agent
+
 /** Runs one operation of a connected account. The caller has already been allowed to reach it. */
 export async function use(services: Services, entry: { service: string | null; contract: string }, user: Identity | null, input: unknown, origin: string, send?: Sender) {
   const db = services.db!
   const row = await db.one<Row>('SELECT * FROM services WHERE id=?', entry.service)
   if (!row) return missing()
   const contract = JSON.parse(entry.contract) as Contract
-  // A program holds a key, not a person's judgement. It changes data only where a person said it may.
-  if ((user?.scope || user?.preview) && !contract.reads && !contract.agent) {
-    return json({ error: 'needs_person', message: '这个操作会改数据。请账号的主人先在「连接器」里打开「AI 助手可用」。' }, 403)
+  // A program's key acts for the person who issued it. It does only what that person, as the account's
+  // owner, ticked for their assistants. Sharing an account with members gives their assistants nothing.
+  if (user?.scope && !lent(row.owner, contract, user)) {
+    return json({ error: 'needs_person', message: '账号主人没有把这一项交给 AI 助手。账号是你的话，请在「连接器」里打开这个服务，勾上它。' }, 403)
   }
   if (!accepts(contract, input ?? {})) return invalid('输入和这个操作要求的不一致。')
   const source = sources(services, origin, send).of(row.source)
@@ -119,9 +123,11 @@ async function sync(services: Services, row: Row, source: ServiceSource) {
     }
     // Sealed anew each time, so answers cached for the earlier sign-in are not served again.
     const config = await box.lock(id, {})
-    writes.push(known ? ['UPDATE connections SET description=?,contract=?,config=? WHERE id=?', description, JSON.stringify(contract), config, id]
+    const next = JSON.stringify(contract)
+    writes.push(known ? ["UPDATE connections SET description=?1,contract=CASE WHEN json_extract(contract,'$.agent') THEN json_set(?2,'$.agent',json('true')) ELSE json_remove(?2,'$.agent') END,config=?3 WHERE id=?4",
+      description, next, config, id]
       : ['INSERT OR IGNORE INTO connections(id,owner,name,description,config,contract,service) VALUES(?,?,?,?,?,?,?)',
-        id, row.owner, name, description, config, JSON.stringify(contract), row.id])
+        id, row.owner, name, description, config, next, row.id])
   }
   for (const item of byTool.values()) writes.push(['UPDATE connections SET contract=? WHERE id=?', JSON.stringify({ ...JSON.parse(item.contract), gone: true }), item.id])
   for (let start = 0; start < writes.length; start += 50) await db.batch(writes.slice(start, start + 50))
@@ -198,14 +204,20 @@ async function list(services: Services, user: Identity, all: ReturnType<typeof s
     const catalog = await source.catalog().catch(() => [])
     for (const offer of catalog) {
       if (offers.some(item => item.service === offer.service)) continue
-      offers.push({ ...offer, source: name, connected: rows.find(row => row.source === name && row.service === offer.service)?.id })
+      // A service stands in one place only: once connected, here or through another source, it is not offered.
+      offers.push({ ...offer, source: name, connected: rows.find(row => row.service === offer.service)?.id })
     }
   }
+  // In a space with nobody else there is nobody to share with.
+  const others = workspace && await db.one('SELECT 1 AS found FROM members WHERE workspace=? AND person<>? LIMIT 1', workspace, user.id)
+  /** What to ask for when a secret is pasted anew, or for a further account. */
+  const asked = (row: Row) => row.sign !== 'paste' ? undefined : row.source === 'direct' ? [{ name: 'key', label: '密钥', secret: true }]
+    : offers.find(offer => offer.source === row.source && offer.service === row.service)?.fields
   return json({
-    canShare: editable(member?.role),
+    canShare: editable(member?.role), alone: !others,
     services: rows.map(row => ({
       id: row.id, service: row.service, name: row.name, account: row.account ?? undefined, host: row.host ?? undefined,
-      sign: row.sign, expired: !!row.expired, shared: shared.has(row.id), slug: row.slug,
+      sign: row.sign, expired: !!row.expired, shared: shared.has(row.id), slug: row.slug, fields: asked(row),
       actions: actions.filter(item => item.service === row.id).flatMap(item => {
         const contract = JSON.parse(item.contract) as Contract
         return contract.gone ? [] : [{ id: item.id, name: contract.name, title: contract.title, description: item.description,
@@ -257,7 +269,7 @@ export async function panel(req: Request, services: Services, user: Identity | n
     .filter((item): item is [string, string] => typeof item[1] === 'string' && item[1].length <= 8192 && !/[\r\n]/.test(item[1])))
   try {
     // Each of these reaches another site, and some register this site there.
-    if (method === 'POST' && (!id || id === 'address' || op === 'signin')) {
+    if (method === 'POST' && (!id || id === 'address' || op === 'signin' || op === 'another')) {
       const slow = await throttle(services, req, 'connect', [[user.id, 30, 600]])
       if (slow) return slow
     }
@@ -286,7 +298,14 @@ export async function panel(req: Request, services: Services, user: Identity | n
     const row = await db.one<Row>('SELECT * FROM services WHERE id=? AND owner=?', id, user.id)
     if (!row) return missing()
     const source = all.of(row.source)
-    if (!op && method === 'PATCH') return await share(services, user, row, body)
+    if (!op && method === 'PATCH') {
+      if (!Array.isArray(body.actions)) return await share(services, user, row, body)
+      // Ticks of this account's operations, many at once. One statement, so quick clicks cannot undo each other.
+      if (typeof body.agent !== 'boolean' || body.actions.length > 500 || !body.actions.every(item => typeof item === 'string')) return invalid()
+      await db.run("UPDATE connections SET contract=json_set(contract,'$.agent',json(?)) WHERE service=? AND id IN (SELECT value FROM json_each(?))",
+        String(body.agent), row.id, JSON.stringify(body.actions))
+      return json({ updated: true })
+    }
     if (!op && method === 'DELETE') {
       // What this site holds is removed even when the source cannot be reached.
       await source?.disconnect(toAccount(row)).catch(() => {})
@@ -297,6 +316,10 @@ export async function panel(req: Request, services: Services, user: Identity | n
     if (op === 'signin' && method === 'POST') {
       if (row.sign === 'paste') return await connected(row.source, source, await source.paste(owner, row.service, values(), toAccount(row)))
       return await waitFor(row.source, await source.start(owner, row.service, url.origin, toAccount(row)))
+    }
+    if (op === 'another' && method === 'POST') {
+      if (row.sign === 'paste') return await connected(row.source, source, await source.paste(owner, row.service, values(), toAccount(row), true))
+      return await waitFor(row.source, await source.start(owner, row.service, url.origin, toAccount(row), true))
     }
     if (op === 'refresh' && method === 'POST') {
       await sync(services, row, source)

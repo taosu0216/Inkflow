@@ -101,6 +101,13 @@ export function direct(services: Services, origin: string, transport?: Sender) {
     }
   }
 
+  /** A digest of the address, so connecting one place again renews the same account. A further account
+   * of that place takes its own. */
+  async function place(owner: string, url: string, id: string) {
+    const address = await digest(new URL(url).href)
+    return await db.one('SELECT 1 AS found FROM direct_accounts WHERE owner=? AND address=?', owner, address) ? address + '#' + id : address
+  }
+
   async function save(owner: string, url: string, known: Row | null, service: string, name: string, config: Config) {
     const id = known?.id ?? crypto.randomUUID(), sealed = await (await box()).lock(id, config)
     if (known) {
@@ -108,7 +115,7 @@ export function direct(services: Services, origin: string, transport?: Sender) {
       await db.run('UPDATE direct_accounts SET config=?,name=?,ready=1 WHERE id=?', sealed, name, id)
     } else {
       await db.run('INSERT INTO direct_accounts(id,owner,service,address,config,name,ready,expires) VALUES(?,?,?,?,?,?,1,unixepoch())',
-        id, owner, service, await digest(new URL(url).href), sealed, name)
+        id, owner, service, await place(owner, url, id), sealed, name)
     }
     return account((await find(id))!, config)
   }
@@ -125,7 +132,7 @@ export function direct(services: Services, origin: string, transport?: Sender) {
     if (known) await db.run('UPDATE direct_accounts SET request=?,outcome=0,reason=NULL,expires=? WHERE id=?', request, later(), id)
     else {
       await db.run('INSERT INTO direct_accounts(id,owner,service,address,config,name,request,expires) VALUES(?,?,?,?,?,?,?,?)',
-        id, owner.person, service, await digest(new URL(url).href), await (await box()).lock(id, { url, kind: 'mcp' }), name, request, later())
+        id, owner.person, service, await place(owner.person, url, id), await (await box()).lock(id, { url, kind: 'mcp' }), name, request, later())
     }
     const { issuer, authorizationUrl: authorize, tokenUrl, revokeUrl } = found.server
     const provider: Provider = {
@@ -201,10 +208,11 @@ export function direct(services: Services, origin: string, transport?: Sender) {
     } catch { return }
   }
 
-  async function address(owner: Owner, url: string, key: string | undefined, name?: string): Promise<Identified> {
+  /** `into` is the account to write to: by default the one at this address, and none for a further one. */
+  async function address(owner: Owner, url: string, key: string | undefined, name?: string, into?: Row | null): Promise<Identified> {
     if (!endpoint(url, origin)) throw new SourceProblem('请填一个 https:// 开头的公开地址。')
     const listed = catalog.find(item => item.url === new URL(url).href.replace(/\/$/, '') || item.url === url)
-    const known = await at(owner.person, url)
+    const known = into === undefined ? await at(owner.person, url) : into
     const service = known?.service ?? listed?.service ?? nameFor(url)
     let challenge: string | undefined
     for (const scheme of schemes(key)) {
@@ -257,10 +265,10 @@ export function direct(services: Services, origin: string, transport?: Sender) {
   return {
     async catalog() { return catalog.map(({ service, label }) => ({ service, label, sign: 'approve' as const })) },
 
-    async start(owner: Owner, service: string, _back: string, again?: Account) {
-      if (again) {
-        const { row, config } = await own(again.id)
-        return begin(owner, config.url, row, row.service, row.name)
+    async start(owner: Owner, service: string, _back: string, account?: Account, another?: boolean) {
+      if (account) {
+        const { row, config } = await own(account.id)
+        return begin(owner, config.url, another ? null : row, row.service, row.name)
       }
       const listed = catalog.find(item => item.service === service)
       if (!listed) throw new SourceProblem('没有这个服务。', 404)
@@ -281,10 +289,10 @@ export function direct(services: Services, origin: string, transport?: Sender) {
     },
 
     /** Only a new key for an account that already exists. A first key arrives with its address. */
-    async paste(owner: Owner, _service: string, values: Record<string, string>, again?: Account) {
-      if (!again || !values.key) throw new SourceProblem('请填写密钥。')
-      const { row, config } = await own(again.id)
-      const result = await address(owner, config.url, values.key, row.name)
+    async paste(owner: Owner, _service: string, values: Record<string, string>, account?: Account, another?: boolean) {
+      if (!account || !values.key) throw new SourceProblem('请填写密钥。')
+      const { row, config } = await own(account.id)
+      const result = await address(owner, config.url, values.key, row.name, another ? null : row)
       if (result.state !== 'connected') throw new SourceProblem('对方不接受这个密钥。', 401)
       return result.account
     },

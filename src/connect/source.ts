@@ -11,11 +11,12 @@ export type ServiceSource = {
   /** What can be connected here. `sign` is how: a page to approve on, one or more secrets to paste, or nothing. */
   catalog(): Promise<Offer[]>
   /** `back` is this site's address. `request` names this attempt for `progress`, and the browser never sees it.
-   * `again` is the account whose sign-in is being renewed, so it keeps its id. */
-  start(owner: Owner, service: string, back: string, again?: Account): Promise<{ url: string; request: string }>
+   * `account` is one whose sign-in is being renewed, so it keeps its id. With `another` it only says which
+   * service is meant, and a further account comes out. */
+  start(owner: Owner, service: string, back: string, account?: Account, another?: boolean): Promise<{ url: string; request: string }>
   /** Asked while the approval page is open. */
   progress(owner: Owner, request: string): Promise<{ state: 'waiting' | 'connected' | 'failed'; account?: Account; reason?: string }>
-  paste(owner: Owner, service: string, values: Record<string, string>, again?: Account): Promise<Account>
+  paste(owner: Owner, service: string, values: Record<string, string>, account?: Account, another?: boolean): Promise<Account>
   /** Everything the account can do. `reads` is true only when the source says it changes nothing.
    * `name` is at most 100 characters of letters, digits, `_`, `.` and `-`. `inputs` is a JSON Schema object. */
   actions(account: Account): Promise<Ability[]>

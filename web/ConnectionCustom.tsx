@@ -13,6 +13,10 @@ export function sample(item:Item) {
     Array.isArray(type)?type[0]:type==='number'?1:type==='boolean'?true:type==='json'?{}:'']))
 }
 const labels={personal:'仅我',team:'空间成员',public:'所有读者'}
+export function kindOf(item:Item,links:Binding[]) {
+  const binding=links.find(l=>l.connection===item.id)
+  return ['自定义接口',item.method,item.workspace?'团队':'个人',binding&&'已关联 · '+labels[binding.audience]].filter(Boolean).join(' · ')
+}
 
 /** Lets a work call an operation. A web page or app also has to declare the name it calls. */
 export async function linkWork(item:Pick<Item,'id'|'name'>,audience:Binding['audience'],room:Room,project:Project,change:(project:Project)=>void) {
@@ -27,8 +31,7 @@ export async function linkWork(item:Pick<Item,'id'|'name'>,audience:Binding['aud
 }
 
 /** An operation written by hand: one address, one method. */
-export default function CustomOperation({item,providers,links,run,busy,space,room,project,change,reload,notify}:Props) {
-  const [selected,select]=useState(false)
+export default function CustomPage({item,providers,links,run,busy,space,room,project,change,reload,notify}:Props) {
   const [args,setArgs]=useState(()=>JSON.stringify(sample(item),null,2))
   const [confirm,setConfirm]=useState('')
   const [result,display]=useState('')
@@ -48,12 +51,9 @@ export default function CustomOperation({item,providers,links,run,busy,space,roo
       await reload()
     })
   }
-  return <div className="ink-connector">
-    <button className="ink-item" aria-expanded={selected} onClick={()=>{select(!selected);setConfirm('');setEvents(undefined);display('');report('')}}>
-      <span>{item.name}<small>自定义接口 · {item.method} · {item.workspace?'团队':'个人'}</small></span>
-      <small>{binding?'已关联 · '+labels[binding.audience]:'设置'}</small>
-    </button>
-    {selected&&<div className="ink-stack">
+  return <div className="ink-service-page ink-connector">
+    <p className="ink-page-who">{kindOf(item,links)}</p>
+    <div className="ink-stack">
       {item.description&&<p>{item.description}</p>}
       {item.oauth&&<small>授权服务 · {providers.find(p=>p.id===item.oauth)?.label??item.oauth}</small>}
       {config.serverConnections?.includes(item.name)&&<small>限作品服务端调用</small>}
@@ -100,6 +100,6 @@ export default function CustomOperation({item,providers,links,run,busy,space,roo
       </div>
       {events&&(events.length?events.slice(0,6).map((event,i)=><small key={i}>{new Date(event.created*1000).toLocaleString()} · {event.action} · {event.status<300?'成功':'失败'}</small>):<p>还没有调用记录。</p>)}
       </>}
-    </div>}
+    </div>
   </div>
 }

@@ -3,7 +3,7 @@ import { parseProject, type Project } from './domain'
 import { conflict, forbidden, identifier, invalid, json, missing, object, payload, unavailable } from './http'
 import { authorization, editable, type Identity } from './identity'
 import { direct } from './connect/direct'
-import { placed, reachedThrough, sharedWith, spaceOfWork, use, type Contract } from './connect/panel'
+import { lent, placed, reachedThrough, sharedWith, spaceOfWork, use, type Contract } from './connect/panel'
 import { readiness, shape, signature, unwrap } from './live'
 import { describeNative } from './native'
 import { oauth, renew } from './oauth'
@@ -15,7 +15,7 @@ import { vault } from './vault'
 
 /** `service` marks an operation of a connected account. `from` is that account's service, for grouping. */
 type Connection={id:string; name:string; description:string; owner:string; workspace:string|null; config:string; contract:string;oauth:string|null
-  service:string|null; from?:string|null}
+  service:string|null; from?:string|null; brand?:string|null}
 type Linked=Connection & {audience:'personal'|'team'|'public'}
 /** `reads` is a person's word that a POST or a remote tool only queries, so it may run by itself. */
 type Declared=Action & {reads?:boolean}
@@ -24,15 +24,17 @@ const descriptor=({name,method='GET',inputs,description,fields,tool,reads}:Decla
 const summary=(definition:Connection,user:Identity)=>({
   ...JSON.parse(definition.contract),id:definition.id,name:definition.name,description:definition.description,
   workspace:definition.workspace,owned:definition.owner===user.id,
-  ...definition.service&&{account:definition.service,from:definition.from},
+  ...definition.service&&{account:definition.service,from:definition.from,brand:definition.brand},
 })
 
 async function visible(db:Database,user:Identity,id:string) {
   const item=await db.one<Connection>('SELECT * FROM connections WHERE id=?',id)
   if(!item) return null
   if(item.service) {
+    // A program reaches only what its issuer lent it, of that person's own accounts.
+    if(user.scope) return lent(item.owner,JSON.parse(item.contract) as Contract,user)?item:null
     // Its owner always has it. Others have it through a space it is shared with.
-    if(!user.scope&&item.owner===user.id) return item
+    if(item.owner===user.id) return item
     const workspace=await reachedThrough(db,user,item.service)
     return workspace?{...item,workspace}:null
   }
@@ -98,15 +100,15 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
   if(!id&&method==='GET') {
     const workspace=url.searchParams.get('workspace')||user.scope
     if(workspace&&!await authorization(db,user,'workspace',workspace)) return forbidden()
-    const rows=await db.all<Connection>('SELECT c.id,c.name,c.description,c.owner,c.workspace,c.contract,c.service,s.name AS "from" FROM connections c '+
-      'LEFT JOIN services s ON s.id=c.service WHERE c.workspace=?1 OR (c.workspace IS NULL AND c.owner=?2 AND ?3 IS NULL) OR '+
+    const rows=await db.all<Connection>('SELECT c.id,c.name,c.description,c.owner,c.workspace,c.contract,c.service,s.name AS "from",s.service AS brand FROM connections c '+
+      'LEFT JOIN services s ON s.id=c.service WHERE c.workspace=?1 OR (c.workspace IS NULL AND c.owner=?2 AND (?3 IS NULL OR c.service IS NOT NULL)) OR '+
       'c.service IN (SELECT service FROM service_spaces WHERE workspace=?1) ORDER BY c.rowid DESC',
       workspace,user.id,user.scope)
     const shared=await sharedWith(db,workspace)
     const items=rows.filter(item=>!(JSON.parse(item.contract) as Partial<Contract>).gone)
       .map(item=>item.service?{...item,workspace:shared.has(item.service)?workspace:null}:item)
-    // Another person's account which its owner can no longer offer here is not listed.
-    const usable=items.filter(item=>!item.service||item.workspace||item.owner===user.id&&!user.scope)
+    // Another person's account which its owner can no longer offer here is not listed. A program lists only what it was lent.
+    const usable=items.filter(item=>!item.service||(user.scope?lent(item.owner,JSON.parse(item.contract) as Contract,user):item.workspace||item.owner===user.id))
     // A service's tools read in the order it gave them, the ones which only look first.
     const rank=(item:Connection)=>item.service?(JSON.parse(item.contract) as Contract).reads?1:2:0
     const connections=[...usable.filter(item=>!item.service),...usable.filter(item=>item.service).reverse().sort((a,b)=>rank(a)-rank(b))].map(item=>summary(item,user))
@@ -143,13 +145,8 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
   if(op==='invoke'&&method==='POST') return execute(services,item,user,body.input,'',url.origin,send)
   const access=item.workspace?await authorization(db,user,'workspace',item.workspace):null
   if(item.owner!==user.id&&access?.role!=='owner') return forbidden()
-  // Operations of a connected account go with it. Assistants may change data only on its owner's word.
+  // Operations of a connected account go with it.
   if(item.service&&!op&&method==='DELETE') return invalid('请在「连接器」里断开这个服务。')
-  if(item.service&&!op&&method==='PATCH'&&typeof body.agent==='boolean') {
-    if(user.scope||user.preview||item.owner!==user.id) return forbidden()
-    await db.run('UPDATE connections SET contract=? WHERE id=?',JSON.stringify({...JSON.parse(item.contract),agent:body.agent||undefined}),id)
-    return json({updated:true})
-  }
   if(op==='activity'&&method==='GET') {
     const events=await db.all('SELECT room,action,status,created FROM activity WHERE connection=? ORDER BY rowid DESC LIMIT 40',id)
     return json({events})
@@ -365,13 +362,16 @@ function liveIn(project:Project,id:string) {
 async function access(scope:RequestScope,db:NonNullable<Services['db']>,entry:Connection) {
   const {user,id,reader}=scope
   const member=await authorization(db,user,'room',id)
-  const own=user&&!user.scope?await db.one(
-    'SELECT 1 AS found FROM personal_links WHERE room=? AND connection=? AND person=?',id,entry.id,user.id):null
   const link=await db.one<{audience:'team'|'public'}>('SELECT audience FROM links WHERE room=? AND connection=?',id,entry.id)
+  // An assistant reads an account only as its owner ticked, even one shown to the space. What anyone may open stays open.
+  const program=!!user?.scope&&!!entry.service
+  const withheld=program&&!(reader&&link?.audience==='public')&&!lent(entry.owner,JSON.parse(entry.contract) as Contract,user!)
+  const own=user&&(!user.scope||program&&!withheld)?await db.one(
+    'SELECT 1 AS found FROM personal_links WHERE room=? AND connection=? AND person=?',id,entry.id,user.id):null
   const audience=own?'personal' as const:link?.audience
   const inside=!!member&&member.workspace===entry.workspace
   // A public link of a connected account lasts only while its owner still shares it with that space.
-  const allowed=!!own&&entry.owner===user!.id||!!link&&(link.audience==='public'&&reader&&(!entry.service||!!entry.workspace)||inside)
+  const allowed=!withheld&&(!!own&&entry.owner===user!.id||!!link&&(link.audience==='public'&&reader&&(!entry.service||!!entry.workspace)||inside))
   const fix:('personal'|'team'|'public')[]=[]
   if(!allowed&&!reader&&user&&(await scope.meta())?.canEdit) {
     if(!entry.workspace) { if(entry.owner===user.id&&!user.scope) fix.push('personal') }
@@ -381,7 +381,7 @@ async function access(scope:RequestScope,db:NonNullable<Services['db']>,entry:Co
     }
   }
   const linked=!!link||!!await db.one('SELECT 1 AS found FROM personal_links WHERE room=? AND connection=?',id,entry.id)
-  return {allowed,audience,fix,linked}
+  return {allowed,audience,fix:withheld?[]:fix,linked,withheld}
 }
 
 /** The answer behind one live block. The block in the saved work fixes the operation and its input,
@@ -398,12 +398,12 @@ export async function liveBlock(scope:RequestScope,blockId:string,send?:Sender) 
   const stored=await db.one<Connection>('SELECT * FROM connections WHERE id=?',block.connection)
   if(!stored) return refuse('gone',{of})
   const entry=stored.service?await placed(db,stored,await spaceOfWork(db,id)):stored
-  const {allowed,audience,fix,linked}=await access(scope,db,entry)
+  const {allowed,audience,fix,linked,withheld}=await access(scope,db,entry)
   if(!allowed) {
-    const why=!linked?reader?'作者还没有向读者开放这份数据。':undefined
+    const why=withheld?'账号主人没有把这一项交给 AI 助手，这块数据读不了。':!linked?reader?'作者还没有向读者开放这份数据。':undefined
       :!entry.workspace?'这份数据用的是作者的个人连接器，只有作者本人能看。'
       :reader?'这份数据只给空间成员看。':'草稿里的这份数据只给空间成员看。'
-    return refuse(linked?'forbidden':'not_linked',{of,message:why,...fix.length&&{fix}})
+    return refuse(linked||withheld?'forbidden':'not_linked',{of,message:why,...fix.length&&{fix}})
   }
   const contract=JSON.parse(entry.contract) as {method?:string;reads?:boolean;title?:string}
   // A connected account is named by its service and what it does, not by the call name or a paragraph about it.

@@ -10,7 +10,7 @@ export type Operation = {
   id: string; name: string; description: string; method: string; inputs: Record<string, string | string[]>
   workspace: string | null; owned: boolean; host?: string; oauth?: string; reads?: boolean
   /** For an operation of a connected account: that account, its service, a readable name and what may be left out. */
-  account?: string; from?: string; title?: string; optional?: string[]; writes?: boolean
+  account?: string; from?: string; brand?: string; title?: string; optional?: string[]; writes?: boolean
   /** Whether it may sit in a document and run by itself. */
   live: 'yes' | 'confirm' | 'never'
   /** The service this operation reaches, for grouping. */
