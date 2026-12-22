@@ -10,10 +10,15 @@ const calling = /(?:^|[^\w.+-])@([^@\n]{0,30})$/
 
 /** Takes a full name out of the words, for someone who typed it and went straight on. */
 export function named({ text, who }: Words, people: { name: string; id?: string }[]): Words {
+  // An @ that nobody was picked for is not part of the words.
+  text = text.replace(/(^|\s)@\s*$/, '')
   for (const person of [...people].sort((a, b) => b.name.length - a.name.length)) {
     const at = text.indexOf('@' + person.name)
     if (at < 0 || /[\w.+-]/.test(text[at - 1] ?? '')) continue
-    return { text: (text.slice(0, at) + text.slice(at + person.name.length + 1)).replace(/\s{2,}/g, ' '), who: { name: person.name, ...person.id !== undefined && { id: person.id } } }
+    const before = text.slice(0, at), after = text.slice(at + person.name.length + 1)
+    // A name in the middle of a sentence stays a word of it, or the sentence would lose its sense.
+    const within = before.trim() && /^\S/.test(after)
+    return { text: (before + (within ? person.name : '') + after).replace(/\s{2,}/g, ' '), who: { name: person.name, ...person.id !== undefined && { id: person.id } } }
   }
   return { text, who }
 }
@@ -47,9 +52,12 @@ export function Write({ value, who, label, placeholder, focus, change, submit, c
     node.scrollIntoView({ block: 'nearest' })
   }, [focus])
   function assign(from: number, to: number, person: Who, words = value) {
-    change({ text: words.slice(0, from) + words.slice(to).replace(/^\s+/, ''), who: person })
+    const text = words.slice(0, from) + words.slice(to).replace(/^\s+/, '')
+    // Put the caret back at once. A letter typed before the next frame would otherwise land elsewhere.
+    field.current!.value = text
+    field.current!.setSelectionRange(from, from)
+    change({ text, who: person })
     call(undefined)
-    requestAnimationFrame(() => field.current?.setSelectionRange(from, from))
   }
   const choosing = useChoosing(options, choice => at && assign(at.from, at.from + at.query.length + 1, choice.who!), () => call(undefined))
   function typed(text: string, caret: number, composing: boolean) {

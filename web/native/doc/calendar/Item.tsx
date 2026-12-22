@@ -66,7 +66,8 @@ export function Item({ item, date, where, shape, style, time, from, on }: {
       {chosen && editing && chosen.typing ? <Write value={words} who={item.who} label="待办内容" focus
         change={({ text, who }) => { write(open => ({ ...open as Chosen, text })); if (who !== item.who) store.patch(item.id, { who: who ?? null }) }}
         submit={() => { show({ ...same, typing: false }); focus() }}
-        cancel={() => { write(() => ({ ...same, typing: false })); focus() }}
+        // Leaving keeps what was written, here and on a new line. Undo takes it back.
+        cancel={() => { show({ ...same, typing: false }); focus() }}
         leave={back => {
           const first = host?.querySelector<HTMLElement>('.ink-cal-bar button')
           if (!back) first?.focus()
