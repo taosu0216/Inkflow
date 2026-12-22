@@ -138,7 +138,7 @@ NODE
 
 评审的人在页面上做的选择单独保存，不改正文，也不改公开版。按「提交给助手」后，这些选择算作一轮。能评论的人就能选和提交，公开页的读者不能。怎样读取见[处理评审和评论](../public/guide/comments.md)。
 
-演讲者备注不在公开页显示，但公开作品的源文件里仍能看到，不要写秘密。
+演讲者备注不会出现在公开页和公开作品的源文件里。能打开草稿的人都能看到，不要写秘密。
 
 编辑器的「链接地址」可以填写网址或邮箱。输入 `help@example.org`，编辑器会生成邮件链接。用 JSON 写文档时，`href` 需填写完整地址，例如 `mailto:help@example.org`、`https://example.org` 或 `http://example.org`。
 
@@ -184,7 +184,7 @@ NODE
 | `GET /api/rooms/<作品编号>/feedback` | 无 | `{entries, rounds}` |
 | `PUT /api/rooms/<作品编号>/feedback` | `{target, kind, value, note}` | 这一项选择。需要评论权限 |
 | `POST /api/rooms/<作品编号>/feedback` | `{note}`，可省略内容 | 新提交的一轮。需要评论权限 |
-| `DELETE /api/rooms/<作品编号>/feedback/<轮次>` | 无 | 撤回最后一轮。助手读取后返回 409 |
+| `DELETE /api/rooms/<作品编号>/feedback/<轮次>` | 无 | 撤回自己提交的最后一轮，能编辑的人可以撤任何人的。助手读取后返回 409 |
 | `PATCH /api/rooms/<作品编号>/feedback/<轮次>` | `{received: true}` | 标记助手已收到。需要编辑权限 |
 | `POST /api/rooms/<作品编号>/assets` | 图片或文件的原始字节 | `{src, bytes}`。需要编辑权限 |
 | `GET /api/rooms/<作品编号>/assets/<哈希>-<后缀>` | 无 | 文件内容。公开版用到的走 `/api/p/<作品编号>/assets/…` |
