@@ -144,6 +144,7 @@ export class RoomStore {
       revision: head.revision,
       draft,
       published: head.publishedRevision === head.revision ? draft : this.project(head.publishedRevision),
+      publishedRevision: head.publishedRevision,
     }
   }
 

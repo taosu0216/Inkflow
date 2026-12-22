@@ -1,3 +1,5 @@
+import { calendarLine, type CalendarBlock, type CalendarItem } from './calendar.ts'
+
 type Fields = Record<string, any>
 export type BlockChange = { index: number; before: unknown[]; after: unknown[]; at: number }
 
@@ -80,13 +82,14 @@ const words = (value: unknown): string => typeof value === 'string' ? value : Ar
   ? value.map(run => run?.break ? ' ' : run?.mention ? '@' + run.mention.name : run?.work ? '《' + run.work.title + '》' : run?.date ? run.date : run?.choice ? '〔' + (run.choice.answer ?? '待选：' + run.choice.options.join('/')) + '〕' : run?.text ?? '').join('') : ''
 /** One line that names a block, short enough to scan. */
 export function blockLine(block: Fields): string {
+  if (block.type === 'calendar') return ('日历（' + block.items.length + ' 件）' + (block.items as CalendarItem[]).slice(0, 3).map(item => item.text).join('、')).slice(0, 200)
   const rows = block.type === 'table' ? (block.rows as unknown[][]).slice(0, 3).map(row => row.map(cell => words((cell as Fields)?.text ?? cell)).join(' | ')).join(' / ') : ''
   const text = words(block.text) || words(block.question) || block.claim || block.title || block.alt || block.name || rows || (block.blocks as Fields[] | undefined)?.map(blockLine).join(' ') || ''
   const mark = block.type === 'task' ? (block.checked ? '[x] ' : '[ ] ') : ''
   return (mark + String(text)).replace(/\s+/g, ' ').trim().slice(0, 200) || '（' + block.type + '）'
 }
 
-export type Named = { id?: string; name: string; excerpt: string }
+export type Named = { id?: string; name: string; excerpt: string; done?: boolean }
 /** Every person named in a document, with the block around the name. */
 export function namesIn(composition: unknown): Named[] {
   const found: Named[] = []
@@ -94,21 +97,41 @@ export function namesIn(composition: unknown): Named[] {
     if (Array.isArray(value)) return value.forEach(item => visit(item, block))
     if (!value || typeof value !== 'object') return
     const item = value as Fields
+    // A todo on a calendar names its person like a line of text does.
+    if (item.type === 'calendar') return (item as CalendarBlock).items.forEach(todo => {
+      if (todo.who) found.push({ id: todo.who.id, name: todo.who.name, excerpt: ('日历：' + calendarLine(todo)).slice(0, 200), done: todo.done })
+    })
     if (item.mention) found.push({ id: item.mention.id, name: item.mention.name, excerpt: block ? blockLine(block) : '' })
     else Object.values(item).forEach(child => visit(child, typeof item.type === 'string' && item.text !== undefined ? item : block))
   }
   visit((composition as Fields).blocks)
   return found
 }
-/** Lines where a person called the assistant from inside the document. */
-export const askedIn = (composition: unknown) => [...new Set(namesIn(composition).filter(item => item.id === 'agent').map(item => item.excerpt))]
+/** Lines where a person called the assistant from inside the document. A finished todo asks for nothing. */
+export const askedIn = (composition: unknown) => [...new Set(namesIn(composition).filter(item => item.id === 'agent' && !item.done).map(item => item.excerpt))]
+
+/** A calendar is compared todo by todo. Its one-line name would not say what moved. */
+function calendarChange(before: CalendarBlock, after: CalendarBlock): Fields {
+  const old = new Map(before.items.map(item => [item.id, calendarLine(item, true)])), now = new Map(after.items.map(item => [item.id, calendarLine(item, true)]))
+  const added = [...now].filter(([id]) => !old.has(id)).map(([, line]) => line), removed = [...old].filter(([id]) => !now.has(id)).map(([, line]) => line)
+  const changed = [...now].filter(([id, line]) => old.has(id) && old.get(id) !== line).map(([id, line]) => ({ before: old.get(id), after: line }))
+  return { calendar: after.id, ...before.span !== after.span && { span: after.span }, ...added.length && { added }, ...removed.length && { removed }, ...changed.length && { changed } }
+}
 
 /** What people changed since an agent last saved, without sending both copies. */
 export function describeChanges(before: unknown, after: unknown): Fields[] {
   const a = before as Fields, b = after as Fields, found: Fields[] = []
   for (const name of ['title', 'theme']) if (a[name] !== b[name]) found.push({ changed: name, before: a[name] ?? null, after: b[name] ?? null })
   if (a.blocks && b.blocks) for (const run of blockRuns(a.blocks, b.blocks)) {
-    found.push({ block: run.at, ...(run.before.length && { before: run.before.map(item => blockLine(item as Fields)) }), ...(run.after.length && { after: run.after.map(item => blockLine(item as Fields)) }) })
+    let old = run.before as Fields[], now = run.after as Fields[]
+    for (const block of [...now]) {
+      const earlier = block.type === 'calendar' && old.find(item => item.type === 'calendar' && item.id === block.id)
+      if (!earlier) continue
+      found.push({ block: run.at + (run.after as Fields[]).indexOf(block), ...calendarChange(earlier as CalendarBlock, block as CalendarBlock) })
+      old = old.filter(item => item !== earlier)
+      now = now.filter(item => item !== block)
+    }
+    if (old.length || now.length) found.push({ block: run.at, ...(old.length && { before: old.map(blockLine) }), ...(now.length && { after: now.map(blockLine) }) })
   }
   if (a.shapes && b.shapes) {
     const old = new Map<string, Fields>(a.shapes.map((shape: Fields) => [shape.id, shape])), now = new Map<string, Fields>(b.shapes.map((shape: Fields) => [shape.id, shape]))

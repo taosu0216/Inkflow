@@ -8,7 +8,7 @@ export function adeStory(G) {
     cur = cursorsOf(f)
   let ade = null
   const open = () => {
-    ade ??= createAde(host, G, clock)
+    ade ??= createAde(host, G, clock, phone)
   }
   const free = async () => {
     while (ade.busyUser()) await clock.wait(1200)

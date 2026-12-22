@@ -11,8 +11,12 @@ window.addEventListener('hashchange', event => {
 })
 
 // The front page arrives as complete HTML, so it never waits for the editor.
-if (location.pathname === '/' && !/^#(agent|join|transfer|invite|account)=/.test(location.hash)) void import('./shell/home').then(home => home.startHome())
-else {
+if (location.pathname === '/' && !/^#(agent|join|transfer|invite|account)=/.test(location.hash)) {
+  void import('./shell/home').then(home => home.startHome()).catch(() => {
+    // Opened while a new version was going out: its files have new names, so ask for the page once more.
+    if (!sessionStorage.inkAgain) { sessionStorage.inkAgain = 1; location.reload() }
+  })
+} else {
   void import('./shell/App')
   if (/^\/room\/|[?&]sample\b/.test(location.pathname + location.search)) void import('./Studio')
   else if (location.pathname === '/new') void import('./shell/Start')

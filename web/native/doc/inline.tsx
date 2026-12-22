@@ -6,13 +6,26 @@ import { agentLogo } from '../logos'
 import { Day, Mention, Work } from '../model'
 import { action } from './action'
 import { DocumentContext } from './blocks'
-import { dayOf, dayText, guessed, shift, showDay } from './days'
+import { dayOf, dayText, shift, showDay } from './days'
 
 export function Calendar({ value, pick, close }: { value: string; pick: (value: string) => void; close: () => void }) {
   const [at, move] = useState(() => dayOf(value))
   const root = useRef<HTMLSpanElement>(null), today = dayText(new Date()), moved = useRef(true)
   const first = new Date(at.getFullYear(), at.getMonth(), 1), start = shift(first, -((first.getDay() + 6) % 7))
   const month = (step: number) => move(new Date(at.getFullYear(), at.getMonth() + step, Math.min(at.getDate(), new Date(at.getFullYear(), at.getMonth() + step + 1, 0).getDate())))
+  // Near the foot of the page it opens upwards, and near the right edge it moves left.
+  useLayoutEffect(() => {
+    // Inside another window, such as a todo's, that window already keeps it in view.
+    const node = root.current!, frame = node.closest('.ink-page')
+    if (!frame) return
+    const box = node.getBoundingClientRect(), page = frame.getBoundingClientRect()
+    const bottom = Math.min(page.bottom, window.visualViewport?.height ?? page.bottom)
+    if (box.right > page.right - 8) node.style.marginLeft = page.right - 8 - box.right + 'px'
+    if (box.bottom <= bottom - 8) return
+    const line = node.parentElement!.getBoundingClientRect()
+    if (line.top - box.height - 6 > page.top) node.dataset.up = ''
+    else node.scrollIntoView({ block: 'nearest' })
+  }, [])
   // Focus follows the arrows through the days, never the month buttons.
   useLayoutEffect(() => { if (moved.current) root.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true }); moved.current = false }, [at])
   useEffect(() => {
@@ -49,11 +62,12 @@ export function Calendar({ value, pick, close }: { value: string; pick: (value: 
 
 function DayNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
   const { editing } = useContext(DocumentContext), value = String(node.attrs.value)
-  const [open, toggle] = useState(() => editing && guessed.value === value)
-  useEffect(() => { guessed.value = '' }, [])
+  const [open, toggle] = useState(false)
   const name = /^\d{4}-\d{2}-\d{2}$/.test(value) ? showDay(value) : value
   const close = () => { toggle(false); editor.commands.focus() }
-  return <NodeViewWrapper as="span" className="ink-day" contentEditable={false}>
+  // Only an open to-do shows a date as late. In a sentence it is just a day.
+  const today = dayText(new Date()), due = value < today ? 'past' : value === today ? 'today' : undefined
+  return <NodeViewWrapper as="span" className="ink-day" data-due={due} contentEditable={false}>
     {editing ? <button type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={name + '，点击更改'} onClick={() => toggle(!open)}><CalendarDays size={13} />{name}</button>
       : <time dateTime={value}><CalendarDays size={13} />{name}</time>}
     {open && editing && <Calendar value={value} close={() => toggle(false)} pick={next => { action(editor, () => updateAttributes({ value: next })); close() }} />}

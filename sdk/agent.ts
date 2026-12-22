@@ -240,10 +240,14 @@ function readLocal(composition: any, root: string, tables?: Tables) {
       return { ...rest, ...recordsFromCsv(source, rest.columns as Column[] | undefined, tables?.get(rest.id)) }
     }
     if (item.type === 'table' && Array.isArray(item.rows)) return { ...item, rows: item.rows.map(blocks) }
+    // A step of a board patch holds the shape it adds.
+    if (item.shape) return { ...item, shape: block(item.shape) }
     // Quotes, callouts and patch steps hold blocks. List items hold children.
     return { ...item, ...(item.blocks && { blocks: blocks(item.blocks) }), ...(item.children && { children: blocks(item.children) }) }
   }
-  return { composition: composition && Array.isArray(composition.blocks) ? { ...composition, blocks: blocks(composition.blocks) } : composition, uploads }
+  const held = composition && Array.isArray(composition.blocks) ? { ...composition, blocks: blocks(composition.blocks) }
+    : composition && Array.isArray(composition.shapes) ? { ...composition, shapes: blocks(composition.shapes) } : composition
+  return { composition: held, uploads }
 }
 /** The address in a document does not prove that the upload finished, so the ledger remembers what arrived. */
 async function sendUploads(api: InkflowClient, id: string, uploads: Uploads) {

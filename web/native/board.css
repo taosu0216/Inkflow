@@ -23,6 +23,12 @@
 .ink-canvas[data-mode="text"] { cursor: text }
 .ink-canvas[data-mode="erase"] { cursor: cell }
 .ink-canvas[data-dragging] :is([data-handle], .ink-turn) .ink-knob { opacity: 0 }
+.ink-picture-frame { fill: var(--code) }
+.ink-picture-lost { fill: var(--muted); font: 13px var(--ui); text-anchor: middle; dominant-baseline: middle }
+.ink-arriving { pointer-events: none }
+.ink-arriving image { opacity: .45 }
+.ink-arriving-track { fill: var(--raised) }
+.ink-arriving-bar { fill: var(--accent) }
 .ink-sticky { filter: drop-shadow(0 1px 1px #1a1b1e1f) drop-shadow(0 5px 7px #1a1b1e1a) }
 .ink-frame { fill: var(--paper); stroke: var(--edge); stroke-width: 1.5 }
 .ink-frame-title {
@@ -117,7 +123,7 @@
   padding: max(12px, env(safe-area-inset-top)) 12px 0;
 }
 .ink-board .ink-top > * { pointer-events: auto; position: relative; z-index: 3 }
-.ink-board :is(.ink-name, .ink-presence:not(:empty), .ink-tools, .ink-style, .ink-popover, .ink-menu) {
+.ink-board :is(.ink-name, .ink-presence:not(:empty), .ink-tools, .ink-shape-strip, .ink-shape-panel, .ink-popover, .ink-menu) {
   background: var(--raised); box-shadow: var(--lift); border: 0; border-radius: 12px;
 }
 .ink-board .ink-name { width: fit-content; max-width: 100%; height: 42px; padding: 0 14px 0 12px }
@@ -129,6 +135,8 @@
   bottom: max(14px, env(safe-area-inset-bottom)); border-radius: 14px; padding: 5px;
 }
 .ink-board .ink-top .ink-tools .ink-tool { min-width: 38px; height: 38px; border-radius: 10px }
+/* The row stays centred until centring would put it on the zoom buttons. */
+.ink-board:has(> .ink-canvas[data-layout="wide"]) .ink-top .ink-tools { left: max(50%, 520px) }
 .ink-board .ink-zoom { position: absolute; z-index: 2; left: 12px; bottom: max(14px, env(safe-area-inset-bottom)); font-variant-numeric: tabular-nums }
 .ink-board .ink-zoom .ink-percent { width: 48px; padding: 0; font-size: 12px }
 .ink-board .ink-pages {
@@ -136,28 +144,46 @@
 }
 .ink-pages span { min-width: 40px; text-align: center }
 
-.ink-native .ink-swatch { display: grid; place-items: center; height: 32px; padding: 0; flex-shrink: 0 }
+.ink-native .ink-swatch { display: grid; place-items: center; width: 34px; height: 34px; padding: 0 }
 .ink-swatch span { display: block; width: 18px; height: 18px; border-radius: 50%; transition: transform .16s var(--ease) }
 .ink-swatch:hover span { transform: scale(1.14) }
 .ink-swatch[aria-pressed="true"] span { outline: 2px solid var(--ink); outline-offset: 2px }
-.ink-board .ink-style {
-  position: absolute; z-index: 2; right: 12px; top: 66px; width: 172px; padding: 8px;
-  display: flex; flex-direction: column; gap: 6px; max-height: calc(100cqh - 160px); overflow-y: auto; scrollbar-width: none;
+
+/* One row beside the selection. Its panel opens above or below, never over the row. */
+.ink-board .ink-shape-bar { position: absolute; z-index: 5; width: max-content; max-width: calc(100% - 16px) }
+.ink-board .ink-shape-strip { display: flex; align-items: center; gap: 2px; padding: 4px; overflow-x: auto; scrollbar-width: none }
+.ink-shape-strip::-webkit-scrollbar { display: none }
+.ink-shape-strip .ink-tool b { font-size: 13px }
+.ink-dot { display: block; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px #1a1b1e1f }
+.ink-native .ink-shape-strip .ink-tool[aria-expanded="true"] { background: var(--press); color: var(--ink) }
+.ink-board .ink-shape-panel {
+  position: absolute; bottom: calc(100% + 8px); width: max-content; max-width: min(250px, 100cqw - 16px);
+  max-height: min(380px, 60cqh); overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 6px; animation: ink-rise .14s var(--ease);
 }
-.ink-style::-webkit-scrollbar { display: none }
-.ink-colors { display: grid; grid-template-columns: repeat(4, 1fr) }
-.ink-opacity { display: flex; align-items: center; gap: 8px; padding: 2px 6px 4px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums }
+.ink-board .ink-shape-panel.is-down { bottom: auto; top: calc(100% + 8px) }
+.ink-colors { display: grid; grid-template-columns: repeat(6, 34px) }
+.ink-opacity { display: flex; align-items: center; gap: 8px; min-width: 180px; padding: 2px 6px 4px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums }
 .ink-opacity input { flex: 1; min-width: 0; height: 18px; accent-color: var(--ink) }
 .ink-opacity span { width: 32px; text-align: right }
-.ink-choices { display: grid; grid-template-columns: repeat(4, 1fr); padding-top: 6px; border-top: 1px solid var(--line) }
-.ink-native .ink-choices button { display: grid; place-items: center; height: 34px; font-size: 13px; font-weight: 600; color: var(--body) }
-.ink-choices:is([aria-label="填充"], [aria-label="文字对齐"], [aria-label="箭头"]) { grid-template-columns: repeat(3, 1fr) }
-.ink-choices.is-words { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)) }
+.ink-choices { display: flex }
+.ink-choices + .ink-choices, .ink-opacity + .ink-choices, .ink-choices + .ink-opacity { padding-top: 6px; border-top: 1px solid var(--line) }
+.ink-native .ink-choices button { display: grid; flex: 1; place-items: center; min-width: 40px; height: 34px; font-size: 13px; font-weight: 600; color: var(--body) }
+.ink-choices:is([aria-label="对齐和分布"]) { display: grid; grid-template-columns: repeat(4, 40px) }
+.ink-choices.is-words { flex-direction: column }
+.ink-native .ink-choices.is-words button { display: block; flex: none; padding: 0 10px; text-align: left; font-weight: 500 }
 .ink-native .ink-choices button:hover, .ink-native .ink-popover button:hover, .ink-native .ink-menu button:not(:disabled):is(:hover, :focus) { background: var(--hover) }
 .ink-native .ink-choices button[aria-pressed="true"] { background: var(--press); color: var(--ink) }
-.ink-actions { display: flex; justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--line) }
-.ink-actions .ink-tool { flex: 1 }
-.ink-native .ink-actions .ink-tool:hover { background: var(--hover) }
+
+.ink-native .ink-comment-mark {
+  position: absolute; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; margin: -28px 0 0; padding: 0;
+  border-radius: 14px 14px 14px 3px; background: var(--raised); box-shadow: var(--lift); color: #fff; cursor: pointer;
+}
+/* Off the corner, clear of the shape and of the handle that resizes it. */
+.ink-native .ink-comment-mark.is-on-shape { margin: -36px 0 0 8px }
+.ink-comment-mark b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11px; font-weight: 600 }
+.ink-comment-mark .ink-logo { width: 22px; height: 22px; margin: 0 }
+.ink-comment-mark i { position: absolute; right: -6px; top: -6px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--seal); font: 600 10px/16px var(--ui) }
+.ink-native .ink-comment-mark:hover { background: var(--hover) }
 
 .ink-board .ink-popover {
   position: absolute; z-index: 5; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 58px); transform: translateX(-50%);
@@ -183,10 +209,10 @@
 .ink-board:has(> .ink-canvas[data-layout="medium"]) .ink-zoom { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 58px) }
 .ink-board:has(> .ink-canvas[data-layout="medium"]) .ink-popover { left: 12px; transform: none; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 108px) }
 
-.ink-board .ink-palette { position: absolute; z-index: 3 }
-.ink-board .ink-palette .ink-swatch, .ink-board .ink-palette .ink-tool { flex: 1 1 0; min-width: 0; padding: 0 }
-.ink-board .ink-sheet { left: 8px; right: 8px; top: auto; width: auto; z-index: 4; max-height: 46cqh; animation: ink-rise .16s var(--ease) }
-.ink-sheet .ink-colors { grid-template-columns: repeat(6, 1fr) }
+/* A phone keeps the bar above its tools, where a thumb reaches it. */
+.ink-board .ink-shape-bar.ink-palette { left: 8px; right: 8px; margin-inline: auto }
+.ink-board .ink-palette .ink-shape-panel { left: 0; right: 0; margin-inline: auto; max-height: 46cqh }
+.ink-palette .ink-shape-strip .ink-tool { min-width: 44px }
 
 .ink-board:has(> .ink-canvas:is([data-layout="tall"], [data-layout="short"])) {
   .ink-top { padding: max(8px, env(safe-area-inset-top)) 8px 0; gap: 8px }
@@ -202,8 +228,7 @@
   .ink-zoom .ink-tool { min-width: 31px; padding: 0 }
   .ink-zoom .ink-percent { width: 41px }
   .ink-zoom i { display: none }
-  .ink-palette { left: 8px; right: 8px; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 96px); max-width: 420px; margin-inline: auto; width: calc(100% - 16px); gap: 0; padding: 3px }
-  .ink-popover, .ink-sheet { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 142px) }
+  .ink-shape-bar.ink-palette { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 96px) }
   .ink-popover { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 54px) }
   .ink-top.ink-public ~ .ink-zoom, .ink-top.ink-viewing ~ .ink-zoom { bottom: max(14px, env(safe-area-inset-bottom)) }
 }
@@ -216,13 +241,9 @@
   .ink-zoom { display: grid; grid-template-columns: 43px 43px; left: 8px; gap: 0; padding: 3px }
   .ink-zoom .ink-tool { min-width: 0; padding: 0 }
   .ink-zoom .ink-percent { grid-area: 2 / 1; width: 43px }
-  .ink-palette { left: 112px; right: 12px; bottom: max(14px, env(safe-area-inset-bottom)); width: auto; max-width: 420px; gap: 0; padding: 3px }
+  .ink-shape-bar.ink-palette { left: 112px; right: 12px; bottom: max(14px, env(safe-area-inset-bottom)) }
   .ink-popover { top: 100px; bottom: auto; max-height: calc(100cqh - 110px); overflow-y: auto }
-  .ink-sheet { top: 8px; bottom: 64px; left: auto; width: min(300px, 92cqw); max-height: none }
   .ink-icon-grid { max-height: 34cqh }
-}
-@container (max-width: 479px) and (max-height: 599px) {
-  .ink-board .ink-palette.ink-palette.ink-palette { display: grid; grid-template-columns: repeat(5, 1fr); right: auto; width: min(220px, 100% - 120px) }
 }
 @container (min-width: 480px) and (max-width: 960px) and (max-height: 480px) {
   .ink-board .ink-top.ink-top.ink-top { grid-template-columns: minmax(0,1fr) auto minmax(max-content,1fr); gap: 6px }
@@ -234,16 +255,15 @@
   .ink-board .ink-collaborate svg { display: block }
   .ink-board .ink-presence .ink-collaborate { width: 34px; padding: 0 }
   .ink-board .ink-top .ink-presence.ink-presence:not(:empty) { gap: 2px; padding: 0 4px }
-  .ink-board .ink-palette.ink-palette.ink-palette { right: 216px; margin-inline: auto; max-width: 340px }
   .ink-board .ink-popover.ink-popover.ink-popover { top: 56px; max-height: calc(100cqh - 64px) }
   .ink-board .ink-pages.ink-pages { left: 112px; right: auto }
 }
-@container (min-width: 480px) and (max-width: 599px) and (max-height: 480px) {
-  .ink-board .ink-palette.ink-palette.ink-palette { right: 112px }
-}
+
 
 /* The tools own the bottom edge at every size. */
 .ink-board > .ink-warning { top: 66px; bottom: auto; z-index: 12 }
+.ink-notice p { margin: 0 }
+.ink-notice button { display: block; margin: 4px 0 0 auto }
 
 /* Forty pixels for a finger, without moving anything the drawing makes room for. */
 .ink-board:has(> .ink-canvas[data-layout="tall"]) {

@@ -33,6 +33,7 @@ export type LiveEvent = {
   names: string[]
   revision: number
   published: boolean
+  publishedRevision?: number | null
   comment?: RoomComment
   /** The agent whose request caused this event. */
   by?: string

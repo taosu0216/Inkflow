@@ -4,10 +4,9 @@ import { Plugin } from '@tiptap/pm/state'
 import { GripVertical, MicVocal, Pencil, Trash2 } from 'lucide-react'
 import {
   readReviewBlock,
-  type Check, type Gallery, type Attachment, type Image, type Live, type Notes, type ReviewBlock, type ReviewType,
+  type Check, type Gallery, type Live, type Notes, type ReviewBlock, type ReviewType,
 } from '../../../src/review'
 import type { FeedbackEntry } from '../../../src/feedback'
-import { client } from '../../session'
 import { ReviewContext } from '../../review'
 import { reviewNodes } from '../model'
 import { Tool } from '../toolbar'
@@ -17,7 +16,8 @@ import { StoredCompare } from './decide/Compare'
 import { nodeOf } from './decide/convert'
 import { place } from './decide/edit'
 import { StoredCheck } from './decide/Verify'
-import { FileView } from './FileView'
+import { FileNode, ImageNode } from './files/Blocks'
+import { Photo } from './Photo'
 import { LiveView } from './LiveView'
 import { renameCopies } from './reviewIndex'
 import { DataDialog } from './forms'
@@ -26,31 +26,7 @@ import { ChartNode } from './data/ChartBlock'
 import { mergeFields } from './data/merge'
 import './data/data.css'
 
-const cache = new Map<string, Promise<string>>()
-/** Pictures need the same permission as the work, so they are fetched rather than linked. */
-function usePicture(src?: string) {
-  const { room, publishedId } = useContext(DocumentContext)
-  const [state, show] = useState<{ url?: string; failed?: boolean }>({})
-  const inside = src?.startsWith('asset:')
-  useEffect(() => {
-    if (!src || !inside) return
-    let current = true
-    const target = publishedId ? { id: publishedId, key: '' } : room
-    if (!target) { show({ failed: true }); return }
-    const key = [publishedId ? 'p' : 'room', target.id, src].join('/')
-    const load = cache.get(key) ?? client.image(target, src, !!publishedId).then(blob => URL.createObjectURL(blob))
-    cache.set(key, load)
-    load.then(url => { if (current) show({ url }) }, () => { cache.delete(key); if (current) show({ failed: true }) })
-    return () => { current = false }
-  }, [src, inside, room, publishedId])
-  return inside ? state : { url: src }
-}
-
-export function Photo({ src, alt, width }: { src: string; alt: string; width?: number }) {
-  const { url, failed } = usePicture(src)
-  return failed ? <p role="status" className="ink-missing">图片读取失败：{alt}</p>
-    : url ? <img src={url} alt={alt} draggable={false} style={width ? { width } : undefined} /> : <p role="status" className="ink-missing">正在读取图片…</p>
-}
+export { Photo }
 
 export function read<T extends ReviewBlock>(type: ReviewType, data: unknown): T | undefined {
   try { return readReviewBlock({ type, ...JSON.parse(String(data)) }) as T } catch { return }
@@ -102,10 +78,6 @@ function CheckNode(view: ReactNodeViewProps) {
     {block ? <StoredCheck block={block} doc={view.editor.state.doc} editing={editing} convert={() => convert(view)} /> : <Broken />}</NodeViewWrapper>
 }
 
-function ImageNode(view: ReactNodeViewProps) {
-  const image = useMemo(() => read<Image>('image', view.node.attrs.data), [view.node.attrs.data])
-  return <Shell type="image" view={view} label={image?.alt ?? '图片'}>{image ? <figure><Photo src={image.src} alt={image.alt} width={image.width} />{image.caption && <figcaption>{image.caption}</figcaption>}</figure> : <Broken />}</Shell>
-}
 function NotesNode(view: ReactNodeViewProps) {
   const { editing } = useContext(DocumentContext)
   const notes = useMemo(() => read<Notes>('notes', view.node.attrs.data), [view.node.attrs.data])
@@ -113,10 +85,6 @@ function NotesNode(view: ReactNodeViewProps) {
     <span title="只有能编辑的人看得到"><MicVocal size={15} /></span>
     <button type="button" className="ink-speaker-text" onClick={() => convert(view)}>{notes?.text || '讲到这里要说的话'}</button>
   </NodeViewWrapper>
-}
-function FileNode(view: ReactNodeViewProps) {
-  const file = useMemo(() => read<Attachment>('file', view.node.attrs.data), [view.node.attrs.data])
-  return <Shell type="file" view={view} label={file?.name ?? '文件'}>{file ? <FileView file={file} /> : <Broken />}</Shell>
 }
 function LiveNode(view: ReactNodeViewProps) {
   const live = useMemo(() => read<Live>('live', view.node.attrs.data), [view.node.attrs.data])

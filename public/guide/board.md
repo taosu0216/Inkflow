@@ -29,6 +29,7 @@
 | text | 220 × 48 | 标题和说明 |
 | frame | 480 × 320 | 分区。写在数组前面，其他图形会盖在它上面 |
 | icon | 72 × 72 | 图标，必须填 icon，不能带 text |
+| image | 320 × 240 | 图片，必须填 src，可填 alt，不能带 text |
 | arrow、line | 无 | 连线，用 from 和 to 填图形 id |
 | pen | 无 | 手绘，用 points |
 
@@ -36,12 +37,13 @@
 - 连线会跟着图形移动。text 是线上的文字。bend 是弯曲的像素，正数往前进方向的左侧弯，例如向右的线往上弯。heads 可用 end、both、none，只用于 arrow。
 - 不连图形的线要自己填 x、y、w、h，w 和 h 是终点相对起点的距离。
 - color 用六位颜色值，例如 #2f6db3。
+- 图片的 src 是上传后得到的 asset: 地址，和文档里的图片相同。命令行可以直接写本地图片路径，从 JSON 文件所在目录算起。MCP 先用 upload_image。其他方式把文件发到 POST /api/rooms/{id}/assets。alt 是给看不到图的人的说明。图片按原比例放在 w 和 h 的框里。
 
 | 样式 | 可用值 | 用在 |
 | --- | --- | --- |
 | fill | none、semi、solid | 七种几何图形 |
 | stroke | draw、solid、dashed、dotted | 几何图形、连线、手绘 |
-| size | s、m、l、xl | 除 frame 外 |
+| size | s、m、l、xl | 除 frame 和图片外 |
 | font | sans、hand、serif、mono | 带文字的图形和连线，frame 除外 |
 | align | left、center、right | 几何图形、便签、文字 |
 | rotation | 角度 | 除 frame 和连线外 |

@@ -54,6 +54,19 @@ export function useDiscussion(session: StudioProps) {
   }
 }
 
+/** Open threads, for the marks a board keeps on their places while the panel is shut. */
+export function useThreads({ room, commentsTick, reviewTick }: StudioProps, on: boolean) {
+  const [threads, show] = useState<RoomComment[]>()
+  useEffect(() => {
+    if (!room || !on) return show(undefined)
+    let current = true
+    client.comments(room).then(items => { if (current) show(items.filter(item => !item.parentId && !item.resolved)) },
+      () => { /* The panel says why comments cannot be read. */ })
+    return () => { current = false }
+  }, [room, on, commentsTick, reviewTick])
+  return threads
+}
+
 /** The name being typed after an @, and the people it may mean. An address such as a@b is not a name. */
 export function naming(text: string, names: string[]) {
   const typed = /(?:^|[^\w.+-])@([\p{L}\d_-]*)$/u.exec(text)?.[1]

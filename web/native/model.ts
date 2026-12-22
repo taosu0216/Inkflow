@@ -6,19 +6,29 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import TextAlign from '@tiptap/extension-text-align'
 import StarterKit from '@tiptap/starter-kit'
 import { prosemirrorJSONToYDoc, yDocToProsemirrorJSON } from '@tiptap/y-tiptap'
+import { Fragment } from '@tiptap/pm/model'
 import * as Y from 'yjs'
 import type { Project } from '../../src/domain.ts'
 
-import { readReviewBlock, reviewTypes } from '../../src/review.ts'
+import { assetPattern, readReviewBlock, reviewTypes } from '../../src/review.ts'
+import { calendarPlainNodes } from './doc/calendar/nodes.ts'
 import { decideNodes } from './doc/decide/model.ts'
-import { boardIcons, boardItems, boardShapeTypes, boardStyles, encodeNative, openNative } from '../../src/native.ts'
+import { blockFields, boardIcons, boardItems, boardShapeTypes, boardStyles, encodeNative, openNative } from '../../src/native.ts'
 import type { BoardShape } from '../../src/native.ts'
 export { addShape, boardItems, createBoard, documentSettings, documentTheme, editLabel, nativeData, openNative, saveNative, type BoardShape } from '../../src/native.ts'
+
+/** Text typed inside a block that is otherwise one piece: a caption, a snippet's source. It merges like any other text. */
+export const Words = Node.create({
+  name: 'words', content: 'text*', marks: '', selectable: false, code: true,
+  renderHTML: () => ['span', { 'data-type': 'words' }, 0],
+})
 
 export const Embed = Node.create({
   name: 'embed',
   group: 'block',
+  content: 'words*',
   atom: true,
+  isolating: true,
   draggable: true,
   addAttributes: () => ({ html: { default: '' }, height: { default: 220 } }),
   // Stripping the source on rich-text copy avoids turning a paste into executable content.
@@ -102,9 +112,12 @@ function readable(type: string, data: string | null) {
 }
 export const reviewNodes = reviewTypes.map(name => Node.create({
   name, group: 'block', atom: true, draggable: true,
-  // The content travels with a copy, so a block can be copied, cut and pasted like any other.
-  addAttributes: () => ({ data: { default: '{}', parseHTML: element => element.getAttribute('data-block'), renderHTML: attributes => ({ 'data-block': attributes.data }) } }),
-  parseHTML: () => [{ tag: `div[data-type="${name}"]`, getAttrs: element => readable(name, element.getAttribute('data-block')) ? null : false }],
+  ...blockFields[name] && { content: 'words*', isolating: true },
+  // The content travels with a copy. The editor itself keeps a fuller copy (see doc/clipboard.ts);
+  // this one is what still arrives in another browser.
+  addAttributes: () => Object.fromEntries([['data', { default: '{}', parseHTML: (element: HTMLElement) => element.getAttribute('data-block'), renderHTML: (attributes: Record<string, unknown>) => ({ 'data-block': attributes.data }) }],
+    ...(blockFields[name] ?? []).map(key => [key, { default: null, rendered: false }])]),
+  parseHTML: () => [{ tag: `div[data-type="${name}"]`, getAttrs: element => readable(name, element.getAttribute('data-block')) ? null : false, getContent: () => Fragment.empty }],
   renderHTML: ({ HTMLAttributes }) => ['div', { 'data-type': name, ...HTMLAttributes }, '评审内容'],
 }))
 
@@ -135,10 +148,11 @@ export const Poll = Node.create({
 })
 
 // The interactive editor replaces some nodes with a richer view of the same schema.
-const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Embed, PollTitle, PollOption, Poll, ...reviewNodes, ...decideNodes]
+const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Embed, PollTitle, PollOption, Poll, ...calendarPlainNodes, ...reviewNodes, ...decideNodes]
 
 export const writingExtensions = (readOnly = false, nodes: AnyExtension[] = plainNodes) => [
   ...nodes,
+  Words,
   Highlight,
   TextAlign.configure({ types: ['heading', 'paragraph'] }),
   Table.configure({ resizable: !readOnly, renderWrapper: true, cellMinWidth: 72 }),
@@ -185,6 +199,8 @@ export function readShapes(doc: Y.Doc) {
     if (!/^#[0-9a-f]{6}$/i.test(shape.color)) shape.color = '#1d1c1a'
     if (typeof shape.text !== 'string') shape.text = ''
     if (shape.type === 'icon' && !boardIcons.includes(shape.icon ?? '')) return
+    if (shape.type === 'image' && !assetPattern.test(shape.src ?? '')) return
+    if (shape.alt !== undefined && typeof shape.alt !== 'string') delete shape.alt
     // A newer editor may store a style that this one cannot draw.
     for (const [name, values] of Object.entries(boardStyles)) {
       const key = name as keyof typeof boardStyles

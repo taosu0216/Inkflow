@@ -1,8 +1,7 @@
 import { $, $$, F, cursorsOf, clamp, lerp, EASE, on } from './core.js'
 import { phone } from './world.js'
 export const INK = Array(6).fill('#1b1f25'),
-  PAPER = ['#e8622c', '#12a07a', '#e9a400', '#e8476a', '#2c323a', '#ff5a2e'],
-  GREY = '#c9cdd2'
+  PAPER = ['#e8622c', '#12a07a', '#e9a400', '#e8476a', '#2c323a', '#ff5a2e']
 const T0 = Date.UTC(2026, 11, 22, 11, 25),
   MU = 398600.4418,
   RE = 6378.137
@@ -19,7 +18,6 @@ export function heroStory(G) {
     { el, clock } = f,
     canvas = $('.earth', el),
     cur = cursorsOf(f),
-    chips = $$('.legend button', el),
     station = $('.station', el),
     wire = $('.lead path', el),
     thread = $('.thread', el),
@@ -44,7 +42,6 @@ export function heroStory(G) {
     air: 0.72,
   }
   let drift = 0.3,
-    only = -1,
     track = null,
     held = null,
     p = 0, // how far a phone has scrolled through this scene
@@ -57,18 +54,6 @@ export function heroStory(G) {
     v.radius = 330 * (window.innerWidth < 1000 ? k * 1.22 : 1)
     v.ox = window.innerWidth < 1000 ? 0 : 78
   }
-  chips.forEach((b, i) => {
-    const kind = +b.dataset.kind,
-      set = k => {
-        only = k
-        v.colors = PAPER.map((c, n) => (k < 0 || n === k ? c : GREY))
-        if (v.to.wave >= 1 || v.to.wave === 0) v.to = { ...v.to, colors: v.colors }
-      }
-    b.addEventListener('pointerenter', () => set(kind))
-    b.addEventListener('pointerleave', () => set(-1))
-    b.addEventListener('focus', () => set(kind))
-    b.addEventListener('blur', () => set(-1))
-  })
   canvas.addEventListener('pointerdown', e => {
     if (!G.globe || e.pointerType === 'touch') return
     held = { x: e.clientX, y: e.clientY, lon: v.lon, lat: v.lat }
@@ -148,7 +133,6 @@ export function heroStory(G) {
       codex.move([850, 116]).then(() => codex.say('按归属上色', 2600))
       await clock.wait(900)
       const recolor = wave(INK, PAPER)
-      chips.forEach((b, i) => clock.wait(300 + i * 260).then(() => on(b)))
       await clock.wait(700)
       await xiaolin.move([1150, 520])
       xiaolin.el.classList.add('press')
@@ -195,7 +179,6 @@ export function heroStory(G) {
       v.tracks = []
       track = null
       station._x = undefined
-      chips.forEach(b => on(b, false))
       await wave(PAPER, INK, 1800)
       await clock.wait(500)
     }
@@ -257,8 +240,7 @@ export function heroStory(G) {
     v.lat = lerp(-20, 20, e)
     v.dist = lerp(3.4, 6.5, e)
     v.colors = INK
-    v.to = { colors: only < 0 ? PAPER : PAPER.map((c, n) => (n === only ? c : GREY)), wave: paint }
-    chips.forEach((b, i) => on(b, paint > 0.1 + i * 0.17 && p < 0.7))
+    v.to = { colors: PAPER, wave: paint }
     turn('paint', p > 0.36, () => codex.move(spot(0.06, 0.15)).then(() => codex.say('按归属上色', 2200)), () => codex.move(spot(-0.5, 0.2)))
     turn('look', p > 0.5, () => xiaolin.move(spot(0.72, 0.54), 900), () => xiaolin.move(spot(1.2, 0.7)))
     turn('ask', p > 0.7, ask, drop)
@@ -284,7 +266,6 @@ export function heroStory(G) {
     lively: () => !!held || performance.now() < lively,
     hold: x => (p = x),
     pose() {
-      chips.forEach(b => on(b))
       v.cut = 1
       v.lon = 104
       v.lights = 1.6

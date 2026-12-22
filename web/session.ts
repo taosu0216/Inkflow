@@ -73,6 +73,9 @@ type State = Revision & Access & {
   /** An agent just changed this work, in words. Shown for a few seconds. */
   visit?: string
   publishedUrl: string | null
+  /** The revision readers see, and the newest one this page has heard of. */
+  publishedRevision: number | null
+  latest: number
   error: string
   reviewTick: number
   commentsTick: number
@@ -97,6 +100,8 @@ export type StudioProps = State & {
   setAuthor: (name: string) => void
   pending: boolean
   onPending: (pending: boolean) => void
+  /** Readers do not see the draft as it stands: it has changed since publishing, or was never published. */
+  unpublished: boolean
   onSnapshot: (revision: number, content: string) => void
 }
 
@@ -104,7 +109,7 @@ export function useSession(id?: string): StudioProps {
   const [state, render] = useState<State>(() => ({
     room: id ? { id, key: fragment('edit') } : undefined,
     draft: templates[0], dirty: false, busy: false, connected: false,
-    peers: 0, names: [], conflict: false, publishedUrl: null, error: '', revision: 0,
+    peers: 0, names: [], conflict: false, publishedUrl: null, publishedRevision: null, latest: 0, error: '', revision: 0,
     reviewTick: 0, commentsTick: 0, feedbackTick: 0, access: 'edit', canInvite: !id,
   }))
   const [author, identify] = useState(() => {
@@ -114,7 +119,7 @@ export function useSession(id?: string): StudioProps {
     writePreference('author', alias)
     return alias
   })
-  const [pending, onPending] = useState(false)
+  const [pending, hold] = useState(false)
   const current = useRef(state)
   const editBase = useRef(state.draft)
   const deferredSync = useRef(false)
@@ -126,6 +131,12 @@ export function useSession(id?: string): StudioProps {
     current.current = { ...current.current, ...patch }
     render(current.current)
   }, [])
+
+  const onPending = useCallback((next: boolean) => {
+    hold(next)
+    // Words on their way count as newer than anything published, before their revision is known.
+    if (next) update({ latest: Math.max(current.current.latest, current.current.revision + 1) })
+  }, [update])
 
   const sync = useCallback(async (target: Room, discard?: Project) => {
     if (current.current.busy) {
@@ -150,6 +161,7 @@ export function useSession(id?: string): StudioProps {
         ...next,
         access: snapshot.access, canInvite: snapshot.canInvite,
         publishedUrl: snapshot.published ? client.publicUrl(target.id) : null,
+        publishedRevision: snapshot.publishedRevision ?? null,
         error: next === now && now.dirty ? now.error : '',
       })
     } catch (error) {
@@ -229,6 +241,8 @@ export function useSession(id?: string): StudioProps {
         update({
           peers: info.peers, names: info.names || [],
           publishedUrl: info.published ? client.publicUrl(room.id) : null,
+          publishedRevision: info.publishedRevision ?? null,
+          latest: Math.max(now.latest, info.revision),
           ...(info.event === 'comment' ? { commentsTick: now.commentsTick + 1 } : {}),
           ...(info.event === 'feedback' ? { feedbackTick: now.feedbackTick + 1 } : {}),
           ...(info.event === 'publish'||info.event === 'history' ? { reviewTick: now.reviewTick + 1 } : {}),
@@ -326,7 +340,8 @@ export function useSession(id?: string): StudioProps {
       update({ room: target, revision, dirty, ...(!dirty ? { draft } : {}) })
       if (publishing) {
         const published = await client.publish(target, revision)
-        update({ revision: published.revision, publishedUrl: client.publicUrl(target.id), reviewTick: current.current.reviewTick + 1 })
+        update({ revision: published.revision, publishedRevision: published.revision, latest: published.revision,
+          publishedUrl: client.publicUrl(target.id), reviewTick: current.current.reviewTick + 1 })
       }
       return true
     } catch (error) {
@@ -366,6 +381,7 @@ export function useSession(id?: string): StudioProps {
       update({
         ...reconcile(current.current, snapshot),
         publishedUrl: snapshot.published ? client.publicUrl(now.room.id) : null,
+        publishedRevision: snapshot.publishedRevision ?? null,
       })
       return true
     } catch (error) {
@@ -381,7 +397,7 @@ export function useSession(id?: string): StudioProps {
     update({ busy: true, error: '' })
     try {
       await client.unpublish(now.room, now.revision)
-      update({ publishedUrl: null, reviewTick: current.current.reviewTick + 1 })
+      update({ publishedUrl: null, publishedRevision: null, reviewTick: current.current.reviewTick + 1 })
       return true
     } catch (error) {
       return failed(error)
@@ -391,7 +407,8 @@ export function useSession(id?: string): StudioProps {
   }
 
   return {
-    ...state, author, pending, onPending, create, restore, unpublish, fail: (message: string) => update({ error: message }), usingCreationGrant: !!fragment('start'),
+    ...state, author, pending, onPending,
+    unpublished: state.publishedRevision !== Math.max(state.revision, state.latest) || state.dirty || pending, create, restore, unpublish, fail: (message: string) => update({ error: message }), usingCreationGrant: !!fragment('start'),
     onSnapshot: (revision, content) => receiveSnapshot.current?.(revision, content),
     change: (draft) => {
       if (current.current.access !== 'edit') return

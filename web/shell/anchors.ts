@@ -8,7 +8,7 @@ export type ContentAnchor = { epoch: string } & (
   /** A place inside one element of a web page. The text tells a moved element from a different one. */
   | ({ kind: 'element'; selector: string; text: string } & Point)
 )
-export type Marker = Point & { insets?: { top: number; bottom: number }; range?: Range }
+export type Marker = Point & { insets?: { top: number; bottom: number }; range?: Range; above?: number; below?: number }
 export type AnchorHost = {
   /** A web page answers from its own frame, so its place arrives later. */
   capture(point: Point): ContentAnchor | undefined | Promise<ContentAnchor | undefined>

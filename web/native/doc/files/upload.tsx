@@ -46,7 +46,7 @@ function insert(editor: Editor, place: Y.RelativePosition, block: { type: string
   const index = Math.min(found?.index ?? doc.childCount, doc.childCount)
   let pos = 0
   for (let before = 0; before < index; before++) pos += doc.child(before).nodeSize
-  const node = schema.nodes[block.type].create({ data: block.data })
+  const node = schema.nodes[block.type].create({ data: block.data }, schema.nodes.words.create())
   const tr = state.tr.insert(pos, index === doc.childCount ? [node, schema.nodes.paragraph.create()] : node)
   // A caret still at the end of the line it pasted on moves past the file, so the next one lands below.
   const { $from } = selection
@@ -58,7 +58,7 @@ function insert(editor: Editor, place: Y.RelativePosition, block: { type: string
 }
 
 /** fetch cannot report how much has been sent, so this uses the older interface. */
-function send(room: NonNullable<Workspace['room']>, file: File, progress: (part: number) => void) {
+export function send(room: NonNullable<Workspace['room']>, file: File, progress: (part: number) => void) {
   return new Promise<string>((resolve, reject) => {
     const request = new XMLHttpRequest()
     request.open('POST', '/api/rooms/' + encodeURIComponent(room.id) + '/assets')
@@ -73,12 +73,16 @@ function send(room: NonNullable<Workspace['room']>, file: File, progress: (part:
   })
 }
 
+/** Screenshots are all called image. That says nothing to someone who cannot see them. */
+export function pictureName(file: string) {
+  const name = file.trim().replace(/\.\w+$/, '').slice(0, 300)
+  return name && name !== 'image' ? name : '图片'
+}
+
 function blockFor(src: string, file: File) {
   const name = file.name.trim().slice(0, 200) || '文件'
   if (!/\.(?:png|jpg|webp|gif)$/.test(src)) return { type: 'file', data: JSON.stringify({ src, name, size: file.size }) }
-  // Screenshots are all called image. That says nothing to someone who cannot see them.
-  const alt = name.replace(/\.\w+$/, '').slice(0, 300)
-  return { type: 'image', data: JSON.stringify({ src, alt: alt && alt !== 'image' ? alt : '图片' }) }
+  return { type: 'image', data: JSON.stringify({ src, alt: pictureName(name) }) }
 }
 
 type Sending = { id: string; name: string; part: number }

@@ -23,7 +23,7 @@ function guardSelection(node: HTMLElement) {
   const own = (event: Event) => {
     const target = event.target instanceof Element ? event.target : (event.target as Node).parentElement
     // A press on the backdrop of the large view is left alone, so that it still closes the view.
-    return target?.nodeName !== 'DIALOG' && !!target?.closest('button,.ink-attach-body,dialog')
+    return target?.nodeName !== 'DIALOG' && !!target?.closest('button,input,.ink-attach-body,dialog')
   }
   const stop = (event: Event) => { if (own(event)) event.stopPropagation() }
   const press = (event: Event) => {
@@ -56,7 +56,26 @@ function useSeen() {
   return [ref, seen] as const
 }
 
-export function FileView({ file }: { file: Attachment }) {
+/** The name changes where it stands. The ending stays, since it decides how the file is shown. */
+function Name({ name, rename }: { name: string; rename?: (name: string) => void }) {
+  const [editing, edit] = useState(false)
+  if (!rename) return <span title={name}>{name}</span>
+  if (!editing) return <span><button type="button" className="ink-attach-name" title="改名" onClick={() => edit(true)}>{name}</button></span>
+  const ending = /\.[^.]+$/.exec(name)?.[0] ?? ''
+  const done = (field: HTMLInputElement) => {
+    const next = field.value.trim()
+    edit(false)
+    if (next && next !== name) rename(next.toLowerCase().endsWith(ending.toLowerCase()) ? next : next + ending)
+  }
+  return <input autoFocus aria-label="文件名" defaultValue={name} maxLength={200 - ending.length} onFocus={event => event.target.setSelectionRange(0, name.length - ending.length)}
+    onBlur={event => done(event.target)} onKeyDown={event => {
+      if (event.nativeEvent.isComposing) return
+      if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() }
+      if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.value = name; event.currentTarget.blur() }
+    }} />
+}
+
+export function FileView({ file, rename, caption }: { file: Attachment; rename?: (name: string) => void; caption?: React.ReactNode }) {
   const kind = kindOf(file), Icon = iconOf(kind, file.name), shows = kind !== 'other'
   const address = useAddress(file.src)
   const [folded, fold] = useState(!!file.folded)
@@ -81,7 +100,7 @@ export function FileView({ file }: { file: Attachment }) {
   return <div className="ink-attach" ref={card} data-kind={kind}>
     <div className="ink-attach-bar">
       <Icon size={18} strokeWidth={1.7} aria-hidden="true" />
-      <span title={file.name}>{file.name}</span>
+      <Name name={file.name} rename={rename} />
       <small>{sizeOf(file.size)}</small>
       {shows && <button type="button" aria-expanded={!folded} aria-label={folded ? '展开' : '收起'} title={folded ? '展开' : '收起'} onClick={() => fold(!folded)}><ChevronDown size={16} /></button>}
       {shows && address && <button type="button" aria-label="全屏查看" title="全屏查看" onClick={() => enlarge(true)}><Maximize2 size={15} /></button>}
@@ -89,7 +108,7 @@ export function FileView({ file }: { file: Attachment }) {
     </div>
     {failed && <p role="alert" className="ink-attach-note">下载失败，请检查网络和访问权限。</p>}
     {shows && !folded && <div className="ink-attach-body">{seen && !large ? content : <div className="ink-attach-wait" />}</div>}
-    {file.caption && <p className="ink-attach-caption">{file.caption}</p>}
+    {caption ?? (file.caption && <p className="ink-attach-caption">{file.caption}</p>)}
     {large && <Dialog label={file.name} close={() => enlarge(false)}>
       <div className="ink-attach-full" data-kind={kind}>{content}</div>
       <footer><button type="button" onClick={() => void download()}>下载</button><button type="button" onClick={() => enlarge(false)}>关闭</button></footer>
