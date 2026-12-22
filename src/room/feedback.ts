@@ -99,6 +99,9 @@ export class RoomFeedback {
     if (kind === 'edit') {
       // Saving writes these into the source, so only someone who may edit can put one there.
       if (!by.canEdit) return refused('只有能编辑的人可以试改网页。')
+      // A picture tried on the page has to be one of this work's own files.
+      const picture = value as { p?: string; a?: string } | null
+      if (picture?.p === 'src' && this.store.assetBytes(picture.a!.slice(6, 70)) === undefined) return invalid('这张图片不在这件作品里，请重新上传。')
       // Taken back or saved, a trial is simply gone. There is nothing to tell an assistant.
       if (value === null) {
         if (prior) this.store.forget(target)

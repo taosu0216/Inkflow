@@ -4,6 +4,7 @@ import { manifest, type Project, type Room } from '../src/domain'
 import { compileEditable, compileHtml, inspectable, prelude } from './preview/prelude'
 import { InspectContext } from './edit/link'
 import { attachBridge, type Settled } from './preview/bridge'
+import { usePictures } from './preview/pictures'
 import { pageAnchors } from './preview/places'
 import { ReviewContext } from './review'
 import { client } from './session'
@@ -95,11 +96,13 @@ export function Frame({html,scripts=true,project,publishedId,room,onPage}:FrameP
 
 function renderer(compile:(project:Project,runtime:string,demo:boolean)=>{html:string;scripts:boolean},runtime='') {
   return function Compiled(props:PreviewProps) {
-    const {project,publishedId}=props
+    const {publishedId}=props
+    const project=usePictures(props.project,props.room,publishedId)
     const result=useMemo(()=>{
-      try { return compile(project,runtime,!publishedId) }
+      try { return project&&compile(project,runtime,!publishedId) }
       catch(error) {return {error:String(error)}}
     },[project,publishedId])
+    if(!result) return <p role="status">正在打开作品…</p>
     if('error' in result) return <pre role="alert" style={{whiteSpace:'pre-wrap',padding:20}}>{result.error}</pre>
     return <Frame {...props} {...result}/>
   }

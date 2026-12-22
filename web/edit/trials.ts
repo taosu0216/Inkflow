@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { allowedStyle, editProperty, type EditValue } from '../../src/edit'
+import { allowedStyle, editProperty, sequence, shadows, type EditValue } from '../../src/edit'
 import { hex } from './color'
 import { hash } from './hash'
 import type { Detail, Ref } from './reports'
@@ -37,10 +37,13 @@ export const narrowed = (item: Item, only: (change: Change) => boolean): Item =>
   runs: Object.fromEntries(Object.entries(item.runs).filter(([, change]) => only(change))) })
 export const keyFor = (selector: string, page = '') => 'e' + hash(page + '\n' + selector) + hash(selector + '\n' + page)
 
-export const forPage = (items: Item[]) => items.filter(changed).map(({ selector, said, all, css, runs }) => ({
+/** What the page is told. `picture` gives the bytes behind a stored address. */
+export const forPage = (items: Item[], picture: (src: string) => string | undefined) => items.filter(changed).map(({ selector, said, all, css, runs }) => ({
   selector, said, all,
   css: Object.entries(css).map(([name, { after }]) => [name, after] as const).filter(([name, value]) => allowedStyle(name, value)),
   words: Object.entries(runs).map(([index, { after }]) => [Number(index), after] as const),
+  src: css.src && picture(css.src.after),
+  order: css.sequence && sequence(css.sequence.after),
 }))
 
 const round = (n: number, places = 2) => Number(n.toFixed(places))
@@ -51,6 +54,12 @@ export function current(property: string, { style, box }: Detail): string {
   const value = style[property] ?? ''
   if (property === 'line-height') return value === 'normal' ? 'normal' : String(round((parseFloat(value) || 0) / (parseFloat(style['font-size']!) || 16)))
   if (property === 'letter-spacing') return round((parseFloat(value) || 0) / (parseFloat(style['font-size']!) || 16), 3) + 'em'
+  // A shadow of the page's own is only known to be some shadow.
+  if (property === 'box-shadow') {
+    if (!value || value === 'none') return 'none'
+    return /0\.1[12]\d*\) 0px 1px 3px/.test(value) ? shadows.small : /0\.1[45]\d*\) 0px 4px 12px/.test(value) ? shadows.medium
+      : /0\.(2|19)\d*\) 0px 12px 32px/.test(value) ? shadows.large : 'custom'
+  }
   if (property === 'text-align') return value === 'start' ? 'left' : value === 'end' ? 'right' : value
   if (/color$/.test(property)) return hex(style[property === 'border-color' ? 'border-top-color' : property] ?? 'transparent')
   if (property === 'width' || property === 'height') return value === 'auto' || !value ? px(String(property === 'width' ? box.w : box.h)) : px(value)
@@ -93,7 +102,7 @@ function values(items: Item[]) {
   for (const item of items) {
     const base = { s: item.selector, t: item.said, n: item.name, g: item.tag, c: item.classes, tr: item.trail, l: item.link, k: item.count, w: item.width,
       ...item.all && { all: true }, ...item.component && { m: item.component }, ...item.page && { pg: item.page } }
-    for (const [property, { before, after }] of Object.entries(item.css)) all.set(item.key + '/' + property, { ...base, p: property, b: before, a: after })
+    for (const [property, { before, after, shown }] of Object.entries(item.css)) all.set(item.key + '/' + property, { ...base, p: property, b: before, a: after, ...shown !== undefined && { bs: shown } })
     for (const [index, { before, after, shown }] of Object.entries(item.runs)) {
       const value: EditValue = { ...base, p: 'text', i: Number(index), b: before, bs: shown ?? '', a: after }
       all.set(item.key + '/' + editProperty(value), value)

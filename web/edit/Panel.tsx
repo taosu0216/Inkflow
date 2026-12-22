@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react'
-import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowRight, CornerLeftUp, SquareDashed, X } from 'lucide-react'
+import { useRef, useState, type ReactNode } from 'react'
+import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowRight, CornerLeftUp, ImagePlus, SquareDashed, X } from 'lucide-react'
+import { shadows } from '../../src/edit'
 import { tint } from '../native/mark'
 import { ColorField, Matrix, Num, Segmented } from './fields'
 import { nameOf } from './names'
@@ -20,6 +21,9 @@ export type PanelProps = {
   all: (value: boolean) => void
   parent: () => void
   close: () => void
+  /** Puts another picture in this one's place. Missing where that cannot be done. */
+  swap?: (file: File) => void
+  swapping: boolean
 }
 
 const sides = ['top', 'right', 'bottom', 'left'] as const
@@ -28,7 +32,7 @@ const padding = sides.map(side => 'padding-' + side), margin = sides.map(side =>
 const sizes = ['width', 'height', 'display', 'max-width', 'max-height', 'min-width', 'min-height', 'flex-grow', 'flex-shrink', 'flex-basis']
 
 /** A width or height set by hand also lifts whatever of the page's own would overrule it. */
-function measure(axis: 'width' | 'height', value: number | string, detail: Detail) {
+export function measure(axis: 'width' | 'height', value: number | string, detail: Detail) {
   const styles: Record<string, string> = { [axis]: typeof value === 'number' ? value + 'px' : value }
   if (typeof value !== 'number') return styles
   const { style, parent } = detail
@@ -41,8 +45,9 @@ function measure(axis: 'width' | 'height', value: number | string, detail: Detai
   return styles
 }
 
-export default function Panel({ details, items, tokens, set, reset, settle, all, parent, close }: PanelProps) {
+export default function Panel({ details, items, tokens, set, reset, settle, all, parent, close, swap, swapping }: PanelProps) {
   const first = details[0]!
+  const file = useRef<HTMLInputElement>(null)
   const [open, expand] = useState<Record<string, boolean>>({})
   const value = (property: string) => current(property, first)
   const number = (property: string) => String(parseFloat(value(property)) || 0)
@@ -115,6 +120,13 @@ export default function Panel({ details, items, tokens, set, reset, settle, all,
       <Segmented label="改哪些" value={items[0]?.all ? 'all' : 'one'} change={next => { settle(); all(next === 'all') }}
         options={[{ value: 'one', name: '只改这个' }, { value: 'all', name: first.alike + ' 个一起改' }]} />
     </div>}
+    {swap && <div className="if-edit-group">
+      {row('图片', ['src'], <>
+        <button type="button" className="if-edit-swap" disabled={swapping} onClick={() => file.current!.click()}><ImagePlus size={14} />{swapping ? '正在上传…' : '换图片'}</button>
+        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden
+          onChange={event => { const [picked] = event.target.files ?? []; event.target.value = ''; if (picked) swap(picked) }} />
+      </>)}
+    </div>}
     {(text || svg) && <div className="if-edit-group">
       {text && <>
         {row('文字', ['font-size', 'font-weight'], <>
@@ -164,6 +176,8 @@ export default function Panel({ details, items, tokens, set, reset, settle, all,
         <Num label="边框粗细" mark="粗" min={0} max={99} value={number('border-width')} mixed={mixed('border-width')} start={settle}
           change={next => set('numborder', detail => ({ 'border-width': next + 'px', ...current('border-style', detail) === 'none' && { 'border-style': 'solid' } }))} />
       </>)}
+      {!svg && row('阴影', ['box-shadow'], <Segmented label="阴影" value={mixed('box-shadow') ? '' : value('box-shadow')} change={next => picked('', 'box-shadow', next)}
+        options={[{ value: 'none', name: '无' }, { value: shadows.small, name: '小' }, { value: shadows.medium, name: '中' }, { value: shadows.large, name: '大' }]} />)}
       {row('不透明度', ['opacity'], <Num label="不透明度（0 到 100）" mark="%" min={0} max={100} value={String(Math.round(Number(value('opacity')) * 100))}
         mixed={mixed('opacity')} start={settle} change={next => style('num', 'opacity', String(Number(next) / 100))} />)}
     </div>

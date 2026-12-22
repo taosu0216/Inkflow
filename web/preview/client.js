@@ -19,7 +19,7 @@ function connectInkflow(demo, inspector) {
   function answer(event) {
     const data = apply(dataOf, event, [])
     if (data.place) { places(data.place); return }
-    if (data.inspect) { (inspect ??= inspector?.(message => say({ inspected: message }), describe))?.(data.inspect); return }
+    if (data.inspect) { (inspect ??= inspector?.(message => say({ inspected: message })))?.(data.inspect); return }
     if (data.collection) {
       subscriptions.get(data.collection)?.forEach(callback => queueMicrotask(callback))
       return

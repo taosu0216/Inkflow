@@ -7,6 +7,18 @@
 .if-edit-marks i.is-hover { outline: 1px solid var(--if-focus) }
 .if-edit-marks i.is-same { outline: 1px dashed var(--if-focus) }
 .if-edit-marks i.is-picked { outline: 2px solid var(--if-focus); box-shadow: 0 0 0 3px #fff9 }
+.if-edit-marks i.is-drop { background: var(--if-focus); border-radius: 2px; box-shadow: 0 0 0 2px #fff9 }
+.if-edit-handles { position: absolute; inset: 0; overflow: hidden; pointer-events: none }
+.if-edit-handles i { position: absolute; width: 18px; height: 18px; translate: -50% -50%; pointer-events: auto; touch-action: none }
+.if-edit-handles i::after { content: ''; position: absolute; inset: 5px; border: 1.5px solid var(--if-focus); border-radius: 2px; background: #fff }
+.if-edit-handles i.is-size { cursor: nwse-resize }
+.if-edit-handles i:is(.is-padding, .is-gap) { cursor: ew-resize; opacity: 0; pointer-events: none }
+.if-edit-handles i:is(.is-padding, .is-gap).is-flat { cursor: ns-resize }
+.if-edit-handles i:is(.is-padding, .is-gap)::after { inset: 3px 7px; border: 0; border-radius: 2px; background: var(--if-focus); box-shadow: 0 0 0 1px #fff }
+.if-edit-handles i:is(.is-padding, .is-gap).is-flat::after { inset: 7px 3px }
+.if-edit-handles i.is-gap::after { background: var(--if-seal) }
+.if-edit-handles[data-near] i, .if-edit-handles i.is-held { opacity: 1; pointer-events: auto }
+.if-edit-handles b { position: absolute; translate: 12px 10px; padding: 2px 7px; border-radius: 6px; background: var(--if-ink); color: var(--if-paper); font-size: 12px; font-weight: 500; white-space: nowrap }
 .if-ui textarea.if-edit-text { position: absolute; margin: 0; padding: 0; border: 0; border-radius: 0; resize: none; overflow: hidden; outline: 2px solid var(--if-focus); outline-offset: 2px; white-space: pre-wrap; overflow-wrap: break-word }
 
 .if-edit-panel { position: fixed; z-index: 3; top: 62px; right: 10px; width: 264px; max-height: calc(100dvh - 72px); overflow: hidden auto; overscroll-behavior: contain; border: 1px solid var(--if-line); border-radius: 14px; background: var(--if-paper); box-shadow: 0 1px 3px #1a1b1e14, 0 12px 40px #1a1b1e26; font-size: 13px }
@@ -75,6 +87,8 @@
 .if-stage .if-edit-bar .is-talk[aria-pressed="true"] { background: color-mix(in srgb, currentColor 14%, transparent) }
 .if-stage .if-edit-bar .is-talk:disabled { opacity: .35; cursor: default }
 .if-stage .if-edit-bar .is-share { margin-left: 6px }
+.if-edit-fault { padding: 8px 14px; font-size: 12px; color: var(--if-seal) }
+.if-ui .if-edit-swap { grid-column: 2 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 30px; border-radius: 8px; background: var(--if-wash); font-size: 13px }
 .if-top > strong svg { flex: none }
 /* A narrow window keeps the name of the work readable while editing. */
 @container (max-width: 760px) {

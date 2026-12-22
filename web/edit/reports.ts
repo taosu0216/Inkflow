@@ -3,11 +3,19 @@ export type Box = { x: number; y: number; w: number; h: number }
 export type Ref = { selector: string; said: string }
 /** One step down from the body: tag, place among siblings of that tag, how many there are, id and classes. */
 export type Step = [string, number, number, string, string]
+/** What an element stands among: its parent, what stood where at first, and where each is now. */
+export type Seat = {
+  parent: Ref; tag: string; classes: string; trail: Step[]; component: string; display: string; direction: string
+  kids: string[]; order: number[]; at: number
+  /** Places in the present order that can be seen, and their boxes. */
+  visible: number[]; boxes: Box[]
+}
 export type Detail = {
   tag: string; words: string; box: Box; svg: boolean; text: boolean; plain: boolean
   trail: Step[]; link: string
   /** The React components around it, from the inside out. */
   component: string
+  seat: Seat | null; inner: Box[]; picture: boolean
   kids: number; alike: number; parent: { display: string; direction: string }
   style: Record<string, string>
 }
@@ -48,6 +56,7 @@ function computed(value: unknown) {
   for (const [name, raw] of Object.entries(record(value)).slice(0, 60)) {
     style[name] = /color$/.test(name) ? colour(raw)
       : name === 'background-image' ? (raw === 'none' ? 'none' : 'image')
+        : name === 'box-shadow' ? matching(raw, /^(none|rgba?\([\d\s.,]+\)( -?[\d.]+px){2,4})$/, 'custom')
         : name === 'translate' ? matching(raw, /^(none|-?[\d.]+(px|%)?( -?[\d.]+(px|%)?){0,2})$/, 'none')
           // A corner can have two radii, and a size can be a calculation. The first number stands for it.
           : lengths.test(name) ? length(text(raw, 40).split(' ')[0])
@@ -63,12 +72,26 @@ const step = (value: unknown): Step => {
   return [exact(tag, 40), number(index, 0, 1e6), number(count, 1, 1e6), exact(id, 200), exact(classes, 2000)]
 }
 
+const places = (value: unknown, size: number) => list(value, 60).filter(place => Number.isInteger(place) && (place as number) >= 0 && (place as number) < size) as number[]
+function seat(value: unknown): Seat | null {
+  const item = record(value), parent = ref(item.parent)
+  const kids = list(item.kids, 60).map(kid => exact(kid, 100)), order = places(item.order, kids.length)
+  const visible = places(item.visible, kids.length), boxes = list(item.boxes, 60).map(box)
+  if (!parent || kids.length < 2 || order.length !== kids.length || new Set(order).size !== order.length || visible.length !== boxes.length) return null
+  return {
+    parent, tag: matching(item.tag, /^[a-z][a-z\d-]{0,30}$/i, 'div').toLowerCase(), classes: exact(item.classes, 2000), trail: list(item.trail, 64).map(step),
+    component: matching(item.component, /^[\w <$.]{0,120}$/), display: word(item.display), direction: word(item.direction),
+    kids, order, at: Math.round(number(item.at, 0, kids.length - 1)), visible, boxes,
+  }
+}
+
 function detail(value: unknown): Detail | null {
   if (!value) return null
   const item = record(value), parent = record(item.parent)
   return {
     tag: matching(item.tag, /^[a-z][a-z\d-]{0,30}$/i, 'div').toLowerCase(), words: text(item.words, 60), box: box(item.box),
     trail: list(item.trail, 64).map(step), link: exact(item.link, 300), component: matching(item.component, /^[\w <$.]{0,120}$/),
+    seat: seat(item.seat), inner: list(item.inner, 40).map(box), picture: item.picture === true,
     svg: item.svg === true, text: item.text === true, plain: item.plain === true,
     kids: number(item.kids, 0, 10000), alike: Math.round(number(item.alike, 1, 200)),
     parent: { display: word(parent.display), direction: word(parent.direction) }, style: computed(item.style),

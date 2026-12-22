@@ -289,7 +289,7 @@ export default function Studio(session: StudioProps) {
         actions={native && collaboration} menu={menu} presenting={presenting}
         threads={threads} onThread={picking ? undefined : id => { setFocus({ id }); open('comments') }} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
         onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} /></InspectContext.Provider>
-      {directable && directed && <Suspense fallback={null}><DirectEdit link={page} kind={draft.kind as 'html' | 'react' | 'bundle'}
+      {directable && directed && <Suspense fallback={null}><DirectEdit link={page} kind={draft.kind as 'html' | 'react' | 'bundle'} room={room}
         shared={shared} active={directing && !presenting} presenting={presenting} slot={bar} count={count} done={() => direct(false)} closable={side.narrow} text={draft.files['index.html'] ?? ''} rewrite={session.rewrite} hand={hand} /></Suspense>}
     </main></div>
     <div className="if-ui">

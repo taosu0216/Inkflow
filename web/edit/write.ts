@@ -1,4 +1,5 @@
-import { allowedStyle } from '../../src/edit'
+import { allowedStyle, sequence } from '../../src/edit'
+import { assetPattern } from '../../src/review'
 import { hash } from './hash'
 import { scan, type Scan, type Tag } from './scan'
 import { changed, type Item } from './trials'
@@ -11,6 +12,9 @@ const reasons = {
   missing: '源码里没有这个元素，可能是脚本生成的',
   unclear: '源码里分不清是哪一个',
   words: '文字和源码对不上，可能是脚本改过',
+  picture: '这张图片有几种尺寸，分不清换哪一个',
+  inside: '里面的元素和源码对不上，可能是脚本改过',
+  between: '这些元素之间夹着文字，挪动可能会弄错',
 }
 const tidy = (text: string) => text.replace(/\s+/g, ' ').trim()
 const unread = 'script,style,noscript,template'
@@ -27,6 +31,8 @@ const pieces = (el: Element) => [...el.childNodes].filter(node => node.nodeType 
 /** Follows the path the page reported, and gives up wherever the source could mean more than one element. */
 function locate(doc: Document, item: Item): Element | string {
   let at: Element = doc.body, exact = true
+  // The body itself is only ever named as the holder of what is moved.
+  const body = !item.trail.length && item.selector === 'body'
   // Ids, classes, addresses and old words are compared by their fingerprints.
   for (const [tag, index, count, id, classes] of item.trail) {
     const same: Element[] = [...at.children].filter(child => child.localName === tag)
@@ -37,8 +43,9 @@ function locate(doc: Document, item: Item): Element | string {
     if (fitting[0]!.id && hash(fitting[0]!.id) !== id) return reasons.unclear
     at = fitting[0]!
   }
-  if (!item.trail.length) return reasons.missing
+  if (!item.trail.length && !body) return reasons.missing
   if (said(at) !== item.said) return reasons.words
+  if (body) return at
   const link = (at.getAttribute('src') ?? at.getAttribute('href') ?? '').slice(0, 300)
   if (hash(link) !== item.link) return reasons.unclear
   // With neither words nor an address to check, the classes have to agree too.
@@ -96,6 +103,14 @@ function inline(source: string, tag: Tag, values: [string, string][], important:
   return { start: tag.close, end: tag.close, text: (/\s/.test(source[tag.close - 1]!) ? '' : ' ') + 'style="' + text + '"' }
 }
 
+/** One attribute set to a value that needs no escaping. */
+function attribute(tag: Tag, name: string, value: string): Splice {
+  const found = tag.attributes.find(item => item.name === name)
+  if (found?.value) return { start: found.value.start, end: found.value.end, text: found.value.quote ? value : '"' + value + '"' }
+  if (found) return { start: found.end, end: found.end, text: '="' + value + '"' }
+  return { start: tag.close, end: tag.close, text: ' ' + name + '="' + value + '"' }
+}
+
 // Values for every element alike live in one style element of their own, a rule to a line.
 const block = 'data-inkflow-edit'
 function rules(text: string) {
@@ -119,6 +134,64 @@ function insisted(doc: Document, property: string) {
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html')
 const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
+/** The fingerprint the page takes of each element inside another. */
+const fingerprint = (el: Element) => hash(el.localName + ' ' + said(el).slice(0, 40))
+
+const voids = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
+/** Where an element begins and ends in the source. Only where its own tags say so without doubt. */
+function span(source: string, { tags, ends }: Scan, el: Element, mark: string): [Tag, number] | undefined {
+  const tag = tags[Number(el.getAttribute('data-' + mark) ?? -1)]
+  if (!tag || tag.name !== el.localName) return
+  let end = tag.end
+  if (!voids.has(tag.name) && !(source[tag.close] === '/' && el.namespaceURI !== 'http://www.w3.org/1999/xhtml')) {
+    const steps = [...tags.filter(other => other.name === tag.name && other.start >= tag.end).map(other => [other.start, 1] as const),
+      ...ends.filter(other => other.name === tag.name && other.start >= tag.end).map(other => [other.start, -1] as const)].sort((a, b) => a[0] - b[0])
+    let depth = 1
+    for (const [at, step] of steps) {
+      depth += step
+      if (!depth) { end = source.indexOf('>', at) + 1; break }
+    }
+    if (depth) return
+  }
+  // Every start tag between the two belongs to this element, and none of its own lies outside them.
+  const own = new Set([el, ...el.querySelectorAll('*')].flatMap(node => node.getAttribute('data-' + mark) ?? []).map(Number))
+  return tags.every((other, i) => (other.start >= tag.start && other.start < end) === own.has(i)) ? [tag, end] : undefined
+}
+
+/** A comment just above an element is about it, and goes where it goes. */
+function lead(source: string, floor: number, start: number) {
+  for (;;) {
+    const above = /<!--(?:(?!-->)[\s\S])*-->[\t\n\f\r ]*$/.exec(source.slice(floor, start))
+    if (!above) return start
+    start = floor + above.index
+  }
+}
+
+const rewritten = (source: string, from: number, to: number, splices: Splice[]) => {
+  let text = source.slice(from, to)
+  for (const splice of splices.filter(item => item.start >= from && item.end <= to).sort((a, b) => b.start - a.start || b.end - a.end))
+    text = text.slice(0, splice.start - from) + splice.text + text.slice(splice.end - from)
+  return text
+}
+
+/** Moves whole elements, with what was written inside them, to their new places. */
+function reorder(source: string, found: Scan, el: Element, mark: string, item: Item, splices: Splice[]): Splice | string {
+  const places = sequence(item.css.sequence!.after), before = item.css.sequence!.before.split(',')
+  const inside = [...el.children]
+  if (!places || inside.length !== places.length || inside.some((child, i) => fingerprint(child) !== before[i])) return reasons.inside
+  const chunks: [number, number][] = []
+  for (const child of inside) {
+    const place = span(source, found, child, mark)
+    if (!place) return reasons.unclear
+    const floor = chunks.at(-1)?.[1] ?? 0
+    chunks.push([lead(source, floor, place[0].start), place[1]])
+  }
+  const gaps = chunks.slice(1).map(([start], i) => [chunks[i]![1], start] as const)
+  if (gaps.some(([from, to]) => from > to || !/^[\t\n\f\r ]*$/.test(source.slice(from, to)))) return reasons.between
+  const text = places.map((old, i) => rewritten(source, ...chunks[old]!, splices) + (gaps[i] ? source.slice(...gaps[i]) : '')).join('')
+  return { start: chunks[0]![0], end: chunks.at(-1)![1], text }
+}
+
 export function writeInto(source: string, items: Item[]): Written {
   const found = scan(source)
   const mark = 'if' + Math.random().toString(36).slice(2, 8)
@@ -130,14 +203,17 @@ export function writeInto(source: string, items: Item[]): Written {
   let ruled = false
   const decoder = document.createElement('textarea')
 
+  const moves: [Element, Item][] = []
   // Rules for groups first, so an element changed on its own knows what it has to outrank.
   for (const item of [...items].filter(changed).sort((a, b) => Number(b.all) - Number(a.all))) {
     const el = locate(doc, item)
     if (typeof el === 'string') { refused[item.selector] = el; continue }
     const number = Number(el.getAttribute('data-' + mark) ?? -1)
     const tag = found.tags[number]
-    // An element the parser made up, or copied, has no one place in the source.
-    if (!tag || tag.name !== el.localName || doc.querySelectorAll('[data-' + mark + '="' + number + '"]').length !== 1) {
+    // An element the parser made up, or copied, has no one place in the source. A body nobody wrote may still hold what moves.
+    const alone = tag && tag.name === el.localName && doc.querySelectorAll('[data-' + mark + '="' + number + '"]').length === 1
+    const { sequence: order, src, ...styles } = item.css
+    if (!alone && (Object.keys(styles).length || Object.keys(item.runs).length || src || el !== doc.body)) {
       refused[item.selector] = reasons.unclear
       continue
     }
@@ -157,16 +233,34 @@ export function writeInto(source: string, items: Item[]): Written {
     }
     const group = item.all && values.length ? alike(el) : undefined
     if (item.all && values.length && !group) fault ||= reasons.unclear
+    if (src) {
+      // Only a file of this work is ever written, and only where one address says what is shown.
+      if (el.localName !== 'img' || el.hasAttribute('srcset') || el.parentElement?.localName === 'picture' || !assetPattern.test(src.after)) fault ||= reasons.picture
+      else mine.push(attribute(tag!, 'src', src.after))
+    }
     if (fault) { refused[item.selector] = fault; continue }
     if (group) {
       list.set(group, new Map([...list.get(group) ?? [], ...values.map(([property, value]) => [property, value + '!important'] as const)]))
       ruled = true
     } else if (values.length) {
-      mine.push(inline(source, tag, values, property => insisted(doc, property) ||
+      mine.push(inline(source, tag!, values, property => insisted(doc, property) ||
         [...list].some(([selector, set]) => set.has(property) && matches(el, selector))))
     }
     splices.push(...mine)
     saved.push(item.selector)
+    if (order) moves.push([el, item])
+  }
+  // The deepest first, so what an outer one carries along is already in its new order.
+  const depth = (el: Element) => { let n = 0; for (let at: Element | null = el; at; at = at.parentElement) n++; return n }
+  for (const [el, item] of moves.sort((a, b) => depth(b[0]) - depth(a[0]))) {
+    const moved = reorder(source, found, el, mark, item, splices)
+    if (typeof moved === 'string') {
+      // All of one element's changes go together, so none of them is half kept.
+      const rest = writeInto(source, items.filter(other => other !== item))
+      return { ...rest, refused: { ...rest.refused, [item.selector]: moved } }
+    }
+    for (let i = splices.length - 1; i >= 0; i--) if (splices[i]!.start >= moved.start && splices[i]!.end <= moved.end) splices.splice(i, 1)
+    splices.push(moved)
   }
 
   if (ruled) {

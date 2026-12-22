@@ -1,12 +1,12 @@
 // Injected beside client.js, only into a draft that the reader may edit. It answers what is under a point and what
 // an element looks like, and it shows the values being tried. Every choice is made on the other side of the port.
 // Parts of the element picking follow Anti Web Slop's editor (MIT, see THIRD_PARTY.md).
-function inspectInkflow(say, describe) {
+function inspectInkflow(say) {
   const computed = window.getComputedStyle.bind(window), frame = window.requestAnimationFrame.bind(window)
   const styles = ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-align', 'color', 'display', 'flex-direction',
     'justify-content', 'justify-items', 'align-items', 'row-gap', 'column-gap', 'width', 'height', 'max-width', 'max-height', 'min-width', 'min-height',
     'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
-    'border-top-left-radius', 'border-top-width', 'border-top-style', 'border-top-color', 'background-color', 'background-image', 'opacity', 'translate']
+    'border-top-left-radius', 'border-top-width', 'border-top-style', 'border-top-color', 'background-color', 'background-image', 'opacity', 'translate', 'box-shadow']
 
   // A text node's words before any trial. Names and matches use these, so a trial never renames an element.
   const originals = new WeakMap()
@@ -14,24 +14,47 @@ function inspectInkflow(say, describe) {
   const hidden = node => !!node.parentElement?.closest('script,style,noscript,template')
   const pieces = el => [...el.childNodes].filter(node => node.nodeType === 3 && original(node).trim())
   const tidy = text => text.replace(/\s+/g, ' ').trim()
+  // Where the nodes of a reordered element stood before. Names, paths and matches go by that, so a trial never renames anything.
+  const home = new Map(), arranged = new Map()
+  const nodesOf = node => home.get(node) ?? node.childNodes
+  const childrenOf = el => home.has(el) ? home.get(el).filter(node => node.nodeType === 1) : [...el.children]
   function said(el) {
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     let text = ''
-    while (text.length < 200 && walker.nextNode()) if (!hidden(walker.currentNode)) text += original(walker.currentNode) + ' '
+    const read = node => {
+      if (node.nodeType === 3) { if (!hidden(node)) text += original(node) + ' ' }
+      else if (node.nodeType === 1) for (const child of nodesOf(node)) { if (text.length >= 200) return; read(child) }
+    }
+    read(el)
     return tidy(text).slice(0, 80)
   }
 
   // From the body down, unless an id of its own says where to start.
-  const path = el => { const short = describe(el); return short[0] === '#' || short === 'body' ? short : 'body>' + short }
+  function path(el) {
+    const parts = []
+    for (let at = el; at && at !== document.body && at !== document.documentElement; at = at.parentElement) {
+      if (at.id && document.querySelectorAll('#' + CSS.escape(at.id)).length === 1) return ['#' + CSS.escape(at.id), ...parts].join('>')
+      const same = at.parentElement ? childrenOf(at.parentElement).filter(item => item.localName === at.localName) : [at]
+      parts.unshift(CSS.escape(at.localName) + (same.length > 1 ? ':nth-of-type(' + (same.indexOf(at) + 1) + ')' : ''))
+    }
+    return ['body', ...parts].join('>')
+  }
   // Each step down from the body, with what would tell this element from its siblings.
   function trail(el) {
     const steps = []
     for (let at = el; at && at !== document.body; at = at.parentElement) {
       if (at === document.documentElement || steps.length > 60) return []
-      const same = [...at.parentElement.children].filter(item => item.localName === at.localName)
+      const same = childrenOf(at.parentElement).filter(item => item.localName === at.localName)
       steps.unshift([at.localName, same.indexOf(at), same.length, at.id, at.getAttribute('class') ?? ''])
     }
     return steps
+  }
+
+  // A picture of the work arrives as its bytes, with the address it is stored under at the end.
+  const swapped = new Map()
+  function address(el) {
+    const value = (swapped.has(el) ? swapped.get(el).src : el.getAttribute('src') ?? el.getAttribute('href')) ?? ''
+    const stored = value.startsWith('data:') ? value.indexOf('#asset:') : -1
+    return (stored < 0 ? value : value.slice(stored + 1)).slice(0, 300)
   }
 
   // React keeps the component that drew an element beside it. Names shortened by a build are left out.
@@ -111,19 +134,39 @@ function inspectInkflow(say, describe) {
     if (classes) return [...document.getElementsByTagName(el.localName)].filter(item => item.getAttribute('class')?.trim() === classes)
     const parent = el.parentElement
     if (!parent || outer(parent) || !depth) return [el]
-    const at = [...parent.children].indexOf(el)
-    const list = alike(parent, depth - 1).map(item => item.children[at]).filter(item => item?.localName === el.localName)
+    const at = childrenOf(parent).indexOf(el)
+    const list = alike(parent, depth - 1).map(item => childrenOf(item)[at]).filter(item => item?.localName === el.localName)
     return list.includes(el) ? list : [el]
   }
 
   const box = rect => ({ x: rect.left, y: rect.top, w: rect.width, h: rect.height })
-  function detail(el, group) {
+  // What an element stands among, for moving it to another place there.
+  function seat(el) {
+    const parent = el.parentElement
+    if (!parent || el === document.body || parent === document.documentElement) return null
+    const first = childrenOf(parent), now = [...parent.children]
+    if (first.length < 2 || first.length > 60 || now.length !== first.length) return null
+    const order = now.map(child => first.indexOf(child)), named = ref(parent)
+    if (!named || order.includes(-1)) return null
+    const shown = children(parent), visibleAt = now.flatMap((child, i) => shown.includes(child) ? [i] : [])
+    const style = computed(parent)
+    return {
+      parent: named, tag: parent.localName, classes: parent.getAttribute('class') ?? '', trail: trail(parent), component: components(parent),
+      display: style.display, direction: style.flexDirection, kids: first.map(child => child.localName + ' ' + said(child).slice(0, 40)),
+      order, at: now.indexOf(el), visible: visibleAt, boxes: visibleAt.map(i => box(now[i].getBoundingClientRect())),
+    }
+  }
+  function detail(el, group, main) {
     const style = computed(el), parent = el.parentElement && computed(el.parentElement)
     const words = tidy(el.getAttribute('aria-label') || said(el) || el.getAttribute('alt') || el.getAttribute('placeholder') || '').slice(0, 60)
     const own = pieces(el).length > 0
     return {
       tag: el.localName, words, box: box(el.getBoundingClientRect()),
-      trail: trail(el), link: (el.getAttribute('src') ?? el.getAttribute('href') ?? '').slice(0, 300), component: components(el),
+      trail: trail(el), link: address(el), component: components(el),
+      // Only the last one picked can be dragged.
+      seat: main ? seat(el) : null, inner: main && /flex|grid/.test(style.display) ? children(el).slice(0, 40).map(item => box(item.getBoundingClientRect())) : [],
+      // A picture with other sizes of its own cannot be swapped by one address.
+      picture: el.localName === 'img' && !el.closest('picture') && !(swapped.has(el) ? swapped.get(el).srcset : el.hasAttribute('srcset')),
       svg: el instanceof SVGElement,
       text: writable(el) && (own || el.matches('h1,h2,h3,h4,h5,h6,p,button,label,summary,a,li,span') && !!said(el) && !el.querySelector('div,p,ul,ol,section,article,table')),
       // Its words can be typed over at once: all of them sit directly in it.
@@ -160,11 +203,36 @@ function inspectInkflow(say, describe) {
   const sheet = document.createElement('style')
   let items = [], before = false, on = false, marked = [], written = [], missing = [], told = '[]'
   function clear() {
+    for (const [el, nodes] of home) el.append(...nodes.filter(node => node.parentNode === el), ...[...el.childNodes].filter(node => !nodes.includes(node)))
+    home.clear()
+    arranged.clear()
+    for (const [el, kept] of swapped) {
+      if (el.getAttribute('src') !== kept.shown) continue
+      if (kept.src === null) el.removeAttribute('src')
+      else el.setAttribute('src', kept.src)
+      if (kept.srcset !== null) el.setAttribute('srcset', kept.srcset)
+    }
+    swapped.clear()
     marked.forEach(([el, name]) => el.removeAttribute(name))
     // Words the page itself has changed since are left as they are.
     written.forEach(node => { const kept = originals.get(node); if (node.nodeValue === kept.after) node.nodeValue = kept.before })
     marked = []
     written = []
+  }
+  function swap(el, src) {
+    swapped.set(el, { src: el.getAttribute('src'), srcset: el.getAttribute('srcset'), shown: src })
+    el.setAttribute('src', src)
+    el.removeAttribute('srcset')
+  }
+  // The elements change places. Words and spaces between them stay where they were.
+  function arrange(el, order) {
+    const nodes = [...el.childNodes], elements = nodes.filter(node => node.nodeType === 1)
+    if (elements.length !== order.length) return false
+    home.set(el, nodes)
+    let next = 0
+    el.append(...nodes.map(node => node.nodeType === 1 ? elements[order[next++]] : node))
+    arranged.set(el, [...el.children])
+    return true
   }
   function apply() {
     clear()
@@ -172,6 +240,8 @@ function inspectInkflow(say, describe) {
     // Without a running transition a new value shows as it is dragged.
     let rules = on ? '*{transition:none!important}\n' : ''
     const ordered = before ? [] : [...items.filter(item => item.all), ...items.filter(item => !item.all)]
+    // Everything is found before anything moves.
+    const moves = []
     ordered.forEach((item, number) => {
       const el = resolve(item)
       if (!el) return missing.push(item.selector)
@@ -179,6 +249,7 @@ function inspectInkflow(say, describe) {
       for (const target of item.all ? alike(el) : [el]) {
         target.setAttribute(name, '')
         marked.push([target, name])
+        if (item.src && target === el && el.localName === 'img') swap(el, item.src)
       }
       if (item.css.length) rules += '[' + name + '][' + name + ']{' + item.css.map(([key, value]) => key + ':' + value + '!important').join(';') + '}\n'
       // Look up every run first, so writing one does not renumber the next.
@@ -192,7 +263,9 @@ function inspectInkflow(say, describe) {
         node.nodeValue = after
         written.push(node)
       }
+      if (item.order) moves.push([el, item])
     })
+    for (const [el, item] of moves) if (!arrange(el, item.order)) missing.push(item.selector)
     // A trial whose element has gone is kept, and said to be gone.
     if (!before && JSON.stringify(missing) !== told) {
       told = JSON.stringify(missing)
@@ -210,7 +283,7 @@ function inspectInkflow(say, describe) {
       if (!el) return null
       const same = alike(el).slice(0, 200)
       if (number === elements.length - 1) group = same.filter(item => item !== el).slice(0, 40).map(item => box(item.getBoundingClientRect()))
-      return detail(el, same)
+      return detail(el, same, number === elements.length - 1)
     })
     const typed = watch.writing && resolve(watch.writing)
     const state = { hover: hover && box(hover.getBoundingClientRect()), picked, group, writing: typed ? writing(typed, watch.writing.index) : null }
@@ -219,10 +292,12 @@ function inspectInkflow(say, describe) {
     last = next
     say({ type: 'state', seq: watch.seq, ...state })
   }
+  const astray = () => [...arranged].some(([el, expected]) => !el.isConnected || expected.some((child, i) => el.children[i] !== child))
   function tick() {
     if (!on && !items.length) { looping = false; return }
     // A page that redraws itself drops the marks. Content drawn late by a script is looked for now and then.
-    if (marked.some(([el]) => !el.isConnected) || written.some(node => !node.isConnected) || missing.length && ++ticks % 30 === 0) apply()
+    const found = () => items.some(item => missing.includes(item.selector) && resolve(item))
+    if (marked.some(([el]) => !el.isConnected) || written.some(node => !node.isConnected) || astray() || missing.length && ++ticks % 30 === 0 && found()) apply()
     if (on) report()
     frame(tick)
   }
