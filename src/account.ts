@@ -66,12 +66,15 @@ export async function searchRooms(db:Database,user:Identity,query:string,project
   return found.map(({body,...room})=>({...room,...(body&&around(body,query)?{excerpt:around(body,query)}:{})}))
 }
 
-export async function listRooms(db:Database,user:Identity,project?:string|null) {
+/** `space` takes a whole space, and `beside` the space that this work is in. Both list enough for a directory of it. */
+export async function listRooms(db:Database,user:Identity,project?:string|null,space?:string|null,beside?:string|null) {
   return db.all<RoomSummary>(
     'SELECT a.id, a.project AS projectId,a.title,a.kind,a.updated AS updatedAt,a.revision,a.publication AS publishedRevision '+
     'FROM artifacts a JOIN projects p ON p.id=a.project JOIN members m ON p.workspace=m.workspace WHERE m.person=? '+
-    'AND (? IS NULL OR m.workspace=?) AND (? IS NULL OR a.project=?) ORDER BY a.updated DESC LIMIT 250',
-    user.id,user.scope,user.scope,project||null,project||null)
+    'AND (? IS NULL OR m.workspace=?) AND (? IS NULL OR a.project=?) AND (? IS NULL OR p.workspace=?) '+
+    'AND (? IS NULL OR p.workspace=(SELECT q.workspace FROM artifacts b JOIN projects q ON q.id=b.project WHERE b.id=?)) '+
+    'ORDER BY a.updated DESC LIMIT ?',
+    user.id,user.scope,user.scope,project||null,project||null,space||null,space||null,beside||null,beside||null,space||beside?1000:250)
 }
 
 export async function indexRoom(db:Database,meta:RoomSummary) {
@@ -105,7 +108,8 @@ export async function account(req:Request,{services,user,disconnect}:Options):Pr
   if(route==='rooms'&&method==='GET'&&!id) {
     const query=url.searchParams.get('q')?.trim(), project=url.searchParams.get('project')
     if(query&&query.length>100) return invalid('搜索内容最多 100 个字。')
-    return json({rooms:query?await searchRooms(db,user,query,project):await listRooms(db,user,project)})
+    return json({rooms:query?await searchRooms(db,user,query,project)
+      :await listRooms(db,user,project,url.searchParams.get('workspace'),url.searchParams.get('beside'))})
   }
   if(route==='projects'&&method==='POST'&&!id) {
     if(!name||typeof data.workspace!=='string') return invalid()
@@ -126,6 +130,14 @@ export async function account(req:Request,{services,user,disconnect}:Options):Pr
   }
   // Workspace keys can author content, but cannot mint accounts, keys or invitations.
   if(user.scope) return forbidden()
+  if(route==='projects'&&id&&!resource&&method==='DELETE') {
+    const selected=await authorization(db,user,'project',id)
+    if(!editable(selected?.role)) return forbidden()
+    // One statement checks and removes, so nothing can arrive in between. A space without a project would vanish.
+    const removed=await db.run('DELETE FROM projects WHERE id=? AND NOT EXISTS(SELECT 1 FROM artifacts WHERE project=?) '+
+      'AND EXISTS(SELECT 1 FROM projects o WHERE o.workspace=projects.workspace AND o.id<>projects.id)',id,id)
+    return removed?json({deleted:true}):json({error:'conflict',message:'只能删除空项目，空间里也至少要留一个项目。'},409)
+  }
   if(route==='session') {
     if(!id&&method==='DELETE') {
       await endSession(db,user.id,user.pass)

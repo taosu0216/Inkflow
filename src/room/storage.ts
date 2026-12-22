@@ -75,6 +75,10 @@ export class RoomStore {
     })
   }
 
+  move(projectId: string) {
+    this.sql.exec('UPDATE room SET projectId = ?', projectId)
+  }
+
   issue(grant: Grant, digest: ArrayBuffer) {
     this.sql.exec('INSERT INTO grants VALUES (?, ?, ?, ?)',
       grant.inviteId, digest, grant.access, new Date().toISOString())

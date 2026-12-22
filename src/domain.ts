@@ -55,16 +55,16 @@ export function projectProblem(input: unknown): string | undefined {
   const names = Object.keys(files)
   if (!names.includes(entry[kind])) return kind === 'document' || kind === 'board'
     ? '新建文档和白板请用 compose 接口，提交 blocks 或 shapes。' : kind + ' 作品的入口文件是 ' + entry[kind] + '，请加入 files。'
-  if (names.length > 32) return '最多 32 个文件，现在有 ' + names.length + ' 个。文件较多时请上传 ZIP 项目包。'
+  if (names.length > 32) return '最多 32 个文件，现在有 ' + names.length + ' 个。文件较多时请上传 ZIP 作品包。'
   for (const [name, value] of Object.entries(files)) {
     const issue = sourcePathIssue(name)
     if (issue) return '文件名 ' + JSON.stringify(name.slice(0, 80)) + (issue === 'private' ? ' 像是密钥或隐藏文件，请移除。' : ' 无效。请用字母、数字、点、下划线、横线和 / 。')
-    if (typeof value !== 'string') return '文件 ' + name + ' 的内容需要是文字。图片请写成 data 地址，或上传 ZIP 项目包。'
+    if (typeof value !== 'string') return '文件 ' + name + ' 的内容需要是文字。图片请写成 data 地址，或上传 ZIP 作品包。'
   }
   if (parseProject(input)) return parseManifest(input as Project) ? undefined
     : 'inkflow.json 无效。格式为 {"collections":{"名称":"private|public|shared|server"},"connections":["名称"]}，名称以小写字母开头。'
   const size = new TextEncoder().encode(JSON.stringify({ title, kind, files })).length
-  return '内容共 ' + Math.ceil(size / 1024) + ' KiB，上限 ' + (kind === 'document' || kind === 'board' ? 768 : 96) + ' KiB。文件较大时请上传 ZIP 项目包。'
+  return '内容共 ' + Math.ceil(size / 1024) + ' KiB，上限 ' + (kind === 'document' || kind === 'board' ? 768 : 96) + ' KiB。文件较大时请上传 ZIP 作品包。'
 }
 
 export function save(state: Snapshot, revision: number, draft: Project): Snapshot | null {
