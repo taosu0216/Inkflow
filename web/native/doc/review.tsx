@@ -7,7 +7,6 @@ import {
   type Cell, type Chart as ChartData, type Check, type Column, type Gallery, type Attachment, type Image, type Live, type Notes, type Option, type Picture, type Records, type ReviewBlock, type ReviewType,
 } from '../../../src/review'
 import type { FeedbackEntry } from '../../../src/feedback'
-import { recordsFromCsv } from '../../../src/csv'
 import { client } from '../../session'
 import { ReviewContext } from '../../review'
 import { reviewNodes } from '../model'
@@ -17,6 +16,7 @@ import { Dialog, DocumentContext, EmbedPreview } from './blocks'
 import { FileView } from './FileView'
 import { LiveView } from './LiveView'
 import { Chart } from './Chart'
+import { DataDialog } from './forms'
 
 const cache = new Map<string, Promise<string>>()
 /** Pictures need the same permission as the work, so they are fetched rather than linked. */
@@ -69,35 +69,7 @@ function findGallery(editor: Editor, id?: string) {
 
 const signed = (entry: FeedbackEntry) => entry.author + (entry.round === undefined ? ' · 还没提交' : '')
 
-export function DataDialog({ type, initial, apply, close }: { type: ReviewType; initial: object; apply: (data: string) => void; close: () => void }) {
-  const [text, write] = useState(() => JSON.stringify(initial, null, 2))
-  const [error, report] = useState('')
-  return <Dialog label={'编辑' + titles[type]} close={close}>
-    <form onSubmit={event => {
-      event.preventDefault()
-      try {
-        const { type: _, ...data } = readReviewBlock({ type, ...JSON.parse(text) })
-        apply(JSON.stringify(data))
-        close()
-      } catch (error) { report(error instanceof SyntaxError ? '内容格式有误，请检查引号、逗号和括号。' : (error as Error).message) }
-    }}>
-      {type === 'records' && <label className="ink-file">从 CSV 导入，替换现有的行
-        <input type="file" accept=".csv,text/csv" onChange={event => {
-          const file = event.target.files?.[0]
-          if (file) void file.text().then(source => {
-            const now = JSON.parse(text)
-            write(JSON.stringify({ ...now, ...recordsFromCsv(source, now.columns) }, null, 2))
-            report('')
-          }).catch(error => report(error instanceof SyntaxError ? '请先改好下面的内容，再导入。' : (error as Error).message))
-        }} /></label>}
-      <label>内容
-        <textarea aria-label="内容" className="ink-data" spellCheck={false} required autoFocus value={text} onChange={event => write(event.target.value)} />
-      </label>
-      {error && <p role="alert">{error}</p>}
-      <footer><button type="button" onClick={close}>取消</button><button type="submit">应用</button></footer>
-    </form>
-  </Dialog>
-}
+export { DataDialog }
 
 export const titles: Record<ReviewType, string> = { gallery: '方案组', check: '验收项', records: '数据表', chart: '图表', image: '图片', notes: '演讲者备注', file: '文件', live: '实时数据' }
 
