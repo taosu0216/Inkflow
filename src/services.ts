@@ -1,3 +1,4 @@
+import type { AuthSettings } from './auth'
 import type { Registry } from './connectors'
 import type { RunFunction } from './functions-host'
 import type { Identity } from './identity'
@@ -7,6 +8,8 @@ export interface Services {
   creationKey?: string
   rooms: RoomProvider
   db?: Database
+  /** Signing in. Absent when the deployment has no secret for it. */
+  auth?: AuthSettings
   storage?: BlobStore
   registry: Registry
   cipher?: string

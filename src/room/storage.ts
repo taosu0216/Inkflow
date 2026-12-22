@@ -52,6 +52,16 @@ export class RoomStore {
     `)
   }
 
+  /** Empties every table, the subscriptions of the room included. */
+  destroy() {
+    this.storage.transactionSync(() => {
+      for (const { name } of this.sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\'").toArray()) {
+        this.sql.exec('DELETE FROM "' + name + '"')
+      }
+    })
+    this.latest = undefined
+  }
+
   head() {
     return this.sql.exec<Head>(`SELECT id, projectId, revision, createdAt AS updatedAt, publishedRevision
       FROM revisions CROSS JOIN room ORDER BY revision DESC LIMIT 1`).toArray()[0] as Head | undefined
