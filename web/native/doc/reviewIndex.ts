@@ -22,8 +22,8 @@ function galleriesIn(node: Node): Gallery[] {
 export const findGallery = (doc: Node, id?: string) => id ? galleriesIn(doc).find(gallery => gallery.id === id) : undefined
 export const listGalleries = (doc: Node) => galleriesIn(doc)
 
-/** A comparison and a check written on the page carry their id as an attribute. */
-const written = (node: Node) => node.type.name === 'compare' || node.type.name === 'verify'
+/** A poll, a comparison and a check written on the page carry their id as an attribute. */
+const written = (node: Node) => node.type.name === 'poll' || node.type.name === 'compare' || node.type.name === 'verify'
 function dataOf(node: Node): { id: string } | undefined {
   if (written(node)) return { id: String(node.attrs.id ?? '') }
   if (!isReviewType(node.type.name)) return

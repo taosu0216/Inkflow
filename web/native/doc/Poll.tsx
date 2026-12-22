@@ -35,11 +35,10 @@ const unused = (poll: Block) => !poll.firstChild!.content.size && poll.childCoun
 function names(transactions: readonly Transaction[], _: EditorState, state: EditorState) {
   // A change from someone else was already named on their side.
   if (!transactions.some(tr => tr.docChanged && !tr.getMeta(ySyncPluginKey)?.isChangeOrigin)) return null
-  const tr = state.tr, polls = new Set<string>()
+  const tr = state.tr
   state.doc.descendants((node, at) => {
     if (node.type.name !== 'poll') return !node.isTextblock
-    if (!node.attrs.id || polls.has(node.attrs.id)) tr.setNodeAttribute(at, 'id', name())
-    else polls.add(node.attrs.id)
+    // A copied poll is renamed with the other blocks, which know the copy from the original.
     const seen = new Set<string>()
     node.forEach((option, offset) => {
       if (option.type.name !== 'pollOption') return
@@ -60,7 +59,7 @@ const removePoll = (editor: Editor, at: number, node: Block) => editor.commands.
 /** Several copied lines are several options. The editor asks this before it reads the text as anything else. */
 export function pasteOptions(editor: Editor, text: string) {
   const { state, view } = editor, here = optionAt(state)
-  const lines = text.split(/\r?\n/).map(line => line.replace(/^\s*(?:[-*•]|\d+[.)、])\s*/, '').trim()).filter(Boolean)
+  const lines = text.split(/\r?\n/).map(line => line.replace(/^\s*(?:[-*•]|\d+[.)、])\s*/, '').replace(/\t+/g, ' ').trim()).filter(Boolean)
   if (lines.length < 2 || !here?.first) return false
   const { pollOption, paragraph } = state.schema.nodes, blank = empty(here.option)
   const room = voteLimits.options - (here.poll.childCount - 1) + (blank ? 1 : 0)
