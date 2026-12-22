@@ -16,6 +16,8 @@ export interface BlobStore {
   open(key: string, range?: { offset: number; length: number }): Promise<ReadableStream<Uint8Array>|null>
   put(key: string, bytes: Uint8Array): Promise<void>
   delete(key: string): Promise<void>
+  /** Removes every file whose key begins so. */
+  purge(prefix: string): Promise<void>
 }
 export type Access = 'edit' | 'read' | 'comment'
 export type Role = Access | 'owner'

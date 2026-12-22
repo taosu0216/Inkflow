@@ -1,37 +1,34 @@
-import { accountInfo, authorization, cookie, currentProject, editable, issue, type Identity } from './identity'
+import { accountInfo, authorization, currentProject, editable, issue, type Identity } from './identity'
 import { digest, forbidden, invalid, json, label, missing, payload } from './http'
+import { throttle } from './limits'
 import { notices } from './mentions'
 import type { Database, RoomSummary, Statement } from './platform'
+import type { Services } from './services'
+import { endSession, expired, openSession, unconfigured, withCookies } from './session'
+import { ensureSpace, leave, makeSpace, spaceInvitations, transferOwner } from './spaces'
 
 const uuid = () => crypto.randomUUID()
-function makeSpace(person:string, name:string, projectName:string) {
-  const workspace=uuid(), project=uuid()
-  const create:Statement[]=[
-    ['INSERT INTO workspaces(id,name) VALUES(?,?)',workspace,name],
-    ['INSERT INTO members(workspace,person,role) VALUES(?,?,?)',workspace,person,'owner'],
-    ['INSERT INTO projects(id,name,workspace) VALUES(?,?,?)',project,projectName,workspace],
-  ]
-  return {workspace,project,create}
+
+/** Someone who has not signed in still gets an account, so that saving works the first time. */
+async function newSession(services:Services, req:Request, name:string) {
+  if(!services.auth) return unconfigured()
+  const slow=await throttle(services,req,'account',[['ip',30,3600],['ip',100,86400]])
+  if(slow) return slow
+  const db=services.db!, person=uuid(), {project,create}=makeSpace(person,'个人空间','我的作品')
+  await db.batch([['INSERT INTO people(id,name,active) VALUES(?,?,?)',person,name,project],...create])
+  const opened=await openSession(services,req,person)
+  const me={id:person,name,active:project,scope:null,pass:opened.id}
+  return withCookies(json(await accountInfo(db,me),201),opened.cookies)
 }
 
-async function newSession(db:Database, req:Request, name:string) {
-  const person=uuid(), {project,create}=makeSpace(person,'个人空间','我的作品')
-  const {code,lifetime,command,id:pass}=await issue(person,'session','浏览器')
-  await db.batch([
-    ['INSERT INTO people(id,name,active) VALUES(?,?,?)',person,name,project],
-    ...create,command,
-  ])
-  const me={id:person,name,active:project,scope:null,pass}
-  return json(await accountInfo(db,me),201,cookie(req,code,lifetime))
-}
-
-async function transfer(db:Database, req:Request, code:unknown) {
+async function transfer(services:Services, req:Request, code:unknown) {
   if(typeof code!=='string' || code.length!==43) return invalid()
-  const owner=await db.one<{person:string}>("DELETE FROM passes WHERE purpose='transfer' AND digest=? AND expires>unixepoch() RETURNING person",await digest(code))
+  if(!services.auth) return unconfigured()
+  const slow=await throttle(services,req,'transfer',[['ip',20,600]])
+  if(slow) return slow
+  const owner=await services.db!.one<{person:string}>("DELETE FROM passes WHERE purpose='transfer' AND digest=? AND expires>unixepoch() RETURNING person",await digest(code))
   if(!owner) return forbidden()
-  const session=await issue(owner.person,'session','浏览器')
-  await db.run(...session.command)
-  return json({ok:true},200,cookie(req,session.code,session.lifetime))
+  return withCookies(json({ok:true}),(await openSession(services,req,owner.person)).cookies)
 }
 
 async function join(db:Database,user:Identity,code:unknown) {
@@ -82,19 +79,27 @@ export async function indexRoom(db:Database,meta:RoomSummary) {
     meta.id,meta.projectId,meta.title,meta.kind,meta.revision,meta.publishedRevision,meta.updatedAt)
 }
 
-type Options={db:Database; user:Identity|null; disconnect:(workspace:string,subject:string)=>Promise<void>}
-export async function account(req:Request,{db,user,disconnect}:Options):Promise<Response> {
+type Options={services:Services; user:Identity|null; disconnect:(workspace:string,subject:string)=>Promise<void>}
+export async function account(req:Request,{services,user,disconnect}:Options):Promise<Response> {
+  const db=services.db!
   const url=new URL(req.url)
   const {method}=req
   const [, ,route, id, resource, target] = url.pathname.split('/')
   const data=await payload(req)
   const name=label(data.name)
   if(route==='session'&&method==='POST'&&!id&&!user&&!req.headers.has('Authorization')) {
-    return newSession(db,req,name || '创作者')
+    return newSession(services,req,name || '创作者')
   }
-  if(route==='session'&&id==='transfer'&&method==='POST'&&data.code!==undefined) return transfer(db,req,data.code)
+  if(route==='session'&&id==='transfer'&&method==='POST'&&data.code!==undefined) return transfer(services,req,data.code)
   if(!user) return forbidden()
-  if(route==='session'&&!id&&(method==='GET'||method==='POST')) return json(await accountInfo(db,user))
+  if(route==='session'&&!id&&(method==='GET'||method==='POST')) {
+    let info=await accountInfo(db,user)
+    if(!info.workspaces.length&&!user.scope) {
+      await ensureSpace(db,user.id)
+      info=await accountInfo(db,user)
+    }
+    return json(info)
+  }
   if(route==='rooms'&&method==='GET'&&!id) {
     const query=url.searchParams.get('q')?.trim(), project=url.searchParams.get('project')
     if(query&&query.length>100) return invalid('搜索内容最多 100 个字。')
@@ -121,8 +126,9 @@ export async function account(req:Request,{db,user,disconnect}:Options):Promise<
   if(user.scope) return forbidden()
   if(route==='session') {
     if(!id&&method==='DELETE') {
-      await db.run('DELETE FROM passes WHERE id=?',user.pass)
-      return json({ok:true},200,cookie(req,'',0))
+      await endSession(db,user.id,user.pass)
+      await Promise.all((await accountInfo(db,user)).workspaces.map(space=>disconnect(space.id,user.id+':'+user.pass)))
+      return withCookies(json({ok:true}),expired(req))
     }
     if(!id&&method==='PATCH') {
       if(name) await db.run('UPDATE people SET name=? WHERE id=?',name,user.id)
@@ -140,7 +146,7 @@ export async function account(req:Request,{db,user,disconnect}:Options):Promise<
       await db.batch([["DELETE FROM passes WHERE person=? AND purpose='transfer'",user.id],pass.command])
       return json({code:pass.code,seconds:pass.lifetime},201)
     }
-    if(id==='join'&&method==='POST') return join(db,user,data.code)
+    if(id==='join'&&method==='POST') return await throttle(services,req,'join',[['ip',30,600]]) ?? join(db,user,data.code)
   }
   if(route==='mentions') return notices(db,user,method,id)
   if(route==='workspaces') {
@@ -153,7 +159,8 @@ export async function account(req:Request,{db,user,disconnect}:Options):Promise<
     const space=await authorization(db,user,'workspace',id)
     if(!space) return forbidden()
     if(resource==='members'&&method==='GET') {
-      const members=await db.all('SELECT p.id,p.name,m.role FROM people p JOIN members m ON p.id=m.person WHERE m.workspace=? ORDER BY m.rowid',id)
+      // An address is not shown to other members. Whether it exists matters when handing a space over.
+      const members=await db.all('SELECT p.id,p.name,m.role,p.email IS NULL AS temporary FROM people p JOIN members m ON p.id=m.person WHERE m.workspace=? ORDER BY m.rowid',id)
       return json({members})
     }
     if(resource==='tokens') {
@@ -170,7 +177,10 @@ export async function account(req:Request,{db,user,disconnect}:Options):Promise<
         return json({revoked:true})
       }
     }
+    if(resource==='members'&&target===user.id&&method==='DELETE') return leave(db,user,id,disconnect)
     if(space.role!=='owner') return forbidden()
+    if(resource==='owner'&&method==='POST') return transferOwner(services,user,id,data.person,disconnect)
+    if(resource==='emails') return spaceInvitations(req,services,user,id,target,data)
     if(!resource&&method==='PATCH'&&name) {
       await db.run('UPDATE workspaces SET name=? WHERE id=?',name,id)
       return json({id,name})
@@ -195,6 +205,8 @@ export async function account(req:Request,{db,user,disconnect}:Options):Promise<
         await db.run("UPDATE members SET role=? WHERE workspace=? AND person=? AND role<>'owner'",role,id,target)
       } else {
         await db.batch([
+          // A waiting invitation to their address would let them straight back in.
+          ['DELETE FROM invitations WHERE workspace=? AND email=(SELECT email FROM people WHERE id=?) AND EXISTS(SELECT 1 FROM members WHERE workspace=? AND person=? AND role<>\'owner\')',id,target,id,target],
           ["DELETE FROM members WHERE workspace=? AND person=? AND role<>'owner'",id,target],
           ['DELETE FROM passes WHERE workspace=? AND person=?',id,target],
         ])
@@ -205,4 +217,4 @@ export async function account(req:Request,{db,user,disconnect}:Options):Promise<
   }
   return missing()
 }
-export {currentProject}
+export {currentProject,makeSpace}

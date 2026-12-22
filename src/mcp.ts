@@ -84,7 +84,7 @@ export async function handleMcp(request: Request, call: Call): Promise<Response>
   const origin = headers.get('Origin')
   if (origin !== null && origin !== new URL(request.url).origin) return error(null, -32001, '请求来源无效。', 403)
   if (!/^Bearer [\w-]+$/i.test(headers.get('Authorization') || '') &&
-      !/(?:^|;\s*)ink_session=[\w-]+(?:;|$)/.test(headers.get('Cookie') || '')) {
+      !/(?:^|;\s*)(?:ink_session|inkflow_session|__Host-inkflow_session)=[^;]/.test(headers.get('Cookie') || '')) {
     return signIn(request)
   }
   let id: Id = null

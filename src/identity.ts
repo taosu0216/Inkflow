@@ -1,13 +1,15 @@
 import type { Access, Database, Role, Statement } from './platform'
 import { digest, forbidden, json, randomCode } from './http'
 
-export type Identity = { id:string; name:string; active:string; scope:string|null; pass:string; expires?:number; preview?:string; agent?:string }
+/** `pass` names the credential in use: a session, or a program's key. `email` is set once the address is proven. */
+export type Identity = { id:string; name:string; active:string; scope:string|null; pass:string; expires?:number; preview?:string; agent?:string; email?:string }
 export type Resource = { workspace:string; role:Role; projectId:string }
 export const editable = (role?:Role) => role === 'owner' || role === 'edit'
 export const accessFor = (role:Role):Access => role === 'owner' ? 'edit' : role
 export const bearer = (request:Request) => /^Bearer ([\w-]{1,256})$/i.exec(request.headers.get('Authorization') || '')?.[1]
 
-export async function identify(db:Database, request:Request):Promise<Identity|null> {
+/** A program's key or a draft preview. Undefined leaves the request to the browser session, see session.ts. */
+export async function identifyKey(db:Database, request:Request):Promise<Identity|null|undefined> {
   const key = bearer(request)
   const agent = key&&/^ink_[\w-]{43}$/.test(key)
   const room=/^\/api\/rooms\/([a-f0-9-]{36})(?:\/|$)/.exec(new URL(request.url).pathname)?.[1]
@@ -18,10 +20,9 @@ export async function identify(db:Database, request:Request):Promise<Identity|nu
       JOIN people ON people.id=p.person WHERE b.digest=? AND b.room=? AND p.purpose='agent'
       AND b.expires>unixepoch() AND p.expires>unixepoch()`,await digest(preview),room)
   }
-  const token = agent ? key : request.headers.get('Cookie')?.match(/(?:^|;\s*)ink_session=([\w-]{43})(?:;|$)/)?.[1]
-  if(!token) return null
-  return db.one<Identity>('SELECT people.id,name,active,workspace AS scope,passes.id AS pass,expires,passes.label AS agent FROM passes JOIN people ON people.id=person WHERE digest=? AND purpose=? AND expires>unixepoch()',
-    await digest(token), agent?'agent':'session')
+  if(!agent) return
+  return db.one<Identity>("SELECT people.id,name,active,workspace AS scope,passes.id AS pass,expires,passes.label AS agent FROM passes JOIN people ON people.id=person WHERE digest=? AND purpose='agent' AND expires>unixepoch()",
+    await digest(key))
 }
 
 export function authorization(db: Database, user:Identity|null, kind:'room'|'project'|'workspace', id:string) {
@@ -46,17 +47,13 @@ export async function preparePreview(db:Database,user:Identity|null,request:Requ
   return json({seconds},201,{'Set-Cookie':header})
 }
 
-export async function issue(person:string, purpose:'session'|'agent'|'join'|'transfer', name:string, scope:string|null=null) {
-  const lifetime={session:90*86400,agent:30*86400,join:86400,transfer:600}[purpose]
+export async function issue(person:string, purpose:'agent'|'join'|'transfer', name:string, scope:string|null=null) {
+  const lifetime={agent:30*86400,join:86400,transfer:600}[purpose]
   const code=(purpose==='agent'?'ink_':'')+randomCode()
   const id=crypto.randomUUID()
   const command:Statement=['INSERT INTO passes(id,digest,person,workspace,purpose,label,expires) VALUES (?,?,?,?,?,?,unixepoch()+?)',
     id,await digest(code),person,scope,purpose,name,lifetime]
   return {id,code,command,lifetime}
-}
-
-export function cookie(request:Request, code:string, lifetime:number) {
-  return {'Set-Cookie':'ink_session='+code+'; HttpOnly; Path=/; SameSite=Lax; Max-Age='+lifetime+(request.url.startsWith('https:')?'; Secure':'')}
 }
 
 export async function accountInfo(db:Database, user:Identity) {
@@ -68,7 +65,9 @@ export async function accountInfo(db:Database, user:Identity) {
     return {id,name,role,projects:projects.filter(row=>row.workspace===id).map(({id,name})=>({id,name}))}
   })
   const activeProject = projects.find(p=>p.id===user.active)?.id ?? projects[0]?.id
-  return {user:{id:user.id,name:user.name},activeProject,workspaces}
+  // A program's key does not learn its owner's address.
+  const contact=user.scope?{}:{email:user.email,temporary:!user.email}
+  return {user:{id:user.id,name:user.name,...contact},activeProject,workspaces}
 }
 export async function currentProject(db:Database,user:Identity, override?: string|null) {
   if(override) return authorization(db,user,'project',override)

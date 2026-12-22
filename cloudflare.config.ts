@@ -8,7 +8,7 @@ const databaseId = process.env.INKFLOW_DB_ID
 
 export default defineConfig({
   worker: {
-    name, compatibilityDate: '2026-06-01',
+    name, compatibilityDate: '2026-06-01', compatibilityFlags: ['nodejs_compat'],
     entrypoint: './src/index.ts',
     assets: { runWorkerFirst: true, htmlHandling: 'none' },
     domains,
@@ -20,6 +20,10 @@ export default defineConfig({
       DB: bindings.d1(databaseId ? {id:databaseId} : {name}),
       BUNDLES: bindings.r2({ name: process.env.INKFLOW_BUCKET || name+'-bundles' }),
       LOADER: process.env.INKFLOW_LOADER === 'on' ? bindings.workerLoader() : false,
+      // Links that leave the site are built from this list, never from the request's Host header.
+      INKFLOW_SITE: domains.length ? bindings.text(domains.map(item => 'https://' + item).join(',')) : false,
+      // Each deployment of an account counts apart, so the test site cannot use up the real one's share.
+      LIMITER: bindings.rateLimit({ namespace: name.includes('test') ? '1002' : '1001', simple: { limit: 60, period: 60 } }),
     },
   },
 })
