@@ -3,7 +3,7 @@ import { homeFonts, homeMarkup, homeStyle } from './home'
 import { escape } from './readable'
 
 /** Files that tell agents what this deployment offers. They carry the origin they were requested from. */
-const pages = ['', 'start', 'agents', 'pricing', 'page', 'document', 'board', 'bundle', 'data', 'comments', 'release', 'sdk']
+const pages = ['', 'start', 'agents', 'pricing', 'privacy', 'page', 'document', 'board', 'bundle', 'data', 'comments', 'release', 'sdk']
 const summary = 'inkFlow 是人和 AI 助手一起做网页、文档和白板的工具。每件作品有草稿和公开版，做完就有一个可以分享、评论和多人编辑的链接。'
 const registryName = (origin: string) => new URL(origin).hostname.split('.').reverse().join('.') + '/inkflow'
 
