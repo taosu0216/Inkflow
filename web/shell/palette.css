@@ -12,3 +12,14 @@
 .if-palette .if-option b { font-weight: 750 }
 .if-palette .if-option em { display: block; overflow: hidden; text-overflow: ellipsis; font-style: normal; font-size: 12px; line-height: 1.6; color: var(--if-sub) }
 .if-palette > p { padding: 22px; text-align: center; color: var(--if-sub) }
+.if-palette .if-option > svg:last-child:not(:first-child) { margin-left: auto }
+.if-ui .if-palette .is-back { flex: none; gap: 2px; height: 28px; padding: 0 9px 0 4px; border-radius: 8px; background: var(--if-wash); color: var(--if-ink); font-size: 13px }
+.if-ui .if-palette .is-cancel { display: none }
+@media (max-width: 759px) {
+  .if-sheet.if-palette[data-center] { inset: 0 0 auto; width: 100%; height: var(--seen, 100dvh); max-height: none; padding-bottom: 0; border-radius: 0; animation-name: is-settle }
+  .if-palette > .is-ask { gap: 10px; padding: env(safe-area-inset-top) 6px 0 16px }
+  .if-ui .if-palette .is-cancel { display: inline-flex; flex: none; min-height: 40px; padding: 0 10px; color: var(--if-ink) }
+  .if-ui .if-palette .is-back { height: 36px }
+  .if-palette > .is-answers { max-height: none; padding-bottom: max(6px, env(safe-area-inset-bottom)) }
+  .if-palette .if-option { min-height: 48px }
+}

@@ -374,9 +374,15 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
   const more = { project: canEdit(space) ? addProject : undefined, templates: face?.create ? () => { leave(); latestFace()?.create?.() } : undefined }
 
   // Drawn whether or not the list is, so ⌘K works over a closed drawer too.
-  const palette = Palette && <Palette works={list?.rooms} current={id} leave={leave} close={closePalette} commands={commands({ face, make: kind => void make(kind), leave,
-    addProject: more.project, open: info ? name => run(() => openAside(name))() : undefined, settings: info ? run(() => latestFace()?.settings()) : undefined })} />
-  if (narrow && !side.open) return <>{palette}</>
+  const palette = Palette && <Palette key="palette" works={list?.rooms} current={id} leave={leave} close={closePalette} commands={commands({ face, make: kind => void make(kind), leave,
+    move: here && canEdit(space) ? { elsewhere: space!.projects.filter(other => other.id !== here.projectId), to: to => { leave(); void move(here.id, to) } } : undefined,
+    pin: here && { on: !!here.pin, toggle: () => void (here.pin ? tree.unpin(here.id) : tree.pin(here.id)) },
+    addProject: more.project, open: info ? name => run(() => openAside(name))() : undefined, settings: info ? run(() => latestFace()?.settings()) : undefined,
+    // The list shows the space chosen, so it opens to show it.
+    spaces: info ? { others: info.workspaces.filter(other => other.id !== space?.id), pick: to => { toggle(true); void tree.pick(to) } } : undefined,
+    trash: canEdit(space) ? run(() => openBin(true)) : undefined })} />
+  const bin = binned && space && <Trash key="bin" workspace={space.id} close={() => openBin(false)} />
+  if (narrow && !side.open) return <>{palette}{bin}</>
   const panelRow = (name: Aside, label: string, Icon: LucideIcon, note?: string) => <button type="button" className="is-row" data-alert={!!note || undefined} aria-label={label} title={rail ? label : undefined}
     aria-description={note ? note + ' 条未读' : undefined} aria-haspopup="dialog" data-active={name === aside || undefined} onClick={run(() => openAside(name))}>
     <Icon size={17} strokeWidth={1.75} /><span>{label}</span>{note && <small>{note}</small>}{note && <i />}</button>
@@ -448,7 +454,7 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
     {palette}
     {drag.held && <div ref={drag.ghost} className="if-ui is-ghost" aria-hidden="true">{drag.held.item.label}</div>}
     {aim?.line && <div className="is-insert" aria-hidden="true" style={aim.line} />}
-    {binned && space && <Trash workspace={space.id} close={() => openBin(false)} />}
+    {bin}
   </>
 }
 
