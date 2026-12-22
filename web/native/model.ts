@@ -70,6 +70,20 @@ export const Mention = Node.create({
   renderText: ({ node }) => '@' + node.attrs.name,
 })
 
+/** Another work named in a sentence, in one piece. The title is stored, so it reads well for someone who may not open it. */
+export const Work = Node.create({
+  name: 'work', group: 'inline', inline: true, atom: true,
+  addAttributes: () => ({
+    id: { default: '', parseHTML: node => node.dataset.work ?? '', renderHTML: a => ({ 'data-work': a.id, href: '/room/' + a.id }) },
+    title: { default: '', parseHTML: node => node.dataset.title ?? '', renderHTML: a => ({ 'data-title': a.title }) },
+    kind: { default: null, parseHTML: node => node.dataset.kind || null, renderHTML: a => a.kind ? { 'data-kind': a.kind } : {} },
+  }),
+  // Ahead of the ordinary link, which would keep only the words.
+  parseHTML: () => [{ tag: 'a[data-work]', priority: 100 }],
+  renderHTML: ({ node, HTMLAttributes }) => ['a', { ...HTMLAttributes, class: 'ink-work' }, node.attrs.title],
+  renderText: ({ node }) => '《' + node.attrs.title + '》',
+})
+
 /** A day in a sentence. Stored as a plain date, so it means the same day for every reader. */
 export const Day = Node.create({
   name: 'date', group: 'inline', inline: true, atom: true,
@@ -87,7 +101,7 @@ export const reviewNodes = reviewTypes.map(name => Node.create({
 }))
 
 // The interactive editor replaces some nodes with a richer view of the same schema.
-const plainNodes = [CodeBlock, Callout, Choice, Mention, Day, Embed, ...reviewNodes]
+const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Embed, ...reviewNodes]
 
 export const writingExtensions = (readOnly = false, nodes: AnyExtension[] = plainNodes) => [
   ...nodes,

@@ -77,7 +77,7 @@ export function blockRuns(before: unknown[], after: unknown[]): BlockChange[] {
 }
 
 const words = (value: unknown): string => typeof value === 'string' ? value : Array.isArray(value)
-  ? value.map(run => run?.break ? ' ' : run?.mention ? '@' + run.mention.name : run?.date ? run.date : run?.choice ? '〔' + (run.choice.answer ?? '待选：' + run.choice.options.join('/')) + '〕' : run?.text ?? '').join('') : ''
+  ? value.map(run => run?.break ? ' ' : run?.mention ? '@' + run.mention.name : run?.work ? '《' + run.work.title + '》' : run?.date ? run.date : run?.choice ? '〔' + (run.choice.answer ?? '待选：' + run.choice.options.join('/')) + '〕' : run?.text ?? '').join('') : ''
 /** One line that names a block, short enough to scan. */
 export function blockLine(block: Fields): string {
   const rows = block.type === 'table' ? (block.rows as unknown[][]).slice(0, 3).map(row => row.map(cell => words((cell as Fields)?.text ?? cell)).join(' | ')).join(' / ') : ''

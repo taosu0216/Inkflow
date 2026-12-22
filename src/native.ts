@@ -185,7 +185,7 @@ function element(name: string, children: Inline[] = [], attrs: Record<string, st
 
 /** The format version that first had each kind of node. Released pages are version 1 and need no entry.
  * An editor deletes a node it does not know, for everyone, so the room turns that page away instead. */
-export const nodeFormats: Record<string, number> = { mention: 2, date: 2, ...Object.fromEntries(reviewTypes.map(name => [name, 2])) }
+export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, ...Object.fromEntries(reviewTypes.map(name => [name, 2])) }
 export const documentFormat = Math.max(1, ...Object.values(nodeFormats))
 
 const elements = (doc: Y.Doc) => doc.getXmlFragment('default').createTreeWalker(node => node instanceof Y.XmlElement) as Iterable<Y.XmlElement>
@@ -228,6 +228,7 @@ function remove(node: Y.XmlElement) {
   else remove(parent)
 }
 
+const works = ['document', 'board', 'html', 'react', 'markdown', 'bundle']
 const marks = ['bold', 'italic', 'underline', 'strike', 'code', 'highlight']
 export const documentThemes = ['ink', 'paper', 'pine', 'night'] as const
 export type DocumentTheme = typeof documentThemes[number]
@@ -284,6 +285,18 @@ function inline(input: unknown): Inline[] {
       check(name.length <= 60 && !/[\r\n]/.test(name), 'mention.name 最多 60 个字。')
       flush()
       nodes.push(element('mention', [], { name, ...person.id === undefined ? {} : { id: string(person.id, true).slice(0, 64) } }))
+      continue
+    }
+    if (run.work !== undefined) {
+      only(run, 'work')
+      const work = fields(run.work)
+      only(work, 'id', 'title', 'kind')
+      const title = string(work.title, true).trim()
+      check(typeof work.id === 'string' && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/.test(work.id), 'work.id 请填作品编号，' + received(work.id) + '。')
+      check(title.length <= 120 && !/[\r\n]/.test(title), 'work.title 最多 120 个字。')
+      check(work.kind === undefined || works.includes(string(work.kind)), 'work.kind 可用 ' + works.join('、') + '。')
+      flush()
+      nodes.push(element('work', [], { id: work.id, title, ...work.kind !== undefined && { kind: string(work.kind) } }))
       continue
     }
     if (run.date !== undefined) {
@@ -471,6 +484,12 @@ function readInline(parent: Y.XmlElement): string | Fields[] {
         const { name, id, ...rest }: Fields = node.getAttributes()
         only(rest)
         runs.push({ mention: { name: string(name), ...id !== undefined && id !== null && { id } } })
+        continue
+      }
+      if (node.nodeName === 'work') {
+        const { id, title, kind, ...rest }: Fields = node.getAttributes()
+        only(rest)
+        runs.push({ work: { id: string(id), title: string(title), ...kind !== undefined && kind !== null && { kind } } })
         continue
       }
       if (node.nodeName === 'date') {

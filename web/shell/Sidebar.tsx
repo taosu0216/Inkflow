@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as Press, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as Press } from 'react'
 import {
   Bot, Check, ChevronDown, Ellipsis, Inbox, PanelLeftClose, PanelLeftOpen, Pencil, Plug, Plus, Search, Settings2, X, type LucideIcon,
 } from 'lucide-react'
@@ -144,12 +144,12 @@ function Current({ title, icon: Icon, open, rename, actions }: { title: string; 
   </div>
 }
 
-export function Sidebar({ side, room, title, kind, status, rows, actions, rename, active, open, settings, create, known }: {
+type SidebarProps = {
   side: ReturnType<typeof useSidebar>
   room?: { id: string; key: string }
   title: string
   kind: RoomSummary['kind']
-  status: ReactNode
+  status?: string
   rows: Row[]
   actions: Action[]
   rename?: (title: string) => void
@@ -159,7 +159,9 @@ export function Sidebar({ side, room, title, kind, status, rows, actions, rename
   create: () => void
   /** The name on this person's account. */
   known: (name: string) => void
-}) {
+}
+
+function List({ side, room, title, kind, status, rows, actions, rename, active, open, settings, create, known }: SidebarProps) {
   const { info, project, rooms, notices, pick, load } = useSpace(room?.id, known)
   const ways = useWays()
   const unbound = !!info?.user.temporary && !!ways?.any
@@ -228,7 +230,7 @@ export function Sidebar({ side, room, title, kind, status, rows, actions, rename
             <h2>当前作品</h2>
             <Current title={title} icon={Kind} open={side.open} rename={rename} actions={actions} />
             {/* Saved is the normal state. The line appears when there is something else to know. */}
-            {status !== '已保存' && <p className="is-status">{status}</p>}
+            {status && <p className="is-status">{status}</p>}
             <div className="is-tree">{rows.map((item, index) => row(item, index + 2))}</div>
           </section>
           {side.open && others.length > 0 && <section aria-label="最近作品"><h2>最近作品</h2>{others.slice(0, 40).map(work)}</section>}
@@ -243,6 +245,20 @@ export function Sidebar({ side, room, title, kind, status, rows, actions, rename
       </footer>}
     </aside>
   </>
+}
+
+/** Typing changes the work many times a second and this list not at all. So it is drawn again only when something in it differs. */
+const seen = ({ side, room, title, kind, status, rows, actions, rename, active }: SidebarProps) =>
+  JSON.stringify([side.open, side.narrow, side.width, room?.id, title, kind, status, active, !!rename, rows.map(({ run, icon, ...row }) => row), actions.map(item => item.label)])
+const Steady = memo(List, (before, after) => seen(before) === seen(after))
+export function Sidebar(props: SidebarProps) {
+  const now = useRef(props)
+  now.current = props
+  // The buttons outlive the drawing they came from, so each one asks for the latest work to do.
+  return <Steady {...props} known={name => now.current.known(name)} open={panel => now.current.open(panel)} settings={() => now.current.settings()} create={() => now.current.create()}
+    rename={props.rename && (title => now.current.rename?.(title))}
+    rows={props.rows.map(row => ({ ...row, run: () => now.current.rows.find(item => item.id === row.id)?.run() }))}
+    actions={props.actions.map(action => ({ ...action, run: () => now.current.actions.find(item => item.label === action.label)?.run() }))} />
 }
 
 export function Mentions({ room }: { room?: string }) {

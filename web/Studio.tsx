@@ -32,7 +32,7 @@ const panels = {
 type Panel = keyof typeof panels
 
 export default function Studio(session: StudioProps) {
-  const { room, draft, dirty, busy, pending, connected, error, conflict, revision, access, commentsTick } = session
+  const { room, draft, dirty, busy, pending, connected, error, conflict, access, commentsTick } = session
   const [panel, setPanel] = useState<Panel>()
   const [settings, arrange] = useState<SettingsPart>()
   const [selection, setSelection] = useState<{anchor: string; quote: string}>()
@@ -56,8 +56,21 @@ export default function Studio(session: StudioProps) {
   const unread = commentsTick > seen
   // Beside the text there is room for a discussion. Elsewhere it opens in the panel.
   const beside = draft.kind === 'document' && !!room && wide && !presenting
+  // The list says what lasts. Saving comes and goes with every key.
+  const standing = conflict ? '有新版本' : !room ? '本地草稿' : access === 'read' ? '仅查看' : access === 'comment' ? '可评论' : undefined
   const status = conflict ? '有新版本' : busy || pending ? '保存中…' : dirty ? '有未保存的更改'
     : !room ? '本地草稿' : access === 'read' ? '仅查看' : access === 'comment' ? '可评论' : '已保存'
+
+  // What has to wait for the text to be saved starts by itself a moment later.
+  const latest = useRef(session), waiting = useRef<(() => void) | undefined>(undefined), saving = busy || pending
+  latest.current = session
+  const settled = (work: () => void) => { if (saving) waiting.current = work; else work() }
+  useEffect(() => {
+    if (saving) return
+    const work = waiting.current
+    waiting.current = undefined
+    work?.()
+  }, [saving])
 
   // Keep running previews alive while typing and while opening review panels.
   useEffect(() => {
@@ -170,7 +183,7 @@ export default function Studio(session: StudioProps) {
       <MessageSquare size={17} strokeWidth={1.75} />{unread && <i />}</button>
     <button className="is-share is-line" type="button" title={permissions} aria-label={permissions} disabled={picking} aria-expanded={panel === 'members'} onClick={press('members')}>
       <UserPlus size={15} strokeWidth={2} /><span>{permissions}</span></button>
-    {editable && <button className="is-share is-solid" type="button" disabled={picking || blocked} aria-expanded={panel === 'publish'} onClick={press('publish')}>{session.publishedUrl ? '更新发布' : '发布'}</button>}
+    {editable && <button className="is-share is-solid" type="button" disabled={picking} aria-expanded={panel === 'publish'} onClick={press('publish')}>{session.publishedUrl ? '更新发布' : '发布'}</button>}
   </>
   const menu = side.narrow && !presenting && <button type="button" className="if-open" aria-label="展开 inkFlow 菜单" aria-expanded={side.open} onClick={() => side.toggle(true)}>
     <Menu size={19} strokeWidth={1.75} />{(error || conflict || dirty) && <i />}</button>
@@ -178,8 +191,8 @@ export default function Studio(session: StudioProps) {
   const rows: Row[] = [
     // Until there is a public link, publishing in the corner is the only thing to do about it.
     ...session.publishedUrl ? [{ id: 'share', label: '分享', icon: Share2, run: press('share') }] : [],
-    ...editable ? [{ id: 'versions', label: '版本', icon: History, note: room ? '第 ' + revision + ' 版' : undefined, run: press('versions') }] : [],
-    { id: 'present', label: '演示', icon: Presentation, disabled: pending, run: startPresentation },
+    ...editable ? [{ id: 'versions', label: '版本', icon: History, run: press('versions') }] : [],
+    { id: 'present', label: '演示', icon: Presentation, run: () => settled(startPresentation) },
     ...sourceAvailable ? [{ id: 'source', label: editing ? '关闭源码' : '编辑源码', icon: Code2, run: () => { edit(!editing); close() } }] : [],
   ]
   // Seldom needed, so they wait behind the dots beside the name.
@@ -189,12 +202,12 @@ export default function Studio(session: StudioProps) {
     ...room && !room.key && editable ? [{ label: '复制一份', icon: Copy, run: () => void duplicate() }] : [],
     ...editable && draft.kind !== 'bundle' ? [{ label: '下载草稿', icon: Save, run: download }] : [],
   ]
-  const rename = editable && !blocked ? (title: string) => { session.change({ ...session.draft, title }); if (room) void session.save() } : undefined
+  const rename = editable && !conflict ? (title: string) => settled(() => { const now = latest.current; now.change({ ...now.draft, title }); if (now.room) void now.save() }) : undefined
   // The draft name is in the list and in the bar. A page's own bar would repeat it over the page.
   const Kind = kindIcons[draft.kind]
   const seats = session.names.filter(name => name !== session.author).map((name, id) => ({ id, name, color: tint(name), agent: false }))
   return <ReviewContext.Provider value={review.context}><div className="if-stage" style={{ '--side': (presenting ? 0 : side.width) + 'px' } as CSSProperties}>
-    {!presenting && <Sidebar side={side} room={room} title={draft.title} kind={draft.kind} status={status} rows={rows} actions={actions} rename={rename} active={panel} open={open} settings={() => { close(); arrange('account') }} create={() => open('create')} known={session.known} />}
+    {!presenting && <Sidebar side={side} room={room} title={draft.title} kind={draft.kind} status={standing} rows={rows} actions={actions} rename={rename} active={panel} open={open} settings={() => { close(); arrange('account') }} create={() => open('create')} known={session.known} />}
     {editing && sourceAvailable && <div className="if-ui if-source-slot">
       <Suspense fallback={<p role="status">正在打开源码…</p>}><Source session={session} close={() => edit(false)} /></Suspense>
     </div>}
