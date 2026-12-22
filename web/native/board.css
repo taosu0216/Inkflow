@@ -225,7 +225,8 @@
   .ink-board .ink-top.ink-top.ink-top.ink-viewing { grid-template-columns: minmax(0,1fr) auto }
   .ink-board .ink-top.ink-top.ink-top .ink-tools { grid-area: 1 / 2 }
   .ink-board .ink-top.ink-top.ink-top .ink-tools .ink-tool { min-width: clamp(24px, 5cqw, 34px) }
-  .ink-board .ink-name svg, .ink-board .ink-connection span, .ink-board .ink-collaborate span, .ink-board .ink-crew { display: none }
+  .ink-board .ink-name svg, .ink-board .ink-connection span, .ink-board .ink-collaborate span, .ink-board .is-share svg + span, .ink-board .ink-crew { display: none }
+  .ink-board .ink-presence .is-share.is-line { width: 40px; padding: 0 }
   .ink-board .ink-collaborate svg { display: block }
   .ink-board .ink-presence .ink-collaborate { width: 34px; padding: 0 }
   .ink-board .ink-top .ink-presence.ink-presence:not(:empty) { gap: 2px; padding: 0 4px }
@@ -239,3 +240,10 @@
 
 /* The tools own the bottom edge at every size. */
 .ink-board > .ink-warning { top: 66px; bottom: auto; z-index: 12 }
+
+/* Forty pixels for a finger, without moving anything the drawing makes room for. */
+.ink-board:has(> .ink-canvas[data-layout="tall"]) {
+  .ink-zoom .ink-tool { min-width: 40px }
+  :is(.ink-zoom, .ink-top .ink-tools) .ink-tool { position: relative }
+  :is(.ink-zoom, .ink-top .ink-tools) .ink-tool::after { content: ''; position: absolute; inset: -2px 0 }
+}

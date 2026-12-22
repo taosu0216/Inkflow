@@ -1,33 +1,17 @@
-// The stacked page: ribbons between the scenes, and on phones scenes that hold still while scrolling moves their story on.
-import { root, $, $$, frames, F, still, clamp, lerp, COLORS, AGENTS, EASE, on } from './core.js'
+// The stacked page: lines between the scenes, and on phones scenes that hold still while scrolling moves their story on.
+import { root, $, frames, F, still, clamp, lerp, EASE, on, follow } from './core.js'
+import { lines, stroke, INK, RUN } from './lines.js'
 const flow = $('.links-flow'),
   stage = $('.stage'),
-  WHO = Object.keys(COLORS),
-  { both, out } = EASE,
-  wave = (t, n = 1) => Math.sin(Math.PI * n * t)
-/* Six people and agents travel together. Each shape says how strand i of the six runs from the last scene (t = 0) to the next (t = 1). */
-
-const SHAPES = {
-  // everyone starts somewhere else and meets in one place
-  meet: (i, t, { W, H, x1 }) => [lerp(W * (0.07 + 0.172 * i), x1, both(clamp((t - 0.06) / 0.88, 0, 1))), H * t],
-  sweep: (i, t, { H, x0, x1 }, o = (i - 2.5) * 11) => {
-    const k = wave(t) ** 0.7
-    return [lerp(x0, x1, both(t)) + o * k * 0.35, H * t + o * k * (x1 < x0 ? 1 : -1)]
-  },
-  // a flat band that turns over on its way
-  twist: (i, t, { W, H, x0, x1 }, o = (i - 2.5) * 15) => {
-    const k = wave(t) ** 0.6 * Math.cos(Math.PI * 2.1 * t)
-    return [lerp(x0, x1, both(t)) + wave(t) ** 2 * W * 0.3 + o * k * 0.5, H * t + o * k]
-  },
-  braid: (i, t, { H, x0, x1 }) => [lerp(x0, x1, both(t)) + wave(t) ** 0.8 * 52 * Math.sin(Math.PI * 2 * (t * 1.4 + i / 6)), H * t],
-  // out past the edge of the screen and back
-  swing: (i, t, { W, H, x0, x1 }, o = (i - 2.5) * 11) => {
-    const k = wave(t) ** 0.8
-    return [lerp(x0, x1, t) + wave(t) * W * 0.98 + o * k, H * (t + 0.09 * wave(t, 2) * -1) - o * k * 0.5 * Math.cos(Math.PI * t)]
-  },
-  part: (i, t, { W, H, x0 }) => [lerp(x0, W * (0.07 + 0.172 * i), both(clamp(t / 0.94, 0, 1))), H * t],
-}
-const ROUTE = { board: ['meet'], doc: ['sweep', 0.84], web: ['twist', 0.5], pick: ['braid', 0.72], agents: ['swing', 0.14], close: ['part', 0.5] }
+  { out } = EASE
+// where the lines leave the last scene, as a part of the page's width
+const LEAVE = { board: 0.5, doc: 0.8, web: 0.5, pick: 0.72, agents: 0.3, close: 0.5 }
+/** Where the dots of the document go from one order to the next. */
+export const SORTING = [
+  [0.06, 0.28],
+  [0.36, 0.58],
+  [0.72, 0.94],
+]
 let gaps = [],
   holds = [],
   risers = [],
@@ -48,63 +32,43 @@ export function drawFlow() {
     const { id, el } = order[n],
       before = order[n - 1].el,
       icon = $('.cap .g, h2', el).getBoundingClientRect(),
-      [name, from] = ROUTE[id],
       sky = id === 'close',
       y0 = before.getBoundingClientRect().bottom - top - parseFloat(getComputedStyle(before).paddingBottom) + 12,
-      y1 = (sky ? $('.sky', el).getBoundingClientRect().top + 6 : icon.top - 16) - top,
+      y1 = (sky ? $('.sky', el).getBoundingClientRect().top + 6 : icon.top - 12) - top,
       H = y1 - y0
     if (H < 40) continue
     const side = (W - Math.min(W, 1180)) / 2,
-      at = { W, H, x0: side + (W - side * 2) * from, x1: icon.left + Math.min(icon.width / 2, 21) },
+      x0 = side + (W - side * 2) * LEAVE[id],
+      x1 = sky ? W / 2 : icon.left + Math.min(icon.width / 2, 21),
       box = svg('g', { transform: `translate(0 ${y0.toFixed(1)})` }),
-      strands = WHO.map((who, i) => {
-        const pts = Array.from({ length: 65 }, (_, k) => SHAPES[name](i, k / 64, at)),
-          len = [0]
-        for (let k = 1; k < pts.length; k++) len.push(len[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]))
-        let d = `M${pts[0].map(v => v.toFixed(1)).join(' ')}`
-        for (let k = 1; k < pts.length - 1; k++) d += `Q${pts[k].map(v => v.toFixed(1)).join(' ')} ${pts[k].map((v, j) => ((v + pts[k + 1][j]) / 2).toFixed(1)).join(' ')}`
-        const path = svg('path', { d: d + `L${pts.at(-1).map(v => v.toFixed(1)).join(' ')}`, stroke: COLORS[who], pathLength: 1 }),
-          total = len.at(-1),
-          dots = still ? [] : Array.from({ length: Math.max(1, Math.round(total / 260)) }, () => (AGENTS.has(who) ? svg('rect', { x: -4, y: -4, width: 8, height: 8, rx: 2.6, fill: COLORS[who] }) : svg('circle', { r: 4.4, fill: COLORS[who] })))
-        if (!still) path.style.cssText = 'stroke-dasharray:1.002;stroke-dashoffset:1'
-        box.append(path, ...dots)
-        return { path, pts, len, total, dots, speed: 0.052 + i * 0.006, from: i * 97 }
-      }),
-      knot = sky ? null : svg('rect', { x: at.x1 - 6.5, y: H - 6.5, width: 13, height: 13, rx: 4.4, class: 'knot' })
-    if (name !== 'meet') box.append(svg('rect', { x: at.x0 - 6.5, y: -6.5, width: 13, height: 13, rx: 4.4, class: 'knot on' }))
-    if (knot) box.append(knot)
-    if (still) knot?.classList.add('on')
+      { all } = lines([[x0, 0], [lerp(x0, x1, 0.12), H * 0.34], [lerp(x0, x1, 0.88), H * 0.66], [x1, H]], Math.min(13, H / 14))
+    for (const [i, l] of all.entries()) {
+      l.path = svg('path', { d: l.d, pathLength: 1, class: 'way' })
+      l.run = svg('path', { d: l.d, stroke: INK[i], 'stroke-dasharray': `${RUN} 99999`, opacity: 0 })
+      if (still) l.path.style.strokeDashoffset = 0
+      box.append(l.path)
+    }
+    box.append(...all.map(l => l.run))
     flow.append(box)
-    gaps.push({ y0, H, strands, knot, q: -1 })
+    gaps.push({ y0, H, all, q: -1, x: 0, v: 0 })
   }
 }
-function ribbons(now, top) {
+function drawLines(now, dt, top) {
   for (const g of gaps) {
     const y = top + g.y0
     if (y > vh + 40 || y + g.H < -40) continue
     // the tips run ahead of the thumb
-    const q = Math.max(g.q, clamp((vh * 0.8 - y) / g.H, 0, 1))
-    if (q !== g.q) {
-      g.q = q
-      g.strands.forEach(s => (s.path.style.strokeDashoffset = 1 - q))
-      if (g.knot) on(g.knot, q > 0.97)
+    g.goal = Math.max(g.goal || 0, clamp((vh * 0.8 - y) / g.H, 0, 1))
+    follow(g, g.goal, dt, 11)
+    const q = g.goal - g.x < 0.002 ? g.goal : clamp(g.x, 0, 1)
+    for (const l of g.all) {
+      if (q !== g.q) l.path.style.strokeDashoffset = 1 - q
+      const s = stroke(l, now / 1000),
+        shown = s && s.at + RUN < l.total * q ? s.alpha : 0
+      if (shown !== l.shown) l.run.setAttribute('opacity', (l.shown = shown))
+      if (shown) l.run.setAttribute('stroke-dashoffset', (-s.at).toFixed(1))
     }
-    for (const s of g.strands)
-      s.dots.forEach((dot, n) => {
-        const d = (now * s.speed + s.from + (n * s.total) / s.dots.length) % s.total,
-          seen = d < s.total * q - 4
-        if (seen !== dot.seen) {
-          dot.seen = seen
-          dot.style.opacity = seen ? 1 : 0
-        }
-        if (!seen) return
-        let k = s.at?.[n] ?? 1
-        if (s.len[k - 1] > d) k = 1
-        while (k < s.len.length - 1 && s.len[k] < d) k++
-        ;(s.at ??= [])[n] = k
-        const u = clamp((d - s.len[k - 1]) / (s.len[k] - s.len[k - 1] || 1), 0, 1)
-        dot.setAttribute('transform', `translate(${lerp(s.pts[k - 1][0], s.pts[k][0], u).toFixed(1)} ${lerp(s.pts[k - 1][1], s.pts[k][1], u).toFixed(1)})`)
-      })
+    g.q = q
   }
 }
 /** Measures the scenes that hold still, and those that swing up into place. */
@@ -114,10 +78,11 @@ export function measure(phone) {
   holds = !phone
     ? []
     : [
-        ['hero', F.hero.el, $('.pin', F.hero.el)],
-        ['board', F.board.el, $('.pin', F.board.el)],
-        ['doc', $('.hold', F.doc.el), $('.embed', F.doc.el)],
-      ].map(([id, box, pin]) => ({ id, box, top: parseFloat(getComputedStyle(pin).top) || 0, room: box.offsetHeight - pin.offsetHeight, near: -1 }))
+        // each with the stretches of the scroll in which its picture is changing
+        ['hero', F.hero.el, $('.pin', F.hero.el), [[0.46, 0.62]]],
+        ['board', F.board.el, $('.pin', F.board.el), [[0.2, 0.76]]],
+        ['doc', $('.hold', F.doc.el), $('.embed', F.doc.el), SORTING],
+      ].map(([id, box, pin, moves]) => ({ id, box, moves, top: parseFloat(getComputedStyle(pin).top) || 0, room: box.offsetHeight - pin.offsetHeight, near: -1 }))
   risers = !phone
     ? []
     : [
@@ -136,16 +101,44 @@ export const holdY = (id, part) => {
   const h = holds.find(h => h.id === id)
   return scrollY + h.box.getBoundingClientRect().top - h.top + h.room * part
 }
+let lastY = -1,
+  movedAt = 0,
+  heading = 1
+/** A picture left halfway finishes its change, in the direction of the last scroll. The page itself stays where the thumb put it. */
+function goalOf(h, p, now) {
+  const { lock } = h
+  if (lock && (lock.way !== heading || (lock.way > 0 ? p >= lock.to : p <= lock.to))) h.lock = null
+  if (h.lock) return h.lock.to
+  const move = now - movedAt > 130 && h.moves.find(([a, z]) => p > a && p < z)
+  if (!move) return p
+  const [a, z] = move,
+    part = (p - a) / (z - a),
+    on = heading > 0 ? part > 0.16 : part > 0.84
+  h.lock = { to: on ? z : a, way: on ? 1 : -1 }
+  return h.lock.way === heading ? h.lock.to : p
+}
 /** Once a frame while the page is stacked. */
 export function travel(now, dt, stories) {
-  ribbons(now, stage.getBoundingClientRect().top)
+  let lively = '' // the scene that is moving under the thumb
+  if (scrollY !== lastY) {
+    heading = scrollY > lastY ? 1 : -1
+    lastY = scrollY
+    movedAt = now
+  }
+  drawLines(now, dt, stage.getBoundingClientRect().top)
   for (const h of holds) {
     const { top, bottom } = h.box.getBoundingClientRect()
     if (h.near >= 0 && (bottom < -vh || top > vh * 2)) continue
     const p = clamp((h.top - top) / h.room, 0, 1)
     // the picture follows the thumb, a breath behind it
-    h.near = h.near < 0 ? p : Math.abs(p - h.near) < 0.0004 ? p : lerp(h.near, p, 1 - Math.exp(-dt / 90))
-    stories[h.id].hold(h.near)
+    const s = (h.ease ||= { x: p, v: 0 }),
+      goal = goalOf(h, p, now)
+    follow(s, goal, dt, h.lock ? 7 : 17)
+    if (Math.abs(goal - s.x) < 0.0004 && Math.abs(s.v) < 0.003) Object.assign(s, { x: goal, v: 0 })
+    if (s.x === h.near) continue
+    h.near = s.x
+    lively = h.id
+    stories[h.id].hold(clamp(s.x, 0, 1))
   }
   for (const r of risers) {
     const e = out(clamp((vh * 1.02 - r.box.getBoundingClientRect().top - r.y) / (vh * 0.62), 0, 1))
@@ -154,20 +147,14 @@ export function travel(now, dt, stories) {
     r.el.style.scale = e < 1 ? lerp(0.86, 1, e).toFixed(4) : ''
     r.el.style.rotate = e < 1 ? ((1 - e) * r.turn).toFixed(2) + 'deg' : ''
   }
+  return lively
 }
 let timer = 0
 export const redraw = () => {
   clearTimeout(timer)
   timer = setTimeout(drawFlow, 260)
 }
-/* The button in the header steps aside while the same button is on the page. */
-const asking = new Set()
 export function header() {
-  const see = new IntersectionObserver(list => {
-    for (const e of list) e.isIntersecting ? asking.add(e.target) : asking.delete(e.target)
-    on(root, !asking.size, 'asks')
-  })
-  for (const b of [$('.actions .solid'), $('.sky .btn')]) see.observe(b)
   const edge = () => on(root, scrollY > 8, 'scrolled')
   addEventListener('scroll', edge, { passive: true })
   edge()

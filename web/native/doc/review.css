@@ -128,6 +128,13 @@
 
 @container (max-width: 599px) { .ink-check > header { flex-wrap: wrap } .ink-check > header small { max-width: none; width: 100%; margin-left: 33px; text-align: left } .ink-check > footer form { flex-wrap: wrap } .ink-check > footer input { flex-basis: 100% } }
 @media (hover: none) { .ink-deck { opacity: 1 } .ink-native .ink-check > footer button { min-height: 42px } }
+/* A touch screen shows every block's buttons at once, so each block leaves them room above itself. */
+@media (hover: none) and (max-width: 599px), (pointer: coarse) {
+  .ink-paper .tiptap .ink-review:has(> .ink-embed-actions) { margin-top: 54px }
+  .ink-review > .ink-embed-actions { top: -48px }
+  .ink-native .ink-option-title > *, .ink-native .ink-scroll th button, .ink-records input[type="search"] { min-height: 40px }
+  .ink-native .ink-option-title .ink-large { min-width: 40px }
+}
 @media print {
   /* Every page carries the theme to its edge. The padding repeats where a long slide continues on the next page. */
   @page slides { size: 13.333in 7.5in; margin: 0 }

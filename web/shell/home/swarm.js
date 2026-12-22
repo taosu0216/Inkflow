@@ -1,5 +1,5 @@
 // The same 16,957 dots in different arrangements: where they are now, or sorted into discs. Every dot flies from one to the next.
-import { placeAt } from './globe.js'
+import { placeAt, program, ready } from './globe.js'
 const VS = `#version 300 es
 precision highp float; layout(location=0) in vec3 a; layout(location=1) in vec3 b; layout(location=2) in vec2 m;
 uniform vec2 uRes; uniform float uK,uSpinA,uSpinB,uSize,uTurn; uniform vec4 uCol[6]; uniform float uOnly; out vec4 vc; out float vs;
@@ -15,20 +15,8 @@ export class Swarm {
     this.globe = globe
     const gl = (this.gl = globe.gl),
       D = (this.data = globe.data),
-      n = D.count,
-      p = (this.p = gl.createProgram())
-    for (const [t, src] of [
-      [gl.VERTEX_SHADER, VS],
-      [gl.FRAGMENT_SHADER, FS],
-    ]) {
-      const s = gl.createShader(t)
-      gl.shaderSource(s, src)
-      gl.compileShader(s)
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s))
-      gl.attachShader(p, s)
-    }
-    gl.linkProgram(p)
-    this.u = k => gl.getUniformLocation(p, k)
+      n = D.count
+    this.pass = program(gl, VS, FS)
     const meta = new Float32Array(n * 2)
     for (let i = 0; i < n; i++) {
       meta[i * 2] = D.kind[i]
@@ -39,6 +27,9 @@ export class Swarm {
     this.vao = gl.createVertexArray()
     this.k = 1
     this.turn = 0
+  }
+  ready() {
+    return ready(this.gl, [this.pass])
   }
   buffer(data) {
     const gl = this.gl,
@@ -103,7 +94,7 @@ export class Swarm {
     return { data: out, spin: 0, labels, c }
   }
   /** The same discs in as many rows as make them largest. For a chart that is taller than it is wide. */
-  rows(groups, W, H, { pad = 8, low = 64, foot = 40 } = {}) {
+  rows(groups, W, H, { pad = 8, low = 64, foot = 47 } = {}) {
     const D = this.data,
       bins = groups.map(() => [])
     for (let i = 0; i < D.count; i++) {
@@ -188,7 +179,8 @@ export class Swarm {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     gl.clearColor(0, 0, 0, 0)
     gl.clear(gl.COLOR_BUFFER_BIT)
-    gl.useProgram(this.p)
+    const { p, u } = this.pass
+    gl.useProgram(p)
     gl.bindVertexArray(this.vao)
     ;[
       [A.buf, 3],
@@ -199,15 +191,15 @@ export class Swarm {
       gl.enableVertexAttribArray(i)
       gl.vertexAttribPointer(i, s, gl.FLOAT, false, 0, 0)
     })
-    gl.uniform2f(this.u('uRes'), w, h)
-    gl.uniform1f(this.u('uK'), this.k)
-    gl.uniform1f(this.u('uSpinA'), A.spin)
-    gl.uniform1f(this.u('uSpinB'), B.spin)
-    gl.uniform1f(this.u('uTurn'), this.turn)
-    gl.uniform1f(this.u('uSize'), (dot(A) + (dot(B) - dot(A)) * this.k) * dpr)
-    gl.uniform1f(this.u('uOnly'), only)
+    gl.uniform2f(u.uRes, w, h)
+    gl.uniform1f(u.uK, this.k)
+    gl.uniform1f(u.uSpinA, A.spin)
+    gl.uniform1f(u.uSpinB, B.spin)
+    gl.uniform1f(u.uTurn, this.turn)
+    gl.uniform1f(u.uSize, (dot(A) + (dot(B) - dot(A)) * this.k) * dpr)
+    gl.uniform1f(u.uOnly, only)
     gl.uniform4fv(
-      this.u('uCol'),
+      u.uCol,
       colors.flatMap((x, i) => [...rgb(x), sizes[i]]),
     )
     gl.drawArrays(gl.POINTS, 0, this.data.count)

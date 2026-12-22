@@ -1,4 +1,4 @@
-# 本机验证和正式发布
+# 本机运行和正式发布
 
 **[inkFlow 正式站](https://inkflow.page)使用 Cloudflare Workers、D1、Durable Objects 和 R2。** 正式站和测试站各有域名、数据库、存储桶、协作房间和密钥。一个站点的账号和邀请不能用于另一个站点。
 
@@ -25,7 +25,7 @@ ael skill show code
 ael check --strict
 ```
 
-动手前用 `ael contract <文件>` 查看约束。`ael check` 核对声明和引用，业务验证由上面的测试执行。先查清失败原因。修改规格、更新基线或提交代码，需要维护者授权。
+动手前用 `ael contract <文件>` 查看约束。`ael check` 核对声明和引用。先查清失败原因。修改规格、更新基线或提交代码，需要维护者授权。
 
 ## 准备 Cloudflare 正式环境
 

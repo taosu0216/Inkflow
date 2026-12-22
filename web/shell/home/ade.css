@@ -967,3 +967,11 @@
     transition: none !important;
   }
 }
+.ade-who .av[data-act]:not([data-act='']) {
+  box-shadow:
+    0 0 0 2px #15171a,
+    0 0 0 4px var(--c) !important;
+}
+.ade-who .doing {
+  box-shadow: 0 0 0 1.5px #15171a;
+}

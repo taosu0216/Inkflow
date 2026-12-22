@@ -59,7 +59,7 @@ const compact=async(file,loader,target='es2022')=>(await transform(readFileSync(
 const css=await compact('docs.css','css')
 // The front page. The server sends its markup and its layout in the first response.
 const {home}=await import('../web/shell/home/markup.mjs')
-put('src/mcp/home.generated.json',JSON.stringify({html:home(),css:await compact('home/home.css','css')+await compact('home/ade.css','css')+await compact('home/phone.css','css',['safari15.4','chrome108'])}))
+put('src/mcp/home.generated.json',JSON.stringify({html:home(),css:await compact('home/entries.css','css')+await compact('home/home.css','css')+await compact('home/ade.css','css')+await compact('home/phone.css','css',['safari15.4','chrome108'])}))
 put('public/docs/page.js','{'+await compact('docs.js','js')+'}\n')
 
 /** Give the headings addresses and list them for the outline. */

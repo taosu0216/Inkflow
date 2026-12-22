@@ -125,7 +125,7 @@ export function TopBar({ workspace, children, menu, onPeer, following }: {
     {!readOnly && children && <div className="ink-tools" role="toolbar" aria-label={project.kind === 'board' ? '白板工具' : '文档工具'}>{children}</div>}
     <div className="ink-presence">
       <Presence seats={seats} onPick={onPeer} following={following} />
-      {connection && !readOnly && <span className="ink-connection" title={status}>
+      {connection && !readOnly && <span className="ink-connection" title={status} data-saved={status === '已保存' || undefined}>
         <Status size={15} strokeWidth={1.75} />
         <span>{status}</span>
       </span>}

@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import Folder from 'kubai-icons-react/icons/folder-open'
 import Plus from 'kubai-icons-react/line/icons/plus'
 import Chevron from 'kubai-icons-react/line/icons/chevron-right'
 import type { Room } from '../sdk/client'
@@ -12,7 +11,8 @@ import Upload from './bundle/Upload'
 import { destinationFor, rememberDestination } from './shell/api'
 import './workspace.css'
 
-type Props={tab:keyof typeof modes;room?:Room;project:Project;change:(project:Project)=>void;close:()=>void}
+// Without `close` the panel is part of /new, whose cards already create and upload.
+type Props={tab:keyof typeof modes;room?:Room;project:Project;change:(project:Project)=>void;close?:()=>void}
 const modes={works:'作品',people:'成员',connections:'连接器',agents:'Agent'}
 const kinds={html:'网页',react:'应用',markdown:'Markdown',document:'文档',board:'白板',bundle:'项目包'}
 
@@ -65,7 +65,6 @@ export default function WorkspacePanel(props:Props){
   const canEdit=space.role==='owner'||space.role==='edit'
   return <div className="ink-space" aria-busy={busy}>
     <div className="ink-line">
-      <Folder size={23} trigger="auto" color="currentColor"/>
       <select aria-label="当前空间与项目" disabled={busy} value={current} onChange={e=>{
         const activeProject=e.target.value
         setSwitching(true)
@@ -92,7 +91,7 @@ export default function WorkspacePanel(props:Props){
     {switching?<p role="status">正在切换项目…</p>:tab==='works'?<>
       {rooms===undefined||rooms.some(item=>item.projectId!==current)?<p>读取中…</p>:rooms.length===0?<div className="ink-empty">
         <strong>这个项目还没有作品</strong>
-        <p>{canEdit?'保存草稿后，你可以从这里找到它。':'团队新增作品后，你可以从这里打开。'}</p>
+        <p>{!canEdit?'团队新增作品后，你可以从这里打开。':props.close?'保存草稿后，你可以从这里找到它。':'新建的作品会出现在这里。'}</p>
       </div>:<div className="ink-list">
         {rooms.map(item=><a key={item.id} href={'/room/'+item.id} aria-current={item.id===props.room?.id?'page':undefined}>
           <span>{item.title}<small>{kinds[item.kind]} · {item.publishedRevision?'已发布':'草稿'}</small></span>
@@ -111,7 +110,7 @@ export default function WorkspacePanel(props:Props){
         if(current) rememberDestination(result.id,current)
         location.href='/room/'+result.id
       })}>复制当前作品到此项目</button>}
-      {canEdit&&<Upload room={props.room} project={props.project} close={props.close} projectId={current}/>}
+      {canEdit&&props.close&&<Upload room={props.room} project={props.project} close={props.close} projectId={current}/>}
     </>:tab==='connections'?<Connections key={space.id} {...props} {...{space,run,busy}}/>:
       <WorkspaceMembers key={current+'-'+tab} {...{info,space,run,busy}} agents={tab==='agents'} refresh={refresh}
         roomId={rooms?.find(item=>item.projectId===current&&item.id===props.room?.id)?.id}/>}

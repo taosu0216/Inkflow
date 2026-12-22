@@ -1,0 +1,66 @@
+/* The five kinds of work as cards: on the front page and on /new. */
+:is(.ink-home, .ink-start) .quick {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  font-size: 16.5px;
+  font-weight: 550;
+}
+:is(.ink-home, .ink-start) .quick :is(a, button) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  height: 124px;
+  padding: 15px 16px 14px;
+  border-radius: 20px;
+  corner-shape: superellipse(1.4);
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(18 21 26 / 0.07),
+    0 1px 2px rgb(18 21 26 / 0.05),
+    0 14px 28px -16px rgb(18 21 26 / 0.24);
+  transition:
+    translate 0.45s var(--spring),
+    box-shadow 0.25s;
+}
+:is(.ink-home, .ink-start) .quick .g {
+  width: 42px;
+  height: 42px;
+  margin-left: -3px;
+  transform-origin: 30% 70%;
+  transition: scale 0.45s var(--pop);
+}
+:is(.ink-home, .ink-start) .quick :is(a, button):active {
+  translate: 0 1px;
+}
+@media (hover: hover) {
+  :is(.ink-home, .ink-start) .quick :is(a, button):hover {
+    translate: 0 -4px;
+    box-shadow:
+      0 0 0 1px rgb(18 21 26 / 0.09),
+      0 2px 4px rgb(18 21 26 / 0.05),
+      0 24px 36px -18px rgb(18 21 26 / 0.34);
+  }
+  :is(.ink-home, .ink-start) .quick :is(a, button):hover .g {
+    scale: 1.14;
+  }
+}
+@media (max-width: 760px) {
+  :is(.ink-home, .ink-start) .quick {
+    gap: 7px;
+    max-width: 420px;
+    font-size: 14px;
+  }
+  :is(.ink-home, .ink-start) .quick :is(a, button) {
+    align-items: center;
+    height: 82px;
+    padding: 12px 0 10px;
+    border-radius: 16px;
+  }
+  :is(.ink-home, .ink-start) .quick .g {
+    width: 32px;
+    height: 32px;
+    margin: 0;
+  }
+}

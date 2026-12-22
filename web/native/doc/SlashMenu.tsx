@@ -112,6 +112,14 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
     },
   }
 
+  // The caret stays in the text, so the text field says which option is highlighted.
+  useEffect(() => {
+    const field = editor.view.dom
+    if (!chosen) return
+    field.setAttribute('aria-controls', name + 'list')
+    field.setAttribute('aria-activedescendant', name + current)
+    return () => { field.removeAttribute('aria-controls'); field.removeAttribute('aria-activedescendant') }
+  }, [editor, chosen?.id, current, name])
   useLayoutEffect(() => {
     const node = menu.current, frame = node?.closest('.ink-native')?.getBoundingClientRect()
     if (!session?.rect || !node || !frame) return
@@ -125,10 +133,10 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
 
   if (!session || !count) return null
   return <div ref={menu} className="ink-menu ink-slash" style={place ?? { visibility: 'hidden' }} onMouseDown={event => event.preventDefault()}>
-    <div role="listbox" aria-label={naming ? '提到' : '插入内容'} aria-describedby={name}>
+    <div role="listbox" id={name + 'list'} aria-label={naming ? '提到' : '插入内容'} aria-describedby={name}>
       {items.map((item, i) => <div key={item.id}>
         {(naming || !query) && item.group !== items[i - 1]?.group && <small>{item.group}</small>}
-        <div role="option" aria-selected={i === current} className="ink-item" onPointerMove={() => move(i)} onClick={() => run(item)}>
+        <div role="option" id={name + i} aria-selected={i === current} className="ink-item" onPointerMove={() => move(i)} onClick={() => run(item)}>
           <i>{item.sign}</i><span>{item.title}</span>{item.mark && <kbd>{item.mark}</kbd>}
         </div>
       </div>)}

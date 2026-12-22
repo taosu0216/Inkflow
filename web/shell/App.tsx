@@ -6,6 +6,7 @@ import { ReaderTools, WorkTools } from '../WorkspaceTools'
 import { loadPublished, messageFor, useSession } from '../session'
 
 const Studio = lazy(() => import('../Studio'))
+const Start = lazy(() => import('./Start'))
 const Join = lazy(() => import('../Join'))
 const AgentApproval = lazy(() => import('../WorkspaceApproval'))
 const ReaderConnections = lazy(() => import('../ConnectionReader'))
@@ -73,7 +74,8 @@ createRoot(document.getElementById('root')!).render(
   ) : location.pathname === '/' && /^#(join|transfer)=/.test(location.hash) ? (
     <Suspense fallback={<Status />}><Join /></Suspense>
   ) : location.pathname === '/new' ? (
-    <Editor />
+    // The sample is there to play with. A server that limits creation sends its permit to the same editor.
+    /[?&]sample\b/.test(location.search) || location.hash.startsWith('#start=') ? <Editor /> : <Suspense fallback={null}><Start /></Suspense>
   ) : route?.[1] === 'p' ? (
     <Published id={route[2]} />
   ) : route?.[1] === 'room' ? (

@@ -47,3 +47,6 @@
 .ink-connector pre, .ink-connector code { border-radius: 7px; background: var(--if-wash); padding: 9px; font: 12px/1.6 ui-monospace, monospace; max-height: 150px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 }
 .ink-connector button { font-size: 13px }
 @media(max-width:480px){.ink-space :is(input,select,textarea){font-size:16px}.ink-space button{padding:7px 9px}}
+/* A panel already scrolls. A second scrolling box inside it cuts a title in half. */
+.if-sheet .ink-list { max-height: none; overflow: visible; flex: none }
+.ink-space .ink-list a { color: var(--if-ink) }

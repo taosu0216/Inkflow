@@ -9,7 +9,12 @@ export function Sheet({ title, right, hidden, close, children }: { title: string
     content.current?.scrollTo(0, 0)
     if (!content.current?.contains(document.activeElement)) content.current?.focus({ preventScroll: true })
   }, [title])
-  useLayoutEffect(() => () => { (origin.current as HTMLElement | null)?.focus?.({ preventScroll: true }) }, [])
+  useLayoutEffect(() => () => {
+    const from = origin.current as HTMLElement | null
+    // The row may be gone by now, with the drawer or with the public link. What holds the rows stands in for it.
+    const back = from?.isConnected && from !== document.body ? from : document.querySelector<HTMLElement>('.if-open') ?? document.querySelector<HTMLElement>('.if-side')
+    back?.focus({ preventScroll: true })
+  }, [])
   return <section className="if-sheet" data-right={right || undefined} role="dialog" aria-labelledby="if-title" style={{ visibility: hidden ? 'hidden' : undefined }}>
     <header className="if-head"><h2 id="if-title">{title}</h2>
       <button className="if-icon" onClick={close} aria-label="关闭面板"><X size={18} strokeWidth={1.75} /></button></header>

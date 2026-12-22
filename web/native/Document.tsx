@@ -264,16 +264,20 @@ export default function Document(workspace: Workspace) {
   const latest = useRef(reveal)
   latest.current = reveal
   useEffect(() => {
-    if (!awareness || following === undefined) return
+    if (!editor || !awareness || following === undefined) return
     let timer: ReturnType<typeof setTimeout> | undefined, seen = ''
+    // A steady pace, so someone who types without a pause is still followed.
+    const soon = () => { timer ??= setTimeout(() => { timer = undefined; latest.current(following) }, 160) }
+    // A picture or a PDF above that finishes loading pushes the place down.
+    const grown = new ResizeObserver(soon)
+    grown.observe(editor.view.dom)
     const track = () => {
       const state = awareness.getStates().get(following)
       if (!state) return follow(undefined)
       const at = JSON.stringify(state.cursor?.head ?? null)
       if (at === seen) return
       seen = at
-      clearTimeout(timer)
-      timer = setTimeout(() => latest.current(following), 160)
+      soon()
     }
     // Pressing the picture again is for the picture to handle. Any other key stops, though the picture still has the keyboard.
     const stop = (event: Event) => {
@@ -285,10 +289,11 @@ export default function Document(workspace: Workspace) {
     events.forEach(name => window.addEventListener(name, stop, { capture: true, passive: true }))
     return () => {
       clearTimeout(timer)
+      grown.disconnect()
       awareness.off('change', track)
       events.forEach(name => window.removeEventListener(name, stop, true))
     }
-  }, [awareness, following])
+  }, [editor, awareness, following])
 
   function visit(id: number) {
     follow(following === id ? undefined : id)

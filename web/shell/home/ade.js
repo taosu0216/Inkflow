@@ -337,6 +337,8 @@ export function createAde(host, G, clock) {
       return tree
     },
     busyUser: () => performance.now() - touched < 20000,
+    // turning to another place, or a number growing
+    lively: () => Math.abs(now[tree].lon - views[tree].lon) % 360 > 0.6 || Math.abs(now[tree].count - views[tree].count) > 0.4,
     pickBtn,
     picked,
     log,

@@ -1,5 +1,5 @@
 import { $, $$, F, cursorsOf, clamp, on, typeInto } from './core.js'
-import { holdY } from './flow.js'
+import { holdY, SORTING } from './flow.js'
 import { PAPER } from './hero.js'
 import { SHORT } from './swarm.js'
 import { canvasMode, phone } from './world.js'
@@ -94,9 +94,12 @@ export function docStory(G) {
       on(talk)
       const [q, a] = $$('p', talk)
       on(q)
+      ayuan.act('type', 6e5)
       await typeInto(clock, $('.t', q), '能不能也按发射年份排？', 60)
+      ayuan.act('')
       await clock.wait(700)
       await codex.to(tab('height'), 1.3, 0.7)
+      codex.act('work', 2600)
       on(a)
       await typeInto(clock, $('.t', a), '加好了，多了一个按钮。', 30)
       late.classList.remove('later')
@@ -110,11 +113,8 @@ export function docStory(G) {
     }
   }
   /* Phones: the picture stays in view and the thumb sorts it: every flick carries all the dots into the next order. */
-  const MOVES = [
-      ['now', 'owner', 0.06, 0.28],
-      ['owner', 'height', 0.36, 0.58],
-      ['height', 'year', 0.72, 0.94],
-    ],
+  const ORDER = ['now', 'owner', 'height', 'year'],
+    MOVES = SORTING.map(([a, z], i) => [ORDER[i], ORDER[i + 1], a, z]),
     REST = { now: 0, owner: 0.32, height: 0.63, year: 1 }
   let shown = ''
   function follow() {
@@ -127,6 +127,7 @@ export function docStory(G) {
     swarm.k = k
     tab('year').classList.toggle('later', p < 0.67)
     on(talk, asked && p < 0.74)
+    fact.style.opacity = asked && p < 0.74 ? 0 : 1
     on(ask, asked)
     on(answer, p > 0.67)
     on(labels, k < 0.04 || k > 0.96)
@@ -142,6 +143,7 @@ export function docStory(G) {
   }
   return {
     cursors: cur,
+    lively: () => !!busy,
     hold(x) {
       p = x
       if (swarm) follow()
@@ -157,6 +159,7 @@ export function docStory(G) {
     },
     go: () => phone || run(),
     resize() {
+      fact.style.opacity = ''
       // on a phone the comment belongs to the picture that stays
       const home = phone ? embed : embed.closest('.win')
       if (talk.parentElement !== home) home.append(talk)

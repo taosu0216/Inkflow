@@ -154,6 +154,7 @@ export function boardStory() {
       you.place(660, 60)
       claude.place(1360, 300)
       const pen = (async () => {
+        xiaolin.act('draw', 6e5)
         on(words[0])
         await clock.wait(300)
         await draw(line, xiaolin, 420)
@@ -169,6 +170,7 @@ export function boardStory() {
         on(s2)
         on(words[2])
         await xiaolin.move([300, 350], 400)
+        xiaolin.act('')
       })()
       const paper = (async () => {
           await clock.wait(900)
@@ -176,7 +178,7 @@ export function boardStory() {
           await stick(ayuan, 4)
           await clock.wait(200)
           await stick(ayuan, 3)
-          ayuan.move([600, 610])
+          ayuan.move([612, 566])
         })(),
         mine = (async () => {
           await clock.wait(1500)
@@ -184,13 +186,14 @@ export function boardStory() {
           await clock.wait(300)
           await stick(you, 0)
           await stick(you, 2)
-          you.move([300, 640])
+          you.move([300, 622])
         })()
       await Promise.all([pen, paper, mine])
       await clock.wait(300)
       await claude.move([16, 72], 900)
+      claude.act('work', 7600)
       on(brush)
-      claude.move([668, 656], 1100, (x, y) => {
+      claude.move([668, 628], 1100, (x, y) => {
         Object.assign(brush.style, { left: '14px', top: '70px', width: x - 14 + 'px', height: y - 70 + 'px' })
         notes.forEach(n => {
           const b = box(n)
@@ -205,7 +208,7 @@ export function boardStory() {
       on(plan)
       on(axis)
       lanes.forEach((l, i) => clock.wait(i * 90).then(() => on(l)))
-      claude.move([1000, 640], 900)
+      claude.move([1000, 620], 900)
       await clock.wait(420)
       await Promise.all(notes.map((n, i) => clock.wait(i * 130).then(() => fly(n, byId(n.dataset.task)))))
       notes.forEach(n => on(n, false, 'picked'))
@@ -236,7 +239,8 @@ export function boardStory() {
   }
   /* Phones: the sketch draws itself once. Then the thumb carries every note into the plan, and back. */
   let drawn = false,
-    swept = false
+    swept = false,
+    begun = false
   async function small() {
     const { xiaolin, ayuan, you, claude } = cur,
       [globe, land1, land2, o1, o2, s1, s2, line] = strokes
@@ -278,7 +282,7 @@ export function boardStory() {
   async function sweep() {
     // the agent gathers up the notes
     await cur.claude.move([4, 286], 380)
-    if (!swept) return
+    if (!swept || begun) return // a quick thumb is already at the plan
     on(brush)
     await cur.claude.move([382, 462], 520, (x, y) => {
       Object.assign(brush.style, { left: '4px', top: '286px', width: x - 4 + 'px', height: y - 286 + 'px' })
@@ -288,6 +292,10 @@ export function boardStory() {
       })
     })
     on(brush, false)
+  }
+  const leave = () => {
+    cur.claude.token++
+    on(cur.claude.el, true, 'away')
   }
   function follow() {
     const k = drawn ? clamp((p - 0.2) / 0.56, 0, 1) : 0,
@@ -302,6 +310,12 @@ export function boardStory() {
       }
     }
     if (k > 0.05) on(brush, false)
+    // the agent steps out while the view moves on to the plan: at its corner a name cut in half would stay behind
+    if (k > 0.05 !== begun) {
+      begun = !begun
+      if (begun) leave()
+      else if (go) cur.claude.place(382, 462)
+    }
     view(EASE.both(clamp(k * 1.15, 0, 1)))
     notes.forEach((n, i) => {
       const u = clamp(k * 1.62 - 0.08 - i * 0.09, 0, 1),
@@ -325,11 +339,12 @@ export function boardStory() {
     if (done !== byId('t-ship').classList.contains('on')) {
       on(byId('t-ship'), done)
       if (done) {
+        cur.claude.place(FAR + 60, 510)
         cur.claude.move([FAR + 60, 440], 700)
-        cur.xiaolin.place(FAR + 420, 430)
-        cur.xiaolin.move([FAR + 316, 392]).then(() => cur.xiaolin.say('我来试', 2600))
+        cur.xiaolin.place(FAR + 420, 250)
+        cur.xiaolin.move([FAR + 190, 346])
       } else if (go) {
-        cur.claude.move([382, 462], 600)
+        leave()
         cur.xiaolin.move([176, 246], 700)
       }
     }
@@ -358,7 +373,7 @@ export function boardStory() {
         ['xiaolin', 330, 330],
         ['ayuan', 600, 610],
         ['you', 150, 250],
-        ['claude', 1010, 640],
+        ['claude', 1010, 620],
       ])
         cur[k].place(x, y)
     },

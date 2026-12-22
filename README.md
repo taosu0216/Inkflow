@@ -95,6 +95,6 @@ npm run dev
 - [架构](docs/ARCHITECTURE.md)说明作品房间、版本、数据、外部授权和云服务替换方式。
 - [开发工具](docs/SDK.md)给出从空目录创作、让另一位助手接手、检测并发冲突的例子。
 - [可运行的项目](examples/README.md)包含带计算器和白板的活动手册、支持多人处理的维修工单。
-- [验收记录](docs/ACCEPTANCE.md)列出用户路径、自动测试、独立创作试用与未验证的边界。
+- [验收记录](docs/ACCEPTANCE.md)列出正式站检查、独立创作试用与未验证的边界。
 
 代码许可见 [LICENSE](LICENSE)。界面使用 [Kubai Icons](https://github.com/kubai087/kubai-icons)、[Lucide](https://lucide.dev/)。文档编辑使用 [Tiptap](https://tiptap.dev/) 和 [Yjs](https://yjs.dev/)，白板使用原生 SVG 和 Yjs。流程图使用 [Mermaid](https://mermaid.js.org/)，代码高亮使用 [lowlight](https://github.com/wooorm/lowlight)，拉丁字体使用 [Hanken Grotesk](https://fontsource.org/fonts/hanken-grotesk)。

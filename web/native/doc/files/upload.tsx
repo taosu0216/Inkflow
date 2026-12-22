@@ -94,7 +94,7 @@ export function useUploads(room: Workspace['room']) {
   }, [sending.length > 0])
 
   async function add(editor: Editor, files: File[], at?: number) {
-    if (!room) { report(['这件作品还没有保存。请点屏幕上的 inkFlow 按钮，选「保存到我的空间」，然后再插入一次。']); return }
+    if (!room) { report(['这件作品还没有保存。请先把它保存到你的空间，再插入一次。']); return }
     let place = here(editor, at)
     const queue = files.map(file => ({ file, id: crypto.randomUUID(), name: file.name || '文件', part: 0 }))
     report([])

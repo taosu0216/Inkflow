@@ -23,8 +23,7 @@ export function heroStory(G) {
     station = $('.station', el),
     wire = $('.lead path', el),
     thread = $('.thread', el),
-    tag = $('.work-tag', el),
-    actions = $('.actions', el),
+    words = $('.quick', el),
     out = $$('output', station)
   const v = {
     time: T0,
@@ -49,7 +48,8 @@ export function heroStory(G) {
     track = null,
     held = null,
     p = 0, // how far a phone has scrolled through this scene
-    ready = false
+    ready = false,
+    lively = 0 // until when the picture moves quickly
   const size = () => {
     v.w = canvas.offsetWidth
     v.h = canvas.offsetHeight
@@ -72,6 +72,7 @@ export function heroStory(G) {
   canvas.addEventListener('pointerdown', e => {
     if (!G.globe || e.pointerType === 'touch') return
     held = { x: e.clientX, y: e.clientY, lon: v.lon, lat: v.lat }
+    f.faces.act('you', 'drag', 6e5)
     canvas.setPointerCapture(e.pointerId)
     on(canvas, true, 'grab')
   })
@@ -82,11 +83,14 @@ export function heroStory(G) {
   })
   for (const n of ['pointerup', 'pointercancel'])
     canvas.addEventListener(n, () => {
+      if (held) f.faces.act('you', '')
       held = null
       on(canvas, false, 'grab')
     })
-  const spin = async (to, ms, c) => {
+  const quick = ms => (lively = Math.max(lively, performance.now() + ms))
+  const spin = async (to, ms) => {
     const a = v.lon
+    quick(ms)
     await clock.tween(ms, EASE.person, t => {
       if (!held) v.lon = lerp(a, to, t)
     })
@@ -125,6 +129,7 @@ export function heroStory(G) {
   }
   async function begin() {
     on(canvas, true, 'ready')
+    quick(3500)
     const { claude, codex, cursor, xiaolin, ayuan } = cur
     clock.tween(2600, EASE.out, t => {
       v.cut = t
@@ -135,9 +140,10 @@ export function heroStory(G) {
     xiaolin.place(1420, 700)
     ayuan.place(1400, -60)
     codex.place(560, 860)
-    claude.place(-90, 640)
+    claude.place(620, 860)
     cursor.place(700, -90)
     await clock.wait(1300)
+    claude.move([664, 650], 1100)
     for (let round = 0; ; round++) {
       codex.move([850, 116]).then(() => codex.say('按归属上色', 2600))
       await clock.wait(900)
@@ -156,15 +162,20 @@ export function heroStory(G) {
       await clock.tween(1500, EASE.both, t => (v.lights = lerp(0.12, 1.7, t)))
       await ayuan.move([1040, 440])
       await ayuan.press()
+      ayuan.act('type', 1700)
+      await clock.wait(1100)
       on(thread)
       on($('.q', thread))
-      await clock.wait(1500)
+      await clock.wait(1200)
       await claude.move([760, 610])
+      claude.act('work', 3400)
+      await clock.wait(700)
       on($('.a', thread))
       track = { el: G.data.notable['天宫'], color: '#ff5a2e', width: 2.6, draw: 0, alpha: 1 }
       v.tracks = [track]
       on(station)
       on($('.lead', el))
+      quick(1600)
       await clock.tween(1500, EASE.both, t => (track.draw = t))
       await clock.wait(900)
       xiaolin.move([1250, 690])
@@ -202,17 +213,18 @@ export function heroStory(G) {
     const my = ++run,
       { ayuan, claude } = cur,
       late = () => my !== run
-    ayuan.move(spot(0.6, 0.3), 420)
+    ayuan.move(spot(0.6, 0.3), 420).then(() => ayuan.act('type', 1300))
     on(thread)
     on($('.q', thread))
     await clock.wait(700)
     if (late()) return
-    claude.move(spot(0.08, 0.6), 520)
+    claude.move(spot(0.08, 0.6), 520).then(() => claude.act('work', 2600))
     on($('.a', thread))
     track = { el: G.data.notable['天宫'], color: '#ff5a2e', width: 2.4, draw: 0, alpha: 1 }
     v.tracks = [track]
     on(station)
     const from = v.lights
+    quick(1200)
     await clock.tween(1100, EASE.both, t => {
       if (late()) return
       track.draw = t
@@ -235,17 +247,18 @@ export function heroStory(G) {
     const { codex, xiaolin } = cur,
       e = EASE.both(clamp(p / 0.46, 0, 1)),
       big = v.w * 0.72,
-      top = actions.offsetTop + actions.offsetHeight + 62,
+      top = words.offsetTop + words.offsetHeight + 62,
       paint = clamp((p - 0.4) / 0.22, 0, 1)
     v.radius = lerp(big, Math.min(v.w * 0.385, v.h * 0.25), e)
     v.ox = 0
     v.oy = v.h / 2 - lerp(top + big, v.h * 0.43, e)
+    // no satellites between the words
+    v.clip = Math.max(0, words.offsetTop + words.offsetHeight + 4 - p * (el.offsetHeight - v.h))
     v.lat = lerp(-20, 20, e)
     v.dist = lerp(3.4, 6.5, e)
     v.colors = INK
     v.to = { colors: only < 0 ? PAPER : PAPER.map((c, n) => (n === only ? c : GREY)), wave: paint }
     chips.forEach((b, i) => on(b, paint > 0.1 + i * 0.17 && p < 0.7))
-    on(tag, paint > 0.5)
     turn('paint', p > 0.36, () => codex.move(spot(0.06, 0.15)).then(() => codex.say('按归属上色', 2200)), () => codex.move(spot(-0.5, 0.2)))
     turn('look', p > 0.5, () => xiaolin.move(spot(0.72, 0.54), 900), () => xiaolin.move(spot(1.2, 0.7)))
     turn('ask', p > 0.7, ask, drop)
@@ -253,6 +266,7 @@ export function heroStory(G) {
   function small() {
     const { claude, codex, cursor, xiaolin, ayuan } = cur
     on(canvas, true, 'ready')
+    quick(3700)
     for (const [c, x, y] of [
       [codex, -0.5, 0.2],
       [xiaolin, 1.2, 0.7],
@@ -267,6 +281,7 @@ export function heroStory(G) {
   }
   return {
     cursors: cur,
+    lively: () => !!held || performance.now() < lively,
     hold: x => (p = x),
     pose() {
       chips.forEach(b => on(b))

@@ -75,7 +75,9 @@ function Spaces({ info, project, pick, manage, load }: { info: WorkspaceInfo; pr
   const [open, toggle] = useState(false)
   const [adding, add] = useState('')
   const [error, report] = useState('')
-  const root = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null)
+  // The list takes its buttons with it, so the keyboard goes back to what opened it.
+  const close = () => { toggle(false); trigger.current?.focus() }
   const space = info.workspaces.find(item => item.projects.some(p => p.id === project)) ?? info.workspaces[0]
   useEffect(() => {
     if (!open) return
@@ -83,9 +85,9 @@ function Spaces({ info, project, pick, manage, load }: { info: WorkspaceInfo; pr
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
   }, [open])
-  const attempt = (work: () => Promise<unknown>) => { report(''); void work().then(() => { toggle(false); add('') }, error => report((error as Error).message)) }
-  return <div className="is-space" ref={root} onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); toggle(false) } }}>
-    <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={'切换空间和项目，现在是 ' + space?.name + '，' + space?.projects.find(p => p.id === project)?.name} onClick={() => toggle(!open)}>
+  const attempt = (work: () => Promise<unknown>) => { report(''); void work().then(() => { close(); add('') }, error => report((error as Error).message)) }
+  return <div className="is-space" ref={root} onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); close() } }}>
+    <button type="button" ref={trigger} aria-haspopup="true" aria-expanded={open} aria-label={'切换空间和项目，现在是 ' + space?.name + '，' + space?.projects.find(p => p.id === project)?.name} onClick={() => toggle(!open)}>
       <b aria-hidden="true">{Array.from(space?.name === '个人空间' ? info.user.name : space?.name ?? '')[0]}</b>
       <span>{space?.name}<small>{space?.projects.find(p => p.id === project)?.name}</small></span><ChevronsUpDown size={15} />
     </button>
@@ -101,7 +103,7 @@ function Spaces({ info, project, pick, manage, load }: { info: WorkspaceInfo; pr
           : (item.role === 'owner' || item.role === 'edit') && <button type="button" className="is-more" onClick={() => add(item.id)}><Plus size={14} /><span>新建项目</span></button>}
       </div>)}
       {error && <p role="alert">{error}</p>}
-      <button type="button" className="is-more" onClick={() => { toggle(false); manage() }}><span>管理空间与项目…</span></button>
+      <button type="button" className="is-more" onClick={() => { close(); manage() }}><span>管理空间与项目…</span></button>
     </div>}
   </div>
 }
@@ -140,16 +142,21 @@ export function Sidebar({ side, room, title, kind, status, rows, active, open, c
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [toggle, narrow, side.open])
-  useEffect(() => { if (narrow && side.open) panel.current?.focus() }, [narrow, side.open])
-  const run = (work: () => void) => () => {
-    // The row leaves with the drawer. The button that opened the drawer takes the keyboard, so a closing panel can give it back.
-    if (narrow) { toggle(false); document.querySelector<HTMLElement>('.if-open')?.focus() }
-    work()
-  }
+  useEffect(() => {
+    if (!narrow || !side.open) return
+    panel.current?.focus()
+    // Unless a panel took the keyboard, closing gives it back to the menu button.
+    return () => { if (document.activeElement === document.body) document.querySelector<HTMLElement>('.if-open')?.focus() }
+  }, [narrow, side.open])
+  // Opening and closing swap one button for another. The keyboard follows.
+  const knob = useRef<HTMLButtonElement>(null), pressed = useRef(false)
+  useEffect(() => { if (pressed.current) knob.current?.focus(); pressed.current = false }, [side.open])
+  const flip = () => { pressed.current = !narrow; toggle() }
+  const run = (work: () => void) => () => { if (narrow) toggle(false); work() }
   // Each row's words appear a moment after the row above.
   const order = (index: number) => ({ '--i': index }) as CSSProperties
   const row = ({ id, label, icon: Icon, note, alert, disabled, run: work }: Row, index = 0) => <button type="button" key={id} style={order(index)} className="is-row" data-alert={alert || undefined} aria-label={label} title={side.open ? undefined : label}
-    aria-expanded={id === active} data-active={id === active || undefined} disabled={disabled} onClick={run(work)}>
+    aria-description={alert ? note + ' 条未读' : undefined} aria-expanded={id === 'present' || id === 'source' ? undefined : id === active} data-active={id === active || undefined} disabled={disabled} onClick={run(work)}>
     <Icon size={17} strokeWidth={1.75} /><span>{label}</span>{note && <small>{note}</small>}{alert && <i />}</button>
   const work = (item: Found, index: number) => { const Icon = kindIcons[item.kind]; return <a key={item.id} style={order(Math.min(index, 8) + 4)} className="is-row" href={'/room/' + item.id} title={side.open ? undefined : item.title}>
     <Icon size={17} strokeWidth={1.75} /><span>{item.title}{item.excerpt && <em>{item.excerpt}</em>}</span>{!item.excerpt && <small>{when(item.updatedAt)}</small>}</a> }
@@ -161,9 +168,9 @@ export function Sidebar({ side, room, title, kind, status, rows, active, open, c
     <aside ref={panel} tabIndex={-1} className="if-ui if-side" data-rail={!side.open || undefined} data-drawer={narrow || undefined} aria-label="inkFlow">
       <header>
         {side.open ? <><a href="/" aria-label="inkFlow 首页"><img src="/inkflow.svg" width="26" height="26" alt="" /><strong>inkFlow</strong></a>
-          <button type="button" className="if-icon" aria-label="收起侧边栏" title="收起侧边栏 · ⌘ / Ctrl \\" onClick={() => toggle()}>
+          <button type="button" ref={knob} className="if-icon" aria-label="收起侧边栏" title="收起侧边栏 · ⌘ / Ctrl \\" onClick={flip}>
             {narrow ? <X size={18} /> : <PanelLeftClose size={17} strokeWidth={1.75} />}</button></>
-          : <button type="button" className="is-mark" aria-label="展开侧边栏" title="展开侧边栏 · ⌘ / Ctrl \\" onClick={() => toggle()}>
+          : <button type="button" ref={knob} className="is-mark" aria-label="展开侧边栏" title="展开侧边栏 · ⌘ / Ctrl \\" onClick={flip}>
             <img src="/inkflow.svg" width="26" height="26" alt="" /><PanelLeftOpen size={18} strokeWidth={1.75} /></button>}
       </header>
       {info && <Spaces info={info} project={project} pick={pick} load={load} manage={run(() => open('workspace'))} />}
@@ -178,7 +185,8 @@ export function Sidebar({ side, room, title, kind, status, rows, active, open, c
           <section aria-label="当前作品">
             <h2>当前作品</h2>
             <div className="is-row is-current" title={side.open ? undefined : title}><Kind size={17} strokeWidth={1.75} /><span>{title}</span></div>
-            <p className="is-status">{status}</p>
+            {/* Saved is the normal state. The line appears when there is something else to know. */}
+            {status !== '已保存' && <p className="is-status">{status}</p>}
             <div className="is-tree">{rows.map((item, index) => row(item, index + 2))}</div>
           </section>
           {side.open && others.length > 0 && <section aria-label="最近作品"><h2>最近作品</h2>{others.slice(0, 40).map(work)}</section>}
