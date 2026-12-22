@@ -100,7 +100,8 @@ export function SelectionBar({ editor, epoch, editing, link, annotate }: {
   }, [target])
 
   if (!target) return null
-  const code = editor.isActive('codeBlock')
+  // Code and the plain fields of a block take no styles.
+  const code = !!editor.state.selection.$from.parent.type.spec.code
   return <div ref={bar} className="ink-bar" role="group" aria-label="所选文字" style={place ?? { visibility: 'hidden' }}
     onPointerDown={event => event.preventDefault()}>
     {editing && !code && <>

@@ -90,6 +90,8 @@ export type StudioProps = State & {
   create: (project: Project, projectId?: string) => Promise<void>
   restore: (revision: number) => Promise<boolean>
   unpublish: () => Promise<boolean>
+  /** Shows why something outside the draft did not work. */
+  fail: (message: string) => void
   author: string
   known: (account: string) => void
   setAuthor: (name: string) => void
@@ -389,7 +391,7 @@ export function useSession(id?: string): StudioProps {
   }
 
   return {
-    ...state, author, pending, onPending, create, restore, unpublish, usingCreationGrant: !!fragment('start'),
+    ...state, author, pending, onPending, create, restore, unpublish, fail: (message: string) => update({ error: message }), usingCreationGrant: !!fragment('start'),
     onSnapshot: (revision, content) => receiveSnapshot.current?.(revision, content),
     change: (draft) => {
       if (current.current.access !== 'edit') return

@@ -1,11 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import Document from 'kubai-icons-react/icons/file-text'
-import Shapes from 'kubai-icons-react/icons/shapes'
-import Web from 'kubai-icons-react/icons/globe'
-import Coder from 'kubai-icons-react/icons/file-code'
-import Book from 'kubai-icons-react/icons/book-open'
-import MapIcon from 'kubai-icons-react/icons/map'
-import Coffee from 'kubai-icons-react/icons/coffee'
 import Upload from 'kubai-icons-react/line/icons/upload'
 import Arrow from 'kubai-icons-react/line/icons/arrow-right'
 import Check from 'kubai-icons-react/line/icons/check'
@@ -14,6 +7,8 @@ import { templates } from '../templates'
 import { client, messageFor, type StudioProps } from '../session'
 import { workspaceApi, type WorkspaceInfo } from '../workspace-api'
 import { createRoom, destinationFor } from './api'
+import { kindIcons } from './kinds'
+import Package from '../bundle/Upload'
 
 const blank: Project[] = [
   templates.find(item => item.title === '空白网页')!,
@@ -34,7 +29,9 @@ export default function App() {
 
 const labels = { html: '网页', react: 'React', markdown: 'Markdown', document: '文档', board: '白板', bundle: '应用' }
 
-export default function NewWork({ session }: { session: StudioProps }) {
+export default function NewWork({ session, close }: { session: StudioProps; close: () => void }) {
+  const [target, aim] = useState<string>()
+  useEffect(() => { workspaceApi<WorkspaceInfo>('session').then(info => aim(destinationFor(session.room?.id, info)), () => { /* Uploading makes the space. */ }) }, [session.room?.id])
   const [project, choose] = useState<Project>()
   const [error, setError] = useState('')
   const [importing, setImporting] = useState(false)
@@ -71,7 +68,7 @@ export default function NewWork({ session }: { session: StudioProps }) {
       if (source.size > 5 * 1024 * 1024) throw Error()
       const candidate = parseProject(JSON.parse(await source.text()))
       if (request !== ticket.current) return
-      if (candidate?.kind === 'bundle') setError('请在左侧栏的空间菜单里选「管理空间与项目」，上传完整的 ZIP 作品包。')
+      if (candidate?.kind === 'bundle') setError('这是作品包，请用下面的「上传 ZIP 作品包」。')
       else if (candidate) select(candidate, true)
       else setError('草稿缺少必要文件或超出大小限制。')
     } catch {
@@ -88,21 +85,20 @@ export default function NewWork({ session }: { session: StudioProps }) {
 
   return <div className="if-stack">
     <div className="if-kinds">
-      <button onClick={() => void native('document')}><Document color="currentColor" trigger="auto" size={29} />文档</button>
-      <button onClick={() => void native('board')}><Shapes color="currentColor" trigger="auto" size={29} />白板</button>
+      {(['document', 'board'] as const).map(kind => {
+        const Icon = kindIcons[kind]
+        return <button key={kind} onClick={() => void native(kind)}><Icon size={24} strokeWidth={1.5} />{labels[kind]}</button>
+      })}
       {blank.map(item => {
-        const Icon = item.kind === 'html' ? Web : item.kind === 'react' ? Coder : Book
-        return <button key={item.kind} onClick={() => select(item)}>
-          <Icon trigger="auto" color="currentColor" size={29} />
-          {labels[item.kind]}
-        </button>
+        const Icon = kindIcons[item.kind]
+        return <button key={item.kind} onClick={() => select(item)}><Icon size={24} strokeWidth={1.5} />{labels[item.kind]}</button>
       })}
     </div>
     <div><h3>使用模板</h3>
       {templates.filter(t => t !== blank[0]).map(item => {
-        const Icon = item.kind === 'react' ? Coffee : item.kind === 'html' ? MapIcon : Book
+        const Icon = kindIcons[item.kind]
         return <button key={item.title} className="if-row" onClick={() => select(item)}>
-          <Icon color="currentColor" trigger="auto" size={22} /><span>{item.title}</span><small>{labels[item.kind]}</small>
+          <Icon size={18} strokeWidth={1.75} /><span>{item.title}</span><small>{labels[item.kind]}</small>
         </button>
       })}
     </div>
@@ -117,6 +113,7 @@ export default function NewWork({ session }: { session: StudioProps }) {
         }} />
     </label>
     {error && <p role="alert">{error}</p>}
+    <Package room={session.access === 'edit' ? session.room : undefined} project={session.draft} close={close} projectId={target} />
   </div>
 }
 
@@ -181,6 +178,9 @@ function CreateForm({ initialTitle, busy, create, cancel, session, children }: {
   const roomId = session?.room?.id
   const hasGrant = session?.usingCreationGrant
   const ready = hasGrant || !!projectId
+  const writable = (role: string) => role === 'owner' || role === 'edit'
+  // With one place to save there is nothing to choose.
+  const choose = !projectId || (destinations?.workspaces.filter(space => writable(space.role)).flatMap(space => space.projects).length ?? 0) > 1
 
   useEffect(() => {
     if (hasGrant || destinations || destinationError) return
@@ -207,12 +207,11 @@ function CreateForm({ initialTitle, busy, create, cancel, session, children }: {
     {!hasGrant && (destinationError ? <div className="if-actions">
       <p role="alert">无法读取项目，已保留作品内容。</p>
       <button type="button" className="if-secondary" onClick={() => setDestinationError(false)}>重新读取项目</button>
-    </div> : <label className="if-label">保存到项目
-      <select aria-label="保存到项目" className="if-input" value={projectId} disabled={!destinations || busy}
+    </div> : destinations && choose && <label className="if-label">保存到项目
+      <select aria-label="保存到项目" className="if-input" value={projectId} disabled={busy}
         onChange={event => setProjectId(event.target.value)}>
-        {!projectId && <option value="" disabled>{destinations ? '请选择可编辑的项目' : '正在读取项目…'}</option>}
-        {destinations?.workspaces.map(space => <optgroup key={space.id} label={space.name}
-          disabled={space.role !== 'owner' && space.role !== 'edit'}>
+        {!projectId && <option value="" disabled>请选择可编辑的项目</option>}
+        {destinations.workspaces.map(space => <optgroup key={space.id} label={space.name} disabled={!writable(space.role)}>
           {space.projects.map(item => <option key={item.id} value={item.id}>{space.name} / {item.name}</option>)}
         </optgroup>)}
       </select>

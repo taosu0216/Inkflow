@@ -1,12 +1,9 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { Editor } from '@tiptap/core'
 import { X } from 'lucide-react'
-import { readReviewBlock, type Gallery, type ReviewType } from '../../../../src/review'
+import { type ReviewType } from '../../../../src/review'
 import { titles } from '../review'
 import { FormContext, type Update } from './fields'
-import { GalleryForm } from './gallery'
-import { CheckForm, type Design } from './check'
 import { ChartForm } from './chart'
 import { RecordsForm } from './records'
 import { ImageForm, NotesForm } from './simple'
@@ -28,29 +25,12 @@ export function DataDialog(props: Props) {
   useLayoutEffect(() => settle(anchor.current!.closest<HTMLElement>('.ink-native') ?? document.body), [])
   // Loading the newest content starts the form again from what the caller passes next.
   const reload = props.reload && (() => { props.reload!(); renew(count => count + 1) })
-  return <><span ref={anchor} hidden />{host && createPortal(<FormDialog key={version} {...props} type={props.type as FormType} reload={reload} host={host} />, host)}</>
+  return <><span ref={anchor} hidden />{host && createPortal(<FormDialog key={version} {...props} type={props.type as FormType} reload={reload} />, host)}</>
 }
 
-/** A check may compare against a choice made elsewhere in the same document. */
-function galleries(host: HTMLElement): Design[] {
-  const editor = (host.querySelector('.ink-paper .tiptap') as HTMLElement & { editor?: Editor } | null)?.editor
-  const found: Design[] = []
-  editor?.state.doc.descendants(node => {
-    if (node.type.name !== 'gallery') return
-    try {
-      const block = readReviewBlock({ type: 'gallery', ...JSON.parse(node.attrs.data) }) as Gallery
-      found.push({ id: block.id, question: block.question })
-    } catch { /* A broken group cannot be chosen. */ }
-  })
-  return found
-}
-
-function Fields({ type, draft, update, host }: { type: FormType; draft: Draft; update: Update<any>; host: HTMLElement }): ReactNode {
-  const [designs] = useState(() => galleries(host))
+function Fields({ type, draft, update }: { type: FormType; draft: Draft; update: Update<any> }): ReactNode {
   const props = { draft: draft as any, update }
   switch (type) {
-    case 'gallery': return <GalleryForm {...props} />
-    case 'check': return <CheckForm {...props} designs={designs} />
     case 'chart': return <ChartForm {...props} />
     case 'records': return <RecordsForm {...props} />
     case 'image': return <ImageForm {...props} />
@@ -70,7 +50,7 @@ function open(type: FormType, initial: object) {
   }
 }
 
-function FormDialog({ type, initial, apply, close, inserting, changed, reload, host }: Omit<Props, 'type'> & { type: FormType; host: HTMLElement }) {
+function FormDialog({ type, initial, apply, close, inserting, changed, reload }: Omit<Props, 'type'> & { type: FormType }) {
   const dialog = useRef<HTMLDialogElement>(null), alive = useRef(false)
   const [first] = useState(() => open(type, initial))
   const [state, setState] = useState<{ draft: Draft; raw: string | null; problem: string }>(first)
@@ -151,15 +131,16 @@ function FormDialog({ type, initial, apply, close, inserting, changed, reload, h
         <FormContext.Provider value={{ errors, busy }}>
           {problem && <p className="ink-form-note">下面「高级」里的内容还有错，改好之前表单暂时不能改。
             <button type="button" className="ink-link" onClick={() => setState(old => ({ ...old, raw: null, problem: '' }))}>放弃那边的改动</button></p>}
-          <fieldset className="ink-form-fields" disabled={!!problem}><Fields type={type} draft={draft} update={update} host={host} /></fieldset>
+          <fieldset className="ink-form-fields" disabled={!!problem}><Fields type={type} draft={draft} update={update} /></fieldset>
         </FormContext.Provider>
-        <details className="ink-advanced" open={advanced} onToggle={event => show(event.currentTarget.open)}>
+        {/* Only what the form cannot show is edited as written. */}
+        {(bare || !!problem) && <details className="ink-advanced" open={advanced} onToggle={event => show(event.currentTarget.open)}>
           <summary>高级</summary>
           <label>{bare ? '原始内容（JSON）' : '原始内容（JSON）。和上面的表单是同一份内容，改哪边都可以。'}
             {problem && <span role="alert" className="ink-form-error">{problem}</span>}
             <textarea className="ink-code-input" spellCheck={false} value={text} aria-label="原始内容（JSON）" aria-invalid={!!problem || undefined} onChange={event => write(event.target.value)} />
           </label>
-        </details>
+        </details>}
       </div>
       {leaving ? <footer className="ink-form-foot" role="alertdialog" aria-label="放弃改动">
         <p>还有没应用的改动，要放弃吗？</p>

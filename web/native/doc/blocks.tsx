@@ -2,16 +2,16 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type P
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight'
 import { common, createLowlight } from 'lowlight'
-import { Check, ChevronDown, CircleHelp, Copy, GripVertical, Info, Lightbulb, Pencil, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, ChevronDown, Copy, GripVertical, Info, Lightbulb, Pencil, Trash2, TriangleAlert } from 'lucide-react'
 import type { Project } from '../../../src/domain'
 import { Preview } from '../../Preview'
-import { Callout, Choice, Embed, type Tone } from '../model'
+import { Callout, Embed, type Tone } from '../model'
 import { Tool, type Workspace } from '../toolbar'
-import { ReviewContext } from '../../review'
-import { stands } from '../../../src/feedback'
 import { action } from './action'
 
-type Surroundings = { manifest?: string; publishedId?: string; room?: Workspace['room']; editing: boolean; dark: boolean }
+type Surroundings = { manifest?: string; publishedId?: string; room?: Workspace['room']; editing: boolean; dark: boolean
+  /** Uploads files and puts them where the caret is, or at a position. */
+  place?: (files: File[], at?: number) => void }
 export const DocumentContext = createContext<Surroundings>({ editing: false, dark: false })
 
 const example = `<style>
@@ -60,7 +60,7 @@ export function EmbedDialog({ initial, apply, close }: { initial?: Block; apply:
     const timeout = setTimeout(() => setPreview(html), 300)
     return () => clearTimeout(timeout)
   }, [html])
-  return <Dialog label={initial ? '编辑交互块' : '插入交互块'} close={close}>
+  return <Dialog label={initial ? '编辑网页片段' : '插入网页片段'} close={close}>
     <form onSubmit={e => {
       e.preventDefault()
       apply({ html, height: Number(height) })
@@ -105,9 +105,9 @@ function EmbedNode({ node, editor, updateAttributes, deleteNode }: ReactNodeView
   }
   return <NodeViewWrapper contentEditable={false} className="ink-embed" data-resizing={dragged !== undefined || undefined}>
     {editing && <div className="ink-embed-actions">
-      <span data-drag-handle="" title="拖动交互块"><GripVertical size={15} />交互块</span>
-      <Tool icon={Pencil} label="编辑交互块" onClick={() => setOpen(true)} />
-      <Tool icon={Trash2} label="删除交互块" onClick={() => action(editor, deleteNode)} />
+      <span data-drag-handle="" title="拖动网页片段"><GripVertical size={15} />网页片段</span>
+      <Tool icon={Pencil} label="编辑网页片段" onClick={() => setOpen(true)} />
+      <Tool icon={Trash2} label="删除网页片段" onClick={() => action(editor, deleteNode)} />
     </div>}
     <EmbedPreview html={html} height={dragged ?? height} />
     {editing && <div className="ink-embed-size" role="separator" aria-orientation="horizontal" aria-label="拖动改变大小"
@@ -137,89 +137,6 @@ function CalloutNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
       <Icon size={17} strokeWidth={1.9} />
     </button>
     <NodeViewContent />
-  </NodeViewWrapper>
-}
-
-export type Question = { options: string; recommend: string | null }
-
-export function ChoiceDialog({ initial, apply, close }: { initial?: Question; apply: (question: Question) => void; close: () => void }) {
-  const [text, write] = useState(initial?.options ?? '')
-  const [recommend, prefer] = useState(initial?.recommend ?? '')
-  const options = [...new Set(text.split('\n').map(line => line.trim()).filter(Boolean))]
-  const problem = options.length > 12 ? '最多 12 个选项。' : options.some(option => option.length > 80) ? '每个选项最多 80 个字。' : ''
-  return <Dialog label={initial ? '编辑选择题' : '插入选择题'} close={close}>
-    <form onSubmit={event => {
-      event.preventDefault()
-      apply({ options: options.join('\n'), recommend: options.includes(recommend) ? recommend : null })
-      close()
-    }}>
-      <label>选项，每行一个
-        <textarea aria-label="选项" required autoFocus value={text} placeholder={'每天汇总一次\n每周汇总一次'} onChange={event => write(event.target.value)} />
-      </label>
-      <label>推荐项
-        <select aria-label="推荐项" value={options.includes(recommend) ? recommend : ''} onChange={event => prefer(event.target.value)}>
-          <option value="">不推荐</option>
-          {options.map(option => <option key={option}>{option}</option>)}
-        </select>
-      </label>
-      {problem && <p role="alert">{problem}</p>}
-      <footer><button type="button" onClick={close}>取消</button>
-        <button type="submit" disabled={options.length < 2 || !!problem}>{initial ? '应用' : '插入'}</button>
-      </footer>
-    </form>
-  </Dialog>
-}
-
-function ChoiceNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
-  const { editing } = useContext(DocumentContext)
-  const [open, toggle] = useState(false)
-  const [rewriting, rewrite] = useState(false)
-  const [other, write] = useState('')
-  const root = useRef<HTMLElement>(null)
-  const { answer: written, recommend, id } = node.attrs as { answer: string | null; recommend: string | null; id: string | null }
-  const review = useContext(ReviewContext)
-  const said = id ? review.entry(id) : undefined
-  const answer = typeof said?.value === 'string' && stands(said, written) ? said.value : written
-  const canPick = editing || !!id && review.canDecide
-  const { track } = review, unanswered = review.loaded && !answer
-  useEffect(() => id && review.canDecide ? track(id, unanswered) : undefined, [id, unanswered, track, review.canDecide])
-  const options = String(node.attrs.options).split('\n').filter(Boolean)
-  useEffect(() => {
-    if (!open) return
-    const outside = (event: Event) => { if (!root.current?.contains(event.target as globalThis.Node)) toggle(false) }
-    document.addEventListener('pointerdown', outside)
-    return () => document.removeEventListener('pointerdown', outside)
-  }, [open])
-  function pick(value: string | null) {
-    // An editor writes into the text, where it can be undone. Anyone else's answer stays beside it.
-    if (editing) action(editor, () => updateAttributes({ answer: value }))
-    if (id && review.canDecide) void review.decide(id, 'answer', value, undefined, editing ? value : written)
-    toggle(false)
-    write('')
-  }
-  return <NodeViewWrapper as="span" ref={root} className="ink-choice" contentEditable={false} data-answered={!!answer || undefined}
-    onKeyDown={(event: React.KeyboardEvent) => {
-      event.stopPropagation()
-      if (event.key === 'Escape') toggle(false)
-    }}>
-    {canPick ? <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={answer ? '已选：' + answer : '待选择'}
-      onClick={() => toggle(!open)}>
-      {answer ? <Check size={13} strokeWidth={2.4} /> : <CircleHelp size={13} strokeWidth={2} />}{answer || '待选择'}<ChevronDown size={13} />
-    </button> : <b>{answer || '待选择'}</b>}
-    {open && canPick && <span className="ink-menu ink-options" role="group" aria-label="选项">
-      {options.map(option => <button type="button" key={option} className="ink-item" aria-pressed={option === answer} onClick={() => pick(option)}>
-        <span>{option}</span>{option === recommend && <em>推荐</em>}{option === answer && <Check size={15} />}
-      </button>)}
-      <form onSubmit={event => { event.preventDefault(); if (other.trim()) pick(other.trim().slice(0, 200)) }}>
-        <input aria-label="其他答案" placeholder="其他答案，按回车确认" value={other} maxLength={200} onChange={event => write(event.target.value)} />
-      </form>
-      <span className="ink-options-more">
-        {answer && (editing || answer !== written) && <button type="button" onClick={() => pick(null)}>清除选择</button>}
-        {editing && <button type="button" onClick={() => { toggle(false); rewrite(true) }}>编辑选项</button>}
-      </span>
-    </span>}
-    {rewriting && <ChoiceDialog initial={{ options: options.join('\n'), recommend }} close={() => rewrite(false)}
-      apply={question => action(editor, () => updateAttributes(question))} />}
   </NodeViewWrapper>
 }
 
@@ -318,7 +235,6 @@ export const richNodes = [
   Embed.extend({ addNodeView: () => ReactNodeViewRenderer(EmbedNode) }),
 
   Callout.extend({ addNodeView: () => ReactNodeViewRenderer(CalloutNode) }),
-  Choice.extend({ addNodeView: () => ReactNodeViewRenderer(ChoiceNode) }),
   CodeBlockLowlight.extend({ addNodeView: () => ReactNodeViewRenderer(CodeNode) })
     .configure({ lowlight, enableTabIndentation: true, tabSize: 2 }),
 ]

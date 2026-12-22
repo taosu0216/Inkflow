@@ -35,15 +35,15 @@ export default function AgentSetup({ project, roomId }: { project: string; roomI
   return <>
     <div className="ink-copy">
       <p>把说明发给任何能执行命令的助手。它会自己下载工具，再请你在浏览器里批准登录。{roomId && '说明里已写明当前作品。'}</p>
-      <Copyable key={note} label="复制给 Agent 的说明" text={note} name="给 Agent 的说明" />
+      <Copyable key={note} label="复制给助手的说明" text={note} name="给助手的说明" />
     </div>
     <details>
       <summary>用 MCP 连接助手</summary>
       <p>MCP 让助手直接读写作品。连接一次，以后的对话都能用。</p>
       <div className="ink-stack">
-        <select aria-label="选择助手" value={chosen.name} onChange={e => choose(setups.find(item => item.name === e.target.value)!)}>
-          {setups.map(item => <option key={item.name}>{item.name}</option>)}
-        </select>
+        <div className="ink-tabs" role="group" aria-label="选择助手">
+          {setups.map(item => <button key={item.name} type="button" aria-pressed={chosen === item} onClick={() => choose(item)}>{item.name}</button>)}
+        </div>
         <div className="ink-copy">
           <pre>{chosen.text(mcp)}</pre>
           <p>{chosen.after}</p>

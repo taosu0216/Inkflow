@@ -18,7 +18,7 @@ export function ImageForm({ draft, update }: { draft: ImageDraft; update: Update
       {errors.src && <p className="ink-form-error" data-wrong="" tabIndex={-1}>{errors.src}</p>}
     </div>
     <Field label="替代文字" at="alt" hint="看不见图片的人靠它了解内容。">{control => <input {...control} data-autofocus value={draft.alt} onChange={event => set('alt', event.target.value)} />}</Field>
-    <Field label="图注（可不填）" at="caption">{control => <input {...control} value={draft.caption} onChange={event => set('caption', event.target.value)} />}</Field>
-    <Field label="宽度（像素，可不填）" at="width" hint="留空就用图片本来的大小。">{control => <input {...control} className="ink-short" inputMode="numeric" value={draft.width} onChange={event => set('width', event.target.value)} />}</Field>
+    <Field label="图注" at="caption">{control => <input {...control} value={draft.caption} onChange={event => set('caption', event.target.value)} />}</Field>
+    <Field label="宽度（像素）" at="width" hint="留空就用图片本来的大小。">{control => <input {...control} className="ink-short" inputMode="numeric" value={draft.width} onChange={event => set('width', event.target.value)} />}</Field>
   </>
 }

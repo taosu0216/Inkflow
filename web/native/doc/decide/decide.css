@@ -1,0 +1,135 @@
+/* The words of a block are ordinary text on the page. An empty field says what goes in it, to writers only. */
+.ink-paper .tiptap :is(.ink-compare-title,.ink-compare-name,.ink-compare-body,.ink-verify-claim,.ink-verify-reason,.ink-verify-text,.ink-verify-evidence) { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--ui) }
+.ink-paper .tiptap :is(.ink-compare-title,.ink-compare-name,.ink-compare-body,.ink-verify-claim,.ink-verify-reason,.ink-verify-text,.ink-verify-evidence):has(> br:only-child)::before { float: left; height: 0; color: var(--faint); font-weight: 400; pointer-events: none }
+.ink-paper .tiptap[contenteditable="true"] .ink-compare-title:has(> br:only-child)::before { content: '要比什么？' }
+.ink-paper .tiptap[contenteditable="true"] .ink-compare-name:has(> br:only-child)::before { content: '方案名称' }
+.ink-paper .tiptap[contenteditable="true"] .ink-compare-body:has(> br:only-child)::before { content: '说明，也可以粘贴图片' }
+.ink-paper .tiptap[contenteditable="true"] .ink-verify-claim:has(> br:only-child)::before { content: '要确认的事' }
+.ink-paper .tiptap[contenteditable="true"] .ink-verify-reason:has(> br:only-child)::before { content: '补充说明' }
+.ink-paper .tiptap[contenteditable="true"] .ink-vf[data-by="gap"] .ink-verify-reason:has(> br:only-child)::before { content: '为什么没有验证' }
+.ink-paper .tiptap[contenteditable="true"] .ink-verify-text:has(> br:only-child)::before { content: '写下看到的，或粘贴截图' }
+.ink-paper .tiptap[contenteditable="true"] .ink-verify-evidence:has(> br:only-child)::before { content: '输出、日志或链接' }
+/* An empty field takes no room from someone who is only reading. */
+.ink-paper .tiptap[contenteditable="false"] :is(.ink-compare-title,.ink-compare-body,.ink-verify-reason,.ink-verify-text,.ink-verify-evidence):has(> br:only-child) { display: none }
+
+.ink-paper .tiptap .ink-compare-title { margin: 0 0 9px; font-weight: 600; font-size: 1.1em; color: var(--ink) }
+.ink-review.ink-cmp { margin-bottom: .4em }
+.ink-cmp-row { display: flex; align-items: stretch; gap: 8px; min-width: 0 }
+.ink-cmp-body { flex: 1; min-width: 0 }
+.ink-cmp-body:not(.ink-cmp-stored) > [data-node-view-content-react], .ink-cmp-stored { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); align-items: stretch; gap: 12px }
+.ink-cmp-body [data-node-view-content-react] > .ink-compare-title { grid-column: 1 / -1; margin: 0 0 -2px }
+.ink-cmp-body [data-node-view-content-react] > .react-renderer { display: grid; min-width: 0 }
+.ink-cmp-card { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 12px 12px 12px 40px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); transition: border-color .15s, box-shadow .15s }
+.ink-cmp-card[data-picked] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-wash) }
+.ink-cmp[data-votable] .ink-cmp-card { cursor: pointer }
+.ink-cmp[data-votable] .ink-cmp-card:not([data-picked]):hover { border-color: var(--faint) }
+.ink-native .ink-cmp-radio, .ink-cmp-radio { position: absolute; top: 15px; left: 13px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 1.5px solid var(--faint); border-radius: 50%; background: var(--paper); color: var(--paper) }
+.ink-native button.ink-cmp-radio:hover { border-color: var(--accent) }
+.ink-native .ink-cmp-radio[aria-checked="true"] { border: 5.5px solid var(--accent) }
+.ink-cmp-radio[data-checked] { border-color: var(--accent); background: var(--accent) }
+.ink-cmp-fields { min-width: 0 }
+.ink-paper .tiptap .ink-cmp-card .ink-compare-name { min-height: 1.6em; font-weight: 600; color: var(--ink) }
+.ink-paper .tiptap .ink-cmp-card .ink-compare-body { margin-top: 4px; font-size: .93em; color: var(--body) }
+.ink-paper .tiptap .ink-cmp-card .ink-review { margin: 8px 0 4px }
+.ink-cmp-card img { width: 100%; max-height: 320px; object-fit: contain }
+.ink-cmp-page { margin-top: 8px }
+.ink-cmp-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; margin-top: auto; padding-top: 6px; user-select: none }
+.ink-cmp-foot em { padding: 1px 8px; border-radius: 20px; background: var(--accent-wash); color: var(--accent); font: 550 12px/1.7 var(--ui); font-style: normal }
+.ink-cmp-picker { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted) }
+.ink-cmp-picker b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #fff; font-size: 10.5px; font-weight: 650 }
+/* The tools have a row of their own at the foot, so they never cover the words. */
+.ink-cmp-tools { display: flex; align-items: center; gap: 1px; margin-left: auto; opacity: 0; transition: opacity .15s }
+.ink-cmp-card:is(:hover,:focus-within) .ink-cmp-tools { opacity: 1 }
+.ink-native .ink-cmp-tools button, .ink-cmp-grip { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 6px; color: var(--muted) }
+.ink-cmp-grip { cursor: grab }
+.ink-native .ink-cmp-tools button:hover, .ink-cmp-grip:hover { background: var(--hover); color: var(--ink) }
+.ink-native .ink-cmp-tools button[aria-pressed="true"] { color: var(--accent) }
+.ink-native .ink-cmp-tools button[aria-pressed="true"] svg { fill: currentColor }
+.ink-cmp[data-cards="1"] .ink-cmp-remove, .ink-cmp[data-cards="2"] .ink-cmp-remove { display: none }
+.ink-native .ink-cmp-add { flex: none; display: grid; place-items: center; align-self: stretch; width: 30px; padding: 0; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); opacity: 0; transition: opacity .15s }
+.ink-native .ink-cmp-add:hover { background: var(--hover); color: var(--ink) }
+.ink-native .ink-cmp:is(:hover,:focus-within) .ink-cmp-add, .ink-native .ink-cmp-add:focus-visible { opacity: 1 }
+.ink-cmp footer { display: flex; justify-content: flex-end; min-height: 30px; font-size: 13px; color: var(--muted); user-select: none }
+.ink-native .ink-cmp footer button { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border-radius: 7px; color: var(--muted); opacity: 0; transition: opacity .15s }
+.ink-native .ink-cmp:is(:hover,:focus-within) footer button, .ink-native .ink-cmp footer button:focus-visible { opacity: 1 }
+.ink-native .ink-cmp footer button:hover { background: var(--hover); color: var(--ink) }
+
+.ink-vf { display: flex; align-items: flex-start; gap: 11px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px }
+.ink-vf-icon { flex: none; display: grid; place-items: center; width: 19px; height: 19px; margin-top: 4px; border: 1.5px solid var(--faint); border-radius: 50%; color: var(--muted) }
+.ink-vf:is([data-result="pass"],[data-result="agent"],[data-result="waive"]) .ink-vf-icon { border-color: transparent; background: #0aac2324; color: #007a16 }
+.ink-vf[data-result="reject"] .ink-vf-icon { border-color: transparent; background: #dc3c3d22; color: #b92627 }
+.ink-vf:is([data-result="gap"],[data-result="stale"]) .ink-vf-icon { border-color: transparent; background: #fbb31533; color: #8a5a00 }
+.ink-page[data-theme="night"] .ink-vf:is([data-result="pass"],[data-result="agent"],[data-result="waive"]) .ink-vf-icon { color: #43d15a }
+.ink-page[data-theme="night"] .ink-vf[data-result="reject"] .ink-vf-icon { color: #ff8b8b }
+.ink-page[data-theme="night"] .ink-vf:is([data-result="gap"],[data-result="stale"]) .ink-vf-icon { color: #fbc757 }
+/* The parts are written in one order and may be added in any, so the grid places them. */
+.ink-vf-main { position: relative; flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px }
+.ink-vf-body, .ink-vf-body > [data-node-view-content-react] { display: contents }
+.ink-vf-main > *, .ink-vf-body [data-node-view-content-react] > * { grid-column: 1 / -1; order: 6; min-width: 0 }
+.ink-paper .tiptap .ink-vf .ink-verify-claim { order: 0; min-height: 1.7em; padding-right: 150px; font-weight: 550; color: var(--ink) }
+.ink-paper .tiptap .ink-vf:not(:has(.ink-vf-buttons)) .ink-verify-claim { padding-right: 0 }
+.ink-vf .ink-vf-status { order: 1 }
+.ink-vf-status small { font-size: 12.5px; color: var(--muted) }
+.ink-paper .tiptap .ink-vf-status blockquote { margin: 4px 0 0 }
+.ink-paper .tiptap .ink-vf .ink-verify-reason { order: 2; margin-top: 3px; font-size: .93em; color: var(--muted) }
+.ink-vf-body [data-node-view-content-react] > .react-renderer { order: 4; grid-column: auto }
+.ink-vf-body [data-node-view-content-react] > .react-renderer:has([data-side="before"]), .ink-vf-main > .ink-vf-design { order: 3; grid-column: auto }
+.ink-vf-main > .ink-vf-shot { order: 3; grid-column: auto }
+.ink-paper .tiptap .ink-vf .ink-vf-shot { margin: 10px 0 0 }
+.ink-vf-shot figcaption { display: flex; align-items: center; gap: 4px; min-height: 26px; font-size: 12.5px; color: var(--muted) }
+.ink-native .ink-vf-shot figcaption button { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 4px; border-radius: 6px; color: var(--muted); font-size: 12px; opacity: 0 }
+.ink-native .ink-vf:is(:hover,:focus-within) .ink-vf-shot figcaption button { opacity: 1 }
+.ink-native .ink-vf-shot figcaption button:hover { background: var(--hover); color: var(--ink) }
+.ink-paper .tiptap .ink-vf-shot .ink-verify-text { padding: 9px 12px; border-radius: 8px; background: var(--canvas) }
+.ink-paper .tiptap .ink-vf-shot .ink-review { margin: 0 0 6px }
+.ink-vf-shot img { width: 100%; max-height: 360px; object-fit: contain }
+.ink-paper .tiptap .ink-vf .ink-verify-evidence { order: 5; max-height: 320px; margin-top: 10px; padding: 10px 13px; overflow: auto; border-radius: 8px; background: var(--code); color: var(--ink); font: 12.5px/1.65 var(--mono) }
+.ink-vf[data-folded] :is(.ink-verify-reason,.ink-verify-evidence,.ink-vf-shot), .ink-vf[data-folded] .ink-vf-body [data-node-view-content-react] > .react-renderer { display: none }
+.ink-native .ink-vf-fold { order: 6; justify-self: start; margin-top: 4px; padding: 3px 0; font-size: 12.5px; color: var(--muted) }
+.ink-native .ink-vf-fold:hover { color: var(--ink) }
+.ink-vf-buttons { position: absolute; top: -2px; right: 0; display: flex; gap: 6px }
+.ink-native .ink-vf-buttons button, .ink-native .ink-vf-reject button { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 11px; border-radius: 8px; background: var(--hover); color: var(--ink); font-size: 13px; font-weight: 520 }
+.ink-native .ink-vf-buttons button:hover:not(:disabled), .ink-native .ink-vf-reject button:hover { background: var(--press) }
+.ink-native .ink-vf-buttons button:disabled { opacity: .45 }
+.ink-native .ink-vf-buttons .is-quiet { background: none; color: var(--muted) }
+.ink-vf .ink-vf-reject { order: 7; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px }
+.ink-vf-reject input { flex: 1; min-width: 160px; padding: 5px 11px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper) }
+.ink-vf .ink-vf-tools { order: 8; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; height: 0; margin: 0 -8px; overflow: hidden; opacity: 0 }
+.ink-vf:is(:hover,:focus-within) .ink-vf-tools, .ink-vf .ink-vf-tools:focus-within { height: auto; margin-top: 8px; overflow: visible; opacity: 1 }
+.ink-native .ink-vf-tools button { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border-radius: 7px; font-size: 12.5px; color: var(--muted) }
+.ink-native .ink-vf-tools > button:hover, .ink-native .ink-vf-tools .ink-drop > button:hover { background: var(--hover); color: var(--ink) }
+.ink-native .ink-vf-tools .ink-vf-remove { margin-left: auto }
+.ink-drop { position: relative; display: inline-block }
+.ink-drop .ink-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; display: block; width: max-content; min-width: 150px; max-width: min(300px, 78cqw) }
+.ink-native .ink-drop .ink-menu button { display: flex; width: 100%; font-size: 13.5px; color: var(--body) }
+.ink-native .ink-drop .ink-menu button[aria-checked="true"] { color: var(--accent) }
+
+.ink-speaker { display: flex; gap: 10px; margin: 1em 0; padding: 10px 14px; border-radius: 9px; background: var(--canvas); color: var(--muted); font: 14px/1.6 var(--ui) }
+.ink-speaker[hidden], .ink-page[data-presenting] .ink-speaker { display: none }
+.ink-speaker > span { flex: none; padding-top: 3px }
+.ink-speaker-text { flex: 1; min-width: 0; white-space: pre-wrap; color: var(--body) }
+.ink-native button.ink-speaker-text { padding: 0; text-align: left; font: inherit; color: var(--body) }
+.ink-speaker-text p { margin: 0 }
+.ink-paper .tiptap .ink-speaker-text:has(br:only-child) [data-node-view-content-react]::before { content: '讲到这里要说的话，只有能编辑的人看得到'; float: left; height: 0; color: var(--faint); pointer-events: none }
+
+/* The block whose handle was pressed, or that a selection covers whole, shows it. */
+.ink-paper .ProseMirror-selectednode > :is(.ink-cmp,.ink-vf,.ink-speaker,.ink-poll) { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 5px; border-radius: 10px }
+
+@container (max-width: 599px) {
+  .ink-cmp-row { flex-direction: column }
+  .ink-cmp { --cols: 1 !important }
+  .ink-native .ink-cmp-add { width: auto; height: 34px; opacity: 1 }
+  .ink-vf-main { grid-template-columns: minmax(0, 1fr) }
+  .ink-paper .tiptap .ink-vf .ink-verify-claim { padding-right: 0 }
+  .ink-vf-buttons { position: static; order: 6; margin-top: 9px }
+  .ink-vf-main > .ink-vf-shot, .ink-vf-body [data-node-view-content-react] > .react-renderer { grid-column: 1 }
+}
+@media (hover: none), (pointer: coarse) {
+  .ink-cmp-tools { opacity: 1 }
+  .ink-native .ink-cmp-tools button, .ink-cmp-grip { width: 36px; height: 36px }
+  .ink-native .ink-cmp-add, .ink-native .ink-cmp footer button, .ink-native .ink-vf-shot figcaption button { opacity: 1 }
+  .ink-vf .ink-vf-tools { height: auto; margin-top: 8px; overflow: visible; opacity: 1 }
+  .ink-native .ink-vf-tools button, .ink-native .ink-vf-buttons button { min-height: 40px }
+  .ink-native button.ink-cmp-radio::after { content: ''; position: absolute; inset: -12px }
+}
+@media print { .ink-cmp-tools, .ink-native .ink-cmp-add, .ink-cmp footer button, .ink-vf-tools, .ink-vf-buttons, .ink-vf-fold { display: none !important } }

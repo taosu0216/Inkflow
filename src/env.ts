@@ -7,4 +7,13 @@ export type Env = {
   ROOM_CREATE_KEY?: string
   CONNECTOR_CIPHER?: string
   INKFLOW_OAUTH?: string
+  /** Signs session cookies and codes. */
+  BETTER_AUTH_SECRET?: string
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
+  RESEND_API_KEY?: string
+  MAIL_FROM?: string
+  /** The addresses of a deployment, separated by commas. */
+  INKFLOW_SITE?: string
+  LIMITER?: RateLimit
 }

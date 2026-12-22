@@ -248,7 +248,7 @@ const checks: { [T in FormType]: (draft: Drafts[T], errors: Errors) => void } = 
   },
   check: (draft, errors) => {
     need(errors, 'claim', draft.claim, 300, '请写下要确认的事。', '要确认的事')
-    if (draft.compare === 'design' && !draft.design) errors.design = '请选一个方案组，或改选「不对照」。'
+    if (draft.compare === 'design' && !draft.design) errors.design = '请选一个方案对比，或改选「不对照」。'
     if (draft.compare === 'own') seen(errors, 'before', draft.before)
     seen(errors, 'after', draft.after)
     most(errors, 'evidence', draft.evidence, 20_000, '证据')

@@ -70,7 +70,7 @@ export function RecordsForm({ draft, update }: { draft: RecordsDraft; update: Up
   const broken = draft.columns.find(column => errors['column.' + column.key + '.options'])
   useEffect(() => { if (broken) pick(broken.key) }, [broken?.key])
   return <>
-    <Field label="标题（可不填）" at="title">{control => <input {...control} data-autofocus value={draft.title} placeholder="例如：待办清单"
+    <Field label="标题" at="title">{control => <input {...control} data-autofocus value={draft.title} placeholder="例如：待办清单"
       onChange={event => { const title = event.target.value; update(old => ({ ...old, title })) }} />}</Field>
     {at >= 0 && <Settings key={picked} column={draft.columns[at]} index={at} draft={draft} update={update} close={() => pick('')} />}
     <Sheet label="数据表内容" columns={columns} rows={draft.rows} errors={errors} set={set} remove={remove} add={add}
@@ -99,6 +99,6 @@ export function RecordsForm({ draft, update }: { draft: RecordsDraft; update: Up
       <small>{draft.rows.length} 行</small>
     </div>
     {refused && <p role="alert" className="ink-form-error">{refused}</p>}
-    <p className="ink-hint">可以从 Excel、Numbers、飞书表格复制后直接粘贴。连同第一行列名粘到左上角，会换掉整张表。</p>
+    <p className="ink-hint">也可以从别的表格复制，直接粘进来。</p>
   </>
 }

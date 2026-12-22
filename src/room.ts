@@ -117,8 +117,17 @@ export class ArtifactRoom extends DurableObject<Env> {
     }
     if (!reader && route === 'disconnect' && !child && method === 'POST' && headers.get('x-inkflow-internal') === '1') {
       if (typeof body.userId !== 'string' || !body.userId) return invalid()
-      this.sockets.disconnect(body.userId)
+      this.sockets.disconnect(body.userId, typeof body.except === 'string' ? body.except : undefined)
       return json({ disconnected: true })
+    }
+    // The owner of the only account in this work's space deleted it. Nothing of the work stays.
+    if (!reader && route === 'destroy' && !child && method === 'POST' && headers.get('x-inkflow-internal') === '1') {
+      this.sockets.withdraw()
+      this.sockets.closeAll()
+      await this.ctx.storage.deleteAlarm()
+      this.store.destroy()
+      this.shared = this.shown = undefined
+      return json({ destroyed: true })
     }
     // Only the gateway reaches this. Readers come through here too, and are limited to what is public.
     if (route === 'asset' && !child && method === 'POST' && headers.get('x-inkflow-internal') === '1') {
