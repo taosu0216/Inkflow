@@ -86,7 +86,7 @@ export function DataDialog({ type, initial, apply, close }: { type: ReviewType; 
           const file = event.target.files?.[0]
           if (file) void file.text().then(source => {
             const now = JSON.parse(text)
-            write(JSON.stringify({ ...now, ...recordsFromCsv(source, now.columns) }, null, 2))
+            write(JSON.stringify({ ...now, ...recordsFromCsv(source, now.columns, now.rows) }, null, 2))
             report('')
           }).catch(error => report(error instanceof SyntaxError ? '请先改好下面的内容，再导入。' : (error as Error).message))
         }} /></label>}
