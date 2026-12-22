@@ -33,6 +33,7 @@ const panels = {
   connections: '连接器', agents: '连接 AI 助手', mentions: 'Inbox', publish: '发布作品', reload: '读取最新版本',
 }
 type Panel = keyof typeof panels
+const spaceWide = new Set<Panel>(['create', 'connections', 'agents', 'mentions', 'reload'])
 
 export default function Studio(session: StudioProps) {
   const { room, draft, dirty, busy, pending, connected, error, conflict, access, commentsTick } = session
@@ -253,7 +254,7 @@ export default function Studio(session: StudioProps) {
       {presenting ? <button className="if-exit" title="退出演示" aria-label="退出演示" onClick={exitPresentation}>
         <Close trigger="auto" size={17} />
       </button> : <>
-        {panel && <Sheet title={panel === 'members' && session.canInvite ? '邀请协作' : panels[panel]} right={panel === 'comments' || panel === 'members' || panel === 'publish' || panel === 'review'} hidden={picking} close={close}>
+        {panel && <Sheet title={panel === 'members' && session.canInvite ? '邀请协作' : panels[panel]} center={spaceWide.has(panel)} hidden={picking} close={close}>
           <Suspense fallback={<p role="status">正在打开…</p>}>{content()}</Suspense>
         </Sheet>}
         {session.visit && !conflict && !error && <div className="if-visit" role="status"><i aria-hidden="true" />{session.visit}</div>}
