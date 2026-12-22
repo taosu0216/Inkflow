@@ -313,6 +313,9 @@
 .ink-native .ink-contents button[aria-current] { color: var(--ink); font-weight: 600 }
 .ink-contents button[aria-current]::before { content: ''; position: absolute; left: 3px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--ink) }
 
+/* The editor leaves presses on a button to the button, but not on an icon inside it: it would take the keyboard away. */
+.ink-paper button svg { pointer-events: none }
+
 @media (hover: none) {
   .ink-embed-actions { opacity: 1 }
   .ink-handle { display: none }
