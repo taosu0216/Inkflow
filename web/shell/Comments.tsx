@@ -174,7 +174,7 @@ export default function Comments({ session, picking, pick, selection }: Props) {
       {threadAnchor(root, i)}
       {[root, ...(comments || []).filter(item => item.parentId === root.id)].map(item =>
         <div key={item.id} className={item.parentId ? 'if-reply' : undefined}>
-          <div className="if-inline"><strong>{item.author}</strong>
+          <div className="if-inline"><strong>{item.author}</strong>{item.agent && <small className="if-agent">agent</small>}
             <small>{new Date(item.createdAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · 版本 {item.revision}</small>
           </div>
           <p>{item.text}</p>

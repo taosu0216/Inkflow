@@ -21,6 +21,7 @@ test-results/
 blob-report/
 
 src/engine.generated.wasm
+src/mcp/home.generated.json
 public/sdk.js
 public/inkflow.mjs
 public/docs/
@@ -28,3 +29,4 @@ public/.well-known/
 packages/cli/inkflow.mjs
 packages/cli/sdk.js
 packages/cli/skills/
+.inkflow/

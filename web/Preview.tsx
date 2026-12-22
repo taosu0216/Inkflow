@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {createPortal} from 'react-dom'
 import { manifest, type Project, type Room } from '../src/domain'
 import { compileHtml, prelude } from './preview/prelude'
@@ -6,6 +6,9 @@ import { attachBridge } from './preview/bridge'
 
 export type PreviewProps={project:Project;publishedId?:string;room?:Room}
 type FrameProps=PreviewProps & {html:string; scripts?:boolean; onPage?:(path:string)=>void}
+
+// Chrome refuses an address over 2 MiB. A larger page opens from memory; the sandbox keeps it just as isolated.
+const longest=2_000_000
 
 function saveFile(file:File) {
   const link=document.createElement('a')
@@ -20,9 +23,11 @@ export function Frame({html,scripts=true,project,publishedId,room,onPage}:FrameP
   const review=useCallback((next:URL|File)=>show(current=>current??next),[])
   // A data URL has no editor base URI. srcdoc can inherit the editor's location.
   const url=useMemo(()=>{
-    const doc=project.kind==='bundle'?prelude(scripts,!publishedId,true)+html:html
-    return 'data:text/html;charset=utf-8,'+encodeURIComponent(doc.toWellFormed())
+    const doc=(project.kind==='bundle'?prelude(scripts,!publishedId,true)+html:html).toWellFormed()
+    const data=doc.length<longest?'data:text/html;charset=utf-8,'+encodeURIComponent(doc):''
+    return data&&data.length<longest?data:URL.createObjectURL(new Blob([doc],{type:'text/html;charset=utf-8'}))
   },[html,project.kind,publishedId,scripts])
+  useEffect(()=>()=>{if(url.startsWith('blob:'))URL.revokeObjectURL(url)},[url])
   const access=manifest(project)
   const disconnect=useRef<(() => void)|undefined>(undefined)
   const cleanup=useCallback((frame:HTMLIFrameElement|null)=>{

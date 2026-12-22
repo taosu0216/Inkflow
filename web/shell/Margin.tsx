@@ -4,6 +4,7 @@ import type { RoomComment } from '../../src/room/types'
 import type { StudioProps } from '../session'
 import { locateAnchor, observeAnchors, parseAnchor, type Marker } from './anchors'
 import { stack } from './geometry'
+import { agentLogo } from '../native/logos'
 import { useDiscussion, when } from './discussion'
 
 type Selection = { anchor: string; quote: string }
@@ -157,7 +158,8 @@ export default function Margin({ session, selection, clear }: { session: StudioP
         </header>
         {root.anchor && places.get(root.id) === null && <small>原内容已删除或替换</small>}
         {shown.map((item, index) => <div className="if-message" key={item.id}>
-          <b aria-hidden="true" style={{ background: tint(item.author) }}>{[...item.author][0]}</b>
+          {item.agent && agentLogo(item.author) ? <img className="if-logo" src={agentLogo(item.author)} alt="" />
+            : <b aria-hidden="true" className={item.agent ? 'is-agent' : undefined} style={{ background: tint(item.author) }}>{[...item.author][0]}</b>}
           <div><strong>{item.author}</strong> <time dateTime={item.createdAt}>{when(item.createdAt)}</time><p>{item.text}</p>
             {index === 0 && shown.length < messages.length && <small>还有 {messages.length - 2} 条回复</small>}</div>
         </div>)}

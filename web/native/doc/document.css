@@ -207,7 +207,8 @@
   position: absolute; bottom: 100%; left: -2px; padding: 2px 6px; border-radius: 6px 6px 6px 0; background: var(--peer); color: #fff;
   font: 550 11px/1.45 var(--ui); white-space: nowrap; user-select: none; opacity: 0; transform: translateY(3px); transition: opacity .2s, transform .2s var(--ease);
 }
-.ink-paper .collaboration-carets__caret.is-moving .collaboration-carets__label { opacity: 1; transform: none }
+.ink-paper .collaboration-carets__caret:is(.is-moving, .is-agent) .collaboration-carets__label { opacity: 1; transform: none }
+.ink-paper .is-agent .collaboration-carets__label { border-radius: 3px 3px 3px 0 }
 .ink-paper .collaboration-carets__selection { background: color-mix(in srgb, var(--peer) 20%, transparent) }
 
 /* Floating controls */

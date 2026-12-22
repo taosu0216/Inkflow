@@ -33,7 +33,7 @@ const Source = lazy(() => import('./shell/Source'))
 const WorkspacePanel = lazy(() => import('./WorkspacePanel'))
 
 const panels = {
-  menu: '墨流', comments: '评论', versions: '版本', members: '成员', share: '分享',
+  menu: 'inkFlow', comments: '评论', versions: '版本', members: '成员', share: '分享',
   create: '新建作品', workspace: '空间与项目', settings: '作品设置', publish: '发布作品', reload: '读取最新版本',
 }
 type Panel = keyof typeof panels
@@ -67,7 +67,7 @@ function Rename({ session, close }: { session: StudioProps; close: () => void })
 
 export default function Studio(session: StudioProps) {
   const { room, draft, dirty, busy, pending, connected, error, conflict, revision, access, peers, commentsTick } = session
-  const [panel, setPanel] = useState<Panel>()
+  const [panel, setPanel] = useState<Panel | undefined>(() => !session.room && new URLSearchParams(location.search).get('open') === 'workspace' ? 'workspace' : undefined)
   const [selection, setSelection] = useState<{anchor: string; quote: string}>()
   const [editing, edit] = useState(false)
   const [phone, togglePhone] = useState(false)
@@ -275,6 +275,7 @@ export default function Studio(session: StudioProps) {
           back={panel !== 'menu' ? () => open('menu') : undefined}>
           <Suspense fallback={<p role="status">正在打开…</p>}>{content()}</Suspense>
         </Dock>
+        {session.visit && !conflict && !error && <div className="if-visit" role="status"><i aria-hidden="true" />{session.visit}</div>}
         {(conflict || error) && panel !== 'reload' && <div className="if-alert" role="alert">
           {conflict ? <>其他人保存了新版本。<button className="if-secondary" onClick={() => open('reload')}>读取最新版本</button></> : error}
         </div>}

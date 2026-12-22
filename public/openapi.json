@@ -1,7 +1,7 @@
 {
  "openapi": "3.1.0",
  "info": {
-  "title": "Inkflow 墨流",
+  "title": "inkFlow",
   "version": "1.0.0",
   "summary": "新建、修改、评论和发布网页、文档与白板",
   "description": "凭证用 startLogin 请用户在浏览器批准，或由用户在「空间与项目 → Agent」生成。每次修改都要带读取时的 revision，不是最新版会返回 409。说明见 /docs。",

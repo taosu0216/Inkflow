@@ -52,7 +52,14 @@ describe('AgentReady：能被找到', () => {
 describe('AgentReady：能被读懂', () => {
   it('AR-READ-01、03、06、07、08：首页不运行脚本就有介绍、费用、结构化信息和通向说明的链接', async () => {
     const response = await site()('/'), page = await response.text()
-    expect(page).toContain('<h1>Inkflow 墨流</h1>')
+    expect(page).toContain('<title>inkFlow')
+    expect(page.replace(/<style>[\s\S]*?<\/style>|<[^>]+>/g, '')).toContain('几个人和几个 agent，一起做文档、白板和网页')
+    const files = [...page.matchAll(/(?<=src="|url\()\/home\/[\w/]+\.\w+/g)]
+    expect(files.length).toBeGreaterThan(20)
+    for (const [file] of files) expect(existsSync('public' + file), file).toBe(true)
+    // Every command and address on the page names the site it is served from.
+    expect(page).toContain('claude mcp add --transport http inkflow ' + origin + '/mcp')
+    expect(page).not.toContain('{origin}')
     for (const link of ['/docs/start', '/docs/agents', '/docs/pricing', '/llms.txt', '/openapi.json']) expect(page).toContain('href="' + link + '"')
     expect(JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(page)![1])).toMatchObject({ '@type': 'WebApplication', url: origin + '/' })
     expect(page.match(/<title>/g)).toHaveLength(1)

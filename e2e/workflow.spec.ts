@@ -6,12 +6,12 @@ const editor = (page: Page) => page.locator('.cm-content')
 const file = (page: Page) => page.getByLabel('项目文件')
 
 async function menu(page: Page, name: string) {
-  await button(page, '展开墨流菜单').click()
+  await button(page, '展开 inkFlow 菜单').click()
   await button(page, name).click()
 }
 
 async function createReact(page: Page) {
-  await page.goto('/')
+  await page.goto('/new')
   await button(page, '新建作品').click()
   await button(page, 'React').click()
   await button(page, '创建并打开').click()
@@ -70,10 +70,10 @@ test('入口受保护，组件改名和切换文件后，读者能看到组件�
 
 test('文件名不适合公开时，手机编辑器保留输入、原名和原文，改用有效名称后可以继续保存', async ({page}) => {
   await page.setViewportSize({width:320,height:480})
-  await page.goto('/')
+  await page.goto('/new')
   await menu(page, '编辑源码')
   await button(page, '新建文件').click()
-  await expect(button(page, '展开墨流菜单')).toBeHidden()
+  await expect(button(page, '展开 inkFlow 菜单')).toBeHidden()
   await expect(button(page, '新建作品')).toBeHidden()
   await submitName(page, '新建文件', '.env')
   await expect(page.getByRole('alert')).toContainText('隐藏文件')
@@ -94,14 +94,14 @@ test('文件名不适合公开时，手机编辑器保留输入、原名和原�
   await file(page).selectOption('assets/notes.md')
   await expect(editor(page)).toContainText('午后开放')
   await button(page, '关闭源码，查看作品').click()
-  await expect(button(page, '展开墨流菜单')).toBeVisible()
+  await expect(button(page, '展开 inkFlow 菜单')).toBeVisible()
 })
 
 test('导入损坏的文件后可重选同名文件，连接中断后重试保留自定名称和内容', async ({page}) => {
   await page.setViewportSize({width:375,height:667})
-  await page.goto('/')
+  await page.goto('/new')
   await button(page, '新建作品').click()
-  const upload = (text:string) => page.getByLabel('导入墨流草稿').setInputFiles({
+  const upload = (text:string) => page.getByLabel('导入 inkFlow 草稿').setInputFiles({
     name:'guide.json', mimeType:'application/json', buffer:Buffer.from(text),
   })
   await upload('{"kind":')
@@ -115,7 +115,7 @@ test('导入损坏的文件后可重选同名文件，连接中断后重试保�
   await expect(title).toHaveValue('春季导览')
   await button(page,'创建并打开').click()
   await expect(app(page).getByRole('heading',{name:'入口在一层'})).toBeVisible()
-  await button(page, '展开墨流菜单').click()
+  await button(page, '展开 inkFlow 菜单').click()
   await expect(button(page, '春季导览')).toBeVisible()
 })
 
@@ -151,7 +151,7 @@ test('菜单和演示保留交互，焦点在作品内时按 Escape 退出，重
   await expect(button(page,'退出演示')).toBeVisible()
   await count(1).click()
   await page.keyboard.press('Escape')
-  await expect(button(page,'展开墨流菜单')).toBeVisible()
+  await expect(button(page,'展开 inkFlow 菜单')).toBeVisible()
   await expect(count(2)).toBeVisible()
   await menu(page,'设置')
   await button(page,'重新载入预览').click()

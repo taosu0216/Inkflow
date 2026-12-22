@@ -26,6 +26,7 @@ import { SelectionBar } from './doc/SelectionBar'
 import { slashCommands, SlashMenu, type SlashBridge } from './doc/SlashMenu'
 import { TableBar } from './doc/TableBar'
 import { HistoryTools, identity, Tool, TopBar, type Workspace } from './toolbar'
+import { agentLogo } from './logos'
 import '../shell/anchors.css'
 import './doc/document.css'
 
@@ -124,14 +125,16 @@ function useTheme(doc: Y.Doc) {
   return [theme, (next: DocumentTheme) => { if (next !== theme) documentSettings(doc).set('theme', next) }] as const
 }
 
-function caret({ name, color, id }: Record<string, unknown>) {
+function caret({ name, color, id, agent }: Record<string, unknown>) {
   const node = document.createElement('span')
-  node.className = 'collaboration-carets__caret is-moving'
+  node.className = 'collaboration-carets__caret is-moving' + (agent ? ' is-agent' : '')
   node.dataset.peer = String(id)
   node.style.setProperty('--peer', String(color))
   const label = document.createElement('span')
   label.className = 'collaboration-carets__label'
   label.textContent = String(name)
+  const logo = agent && agentLogo(String(name))
+  if (logo) label.insertBefore(Object.assign(document.createElement('img'), { className: 'ink-logo', src: logo, alt: '' }), label.firstChild)
   node.appendChild(label)
   return node
 }

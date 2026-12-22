@@ -4,8 +4,11 @@ import { InkflowClient } from '../sdk/client'
 const button=(page:Page,name:string)=>page.getByRole('button',{name,exact:true})
 const selection=(page:Page)=>page.getByLabel('当前空间与项目')
 async function space(page:Page){
-  await button(page,'展开墨流菜单').click()
+  await button(page,'展开 inkFlow 菜单').click()
   await button(page,'空间与项目').click()
+  await ready(page)
+}
+async function ready(page:Page){
   await expect(selection(page)).toBeVisible()
   await expect(selection(page)).toBeEnabled()
 }
@@ -22,7 +25,7 @@ async function createRoom(page:Page,title:string) {
 }
 
 test('切换空间、新建项目，复制作品后原稿和副本互相独立',async({page})=>{
-  await page.goto('/')
+  await page.goto('/new')
   await space(page)
   const original=await selection(page).inputValue()
   const id=await createRoom(page,'独立项目')
@@ -51,7 +54,7 @@ test('切换空间、新建项目，复制作品后原稿和副本互相独立',
 })
 
 test('改变团队邀请的权限后需重新生成链接，已发出的邀请保留原权限',async({page,browser})=>{
-  await page.goto('/')
+  await page.goto('/new')
   await space(page)
   await button(page,'成员').click()
   const role=page.getByLabel('邀请权限')
@@ -72,7 +75,7 @@ test('改变团队邀请的权限后需重新生成链接，已发出的邀请�
     try {
       await guest.goto(url)
       await button(guest,'接受邀请').click()
-      await space(guest)
+      await ready(guest)
       await expect(guest.getByText(access,{exact:true})).toBeVisible()
     } finally {await guest.close()}
   }
@@ -81,13 +84,13 @@ test('改变团队邀请的权限后需重新生成链接，已发出的邀请�
 test('另一个窗口切换空间后，新建与导入仍保存到作者选定的项目',async({page,context})=>{
   const personal=(await (await page.request.post('/api/session',{data:{}})).json()).activeProject
   const peer=await context.newPage()
-  await page.goto('/')
+  await page.goto('/new')
   await button(page,'新建作品').click()
   await button(page,'网页').click()
   await page.getByLabel('作品名称').fill('个人草稿')
   const dest=page.getByLabel('保存到项目')
   await expect(dest).toHaveValue(personal)
-  await peer.goto('/')
+  await peer.goto('/new')
   await space(peer)
   await add(peer,'空间','夏季协作')
   const team=await selection(peer).inputValue()
@@ -103,9 +106,9 @@ test('另一个窗口切换空间后，新建与导入仍保存到作者选定�
   await space(page)
   await expect(selection(page)).toHaveValue(personal)
   await expect(page.getByRole('link',{name:/个人草稿/})).toBeVisible()
-  await page.goto('/')
+  await page.goto('/new')
   await button(page,'新建作品').click()
-  await page.getByLabel('导入墨流草稿').setInputFiles({
+  await page.getByLabel('导入 inkFlow 草稿').setInputFiles({
     name:'show.json', mimeType:'application/json',
     buffer:Buffer.from(JSON.stringify({title:'导入展板',kind:'markdown',files:{'index.md':'# 夏季展板'}})),
   })
@@ -126,7 +129,7 @@ test('成员接受一次性邀请，权限变更和移除会作用于已打开�
   try{
     await page.request.post('/api/session',{data:{name:'管理者'}})
     const room=await createRoom(page,'团队任务')
-    await page.goto('/')
+    await page.goto('/new')
     await space(page)
     await button(page,'成员').click()
     await page.getByLabel('邀请权限').selectOption('read')
@@ -135,10 +138,9 @@ test('成员接受一次性邀请，权限变更和移除会作用于已打开�
     await guest.request.post('/api/session',{data:{name:'伙伴'}})
     await guest.goto(link)
     await button(guest,'接受邀请').click()
-    await expect(button(guest,'展开墨流菜单')).toBeVisible()
-    await space(guest)
+    await ready(guest)
     await guest.getByRole('link',{name:/团队任务/}).click()
-    await button(guest,'展开墨流菜单').click()
+    await button(guest,'展开 inkFlow 菜单').click()
     await expect(guest.getByText('仅查看',{exact:true})).toBeVisible()
     await expect(guest.getByText(/人在线/)).toBeVisible()
     await button(page,'作品').click()
@@ -159,7 +161,7 @@ test('成员接受一次性邀请，权限变更和移除会作用于已打开�
 })
 
 test('Agent 凭证能在指定空间创作、发布、接手评论，撤销后失效',async({page,baseURL,browser})=>{
-  await page.goto('/')
+  await page.goto('/new')
   await space(page)
   const first=await selection(page).inputValue()
   await add(page,'空间','共同创作')
@@ -194,7 +196,7 @@ test('Agent 凭证能在指定空间创作、发布、接手评论，撤销后�
 
 test('从手机视口创建个人登录链接，只能在第二台设备使用一次',async({page,browser})=>{
   await page.setViewportSize({width:375,height:720})
-  await page.goto('/')
+  await page.goto('/new')
   await space(page)
   const original=await selection(page).inputValue()
   await button(page,'成员').click()
@@ -205,7 +207,7 @@ test('从手机视口创建个人登录链接，只能在第二台设备使用�
   try{
     await peer.goto(url)
     await button(peer,'切换账户').click()
-    await space(peer)
+    await ready(peer)
     expect(await selection(peer).inputValue()).toBe(original)
     await peer.goto(url)
     await button(peer,'切换账户').click()

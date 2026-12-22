@@ -6,7 +6,7 @@
 
 ## 先创建一份可试用的草稿
 
-需要 Node.js 24。浏览器打开墨流，从「空间与项目 → Agent」复制说明，把访问凭证放进环境变量 `INKFLOW_CREATE_KEY`。生成凭证的人决定权限，凭证有效期为 30 天，可以撤销。`INKFLOW_PROJECT` 指定项目，省略时使用当前项目。
+需要 Node.js 24。浏览器打开 inkFlow，从「空间与项目 → Agent」复制说明，把访问凭证放进环境变量 `INKFLOW_CREATE_KEY`。生成凭证的人决定权限，凭证有效期为 30 天，可以撤销。`INKFLOW_PROJECT` 指定项目，省略时使用当前项目。
 
 ```sh
 export INKFLOW_ORIGIN=https://inkflow.page
@@ -81,6 +81,7 @@ const versions = await client.history(target)
 | 保存 | `client.save(target, draft, revision)` | 返回新的版本号，只改变草稿 |
 | 命名 | `client.renameVersion(target, n, name, oldName)` | 传旧名防止覆盖他人的命名。未命名传空字符串 |
 | 看旧稿与恢复 | `client.version(target, n)`、`client.restore(target, n, revision)` | 恢复创建新草稿，保留中间版本 |
+| 让同伴看到是谁在改 | `new InkflowClient(origin, token, '整理助手')` | 第三个参数是显示给在场者的名字。省略时用凭证的名称 |
 | 评论、回复和解决 | `client.comment(target, text, {author, parentId, anchor})`、`client.resolve(target, commentId)` | 回复传首条评论编号。订阅提及见 [MCP](MCP.md) |
 | 发布 | `client.publish(target, revision)` | 确认发布后，读者打开 `client.publicUrl(id)` |
 | 撤下 | `client.unpublish(target, revision)` | 原链接停止提供作品。再发布时恢复同一地址 |

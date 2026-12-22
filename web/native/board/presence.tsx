@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Awareness } from 'y-protocols/awareness'
 import type { BoardShape } from '../model'
+import { agentLogo } from '../logos'
 import { identity } from '../toolbar'
 import { toScreen, type Point, type View } from '../geometry'
 import { Outline } from '../shapes'
@@ -8,7 +9,7 @@ import { inkPath } from './sketch'
 
 export type Camera = Point & { zoom: number; w: number; h: number }
 export type Mate = {
-  id: number; name: string; color: string; pointer?: Point; selection: string[]; camera?: Camera; laser: boolean; chat: string; following?: number
+  id: number; name: string; color: string; pointer?: Point; selection: string[]; camera?: Camera; laser: boolean; chat: string; following?: number; agent?: boolean
 }
 
 const point = (value: unknown): value is Point => {
@@ -30,7 +31,7 @@ export function readMates(awareness: Awareness): Mate[] {
       selection: Array.isArray(selection) ? selection.filter(item => typeof item === 'string').slice(0, 40) : [],
       camera: point(camera) && ['zoom', 'w', 'h'].every(key => (camera as Record<string, unknown>)[key] as number > 0) ? camera as Camera : undefined,
       laser: laser === true, chat: typeof chat === 'string' ? chat.slice(0, 60) : '',
-      following: typeof following === 'number' ? following : undefined,
+      following: typeof following === 'number' ? following : undefined, agent: user.agent === true,
     })
   })
   return mates
@@ -98,23 +99,23 @@ export function Pointers({ awareness, view, width, height, follow }: {
   const mates = useMates(awareness)
   // Panning moves the layer at once. Only a peer's own movement is eased.
   return <><div className="ink-pointers" style={{ transform: 'translate(' + view.x + 'px,' + view.y + 'px)' }}>
-    {mates.map(({ pointer, name, color, id, chat }) => pointer &&
-      <div key={id} className="ink-pointer" aria-label={name + ' 的光标'}
+    {mates.map(({ pointer, name, color, id, chat, agent }) => pointer &&
+      <div key={id} className={'ink-pointer' + (agent ? ' is-agent' : '')} aria-label={name + ' 的光标'}
         style={{ color, transform: 'translate(' + pointer.x * view.zoom + 'px,' + pointer.y * view.zoom + 'px)' }}>
         <svg width="20" height="21" viewBox="0 0 20 21"><path d="M2.5 2.2 16.4 9.3c.9.5.8 1.8-.2 2.1l-5.3 1.5-2.6 4.9c-.5.9-1.9.7-2.1-.3Z" fill="currentColor" stroke="#fff" strokeWidth="1.5" strokeLinejoin="round" /></svg>
         <button type="button" title={'跟随 ' + name} style={{ backgroundColor: color }} onClick={() => follow(id)}
-          onPointerDown={e => e.stopPropagation()}>{name}{chat && <b>{chat}</b>}</button>
+          onPointerDown={e => e.stopPropagation()}>{agent && agentLogo(name) && <img className="ink-logo" src={agentLogo(name)} alt="" />}{name}{chat && <b>{chat}</b>}</button>
       </div>)}
   </div>
-    {mates.map(({ pointer, camera, name, color, id }) => {
+    {mates.map(({ pointer, camera, name, color, id, agent }) => {
       const target = pointer ?? camera
       if (!target || !width) return null
       const p = toScreen(target, view)
       if (p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height) return null
       const x = Math.max(inset, Math.min(width - inset, p.x)), y = Math.max(inset + 44, Math.min(height - inset - 60, p.y))
-      return <button key={id} type="button" className="ink-away" title={'跟随 ' + name} aria-label={'跟随画面外的 ' + name}
+      return <button key={id} type="button" className={'ink-away' + (agent ? ' is-agent' : '')} title={'跟随 ' + name} aria-label={'跟随画面外的 ' + name}
         onPointerDown={e => e.stopPropagation()} onClick={() => follow(id)} style={{ left: x, top: y, backgroundColor: color }}>
-        <i style={{ transform: 'rotate(' + Math.atan2(p.y - y, p.x - x) + 'rad)' }} />{name[0]}
+        <i style={{ transform: 'rotate(' + Math.atan2(p.y - y, p.x - x) + 'rad)' }} />{agent && agentLogo(name) ? <img className="ink-logo" src={agentLogo(name)} alt="" /> : name[0]}
       </button>
     })}
   </>

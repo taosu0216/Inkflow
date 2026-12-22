@@ -29,7 +29,7 @@ test('顶部邀请打开同一份可编辑文档，公开阅读页不跟随草�
     await expect(button(peer, '生成邀请链接')).toHaveCount(0)
     await button(peer, '关闭面板').click()
     await button(page, '关闭面板').click()
-    await button(page, '展开墨流菜单').click()
+    await button(page, '展开 inkFlow 菜单').click()
     await button(page, '发布').click()
     await button(page, '确认发布').click()
     const published = await page.getByLabel('公开链接', { exact: true }).inputValue()

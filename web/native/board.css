@@ -75,6 +75,10 @@
   position: absolute; left: 14px; top: 16px; padding: 3px 9px; border-radius: 4px 12px 12px 12px; pointer-events: auto;
   color: white; font-size: 12px; font-weight: 550; line-height: 17px; white-space: nowrap; text-align: left;
 }
+/* People are round, agents are square, here and in every list. An agent's pointer glides because its steps are far apart. */
+.ink-pointer.is-agent { transition: transform .36s cubic-bezier(.2, .75, .24, 1) }
+.ink-native .ink-pointer.is-agent button { border-radius: 3px 6px 6px 6px }
+.ink-native .ink-away.is-agent { border-radius: 9px }
 .ink-pointer b { display: block; font-size: 14px; line-height: 20px; font-weight: 500; padding-bottom: 2px }
 .ink-native .ink-away {
   position: absolute; display: grid; place-items: center; width: 28px; height: 28px; margin: -14px 0 0 -14px;

@@ -1,0 +1,105 @@
+/* The shared layout of every documentation page. scripts/build.mjs writes it into each page. */
+:root{color-scheme:light dark;--ink:light-dark(#1c1d20,#e8e8ea);--sub:light-dark(#5d6068,#a3a6ae);--line:light-dark(#e3e4e7,#34363b);--wash:light-dark(#f5f6f7,#212327);--link:light-dark(#2456a6,#8db4f0);--page:light-dark(#fff,#17181b);--glass:light-dark(rgb(255 255 255/.78),rgb(27 28 32/.78));--lift:0 0 0 1px light-dark(rgb(20 22 28/.07),rgb(255 255 255/.09)),0 12px 32px -14px rgb(0 0 0/.3)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.75 "Hanken Grotesk",system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:var(--link);text-underline-offset:3px}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+
+/* Header. The slot is the page's opening: until it has left the screen the header scrolls away with it. */
+.slot{height:64px}
+.top{display:flex;gap:20px;align-items:center;height:64px;max-width:1240px;margin:auto;padding:0 clamp(18px,4vw,40px)}
+.top a{color:inherit;text-decoration:none}
+.top a:first-child{display:flex;gap:9px;align-items:center;font-weight:650;margin-right:auto}
+.top.bar{position:fixed;z-index:20;top:10px;left:50%;translate:-50% 0;width:min(1184px,100% - 24px);height:52px;padding:0 20px 0 16px;border-radius:17px;background:var(--glass);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:var(--lift)}
+
+/* Page list, article, outline. Both lists stick exactly where they start: 64 px of header and 36 px of padding. */
+.page{display:grid;grid-template-columns:200px minmax(0,44rem) 184px;justify-content:space-between;gap:clamp(28px,4vw,56px);max-width:1240px;margin:auto;padding:36px clamp(18px,4vw,40px) 80px}
+.side{position:sticky;top:100px;align-self:start;margin:0 -10px;--clear-above:0px;--fade-above:0px;--clear-below:0px;--fade-below:0px}
+.side[data-more-above]{--clear-above:7px;--fade-above:40px}
+.side[data-more-below]{--clear-below:9px;--fade-below:56px}
+.side nav{max-height:calc(100vh - 124px);max-height:calc(100dvh - 124px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;-webkit-mask-image:linear-gradient(to bottom,transparent var(--clear-above),#000 var(--fade-above),#000 calc(100% - var(--fade-below)),transparent calc(100% - var(--clear-below)));mask-image:linear-gradient(to bottom,transparent var(--clear-above),#000 var(--fade-above),#000 calc(100% - var(--fade-below)),transparent calc(100% - var(--clear-below)))}
+.side nav::-webkit-scrollbar{display:none}
+.side b{display:block;margin:18px 10px 6px;color:var(--sub);font-size:13px;font-weight:500}
+.side b:first-child{margin-top:4px}
+.list a{display:block;padding:5px 10px;border-radius:7px;color:inherit;text-decoration:none;font-size:15px}
+.list :is(a:hover,[aria-current]){background:var(--wash)}
+.list [aria-current]{font-weight:600}
+.outline a{display:block;margin-left:10px;padding:4px 8px 4px 12px;border-left:2px solid var(--line);color:var(--sub);text-decoration:none;font-size:14px;line-height:1.55;transition:color .15s,border-color .15s}
+.outline .sub{padding-left:26px}
+.outline a:hover{color:var(--ink)}
+.outline [aria-current=location]{border-left-color:var(--link);color:var(--link)}
+.more{position:absolute;left:50%;translate:-50% 0;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--page);box-shadow:var(--lift);opacity:0;pointer-events:none;transition:opacity .16s}
+.more.above{top:0;rotate:180deg}
+.more.below{bottom:0}
+.side[data-more-above] .above,.side[data-more-below] .below{opacity:1;pointer-events:auto}
+
+/* Article */
+h1{font-size:2rem;line-height:1.3;margin:0 0 1.2rem}
+h2{font-size:1.3rem;margin:2.6rem 0 .8rem}
+:is(h1,h2,h3,h4){scroll-margin-top:min(84px,18vh)}
+pre{background:var(--wash);border-radius:10px;padding:14px 16px;overflow:auto;font-size:14px;line-height:1.6}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}
+:not(pre)>code{background:var(--wash);border-radius:5px;padding:2px 5px;overflow-wrap:anywhere}
+.table{overflow-x:auto}
+table{border-collapse:collapse;min-width:100%;font-size:15px}
+td,th{border-bottom:1px solid var(--line);padding:9px 14px 9px 0;text-align:left;vertical-align:top}
+th{color:var(--sub);font-weight:500}
+li{margin:.3em 0}
+
+/* End of the article */
+.help{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;margin:64px 0 0;padding:20px 22px;border-radius:16px;background:var(--wash)}
+.help div{flex:1 1 15rem}
+.help h2{font-size:1.05rem;margin:0}
+.help p{margin:2px 0 0;color:var(--sub);font-size:15px}
+.help span{display:flex;flex-wrap:wrap;gap:8px}
+.help a{display:inline-flex;align-items:center;height:40px;padding:0 15px;border-radius:12px;background:var(--page);box-shadow:0 0 0 1px var(--line);color:inherit;font-size:15px;font-weight:550;text-decoration:none}
+.help a:hover{box-shadow:0 0 0 1px var(--sub)}
+.turn{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.turn a{display:flex;flex-direction:column;padding:14px 18px;border-radius:16px;box-shadow:inset 0 0 0 1px var(--line);color:inherit;font-weight:600;line-height:1.5;text-decoration:none}
+.turn a:hover{box-shadow:inset 0 0 0 1px var(--sub)}
+.turn small{color:var(--sub);font-size:13px;font-weight:400}
+.turn [rel=next]{grid-column:2;text-align:right}
+footer{border-top:1px solid var(--line);padding:20px max(clamp(18px,4vw,40px),calc((100% - 1160px)/2)) 40px;color:var(--sub);font-size:14px;display:flex;flex-wrap:wrap;gap:6px 20px}
+footer a{color:inherit}
+
+/* Narrow screens: one bar at the bottom holds both lists. docs.js adds it, so without scripts the lists stay in the page. */
+.dock{display:none}
+.sheet{inset:auto 0 0;width:min(600px,100%);max-width:none;max-height:min(74vh,640px);max-height:min(74dvh,640px);margin:0 auto;padding:0;border:0;border-radius:24px 24px 0 0;background:var(--page);color:inherit;box-shadow:0 0 0 1px var(--line),0 -18px 60px -18px rgb(0 0 0/.4)}
+.sheet[open]{display:flex;flex-direction:column;animation:rise .26s ease-out}
+.sheet::backdrop{background:none}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 6px 24px;font-weight:600}
+.sheet-head button{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:var(--sub)}
+.sheet nav{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 14px calc(20px + env(safe-area-inset-bottom))}
+.sheet b{display:block;margin:14px 10px 4px;color:var(--sub);font-size:14px;font-weight:500}
+.sheet nav>b:first-child{margin-top:0}
+.sheet a{display:flex;align-items:center;min-height:48px;padding:8px 12px;border-radius:12px;color:inherit;font-size:17px;line-height:1.4;text-decoration:none}
+.sheet .sub{padding-left:30px;color:var(--sub)}
+.sheet [aria-current]{background:var(--wash);font-weight:600}
+.sheet [aria-current=location]{color:var(--link)}
+
+@media(max-width:1180px){
+  .page{grid-template-columns:200px minmax(0,1fr)}
+  .dock{position:fixed;z-index:15;left:50%;translate:-50% 0;bottom:calc(12px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;width:min(560px,100% - 24px);height:54px;border-radius:18px;background:var(--glass);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:var(--lift)}
+  .dock button{display:flex;align-items:center;justify-content:center;gap:9px;min-width:0;padding:0 16px;font-size:15px;font-weight:550}
+  .dock button+button{box-shadow:inset 1px 0 var(--line)}
+  .dock svg{flex:none}
+  .dock span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(max-width:1180px) and (scripting:enabled){
+  .outline{display:none}
+  footer{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+}
+@media(max-width:1180px) and (not (scripting:enabled)){.outline{display:none}}
+@media(max-width:760px){
+  .page{display:block;padding-top:14px}
+  .side{position:static;margin:0 0 26px}
+  .side nav{max-height:none;-webkit-mask-image:none;mask-image:none}
+  .more{display:none}
+  h1{font-size:1.65rem}
+}
+@media(max-width:760px) and (scripting:enabled){.list{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.sheet[open]{animation:none}}
+@media print{.side,.dock,.help,.turn,footer{display:none}.page{display:block}}

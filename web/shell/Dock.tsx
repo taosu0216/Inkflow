@@ -102,15 +102,15 @@ export default function Dock({ title, children, back, toggle, create, close, war
     <div className={'if-launch' + (compact ? ' is-compact' : '')+(atEdge?' is-edge':'')} ref={dock}
       style={{ top: origin.y, left: origin.x, visibility: hidden ? 'hidden' : undefined }}>
       <button className="if-trigger" ref={button} aria-expanded={Boolean(title)}
-        aria-label={reader ? (title ? '关闭我的连接' : '我的连接') : (title ? '关闭墨流菜单' : '展开墨流菜单')}
-        title={reader ? '我的连接 · 拖动可移动' : title ? '关闭菜单 · 拖动可移动' : '墨流 · 点击打开，拖动可移动'}
+        aria-label={reader ? (title ? '关闭我的连接' : '我的连接') : (title ? '关闭 inkFlow 菜单' : '展开 inkFlow 菜单')}
+        title={reader ? '我的连接 · 拖动可移动' : title ? '关闭菜单 · 拖动可移动' : 'inkFlow · 点击打开，拖动可移动'}
         onPointerDown={start} onPointerMove={follow} onPointerUp={finish} onPointerCancel={finish}
         onClick={event => {
           if (moved.current && event.detail) return
           toggle()
         }}>
         {reader ? <Link trigger="auto" size={22} /> : <img src="/inkflow.svg" alt="" width="30" height="30" draggable={false} />}
-        {!compact && !slim && <><span>墨流</span>{title ? <ChevronDown trigger="auto" size={15} /> : <ChevronUp trigger="auto" size={15} />}</>}
+        {!compact && !slim && <><span>inkFlow</span>{title ? <ChevronDown trigger="auto" size={15} /> : <ChevronUp trigger="auto" size={15} />}</>}
         {(warning || unread) && <i className="if-badge" aria-label={warning ? '有未保存的更改' : '有新评论'} />}
       </button>
       {!compact && <>

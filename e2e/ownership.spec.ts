@@ -10,7 +10,7 @@ test('从空目录创建空间后，作者能在浏览器接管自己的作品�
   await page.goto(entry)
   await expect(page).toHaveURL(baseURL!+'/')
   await page.getByRole('button',{name:'切换账户'}).click()
-  await expect(page.getByRole('button',{name:'展开墨流菜单'})).toBeVisible()
+  await expect(page.getByLabel('当前空间与项目')).toBeVisible()
   await page.goto('/room/'+draft.id)
   await expect(page.frameLocator('iframe').getByRole('heading')).toHaveText('秋季展')
   const info=await (await page.request.get('/api/rooms/'+draft.id+'?access=1')).json()

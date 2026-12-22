@@ -66,7 +66,7 @@ const definitions: Definition[] = [
   { name: 'wait_comments', description: '等待新评论，有人留言就立即返回，最长等 50 秒。没有新评论时返回空列表，可以接着再等。', properties: { after: { type: 'string', description: '上次读到的最后一条评论编号。省略时从现在开始等' }, seconds: { type: 'integer', minimum: 1, maximum: 50 } }, readOnly: true },
   { name: 'list_mentions', description: '读取提到某人的评论。name 填名字，after 填上次读到的评论编号。', properties: { name: text, after: text }, readOnly: true },
   { name: 'add_comment', description: '发表评论，或用 parentId 回复一条讨论。改完后请回复说明改了什么。可用 @名字 提及成员。',
-    properties: { text, author: { type: 'string', description: '显示的名字，省略时为 AI 助手' }, anchor: { type: 'string', description: '讨论位置，只能沿用读取评论时得到的值' }, parentId: { type: 'string', description: '要回复的首条评论编号' } }, required: ['text'] },
+    properties: { text, author: { type: 'string', description: '显示的名字，省略时用登录时的名字' }, anchor: { type: 'string', description: '讨论位置，只能沿用读取评论时得到的值' }, parentId: { type: 'string', description: '要回复的首条评论编号' } }, required: ['text'] },
   { name: 'resolve_comment', description: '解决或重新打开一条讨论。用户的问题已经处理并回复后再解决，拿不准就留给用户。', properties: { id: text, resolved: { type: 'boolean' } }, required: ['id', 'resolved'] },
   { name: 'publish', description: '把指定版本公开给所有有链接的人。只有用户明确要求公开时才调用。', properties: { revision }, required: ['revision'], destructive: true },
   { name: 'unpublish', description: '撤下公开内容。草稿和记录保留。', properties: { revision }, required: ['revision'], destructive: true },
@@ -194,7 +194,7 @@ async function run(api: Api, name: string, args: Params): Promise<unknown> {
     }
     case 'list_mentions': return located(api, room, await comments(api, room, String(args.name ?? '').replace(/^@/, ''), args.after))
     case 'add_comment': return api.read(base + '/comments', 'POST', {
-      text: args.text, author: args.author ?? 'AI 助手', anchor: args.anchor, parentId: args.parentId,
+      text: args.text, author: args.author, anchor: args.anchor, parentId: args.parentId,
     })
     case 'resolve_comment':
       return api.read(base + '/comments/' + identifier(args.id), 'PATCH', { resolved: args.resolved })

@@ -44,7 +44,9 @@ function validId(id:string) {
 export class InkflowClient {
   readonly origin:string
   readonly #workspace?:string
-  constructor(origin:string,workspaceToken?:string) {
+  readonly #agent?:string
+  /** People who have a work open see `agent` beside each change. It grants nothing. */
+  constructor(origin:string,workspaceToken?:string,agent?:string) {
     const url=URL.parse(origin)
     const loopback=url && ['localhost','127.0.0.1','[::1]'].includes(url.hostname)
     if(!url || url.pathname!=='/' || url.search || url.hash || url.username || url.password ||
@@ -54,12 +56,14 @@ export class InkflowClient {
     this.origin=url.origin
     if(workspaceToken&&!/^ink_[\w-]{43}$/.test(workspaceToken)) throw new RequestError(400,'请使用空间内生成的 Agent 凭证。')
     this.#workspace=workspaceToken
+    this.#agent=agent
   }
 
   private async request<T>(path:string, key?:string, method='GET', data?:unknown):Promise<T> {
     const headers = new Headers()
     const token=key||(!path.startsWith('/api/p/')&&path!=='/api/sdk'?this.#workspace:undefined)
     if(token) headers.set('Authorization','Bearer '+token)
+    if(token&&this.#agent) headers.set('X-Inkflow-Agent',encodeURIComponent(this.#agent))
     if(data) headers.set('Content-Type','application/json')
     const response=await fetch(this.origin+path, {
       headers,method,body:JSON.stringify(data),cache:'no-store',credentials:'same-origin',

@@ -7,7 +7,7 @@ const editor = (page: Page) => page.getByRole('textbox', { name: '文档正文' 
 const viewer = (page: Page) => page.getByRole('document', { name: '文档正文' })
 const saved = (page: Page) => expect(page.getByTitle('已保存', { exact: true })).toBeVisible()
 const menu = async (page: Page, action: string) => {
-  await button(page, '展开墨流菜单').click()
+  await button(page, '展开 inkFlow 菜单').click()
   await button(page, action).click()
 }
 

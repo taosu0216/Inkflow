@@ -1,0 +1,40 @@
+body {
+  margin: 0;
+  background: #0e1012;
+}
+.ade-host {
+  position: fixed;
+  inset: 0;
+  height: auto;
+}
+.ade {
+  border-radius: 0;
+  box-shadow: none;
+}
+.ade .av {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #fff;
+}
+.ade .av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ade .stack {
+  display: inline-flex;
+}
+.ade .stack .av + .av {
+  margin-left: -6px;
+}
+@media (max-width: 999px) {
+  .ade-host {
+    height: auto;
+    position: fixed;
+    inset: 0;
+  }
+}

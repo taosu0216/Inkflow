@@ -92,7 +92,6 @@ export async function stream(api: Api, id?: Id, params?: Params) {
         socket.addEventListener('close', finish)
         socket.addEventListener('error', finish)
         socket.accept()
-        if (modern) socket.send(JSON.stringify({ type: 'identity', name: 'AI 助手' }))
       }
     },
     cancel: cleanup,

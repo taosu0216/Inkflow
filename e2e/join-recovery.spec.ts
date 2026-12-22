@@ -9,8 +9,8 @@ async function account(page: Page, name: string) {
 }
 
 async function members(page: Page) {
-  await page.goto('/')
-  await button(page, '展开墨流菜单').click()
+  await page.goto('/new')
+  await button(page, '展开 inkFlow 菜单').click()
   await button(page, '空间与项目').click()
   await button(page, '成员').click()
 }
@@ -37,7 +37,7 @@ test('团队邀请遇到断网或服务中断时可以重试，加入团队保�
     await button(guest, '接受邀请').click()
     await retry(guest)
     await retry(guest)
-    await expect(button(guest, '展开墨流菜单')).toBeVisible()
+    await expect(guest.getByLabel('当前空间与项目')).toBeVisible()
     const joined = await (await guest.request.get('/api/session')).json()
     expect(joined.user.id).toBe(original.user.id)
     expect(joined.activeProject).toBe(owner.activeProject)
@@ -65,7 +65,7 @@ test('个人登录链接遇到断网时不切换账户，用户重试后切换�
     const current = async () => (await (await device.request.get('/api/session')).json()).user.id
     expect(await current()).toBe(original.user.id)
     await retry(device)
-    await expect(button(device, '展开墨流菜单')).toBeVisible()
+    await expect(device.getByLabel('当前空间与项目')).toBeVisible()
     expect(await current()).toBe(owner.user.id)
     await device.goto(link)
     await button(device, '切换账户').click()

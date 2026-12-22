@@ -24,7 +24,7 @@ export default function AgentSetup({ project, roomId }: { project: string; roomI
   const { origin } = location
   const mcp = origin + '/mcp'
   const note = [
-    '请阅读 ' + origin + '/llms.txt，用墨流完成我接下来说的任务。',
+    '请阅读 ' + origin + '/llms.txt，用 inkFlow 完成我接下来说的任务。',
     'INKFLOW_ORIGIN=' + origin,
     'INKFLOW_PROJECT=' + project,
     ...(roomId ? ['请修改这件作品 ' + origin + '/room/' + roomId + ' 。先读取最新草稿和未解决的评论，保留其他人的改动。', '只连接这件作品时，MCP 地址是 ' + mcp + '?room=' + roomId]

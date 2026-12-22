@@ -26,8 +26,8 @@ function validAccess(value: unknown): value is Grant['access'] {
   return value === 'edit' || value === 'comment' || value === 'read'
 }
 
-function actorOf(request: Request) {
-  const value = request.headers.get('x-inkflow-actor') || ''
+function nameIn(request: Request, header: string) {
+  const value = request.headers.get(header) || ''
   try {
     return nameOf(decodeURIComponent(value))
   } catch {
@@ -80,7 +80,7 @@ export class ArtifactRoom extends DurableObject<Env> {
       route === 'mcp' ? sessionKey(request, body) : null,
     ])
     const head = this.store.head()
-    const actor = actorOf(request)
+    const actor = nameIn(request, 'x-inkflow-actor'), agent = nameIn(request, 'x-inkflow-agent')
     if (creating) {
       const room = headers.get('x-inkflow-room')
       if (!room) return denied()
@@ -139,6 +139,7 @@ export class ArtifactRoom extends DurableObject<Env> {
     if (route === 'mcp') return this.subscriptions.handle(request, body, grant, head, session)
     if (!route && method === 'GET') {
       const snapshot = this.store.snapshot(head)
+      if (agent) this.sockets.visit(agent, 'read')
       return json(searchParams.get('access') === '1'
         ? { ...snapshot, access: grant.access, canInvite }
         : snapshot)
@@ -147,9 +148,10 @@ export class ArtifactRoom extends DurableObject<Env> {
       return this.sockets.connect(request, { channel: 'live', inviteId: grant.inviteId, name: actor })
     }
     if (route === 'comments') {
+      if (agent) this.sockets.visit(agent, method === 'GET' ? 'read' : 'comment')
       if (method === 'GET' && !child) return json(this.store.comments())
       if (grant.access === 'read') return denied()
-      return this.discuss(method, child, body, head, actor)
+      return this.discuss(method, child, body, head, actor, agent)
     }
     if (!canEdit) return denied()
     if (route === 'composition' && method === 'PATCH') {
@@ -166,7 +168,7 @@ export class ArtifactRoom extends DurableObject<Env> {
       if (!patch.delta) return json({ revision: head.revision })
       const revision = head.revision + 1
       this.store.append(revision, patch.draft, actor || '协作者', null, patch.delta)
-      this.sockets.nativeSaved(nativeUpdate(patch.delta), revision)
+      this.sockets.nativeSaved(nativeUpdate(patch.delta), revision, undefined, agent)
       return json({ revision })
     }
     if (route === 'collab' && method === 'GET') {
@@ -212,12 +214,12 @@ export class ArtifactRoom extends DurableObject<Env> {
       return json({ revision: head.revision })
     }
     if ((method === 'PUT' && !route) || (method === 'POST' && (route === 'publish' || route === 'restore'))) {
-      return this.update(head, route, body, actor || '协作者')
+      return this.update(head, route, body, actor || '协作者', agent)
     }
     return missing()
   }
 
-  private update(head: Head, route: string | undefined, body: Body, actor: string) {
+  private update(head: Head, route: string | undefined, body: Body, actor: string, agent?: string) {
     const { revision, from } = body
     if (typeof revision !== 'number' || !Number.isSafeInteger(revision)) return invalid('请填写 revision，用上次读取或保存时返回的版本号。')
     const state = this.store.snapshot(head)
@@ -225,7 +227,7 @@ export class ArtifactRoom extends DurableObject<Env> {
       const release = publish(state, revision)
       if (!release) return conflict(head.revision)
       this.store.publish(release.revision)
-      this.sockets.notify('publish')
+      this.sockets.notify('publish', undefined, undefined, agent)
       return json({ revision })
     }
     const restore = route === 'restore'
@@ -238,11 +240,11 @@ export class ArtifactRoom extends DurableObject<Env> {
     if (!next) return conflict(head.revision)
     this.store.append(next.revision, draft, actor, restore ? Number(from) : null)
     if (restore || draft !== selected || draft.kind !== state.draft.kind) this.sockets.reload()
-    this.sockets.notify(restore ? 'restore' : 'save')
+    this.sockets.notify(restore ? 'restore' : 'save', undefined, undefined, agent)
     return json(restore ? next : { revision: next.revision })
   }
 
-  private discuss(method: string, id: string | undefined, body: Body, head: Head, actor?: string) {
+  private discuss(method: string, id: string | undefined, body: Body, head: Head, actor?: string, agent?: string) {
     let comment: RoomComment
     if (method === 'POST' && !id) {
       const { text, parentId = null, anchor } = body
@@ -259,7 +261,7 @@ export class ArtifactRoom extends DurableObject<Env> {
       const matches = text.matchAll(/(?:^|[^\p{L}\p{N}_-])@([\p{L}\p{N}_-]{1,60})(?![\p{L}\p{N}_-])/gu)
       comment = {
         id: crypto.randomUUID(), text: text.trim(), parentId, resolved: false, anchor,
-        author: nameOf(body.author) || actor || '协作者', createdAt: new Date().toISOString(),
+        author: nameOf(body.author) || agent || actor || '协作者', ...(agent && { agent: true }), createdAt: new Date().toISOString(),
         mentions: [...new Set(Array.from(matches, match => match[1]))], revision: head.revision,
       }
     } else if (method === 'PATCH' && id) {
@@ -269,7 +271,7 @@ export class ArtifactRoom extends DurableObject<Env> {
       comment = { ...thread, resolved: body.resolved }
     } else return missing()
     this.store.writeComment(comment)
-    this.sockets.notify('comment', comment)
+    this.sockets.notify('comment', comment, undefined, agent)
     return json(comment)
   }
 

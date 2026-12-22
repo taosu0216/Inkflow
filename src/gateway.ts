@@ -10,14 +10,14 @@ import { forbidden, invalid, json, missing, payload, readBytes, tooLarge, unavai
 import { identify, preparePreview } from './identity'
 import { agentLogin, oauthMetadata, oauthServer } from './oauth-agent'
 import { creation, disconnect, forward, makeRoom, scopeFor, clone } from './meta'
-import { discovery, draftPage, fill, homePage, pageLinks } from './mcp/discovery'
+import { discovery, draftPage, editorPage, fill, homePage, pageLinks } from './mcp/discovery'
 import { readable } from './mcp/readable'
 import { parseProject } from './domain'
 import { recordLimits } from './records'
 import type { Services } from './services'
 
 const allowed=new Set(['','publish','unpublish','history','restore','comments','invite','live','collab','data','changes','mcp'])
-const shell=/^\/(?:room\/[\w-]+|p\/[\w-]+|index\.html)?$/
+const shell=/^\/(?:room\/[\w-]+|p\/[\w-]+|index\.html|new)?$/
 const contentSecurity=[
   "default-src 'self'", "frame-src data: blob:", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'none'",
   "script-src 'self' 'unsafe-inline' data: blob:", "style-src 'self' 'unsafe-inline' data:",
@@ -40,7 +40,7 @@ async function docs(req:Request,services:Services,name:string) {
   if(!result.ok) return missing()
   const response=new Response(result.body,result)
   response.headers.set('Content-Type','text/html; charset=utf-8')
-  response.headers.set('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+  response.headers.set('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
   response.headers.set('X-Content-Type-Options','nosniff')
   response.headers.set('Vary','Accept')
   response.headers.set('Link',pageLinks)
@@ -51,6 +51,7 @@ async function docs(req:Request,services:Services,name:string) {
 async function shellPage(req:Request,call:(req:Request)=>Promise<Response>):Promise<{status:number;page:ReturnType<typeof homePage>;markdown?:string}> {
   const {origin,pathname}=new URL(req.url), [,group,id='']=pathname.split('/')
   if(group==='room') return {status:200,page:draftPage(origin,id)}
+  if(group==='new') return {status:200,page:editorPage}
   if(group!=='p') return {status:200,page:homePage(origin)}
   const result=await call(new Request(origin+'/api/p/'+id.replace(/\.md$/,'')))
   const project=result.ok?parseProject(await result.json().catch(()=>null)):null
@@ -61,8 +62,8 @@ async function shellPage(req:Request,call:(req:Request)=>Promise<Response>):Prom
     } catch { /* The application can still open formats this version cannot describe. */ }
   }
   const status=project||result.ok?200:result.status===404||result.status===403?404:503
-  return {status,page:status===200?{title:'Inkflow 墨流',description:'墨流作品',html:'<p>请用浏览器打开这件作品。</p>'}
-    :{title:'找不到作品 · Inkflow 墨流',description:'作品不存在或已撤下。',html:'<h1>找不到这件作品</h1><p>链接有误，或作者已经撤下。</p>'}}
+  return {status,page:status===200?{title:'inkFlow',description:'inkFlow 作品',html:'<p>请用浏览器打开这件作品。</p>'}
+    :{title:'找不到作品 · inkFlow',description:'作品不存在或已撤下。',html:'<h1>找不到这件作品</h1><p>链接有误，或作者已经撤下。</p>'}}
 }
 
 async function serve(req:Request,services:Services,call:(req:Request)=>Promise<Response>) {
@@ -115,7 +116,9 @@ async function handle(input:Request,services:Services):Promise<Response> {
   const limit=isZip?4*1024*1024:1024*1024
   if(Number(input.headers.get('Content-Length'))>limit) return tooLarge()
   const bytes=await readBytes(input.body,limit)
-  if(!bytes||(!isZip&&path!=='/mcp'&&bytes.length>128*1024&&!isNative(bytes))) return tooLarge()
+  // A change to a document or board carries no kind. Its address already says what it is.
+  const isChange=/^\/api\/rooms\/[\w-]+\/composition$/.test(path)
+  if(!bytes||(!isZip&&!isChange&&path!=='/mcp'&&bytes.length>128*1024&&!isNative(bytes))) return tooLarge()
   const req=input.body?new Request(input.url,{method:input.method,headers:input.headers,body:bytes}):input
   const method=req.method
   if(path.startsWith('/oauth/')) return services.db?oauthServer(req,services.db,path):missing()

@@ -36,6 +36,7 @@ const usage = {
     'unpublish 作品': '撤下公开页',
     'install [--agent 名称]': '给本机的编程助手安装技能。名称有 claude-code、codex、cursor、gemini、opencode、agents',
   },
+  名字: '在场的人会看到你的名字和光标。自动识别 Claude Code、Codex、Cursor 等，用 --as 名字 可以换一个',
   作品: '可填网址、作品编号，或 push 过的本地路径',
   路径: '可填 .html、.md、.tsx、文档或白板的 .json、含 dist/index.html 的项目目录、静态网页目录、.zip',
   退出码: { 0: '完成', 1: '出错', 2: '需要用户操作', 3: '有新版本，需要先合并' },
@@ -94,13 +95,19 @@ async function token(start = false): Promise<string> {
     }
     if (status === 202) throw waiting(site)
   }
-  const { status, data } = await post('/api/agent-login', { name: (flag('name') || '助手 · ' + hostname().replace(/\.local$/, '')).slice(0, 60) })
+  const { status, data } = await post('/api/agent-login', { name: (flag('name') || (agent() ?? '命令行') + ' · ' + hostname().replace(/\.local$/, '')).slice(0, 60) })
   if (status !== 201) stop('暂时无法登录，请稍后重试。', 'unavailable')
   const next: Site = { device: data.device, code: data.code, url: data.url, until: Date.now() + data.seconds * 1000 }
   remember(host, next)
   throw waiting(next)
 }
-const client = async () => new InkflowClient(origin(), await token())
+/** Coding agents mark the programs they start. People in the work see this name beside each change. */
+const marks: [string, string][] = [
+  ['CURSOR_AGENT', 'Cursor'], ['CURSOR_TRACE_ID', 'Cursor'], ['GEMINI_CLI', 'Gemini CLI'], ['CODEX_SANDBOX', 'Codex'], ['CODEX_THREAD_ID', 'Codex'], ['CODEX_CI', 'Codex'],
+  ['OPENCODE', 'OpenCode'], ['COPILOT_CLI', 'Copilot CLI'], ['ANTIGRAVITY_AGENT', 'Antigravity'], ['CLAUDECODE', 'Claude Code'], ['CLAUDE_CODE', 'Claude Code'],
+]
+const agent = () => (flag('as') || process.env.INKFLOW_AGENT || marks.find(([mark]) => process.env[mark])?.[1])?.slice(0, 32)
+const client = async () => new InkflowClient(origin(), await token(), agent())
 
 // Work IDs are not credentials. They may live in the project beside the files.
 type Work = { origin: string; id: string; revision: number }
@@ -324,7 +331,7 @@ async function install() {
     chmodSync(join(root, 'inkflow.mjs'), 0o755)
     return file
   })
-  return { installed: written, next: '重新打开助手后生效。之后直接说「用墨流做一份方案」。' }
+  return { installed: written, next: '重新打开助手后生效。之后直接说「用 inkFlow 做一份方案」。' }
 }
 
 async function main(): Promise<object | string> {
@@ -364,7 +371,7 @@ async function main(): Promise<object | string> {
     if (command === 'resolve') { await api.resolve(room, second); return { resolved: second } }
     const words = rest.join(' ').trim()
     if (!words) stop('请填写回复内容。')
-    const sent = await api.comment(room, words, { parentId: second, author: flag('as') ?? 'AI 助手' })
+    const sent = await api.comment(room, words, { parentId: second })
     return { repliedTo: second, id: sent.id }
   }
   const { revision } = await api.read(room)

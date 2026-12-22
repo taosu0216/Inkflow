@@ -9,8 +9,8 @@ test('不运行脚本也能读到首页、文档和公开作品，撤下后返�
   try {
     const page = await context.newPage()
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Inkflow 墨流', exact: true })).toBeVisible()
-    await page.getByRole('link', { name: '全部文档' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('同时做一件作品')
+    await page.getByRole('navigation').getByRole('link', { name: '文档' }).click()
     await page.getByRole('main').getByRole('link', { name: '连接 AI 助手' }).click()
     await expect(page.getByText('npx skills add taosu0216/Inkflow --skill inkflow')).toBeVisible()
     await page.setViewportSize({ width: 360, height: 740 })

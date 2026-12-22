@@ -28,7 +28,7 @@ async function open(page: Page, reader: Page, draft: object) {
 }
 
 async function comments(page: Page) {
-  await button(page, '展开墨流菜单').click()
+  await button(page, '展开 inkFlow 菜单').click()
   await button(page, '评论').click()
   await expect(page.getByLabel('评论内容')).toBeVisible()
 }

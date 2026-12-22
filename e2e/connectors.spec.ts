@@ -3,7 +3,7 @@ import {expect,test,type Page} from '@playwright/test'
 const btn=(page:Page,name:string)=>page.getByRole('button',{name,exact:true})
 const preview=(page:Page)=>page.frameLocator('iframe[title="作品预览"]')
 async function openConnections(page:Page) {
-  await btn(page,'展开墨流菜单').click()
+  await btn(page,'展开 inkFlow 菜单').click()
   await btn(page,'空间与项目').click()
   await btn(page,'连接器').click()
   await expect(btn(page,'添加操作')).toBeVisible()
@@ -68,7 +68,7 @@ test.describe('真实外部服务',()=>{
     }).toContain('shipment.echo')
     await btn(page,'关闭面板').click()
     await call(page,'数量 17')
-    await btn(page,'展开墨流菜单').click()
+    await btn(page,'展开 inkFlow 菜单').click()
     await btn(page,'发布').click()
     await btn(page,'确认发布').click()
     await expect(page.getByLabel('公开链接')).toBeVisible()
@@ -98,7 +98,7 @@ test.describe('真实外部服务',()=>{
     }
   })
   test('从云端查找 MCP 工具，读取输入格式并试用',async({page})=>{
-    await page.goto('/')
+    await page.goto('/new')
     await openConnections(page)
     await btn(page,'添加操作').click()
     await page.getByLabel('操作方式').selectOption('MCP')

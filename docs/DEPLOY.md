@@ -1,6 +1,6 @@
 # 本机验证和正式发布
 
-**[墨流正式站](https://inkflow.page)使用 Cloudflare Workers、D1、Durable Objects 和 R2。** 正式站和测试站各有域名、数据库、存储桶、协作房间和密钥。一个站点的账号和邀请不能用于另一个站点。
+**[inkFlow 正式站](https://inkflow.page)使用 Cloudflare Workers、D1、Durable Objects 和 R2。** 正式站和测试站各有域名、数据库、存储桶、协作房间和密钥。一个站点的账号和邀请不能用于另一个站点。
 
 ## 本机起步
 
