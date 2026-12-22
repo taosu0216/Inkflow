@@ -18,6 +18,8 @@ impl.Bind(ref.component("gateway")) {
         impl.glob("src/remote.ts"), impl.glob("src/registry.ts"), impl.glob("src/mcp.ts"),
         impl.glob("src/mcp/**"), impl.glob("src/bundle.ts"), impl.glob("src/portable.ts"), impl.glob("src/compose.ts"),
         impl.glob("src/assets.ts"), impl.glob("src/mentions.ts"),
+        impl.glob("src/auth.ts"), impl.glob("src/login.ts"), impl.glob("src/session.ts"), impl.glob("src/mail.ts"),
+        impl.glob("src/limits.ts"), impl.glob("src/spaces.ts"), impl.glob("src/erase.ts"),
     ]
 }
 impl.Bind(ref.component("cloudflare")) {
@@ -34,7 +36,7 @@ impl.Bind(ref.component("studio")) {
         impl.glob("web/Studio.tsx"), impl.glob("web/main.tsx"), impl.glob("web/session.ts"),
         impl.glob("web/templates.ts"), impl.glob("web/Workspace*.tsx"), impl.glob("web/Join.tsx"),
         impl.glob("web/workspace-api.ts"), impl.glob("web/Bundle.tsx"), impl.glob("web/bundle/**"), impl.glob("web/review.ts"),
-        impl.glob("web/native/**"), impl.glob("web/shell/**"), impl.glob("sdk/**"),
+        impl.glob("web/native/**"), impl.glob("web/shell/**"), impl.glob("web/login/**"), impl.glob("sdk/**"),
         impl.glob("web/Connection*.tsx"), impl.glob("scripts/build.mjs"),
         impl.glob("public/inkflow.d.ts"),
     ]
