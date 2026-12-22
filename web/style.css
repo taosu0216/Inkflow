@@ -374,6 +374,8 @@
   .if-ui .if-icon { width: 40px; height: 40px }
   .if-ui .if-quiet { min-width: 40px }
   .ink-space summary { padding-block: 10px }
+  .if-ui .if-review > label { min-height: 40px }
+  .if-ui .if-review > details > summary { padding-block: 10px }
 }
 
 .ink-space .if-primary { background: var(--if-solid) }
