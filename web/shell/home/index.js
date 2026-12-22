@@ -1,5 +1,5 @@
 import { root, $, $$, frames, F, still, fine, on } from './core.js'
-import { layout, step, navigation, canvasMode, shotY, dpr, cam } from './world.js'
+import { layout, step, navigation, canvasMode, visit, dpr, cam } from './world.js'
 import { travel, header } from './flow.js'
 import { heroStory, heldSun } from './hero.js'
 import { boardStory } from './board.js'
@@ -15,7 +15,7 @@ import auxSmall from './aux-small.webp'
 import orbits from './orbits.bin?url'
 import { startCreating, recentWorks } from './works.js'
 import { Swarm, SORTS } from './swarm.js'
-const G = { lib, globe: null, data: null, swarm: null, sun: t => heldSun(lib, t), shotY },
+const G = { lib, globe: null, data: null, swarm: null, sun: t => heldSun(lib, t) },
   stories = {}
 let previous = performance.now(),
   begun = new Set(),
@@ -44,7 +44,7 @@ function frame(now) {
     away = !document.hasFocus() || now - touched > 40000
   for (const f of frames) {
     const s = stories[f.id],
-      live = f.active && travelling !== true
+      live = f.active
     if (live !== f.live) f.el.toggleAttribute('data-live', (f.live = live))
     if (!f.active || f.el.hidden || !s) continue
     if (!still) {
@@ -56,7 +56,7 @@ function frame(now) {
         begun.add(f.id)
         s.go()
       }
-      f.clock.tick(dt * (f.rate || 1))
+      if (travelling !== true) f.clock.tick(dt * (f.rate || 1))
     }
     if (!G.globe || !s.render || (still && f.painted) || (travelling === true && f.painted)) continue
     const gap = still ? 0 : travelling === f.id || s.lively?.() ? LIVE : away ? AWAY : CALM
@@ -92,7 +92,7 @@ export async function startHome() {
   copyButtons()
   startCreating()
   void recentWorks()
-  await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 600))])
+  await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 200))])
   Object.assign(stories, { hero: heroStory(G), board: boardStory(), doc: docStory(G), web: adeStory(G), pick: pickStory(G), agents: agentsStory(), close: closeStory(G) })
   navigation()
   header()
@@ -106,7 +106,7 @@ export async function startHome() {
       frames.forEach(f => (f.painted = false))
     }, 140)
   })
-  if (location.hash && canvasMode && F[location.hash.slice(1)]) scrollTo(0, shotY(location.hash.slice(1)))
+  if (location.hash && canvasMode && F[location.hash.slice(1)]) visit(location.hash.slice(1), true)
   if (fine) {
     const tag = $('.you-tag'),
       stage = $('.stage')

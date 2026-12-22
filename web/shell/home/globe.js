@@ -53,7 +53,7 @@ void main(){
       float sea=1.-a.b; vec3 hv=normalize(uSun-d); lit+=sea*(1.-cl)*pow(max(dot(n,hv),0.),260.)*vec3(1.,.80,.56)*.42*edge;
       lit=mix(lit,vec3(1.02)*sunlit*warm*1.02,cl*.9);
       float dark=1.-smoothstep(-.20,.05,mu);
-      float city=pow(a.r,1.5)*(1.-cl*.55);
+      a.r=max(0.,a.r-.12)/.88; float city=pow(a.r,1.5)*(1.-cl*.55); // the picture format leaves a faint grain
       lit+=dark*(base*vec3(.05,.075,.09)*1.5+cl*vec3(.010,.014,.017)+city*vec3(1.,.66,.30)*uLights*2.4+pow(a.r,4.)*vec3(1.,.9,.7)*uLights*1.6);
       float rim=pow(1.-nv,3.2); vec3 air=vec3(.30,.60,.74)*smoothstep(-.22,.35,mu)+vec3(1.,.36,.12)*exp(-pow((mu+.02)/.10,2.))*.75;
       lit+=air*(rim*.95+.022)*uAir;
