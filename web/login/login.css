@@ -13,3 +13,10 @@
 .ink-hint b { color: var(--if-focus); font-weight: 650 }
 .ink-corner { position: absolute; top: 16px; right: 16px; min-height: 36px; padding: 6px 12px; border-radius: 10px }
 .ink-start { position: relative }
+.ink-account::backdrop { background: #1a1b1e1f; backdrop-filter: blur(7px) }
+.ink-login { display: grid; justify-items: center; align-content: start; gap: 22px; min-height: 100dvh; padding: 24vh 24px 40px; background: var(--if-paper) }
+.ink-login > a:first-child { color: var(--if-ink) }
+.ink-login > .if-stack { width: min(320px, 100%); gap: 12px }
+.ink-login h2 { margin: 0 0 8px; text-align: center; font-size: 20px }
+.ink-login :is(.if-input, .if-primary, .if-secondary) { width: 100%; min-height: 42px; border-radius: 10px }
+.ink-login .ink-local { margin-top: 14px }
