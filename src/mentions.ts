@@ -49,7 +49,7 @@ export async function notices(db: Database, user: Identity, method: string, room
   if (user.scope) return forbidden()
   if (method === 'GET' && !room) return json({ mentions: await db.all(
     'SELECT n.room,a.title,a.kind,n.excerpt,n.author,n.created,n.seen IS NOT NULL AS seen FROM mentions n JOIN artifacts a ON a.id=n.room JOIN projects p ON p.id=a.project ' +
-    'JOIN members m ON m.workspace=p.workspace AND m.person=n.person WHERE n.person=? AND n.times>0 AND n.created>unixepoch()-2592000 ORDER BY n.seen IS NOT NULL,n.created DESC LIMIT 30', user.id) })
+    'JOIN members m ON m.workspace=p.workspace AND m.person=n.person WHERE n.person=? AND a.deleted IS NULL AND n.times>0 AND n.created>unixepoch()-2592000 ORDER BY n.seen IS NOT NULL,n.created DESC LIMIT 30', user.id) })
   if (method === 'POST' && room) {
     await db.run('UPDATE mentions SET seen=unixepoch() WHERE room=? AND person=? AND seen IS NULL', room, user.id)
     return json({ ok: true })

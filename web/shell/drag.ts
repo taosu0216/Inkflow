@@ -1,7 +1,7 @@
 // Dragging the rows of the list, by mouse or by a long press. The browser's own drag does not work under a finger.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as Press, type RefObject } from 'react'
 
-export type Dragged = { kind: 'work' | 'project'; id: string; label: string }
+export type Dragged = { kind: 'work' | 'project' | 'pin'; id: string; label: string }
 /** `before` names what the thing lands in front of. Null is the end, and nothing is the top of a project still folded. */
 export type Drop = { project?: string; before?: string | null }
 /** Where it would land: a line between two rows, or a folded project to go into. */
@@ -16,7 +16,13 @@ function aim(list: HTMLElement, item: Dragged, x: number, y: number): Aim | unde
   // Well away from the list means: leave it where it was.
   if (x > frame.right + 60 || x < frame.left - 60) return
   const under = document.elementFromPoint(Math.min(Math.max(x, frame.left + 40), frame.right - 40), Math.min(Math.max(y, frame.top + 2), frame.bottom - 2))
-  const all = (within: HTMLElement, name: 'work' | 'block') => [...within.querySelectorAll<HTMLElement>(`[data-${name}]`)].filter(node => node.dataset[name] !== item.id)
+  const all = (within: HTMLElement, name: 'work' | 'block' | 'pin') => [...within.querySelectorAll<HTMLElement>(`[data-${name}]`)].filter(node => node.dataset[name] !== item.id)
+  if (item.kind === 'pin') {
+    const row = under?.closest<HTMLElement>('[data-pin]')
+    if (!row || row.dataset.pin === item.id) return
+    const box = row.getBoundingClientRect(), below = middle(box, y), others = all(list, 'pin')
+    return { drop: { before: others[others.indexOf(row) + (below ? 1 : 0)]?.dataset.pin ?? null }, line: line(box, below) }
+  }
   const block = under?.closest<HTMLElement>('[data-block]')
   if (!block) return
   if (item.kind === 'project') {
@@ -57,7 +63,7 @@ export function useDrag(list: RefObject<HTMLElement | null>, drop: (item: Dragge
     if (!event.isPrimary || event.button || event.metaKey || event.ctrlKey || event.shiftKey) return
     release.current?.()
     const pointer = event.pointerId, touch = event.pointerType === 'touch'
-    const source = event.currentTarget.closest<HTMLElement>(item.kind === 'work' ? '[data-work]' : '[data-block]')!
+    const source = event.currentTarget.closest<HTMLElement>(`[data-${item.kind === 'project' ? 'block' : item.kind}]`)!
     const from = { x: event.clientX, y: event.clientY }
     let { x, y } = from, frame = 0, mark: Aim | undefined, drawn = '', resting = { project: '', since: 0 }, cancelled = false
 

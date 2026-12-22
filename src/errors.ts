@@ -8,3 +8,6 @@ export class RequestError extends Error {
     this.status=status
   }
 }
+
+/** The work was deleted. Whatever was being done with it stops here. */
+export class Gone extends Error {}

@@ -14,6 +14,8 @@ export type Face = {
   rename?: (title: string) => void
   active?: string
   presenting?: boolean
+  /** It has a public link. */
+  published?: boolean
   /** What a panel about the space needs in order to link something to the open work. */
   work?: { room?: { id: string; key: string }; project: Project; change: (project: Project) => void }
   /** Opens templates and drafts. Only a work that could be read has somewhere to show them. */
@@ -26,8 +28,8 @@ export type Face = {
 export const SideContext = createContext<ReturnType<typeof useSidebar>>(null!)
 
 /** Typing changes the work many times a second and the list not at all, so it hears only of what differs. */
-const drawn = ({ room, title, kind, status, rows, actions, rename, create, active, presenting, work }: Face) =>
-  JSON.stringify([room?.id, title, kind, status, active, !!rename, !!create, presenting, work?.room?.id, work?.project.files['inkflow.json'], rows.map(({ run, icon, ...row }) => row), actions.map(item => item.label)])
+const drawn = ({ room, title, kind, status, rows, actions, rename, create, active, presenting, published, work }: Face) =>
+  JSON.stringify([room?.id, title, kind, status, active, !!rename, !!create, presenting, published, work?.room?.id, work?.project.files['inkflow.json'], rows.map(({ run, icon, ...row }) => row), actions.map(item => item.label)])
 
 let latest: Face | undefined, shown: Face | undefined
 const listeners = new Set<() => void>()

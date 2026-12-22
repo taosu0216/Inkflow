@@ -2,6 +2,8 @@ export const json = (value: unknown, status = 200, headers?: HeadersInit) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'no-store', ...headers } })
 export const forbidden = () => json({ error: 'forbidden' }, 403)
 export const missing = () => json({ error: 'not_found' }, 404)
+/** A deleted work says so at every door, for as long as it can still be restored. */
+export const gone = () => json({ error: 'deleted', message: '这件作品已被删除。' }, 410)
 /** Say what to change. Pass only text written for authors, never an unexpected exception. */
 export const invalid = (message?: string) => json({ error: 'invalid_command', message }, 400)
 export const conflict = (revision?: number) => json({ error: 'conflict', revision }, 409)

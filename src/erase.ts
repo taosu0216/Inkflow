@@ -1,5 +1,5 @@
 import type { Identity } from './identity'
-import type { Database, Statement } from './platform'
+import type { BlobStore, Database, Statement } from './platform'
 import type { Services } from './services'
 import type { Disconnect } from './spaces'
 
@@ -21,6 +21,35 @@ export async function erasurePlan(db: Database, person: string) {
 
 const inList = 'IN (SELECT value FROM json_each(?))'
 
+/** A room is emptied before its rows go: a public page reads its room without asking the database. */
+export async function emptyRooms(services: Services, request: Request, rooms: string[]) {
+  for (let start = 0; start < rooms.length; start += 5) {
+    await Promise.all(rooms.slice(start, start + 5).map(async id => {
+      const response = await services.rooms.dispatch(id, 'destroy', new Request(new URL('/api/rooms/' + id + '/destroy', request.url),
+        { method: 'POST', headers: { 'x-inkflow-internal': '1' } }))
+      // A work listed here but never created has no room to empty.
+      if (!response.ok && response.status !== 404) throw new Error('A work could not be removed')
+    }))
+  }
+}
+
+/** Files are stored by content. Only those no other work holds may go. */
+export async function ownFiles(db: Database, list: string) {
+  return (await db.all<{ hash: string }>('SELECT DISTINCT hash FROM work_files f WHERE room ' + inList +
+    ' AND NOT EXISTS(SELECT 1 FROM work_files other WHERE other.hash=f.hash AND other.room NOT ' + inList + ')', list, list)).map(row => row.hash)
+}
+
+/** Everything the database holds about these works. */
+export const roomRows = (list: string): Statement[] => ['work_text WHERE id ', 'work_files WHERE room ', 'mentions WHERE room ', 'links WHERE room ',
+  'personal_links WHERE room ', 'activity WHERE room ', 'browser_previews WHERE room ', 'pins WHERE room ', 'artifacts WHERE id ']
+  .map(table => ['DELETE FROM ' + table + inList, list])
+
+/** Says whether every stored file is gone. */
+export async function purgeStored(storage: BlobStore, rooms: string[], hashes: string[]) {
+  const results = await Promise.allSettled([...rooms.map(id => storage.purge('artifacts/' + id + '/')), ...hashes.map(hash => storage.purge('assets/' + hash + '.'))])
+  return results.every(result => result.status === 'fulfilled')
+}
+
 /**
  * Rooms are emptied first: a public page reads its room without asking the database. Every step can be
  * repeated, so a failure half way leaves an account that can simply be deleted again.
@@ -41,25 +70,13 @@ export async function erase(services: Services, request: Request, user: Identity
   if (plan.blocked.length) return plan.blocked
   const spaces = JSON.stringify(plan.remove.map(space => space.id))
   const rooms = (await db.all<{ id: string }>('SELECT a.id FROM artifacts a JOIN projects p ON p.id=a.project WHERE p.workspace ' + inList, spaces)).map(row => row.id)
-  for (let start = 0; start < rooms.length; start += 5) {
-    await Promise.all(rooms.slice(start, start + 5).map(async id => {
-      const response = await services.rooms.dispatch(id, 'destroy', new Request(new URL('/api/rooms/' + id + '/destroy', request.url),
-        { method: 'POST', headers: { 'x-inkflow-internal': '1' } }))
-      // A work listed here but never created has no room to empty.
-      if (!response.ok && response.status !== 404) throw new Error('A work could not be removed')
-    }))
-  }
+  await emptyRooms(services, request, rooms)
   const list = JSON.stringify(rooms)
-  // Files are stored by content. Only those no other work holds may go.
-  const files = await db.all<{ hash: string }>('SELECT DISTINCT hash FROM work_files f WHERE room ' + inList +
-    ' AND NOT EXISTS(SELECT 1 FROM work_files other WHERE other.hash=f.hash AND other.room NOT ' + inList + ')', list, list)
-  const ofRooms = (sql: string): Statement => [sql + inList, list]
+  const files = await ownFiles(db, list)
   const ofSpaces = (sql: string): Statement => [sql + inList, spaces]
   const ofPerson = (sql: string): Statement => [sql, person]
   await db.batch([
-    ofRooms('DELETE FROM work_text WHERE id '), ofRooms('DELETE FROM work_files WHERE room '), ofRooms('DELETE FROM mentions WHERE room '),
-    ofRooms('DELETE FROM links WHERE room '), ofRooms('DELETE FROM personal_links WHERE room '), ofRooms('DELETE FROM activity WHERE room '),
-    ofRooms('DELETE FROM browser_previews WHERE room '), ofRooms('DELETE FROM artifacts WHERE id '),
+    ...roomRows(list),
     ofSpaces('DELETE FROM service_spaces WHERE workspace '),
     ofSpaces('DELETE FROM connections WHERE workspace '), ofSpaces('DELETE FROM agent_logins WHERE workspace '),
     ofSpaces('DELETE FROM passes WHERE workspace '), ofSpaces('DELETE FROM invitations WHERE workspace '),
@@ -67,6 +84,7 @@ export async function erase(services: Services, request: Request, user: Identity
     ofSpaces('DELETE FROM workspaces WHERE id '),
     // What is left belongs to the person, not to a space: keys, grants, connections they added anywhere.
     ofPerson('DELETE FROM personal_links WHERE person=?'), ofPerson('DELETE FROM mentions WHERE person=?'),
+    ofPerson('DELETE FROM pins WHERE person=?'), ofPerson('UPDATE artifacts SET deletedBy=NULL WHERE deletedBy=?'),
     ofPerson('DELETE FROM connections WHERE owner=?'), ofPerson('DELETE FROM services WHERE owner=?'),
     ofPerson('DELETE FROM service_requests WHERE owner=?'), ofPerson('DELETE FROM direct_accounts WHERE owner=?'),
     ofPerson('DELETE FROM oauth_grants WHERE owner=?'),
@@ -78,10 +96,6 @@ export async function erase(services: Services, request: Request, user: Identity
   ])
   for (const { id } of [...plan.remove, ...plan.leave]) await disconnect(id, person)
   // The account is gone. A file that cannot be removed now is unreachable, so it does not undo that.
-  const storage = services.storage
-  if (storage) {
-    await Promise.allSettled([...rooms.map(id => storage.purge('artifacts/' + id + '/')), ...files.map(({ hash }) => storage.purge('assets/' + hash + '.'))])
-      .then(results => { if (results.some(result => result.status === 'rejected')) console.error('Some stored files of a deleted account remain') })
-  }
+  if (services.storage && !await purgeStored(services.storage, rooms, files)) console.error('Some stored files of a deleted account remain')
   return []
 }

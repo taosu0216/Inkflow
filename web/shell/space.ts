@@ -2,8 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RoomSummary } from '../../src/platform'
 import { workspaceApi as api, type WorkspaceInfo } from '../workspace-api'
 import { readPreference, rememberDestination, writePreference } from './api'
+import { changed } from './trash'
 
 export type Notice = { room: string; title: string; excerpt: string; author: string; created: number; seen: number }
+/** On their way out. A list fetched meanwhile may still hold them. */
+const leaving = new Set<string>()
 /** `read` names the work that was on screen when this was fetched. */
 type List = { space: string; rooms: RoomSummary[]; read?: string }
 
@@ -68,7 +71,10 @@ export function useDirectory(roomId: string | undefined) {
   }, [load])
 
   const space = info?.workspaces.find(item => item.id === list?.space) ?? (info ? spaceOf(info, info.activeProject) : undefined)
-  const here = list?.rooms.find(item => item.id === roomId)
+  const [, redraw] = useState(0)
+  const rooms = list?.rooms.filter(room => !leaving.has(room.id))
+  const pinned = (rooms ?? []).filter(room => room.pin).sort((a, b) => a.pin! < b.pin! ? -1 : 1)
+  const here = rooms?.find(item => item.id === roomId)
   // New works go where the work on screen is.
   const project = [here?.projectId, info?.activeProject].find(id => space?.projects.some(item => item.id === id)) ?? space?.projects[0]?.id
 
@@ -97,7 +103,43 @@ export function useDirectory(roomId: string | undefined) {
   async function apply(task: () => Promise<unknown>) {
     report('')
     try { await task() } catch (error) { report((error as Error).message) }
-    window.dispatchEvent(new Event('inkflow:space'))
+    changed()
+  }
+  /** Gone from the list at once. `away` leaves the work first, when it is the one on screen. */
+  async function remove(id: string, away?: () => Promise<unknown>) {
+    leaving.add(id)
+    redraw(n => n + 1)
+    let done = true
+    await apply(async () => {
+      try {
+        await away?.()
+        await api('rooms/' + id, 'DELETE')
+        asked.current++
+        show(old => old && { ...old, rooms: old.rooms.filter(room => room.id !== id) })
+      } catch (error) {
+        done = false
+        throw error
+      } finally {
+        leaving.delete(id)
+        redraw(n => n + 1)
+      }
+    })
+    return done
+  }
+  /** Pins it, or with `before` moves it among the pins. */
+  async function pin(id: string, before?: string | null) {
+    const item = list?.rooms.find(room => room.id === id)
+    if (!list || !item) return
+    asked.current++
+    const order = before === undefined && item.pin ? pinned : moved(pinned, item, before ?? null)
+    const keys = new Map(order.map((room, index) => [room.id, String(index).padStart(6, '0')]))
+    show({ ...list, rooms: list.rooms.map(room => keys.has(room.id) ? { ...room, pin: keys.get(room.id) } : room) })
+    await apply(() => api('pins/' + id, 'PUT', { before }))
+  }
+  async function unpin(id: string) {
+    asked.current++
+    change(id, { pin: null })
+    await apply(() => api('pins/' + id, 'DELETE'))
   }
   /** To a place in a project: in front of `before`, at the end when it is null, at the top when nothing is said. */
   async function move(id: string, to: string, before?: string | null) {
@@ -129,7 +171,7 @@ export function useDirectory(roomId: string | undefined) {
   }
 
   return {
-    info, space, list, here, project, notices, error, open, fold, change, move, orderProject, pick,
+    info, space, list: list && { ...list, rooms: rooms! }, pinned, here, project, notices, error, open, fold, change, move, orderProject, remove, pin, unpin, pick,
     addProject: (name: string) => apply(async () => fold((await api<{ id: string }>('projects', 'POST', { name, workspace: space!.id })).id, true)),
     renameProject: (id: string, name: string) => apply(() => api('projects/' + id, 'PATCH', { name })),
     removeProject: (id: string) => apply(() => api('projects/' + id, 'DELETE')),

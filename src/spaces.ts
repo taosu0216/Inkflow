@@ -53,6 +53,8 @@ export async function moveSpaces(db: Database, from: string, to: string, disconn
     ['DELETE FROM service_requests WHERE owner=?', from],
     ['UPDATE OR IGNORE personal_links SET person=? WHERE person=?', to, from],
     ['UPDATE OR IGNORE mentions SET person=? WHERE person=?', to, from],
+    ['UPDATE OR IGNORE pins SET person=? WHERE person=?', to, from],
+    ['UPDATE artifacts SET deletedBy=? WHERE deletedBy=?', to, from],
     ['DELETE FROM agent_logins WHERE person=?', from],
     ['DELETE FROM passes WHERE person=?', from],
     ['DELETE FROM sessions WHERE userId=?', from],

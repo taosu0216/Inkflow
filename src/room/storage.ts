@@ -25,6 +25,8 @@ export class RoomStore {
   constructor(private readonly storage: DurableObjectStorage) {
     this.sql = storage.sql
     this.sql.exec(`
+      -- A row here means the work is deleted and waits to be restored or cleared away.
+      CREATE TABLE IF NOT EXISTS discarded (at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS room (
         id TEXT PRIMARY KEY, projectId TEXT NOT NULL, publishedRevision INTEGER
       );
@@ -72,6 +74,17 @@ export class RoomStore {
       this.sql.exec('INSERT INTO room(id, projectId) VALUES (?, ?)', id, projectId)
       this.issue({ inviteId: 'owner', access: 'edit' }, digest)
       this.append(1, draft, actor)
+    })
+  }
+
+  discarded() {
+    return this.sql.exec('SELECT 1 FROM discarded').toArray().length > 0
+  }
+
+  discard(value: boolean) {
+    this.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM discarded')
+      if (value) this.sql.exec('INSERT INTO discarded VALUES (unixepoch())')
     })
   }
 

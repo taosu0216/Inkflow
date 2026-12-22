@@ -292,6 +292,15 @@ export function useSession(id?: string, from?: { key: string; opened?: Opened })
       ws.onclose = event => {
         if (stopped) return
         update({ connected: false, peers: 0, names: [] })
+        // Deleted while open. Nothing more will come, and what is not saved stays on screen.
+        if (event.code === 4006) {
+          stopped = true
+          // The editor of a document or board says it itself, along with what becomes of the words.
+          const { draft, access } = current.current
+          if (access !== 'edit' || draft.kind !== 'document' && draft.kind !== 'board') update({ error: '这件作品已被删除。' })
+          window.dispatchEvent(new Event('inkflow:space'))
+          return
+        }
         if (event.code === 4004) {
           // Changing a workspace role closes existing streams too. Recheck access before reconnecting.
           update({ access: 'read', canInvite: false })
