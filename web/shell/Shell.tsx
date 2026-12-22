@@ -1,13 +1,13 @@
-import { Component, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as Press, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Menu, X } from 'lucide-react'
 import { openRoom, useSession, type Opened } from '../session'
 import { WorkTools } from '../WorkspaceTools'
-import { report, SideContext, usePresenting, type Face } from './face'
+import { latestFace, report, SideContext, useFace, usePresenting, type Face } from './face'
 import { holdWork, leaveWork, workClean } from './leaving'
 import { preloadable } from './preload'
 import { routeOf, takeOver, type Route } from './router'
-import { Mentions, Sidebar, useSidebar } from './Sidebar'
+import { Mentions, Sidebar, useSidebar, type Aside } from './Sidebar'
 import { Sheet } from './Sheet'
 import { prepare } from './Surface'
 
@@ -121,17 +121,35 @@ function useMoving() {
   return { page, going, held, dismiss: () => hold(undefined) }
 }
 
+const asides: Record<Aside, string> = { mentions: 'Inbox', connections: '连接器', agents: '连接 AI 助手' }
+
+/** A panel about the space rather than about one work. It stays as it is while works change behind it. */
+function Space({ name, close }: { name: Aside; close: () => void }) {
+  const face = useFace(), work = face?.work
+  // A press on a link to a work goes there, so the panel gets out of the way.
+  const press = (event: Press) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && (event.target as Element).closest('a[href^="/room/"]')) close() }
+  return <div className="if-ui" onClick={press}>
+    <Sheet center title={asides[name]} close={close}>
+      <Suspense fallback={<p role="status">正在打开…</p>}>{name === 'mentions' ? <Mentions room={face?.room?.id} />
+        : <WorkspacePanel key={name} tab={name} room={work?.room} project={work?.project ?? { title: '', kind: 'html', files: {} }}
+          change={project => latestFace()?.work?.change(project)} close={close} />}</Suspense>
+    </Sheet>
+  </div>
+}
+
 /** The list stays. The work beside it comes and goes. */
 export default function Shell() {
   const { page, going, held, dismiss } = useMoving()
   const side = useSidebar()
+  const [aside, show] = useState<Aside>()
   const presenting = usePresenting() && page.kind === 'work'
   const progress = going && <div className="if-going" role="status" aria-label="正在打开" />
   if (page.kind === 'start') return <>{progress}<Opening key={page.mount}><Suspense fallback={null}><Start /></Suspense></Opening></>
   return <SideContext.Provider value={side}>
     <div className="if-stage" data-presenting={presenting || undefined} style={{ '--side': (presenting ? 0 : side.width) + 'px' } as CSSProperties}>
-      <Sidebar side={side} id={page.id} />
+      <Sidebar side={side} id={page.id} panel={aside} open={show} />
       <Editor key={page.mount} page={page} />
+      {aside && <Space name={aside} close={() => show(undefined)} />}
       {progress}
       {held && <div className="if-ui if-alert is-held" role="alert">{reasons[held]}
         <button type="button" className="if-icon" aria-label="知道了" onClick={dismiss}><X size={15} /></button></div>}
@@ -170,13 +188,10 @@ class Opening extends Component<{ children: ReactNode }, { failed?: boolean }> {
 /** Beside the list while there is no work to show: still reading, or why not. */
 function Missing({ id, error }: { id?: string; error?: string }) {
   const side = useContext(SideContext)
-  const [panel, open] = useState<'connections' | 'agents' | 'mentions'>()
   const [settings, arrange] = useState(false)
-  const face: Face = { room: id ? { id, key: '' } : undefined, title: '', kind: 'document', rows: [], actions: [], active: panel,
-    open, settings: () => arrange(true), known: () => {} }
+  const face: Face = { room: id ? { id, key: '' } : undefined, title: '', kind: 'document', rows: [], actions: [], settings: () => arrange(true), known: () => {} }
   // Outside the editor there is no list to tell.
   useLayoutEffect(() => { if (side) report(face) })
-  const titles = { mentions: 'Inbox', connections: '连接器', agents: '连接 AI 助手' }
   return <>
     <main className="if-ui if-main if-missing" inert={side?.narrow && side.open}>
       {side?.narrow && <button type="button" className="if-open" aria-label="展开 inkFlow 菜单" aria-expanded={side.open} onClick={() => side.toggle(true)}><Menu size={19} strokeWidth={1.75} /></button>}
@@ -186,12 +201,6 @@ function Missing({ id, error }: { id?: string; error?: string }) {
         <a className="if-quiet" href="/">返回首页</a>
       </div>}
     </main>
-    <div className="if-ui">
-      {panel && <Sheet title={titles[panel]} close={() => open(undefined)}>
-        <Suspense fallback={<p role="status">正在打开…</p>}>{panel === 'mentions' ? <Mentions room={id} />
-          : <WorkspacePanel key={panel} tab={panel} project={{ title: '', kind: 'html', files: {} }} change={() => {}} close={() => open(undefined)} />}</Suspense>
-      </Sheet>}
-    </div>
     {settings && <Suspense fallback={null}><Settings part="account" roomId={id} close={() => arrange(false)} /></Suspense>}
   </>
 }

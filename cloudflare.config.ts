@@ -20,6 +20,8 @@ export default defineConfig({
       DB: bindings.d1(databaseId ? {id:databaseId} : {name}),
       BUNDLES: bindings.r2({ name: process.env.INKFLOW_BUCKET || name+'-bundles' }),
       LOADER: process.env.INKFLOW_LOADER === 'on' ? bindings.workerLoader() : false,
+      // The connector gateway has no address of its own. This binding is the only way to it.
+      CONNECTORS: process.env.INKFLOW_CONNECTORS ? bindings.worker({ worker: process.env.INKFLOW_CONNECTORS }) : false,
       // Links that leave the site are built from this list, never from the request's Host header.
       INKFLOW_SITE: domains.length ? bindings.text(domains.map(item => 'https://' + item).join(',')) : false,
       // Each deployment of an account counts apart, so the test site cannot use up the real one's share.

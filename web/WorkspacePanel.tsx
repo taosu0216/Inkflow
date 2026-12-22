@@ -45,7 +45,8 @@ export default function WorkspacePanel(props:Props){
     setInfo(session)
     return session
   }
-  useEffect(()=>run(async()=>{await refresh()}),[])
+  // The panel stays while works change, and follows the one beside it.
+  useEffect(()=>run(async()=>{await refresh()}),[props.room?.id])
   useEffect(()=>{
     let active=true
     if(current){

@@ -2,6 +2,8 @@ import { createRegistry, credentials, providerError, providerResult, validateAct
 import { parseProject, type Project } from './domain'
 import { conflict, forbidden, identifier, invalid, json, missing, object, payload, unavailable } from './http'
 import { authorization, editable, type Identity } from './identity'
+import { direct } from './connect/direct'
+import { placed, reachedThrough, sharedWith, spaceOfWork, use, type Contract } from './connect/panel'
 import { readiness, shape, signature, unwrap } from './live'
 import { describeNative } from './native'
 import { oauth, renew } from './oauth'
@@ -11,7 +13,9 @@ import { reviewBlocks, type Live } from './review'
 import type { RequestScope, Services } from './services'
 import { vault } from './vault'
 
-type Connection={id:string; name:string; description:string; owner:string; workspace:string|null; config:string; contract:string;oauth:string|null}
+/** `service` marks an operation of a connected account. `from` is that account's service, for grouping. */
+type Connection={id:string; name:string; description:string; owner:string; workspace:string|null; config:string; contract:string;oauth:string|null
+  service:string|null; from?:string|null}
 type Linked=Connection & {audience:'personal'|'team'|'public'}
 /** `reads` is a person's word that a POST or a remote tool only queries, so it may run by itself. */
 type Declared=Action & {reads?:boolean}
@@ -20,25 +24,38 @@ const descriptor=({name,method='GET',inputs,description,fields,tool,reads}:Decla
 const summary=(definition:Connection,user:Identity)=>({
   ...JSON.parse(definition.contract),id:definition.id,name:definition.name,description:definition.description,
   workspace:definition.workspace,owned:definition.owner===user.id,
+  ...definition.service&&{account:definition.service,from:definition.from},
 })
 
 async function visible(db:Database,user:Identity,id:string) {
   const item=await db.one<Connection>('SELECT * FROM connections WHERE id=?',id)
   if(!item) return null
+  if(item.service) {
+    // Its owner always has it. Others have it through a space it is shared with.
+    if(!user.scope&&item.owner===user.id) return item
+    const workspace=await reachedThrough(db,user,item.service)
+    return workspace?{...item,workspace}:null
+  }
   if(item.workspace) return await authorization(db,user,'workspace',item.workspace)?item:null
   return !user.scope&&item.owner===user.id?item:null
 }
 async function execute(services:Services,entry:Connection,user:Identity|null,input:unknown,room:string,origin:string,send?:Sender) {
   const {db,cipher}=services
   if(!db||!cipher) return unavailable()
+  // The audit trail deliberately excludes requests, upstream payloads, and all credentials.
+  const record=(method:string,status:number)=>db.run('INSERT INTO activity(id,connection,room,actor,action,status) VALUES(?,?,?,?,?,?)',
+    crypto.randomUUID(),entry.id,room,user?.id??null,method,status)
+  if(entry.service) {
+    const response=await use(services,entry,user,input,origin,send)
+    await record('MCP',response.status)
+    return response
+  }
   const action=await (await vault(cipher)).open<Action>(entry.id,entry.config)
   const grant=entry.oauth?await oauth({db,cipher,config:services.oauth,origin,send}).access(entry.owner,entry.oauth,action.url,entry.workspace):null
   if(grant&&!(grant instanceof Response)) action.token=grant.token
   let response=grant instanceof Response?grant:await createRegistry([action],grant?.send??send).invoke(entry.name,input)
   if(grant&&!(grant instanceof Response)&&grant.rejected()) response=renew()
-  // The audit trail deliberately excludes requests, upstream payloads, and all credentials.
-  await db.run('INSERT INTO activity(id,connection,room,actor,action,status) VALUES(?,?,?,?,?,?)',
-    crypto.randomUUID(),entry.id,room,user?.id??null,action.method||'GET',response.status)
+  await record(action.method||'GET',response.status)
   return response
 }
 
@@ -49,6 +66,11 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
   const {method}=req,url=new URL(req.url)
   const [, , ,id,op]=url.pathname.split('/')
   const authorizations=()=>oauth({db,cipher,config:services.oauth,origin:url.origin,send})
+  // A callback of a discovered service carries its authorization server's key in place of a provider id.
+  const [,,,,provider,end]=url.pathname.split('/')
+  if(id==='oauth'&&end==='callback'&&/^x[a-f0-9]{32}$/.test(provider)) {
+    return method==='GET'&&!user.scope&&!user.preview?direct(services,url.origin,send).callback(req,user,provider):forbidden()
+  }
   if(id==='oauth') return authorizations().route(req,user)
   const body=await payload(req)
   if(id==='discover'&&method==='POST') {
@@ -66,7 +88,7 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
     try {
       const result=await remoteMcp(probe.url,credentials(probe),undefined,{},send)
       if(!Array.isArray(result?.tools)) return providerError()
-      return providerResult({tools:result.tools.filter(object).slice(0,100).map(({name,description,inputSchema,annotations})=>({
+      return providerResult({tools:result.tools!.filter(object).slice(0,100).map(({name,description,inputSchema,annotations})=>({
         name,description,inputSchema,
         // The service's own word. It only pre-fills the question a person answers.
         ...object(annotations)&&annotations.readOnlyHint===true&&{readOnly:true},
@@ -76,9 +98,18 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
   if(!id&&method==='GET') {
     const workspace=url.searchParams.get('workspace')||user.scope
     if(workspace&&!await authorization(db,user,'workspace',workspace)) return forbidden()
-    const items=await db.all<Connection>('SELECT id,name,description,owner,workspace,contract FROM connections WHERE workspace=? OR (workspace IS NULL AND owner=? AND ? IS NULL) ORDER BY rowid DESC',
+    const rows=await db.all<Connection>('SELECT c.id,c.name,c.description,c.owner,c.workspace,c.contract,c.service,s.name AS "from" FROM connections c '+
+      'LEFT JOIN services s ON s.id=c.service WHERE c.workspace=?1 OR (c.workspace IS NULL AND c.owner=?2 AND ?3 IS NULL) OR '+
+      'c.service IN (SELECT service FROM service_spaces WHERE workspace=?1) ORDER BY c.rowid DESC',
       workspace,user.id,user.scope)
-    const connections=items.map(item=>summary(item,user))
+    const shared=await sharedWith(db,workspace)
+    const items=rows.filter(item=>!(JSON.parse(item.contract) as Partial<Contract>).gone)
+      .map(item=>item.service?{...item,workspace:shared.has(item.service)?workspace:null}:item)
+    // Another person's account which its owner can no longer offer here is not listed.
+    const usable=items.filter(item=>!item.service||item.workspace||item.owner===user.id&&!user.scope)
+    // A service's tools read in the order it gave them, the ones which only look first.
+    const rank=(item:Connection)=>item.service?(JSON.parse(item.contract) as Contract).reads?1:2:0
+    const connections=[...usable.filter(item=>!item.service),...usable.filter(item=>item.service).reverse().sort((a,b)=>rank(a)-rank(b))].map(item=>summary(item,user))
     const providers=!user.scope&&(services.oauth||connections.some(item=>item.oauth))?await authorizations().list(user.id):undefined
     return json({connections,providers})
   }
@@ -112,6 +143,13 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
   if(op==='invoke'&&method==='POST') return execute(services,item,user,body.input,'',url.origin,send)
   const access=item.workspace?await authorization(db,user,'workspace',item.workspace):null
   if(item.owner!==user.id&&access?.role!=='owner') return forbidden()
+  // Operations of a connected account go with it. Assistants may change data only on its owner's word.
+  if(item.service&&!op&&method==='DELETE') return invalid('请在「连接器」里断开这个服务。')
+  if(item.service&&!op&&method==='PATCH'&&typeof body.agent==='boolean') {
+    if(user.scope||user.preview||item.owner!==user.id) return forbidden()
+    await db.run('UPDATE connections SET contract=? WHERE id=?',JSON.stringify({...JSON.parse(item.contract),agent:body.agent||undefined}),id)
+    return json({updated:true})
+  }
   if(op==='activity'&&method==='GET') {
     const events=await db.all('SELECT room,action,status,created FROM activity WHERE connection=? ORDER BY rowid DESC LIMIT 40',id)
     return json({events})
@@ -125,11 +163,13 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
     // Confirming is for a signed-in person, and only a POST or a remote tool is in doubt.
     if(user.scope||user.preview) return forbidden()
     if(contract.method!=='POST'&&contract.method!=='MCP') return invalid('只有 POST 和 MCP 工具需要确认是否只查询。')
-    await db.run('UPDATE connections SET contract=? WHERE id=?',JSON.stringify({...contract,reads:body.reads||undefined}),id)
+    if(contract.writes&&body.reads) return invalid('这个服务说明它会改数据。')
+    await db.run('UPDATE connections SET contract=? WHERE id=?',JSON.stringify({...contract,reads:body.reads||undefined,
+      ...item.service&&{confirmed:body.reads||undefined}}),id)
     return json({updated:true})
   }
   if(!op&&method==='PATCH'&&item.owner===user.id) {
-    if(item.oauth) return forbidden()
+    if(item.oauth||item.service) return forbidden()
     if(typeof body.token!=='string') return invalid()
     const box=await vault(cipher)
     const action=await box.open<Action>(id,item.config)
@@ -158,8 +198,9 @@ export async function links(scope:RequestScope,child?:string) {
   }
   const data=await payload(req)
   if(method==='DELETE'&&child) {
-    const found=await visible(db,user,child)
-    if(!found) return missing()
+    const seen=await visible(db,user,child)
+    if(!seen) return missing()
+    const found=await placed(db,seen,member?.workspace)
     if(found.workspace) {
       if(reader||member?.workspace!==found.workspace||!editable(member.role)) return forbidden()
       await db.run('DELETE FROM links WHERE room=? AND connection=?',id,child)
@@ -167,11 +208,14 @@ export async function links(scope:RequestScope,child?:string) {
     return json({revoked:true})
   }
   if(method!=='POST'||child||typeof data.connection!=='string') return invalid()
-  const item=await visible(db,user,data.connection)
-  if(!item) return forbidden()
+  const chosen=await visible(db,user,data.connection)
+  if(!chosen) return forbidden()
   const {audience}=data
+  // The owner of an account may always use it for themselves, shared or not.
+  const item=chosen.service&&audience==='personal'&&chosen.owner===user.id?{...chosen,workspace:null}:await placed(db,chosen,member?.workspace)
   if(!item.workspace) {
-    if(audience!=='personal') return forbidden()
+    // A shared account is visible to members, yet a personal link would use it for this work alone: owner only.
+    if(audience!=='personal'||item.owner!==user.id||user.scope) return forbidden()
     if(reader&&!meta.manifest?.connections.includes(item.name)&&!meta.manifest?.serverConnections?.includes(item.name)) return forbidden()
     await db.run('INSERT OR REPLACE INTO personal_links(room,person,name,connection) VALUES(?,?,?,?)',id,user.id,item.name,item.id)
   } else {
@@ -191,10 +235,15 @@ export async function invoke(scope:RequestScope,meta:Metadata,name:string,input:
   const db=services.db
   if(!db||!services.cipher) return forbidden()
   const personal=user&&!user.scope?await db.one<Linked>(
-    "SELECT c.*,'personal' AS audience FROM personal_links l JOIN connections c ON c.id=l.connection WHERE l.room=? AND l.person=? AND l.name=?",
+    "SELECT c.*,'personal' AS audience FROM personal_links l JOIN connections c ON c.id=l.connection AND c.owner=l.person WHERE l.room=? AND l.person=? AND l.name=?",
     id,user.id,name):null
-  const chosen=personal??await db.one<Linked>('SELECT c.*,l.audience FROM links l JOIN connections c ON c.id=l.connection WHERE l.room=? AND l.name=?',id,name)
+  let chosen=personal??await db.one<Linked>('SELECT c.*,l.audience FROM links l JOIN connections c ON c.id=l.connection WHERE l.room=? AND l.name=?',id,name)
   if(!chosen) return forbidden()
+  if(chosen.service&&!personal) {
+    // The link counts only while the account is still shared with this work's space.
+    chosen=await placed(db,chosen,await spaceOfWork(db,id))
+    if(!chosen.workspace) return forbidden()
+  }
   if(chosen.audience==='team'||chosen.audience==='public'&&!reader) {
     const member=await authorization(db,user,'room',id)
     if(!member||member.workspace!==chosen.workspace) return forbidden()
@@ -321,7 +370,8 @@ async function access(scope:RequestScope,db:NonNullable<Services['db']>,entry:Co
   const link=await db.one<{audience:'team'|'public'}>('SELECT audience FROM links WHERE room=? AND connection=?',id,entry.id)
   const audience=own?'personal' as const:link?.audience
   const inside=!!member&&member.workspace===entry.workspace
-  const allowed=!!own&&entry.owner===user!.id||!!link&&(link.audience==='public'&&reader||inside)
+  // A public link of a connected account lasts only while its owner still shares it with that space.
+  const allowed=!!own&&entry.owner===user!.id||!!link&&(link.audience==='public'&&reader&&(!entry.service||!!entry.workspace)||inside)
   const fix:('personal'|'team'|'public')[]=[]
   if(!allowed&&!reader&&user&&(await scope.meta())?.canEdit) {
     if(!entry.workspace) { if(entry.owner===user.id&&!user.scope) fix.push('personal') }
@@ -345,8 +395,9 @@ export async function liveBlock(scope:RequestScope,blockId:string,send?:Sender) 
   const block=liveIn(project,blockId)
   if(!block) return missing()
   const of=signature(block)
-  const entry=await db.one<Connection>('SELECT * FROM connections WHERE id=?',block.connection)
-  if(!entry) return refuse('gone',{of})
+  const stored=await db.one<Connection>('SELECT * FROM connections WHERE id=?',block.connection)
+  if(!stored) return refuse('gone',{of})
+  const entry=stored.service?await placed(db,stored,await spaceOfWork(db,id)):stored
   const {allowed,audience,fix,linked}=await access(scope,db,entry)
   if(!allowed) {
     const why=!linked?reader?'作者还没有向读者开放这份数据。':undefined
@@ -354,8 +405,10 @@ export async function liveBlock(scope:RequestScope,blockId:string,send?:Sender) 
       :reader?'这份数据只给空间成员看。':'草稿里的这份数据只给空间成员看。'
     return refuse(linked?'forbidden':'not_linked',{of,message:why,...fix.length&&{fix}})
   }
-  const source=entry.name,label=entry.description||undefined
-  const contract=JSON.parse(entry.contract) as {method?:string;reads?:boolean}
+  const contract=JSON.parse(entry.contract) as {method?:string;reads?:boolean;title?:string}
+  // A connected account is named by its service and what it does, not by the call name or a paragraph about it.
+  const from=entry.service?await db.one<{name:string}>('SELECT name FROM services WHERE id=?',entry.service):null
+  const source=from?.name??entry.name,label=(entry.service?contract.title:entry.description)||undefined
   if(readiness(contract.method,contract.reads)!=='yes') return refuse('writes_data',{of,source,label})
   const origin=new URL(req.url).origin
   // The sealed settings change with every new credential, so an old answer never outlives its token.

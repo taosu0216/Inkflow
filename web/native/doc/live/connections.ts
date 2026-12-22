@@ -9,6 +9,8 @@ export type Audience = 'personal' | 'team' | 'public'
 export type Operation = {
   id: string; name: string; description: string; method: string; inputs: Record<string, string | string[]>
   workspace: string | null; owned: boolean; host?: string; oauth?: string; reads?: boolean
+  /** For an operation of a connected account: that account, its service, a readable name and what may be left out. */
+  account?: string; from?: string; title?: string; optional?: string[]; writes?: boolean
   /** Whether it may sit in a document and run by itself. */
   live: 'yes' | 'confirm' | 'never'
   /** The service this operation reaches, for grouping. */
@@ -28,8 +30,8 @@ async function load(room: Room): Promise<Catalog> {
     info.workspace ? api<WorkspaceInfo>('session') : undefined,
   ])
   const operations = connections.map(item => ({
-    ...item, live: readiness(item.method, item.reads),
-    service: providers.find(provider => provider.id === item.oauth)?.label ?? item.host ?? item.name.split('.')[0],
+    ...item, live: item.writes ? 'never' as const : readiness(item.method, item.reads),
+    service: item.from ?? providers.find(provider => provider.id === item.oauth)?.label ?? item.host ?? item.name.split('.')[0],
     linked: info.links.find(link => link.connection === item.id)?.audience,
   }))
   return { operations, providers, role: info.role, space: session?.workspaces.find(space => space.id === info.workspace) }

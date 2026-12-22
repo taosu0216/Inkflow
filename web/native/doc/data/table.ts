@@ -1,7 +1,7 @@
 import { Extension, type Editor } from '@tiptap/core'
-import type { Node, NodeType } from '@tiptap/pm/model'
+import type { Node, NodeType, Slice } from '@tiptap/pm/model'
 import { Plugin, TextSelection, type EditorState } from '@tiptap/pm/state'
-import { CellSelection, TableMap, addRowAfter, deleteRow, deleteTable, fixTablesKey, isInTable, selectedRect } from '@tiptap/pm/tables'
+import { CellSelection, TableMap, __pastedCells as pastedCells, addRowAfter, deleteRow, deleteTable, fixTablesKey, isInTable, selectedRect } from '@tiptap/pm/tables'
 import { action } from '../action'
 import { parseTable } from '../forms/model'
 import { awarenessOf } from './cells'
@@ -84,6 +84,25 @@ function evenRows(editor: Editor) {
   })
 }
 
+/** A table with nothing in it yet takes the size of what is pasted, and keeps its header row. */
+function replaceEmpty(editor: Editor, slice: Slice) {
+  const { state, view } = editor
+  if (!isInTable(state)) return false
+  const area = pastedCells(slice)
+  if (!area || area.width * area.height < 2) return false
+  const { table, tableStart } = selectedRect(state)
+  if (!empty(table)) return false
+  const { tableRow, tableCell, tableHeader } = state.schema.nodes, header = table.firstChild!.firstChild!.type === tableHeader
+  const filled = table.type.create(table.attrs, area.rows.map((row, index) => {
+    const cells: Node[] = []
+    row.forEach(cell => cells.push((header && !index ? tableHeader : tableCell).create(cell.attrs, cell.content)))
+    return tableRow.create(null, cells)
+  }))
+  const at = tableStart - 1, tr = state.tr.replaceWith(at, at + table.nodeSize, filled)
+  action(editor, () => view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(at + filled.nodeSize - 1), -1)).scrollIntoView()))
+  return true
+}
+
 export const TableKeys = Extension.create({
   name: 'tableKeys',
   // Ahead of the table's own keys, and of the split a new line would otherwise be.
@@ -125,9 +144,11 @@ export const TableKeys = Extension.create({
   },
   addProseMirrorPlugins() {
     const { editor } = this
-    return [evenRows(editor), new Plugin({ props: { handlePaste: (view, event) => {
+    return [evenRows(editor), new Plugin({ props: { handlePaste: (view, event, slice) => {
+      if (!view.editable) return false
+      if (replaceEmpty(editor, slice)) return true
       const data = event.clipboardData, text = data?.getData('text/plain') ?? ''
-      if (!view.editable || data?.getData('text/html') || !text.includes('\t') || view.state.selection.$from.parent.type.spec.code) return false
+      if (data?.getData('text/html') || !text.includes('\t') || view.state.selection.$from.parent.type.spec.code) return false
       const lines = parseTable(text)
       if (!isInTable(view.state) && lines.length < 2) return false
       action(editor, () => view.pasteHTML(asTable(lines)))

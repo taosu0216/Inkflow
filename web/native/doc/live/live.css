@@ -52,12 +52,12 @@
 .ink-live-dialog [role="alert"] { color: var(--seal) }
 .ink-live-dialog footer { padding-top: 6px }
 .ink-live-dialog button:disabled { opacity: .5; cursor: default }
-.ink-live-dialog :is(button,input,select,textarea,summary):focus-visible, .ink-live-block button:focus-visible, .ink-live-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
-.ink-live-dialog label { display: grid; gap: 3px; min-width: 0 }
-.ink-live-dialog :is(input,select,textarea):is(*) { margin: 0 }
+.ink-live-dialog :is(button,input,textarea,summary):focus-visible, .ink-live-block button:focus-visible, .ink-live-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.ink-live-dialog :is(label, .ink-live-field) { display: grid; gap: 3px; min-width: 0 }
+.ink-live-dialog :is(input,textarea):is(*) { margin: 0 }
 .ink-live-dialog input:is([type="checkbox"],[type="radio"]) { display: inline-block; width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--solid) }
 .ink-live-dialog textarea { height: 96px; min-height: 80px }
-.ink-live-dialog label em { margin-left: 8px; font-style: normal; font-size: 12px; color: var(--muted) }
+.ink-live-dialog :is(label, .ink-live-field) em { margin-left: 8px; font-style: normal; font-size: 12px; color: var(--muted) }
 .ink-live-dialog label.ink-live-switch, .ink-live-who label, .ink-live-columns label, .ink-live-warning label { display: flex; align-items: center; gap: 8px }
 .ink-live-dialog fieldset { display: flex; flex-wrap: wrap; gap: 8px 16px; min-width: 0; margin: 0; padding: 0; border: 0 }
 .ink-live-dialog legend { float: left; width: 100%; margin-bottom: 6px; padding: 0; font-size: 13px; color: var(--body) }
@@ -65,8 +65,10 @@
 .ink-native .ink-live-dialog :is(.ink-live-back,.ink-live-add) { justify-self: start; display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px 0 8px; border-radius: 8px; color: var(--ink); background: var(--hover) }
 .ink-native .ink-live-dialog .ink-live-back { background: none; color: var(--muted); padding-left: 0 }
 
-.ink-live-none-yet { display: grid; gap: 4px; padding: 18px; border-radius: 12px; background: var(--canvas); text-align: center }
-.ink-live-none-yet strong { color: var(--ink); font-size: 14px }
+.ink-live-more-ways { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px }
+.ink-native .ink-live-dialog .ink-space .ink-live-more-ways button.ink-quiet { margin-left: auto; background: none; color: var(--muted) }
+.ink-native .ink-live-dialog .ink-space .ink-tiles button { background: none; color: var(--ink) }
+.ink-native .ink-live-dialog .ink-space .ink-tiles button:hover { background: var(--hover) }
 .ink-live-operations { display: grid; gap: 12px; max-height: 44dvh; overflow-y: auto }
 .ink-live-operations section { display: grid; gap: 4px }
 .ink-native .ink-live-operations h3 { margin: 0; font: 600 12px/1.6 var(--ui); color: var(--muted); letter-spacing: 0 }
@@ -85,8 +87,8 @@
 .ink-live-columns > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; min-height: 36px }
 .ink-live-columns label { overflow-wrap: anywhere }
 .ink-native .ink-live-dialog .ink-live-columns > div > input { padding: 5px 9px }
-/* The connection form and accounts keep their own layout, in this work's colors. */
-.ink-live-dialog .ink-space { --if-paper: var(--raised); --if-line: var(--edge); --if-wash: var(--canvas); --if-press: var(--press); --if-sub: var(--muted); --if-ink: var(--ink); --if-solid: var(--solid); --if-on-solid: var(--on-solid); --if-focus: var(--accent); --if-seal: var(--seal) }
+/* The connection form, accounts and lists to choose from are the site's own, in this work's colors. */
+:is(.ink-live-dialog, .ink-live-settings) { --if-paper: var(--raised); --if-line: var(--edge); --if-wash: var(--canvas); --if-press: var(--press); --if-sub: var(--muted); --if-ink: var(--ink); --if-solid: var(--solid); --if-on-solid: var(--on-solid); --if-focus: var(--accent); --if-seal: var(--seal) }
 .ink-native .ink-live-dialog .ink-space button { border-radius: 9px; background: var(--hover); color: var(--ink) }
 .ink-native .ink-live-dialog .ink-space button.ink-accent { background: var(--solid); color: var(--on-solid) }
 .ink-live-dialog .ink-space .ink-line > button:first-child { flex-grow: 0 }
@@ -115,9 +117,9 @@
 .ink-live-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; border-radius: 10px; background: var(--canvas); font: 13.5px/1.6 var(--ui) }
 .ink-paper .tiptap .ink-live-settings p { margin: 0 }
 .ink-live-settings [role="alert"] { color: var(--seal) }
-.ink-live-settings label { display: grid; gap: 3px; min-width: 0 }
-.ink-live-settings label em { margin-left: 8px; font-style: normal; font-size: 12px; color: var(--muted) }
-.ink-native .ink-live-settings :is(input:not([type="checkbox"],[type="radio"]), select, textarea), .ink-native .ink-live-dialog select {
+.ink-live-settings :is(label, .ink-live-field) { display: grid; gap: 3px; min-width: 0 }
+.ink-live-settings :is(label, .ink-live-field) em { margin-left: 8px; font-style: normal; font-size: 12px; color: var(--muted) }
+.ink-native .ink-live-settings :is(input:not([type="checkbox"],[type="radio"]), textarea), .ink-native :is(.ink-live-settings, .ink-live-dialog) .if-choose-value {
   width: 100%; margin: 0; padding: 7px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit;
 }
 .ink-live-settings input:is([type="checkbox"],[type="radio"]) { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--solid) }
@@ -129,7 +131,7 @@
 .ink-native .ink-live-settings :is(.ink-live-back, .ink-live-fetch, .ink-live-warning button):hover:not(:disabled) { background: var(--hover) }
 .ink-native .ink-live-settings .ink-live-views { background: var(--paper) }
 .ink-native .ink-live-settings .ink-live-views button[aria-checked="true"] { background: var(--hover) }
-.ink-live-settings :is(button,input,select,textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.ink-live-settings :is(button,input,textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
 .ink-live-dialog footer { display: flex; justify-content: flex-end; gap: 8px }
 .ink-live-dialog footer button[type="submit"] { background: var(--solid); color: var(--on-solid) }
 .ink-page[data-presenting] .ink-live-settings { display: none }

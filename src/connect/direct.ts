@@ -1,0 +1,336 @@
+/**
+ * The accounts this site keeps itself: a service's own hosted MCP address, or any address a person
+ * pastes. Sign-ins use the grants, renewal and one-time state of the registered providers.
+ */
+import { credentials, endpoint, providerError, providerResult } from '../connectors'
+import { digest, json, label, object, randomCode } from '../http'
+import type { Identity } from '../identity'
+import { unwrap } from '../live'
+import { finish, oauth, renew } from '../oauth'
+import { authorizationUrl, binding, ClientRejected, exchange, type Provider } from '../oauth-provider'
+import { Refused, remoteMcp, responseBody, type Sender } from '../remote'
+import type { Services } from '../services'
+import { vault } from '../vault'
+import { catalog } from './catalog'
+import { challengeOf, discover, guarded, register } from './discover'
+import { SourceProblem, type Ability, type Account, type Owner, type ServiceSource } from './source'
+
+type Scheme = 'Authorization' | 'X-API-Key' | 'bare'
+type Config = { url: string; kind: 'mcp' | 'api'; token?: string; header?: Scheme; provider?: Provider }
+type Row = {
+  id: string; owner: string; service: string; config: string; grant_id: string | null; name: string; label: string | null
+  outcome: number; reason: string | null; expires: number
+}
+export type Identified =
+  | { state: 'connected'; account: Account }
+  | { state: 'approve'; url: string; request: string }
+  | { state: 'key'; message: string }
+  | { state: 'preview'; preview: string; name: string }
+
+const channel = 'inkflow:service'
+const later = () => Math.floor(Date.now() / 1000) + 600
+const over = (row: Row) => row.expires <= Math.floor(Date.now() / 1000)
+
+function headersFor(token?: string, scheme: Scheme = 'Authorization') {
+  const headers = credentials({ token, header: scheme === 'X-API-Key' ? 'X-API-Key' : 'Authorization' })
+  if (token && scheme === 'bare') headers.set('Authorization', token)
+  return headers
+}
+/** A diagnostic or hostile service may repeat the key it was sent, where other people would read it. */
+const echoes = (data: unknown, token?: string) => !!token && JSON.stringify(data).includes(JSON.stringify(token).slice(1, -1))
+const schemes = (key?: string): (Scheme | undefined)[] => key ? ['Authorization', 'X-API-Key', 'bare'] : [undefined]
+const unreachable = (error: unknown) => error instanceof TypeError || ['TimeoutError', 'AbortError'].includes((error as Error).name)
+
+/** A short name from the host, such as `dingtalk` for mcp-gw.dingtalk.com. It starts operation names. */
+function nameFor(url: string) {
+  const parts = new URL(url).hostname.split('.')
+  const main = parts.length > 2 && /^(?:com?|net|org)$/.test(parts[parts.length - 2]) ? parts[parts.length - 3] : parts[parts.length - 2]
+  return (main.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+/, '') || 'service').slice(0, 30)
+}
+
+const spoken = (name: string) => { const words = name.replace(/[_.-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim(); return words.charAt(0).toUpperCase() + words.slice(1) }
+
+/** Which account was approved, when the answer to the code exchange happens to say. */
+function whose(answer: Record<string, unknown>) {
+  let claims: unknown
+  try { claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(String(answer.id_token).split('.')[1].replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0)))) } catch { /* Most give none. */ }
+  const id = object(claims) ? claims : {}
+  return label(id.email, 80) ?? label(answer.email, 80) ?? label(answer.workspace_name, 80)
+}
+
+export function direct(services: Services, origin: string, transport?: Sender) {
+  const db = services.db!, cipher = services.cipher!, send = guarded(origin, transport)
+  const box = () => vault(cipher)
+  const find = (id: string) => db.one<Row>('SELECT * FROM direct_accounts WHERE id=?', id)
+  const open = async (row: Row) => (await box()).open<Config>(row.id, row.config)
+  const account = (row: Row, config: Config): Account => ({
+    id: row.id, service: row.service, name: row.name, host: new URL(config.url).hostname, label: row.label ?? undefined,
+    sign: config.provider ? 'approve' : config.token ? 'paste' : 'none',
+  })
+  const own = async (id: string) => {
+    const row = await find(id)
+    if (!row) throw new SourceProblem('这个账号已经删除。', 404)
+    return { row, config: await open(row) }
+  }
+  // A grant of one of these accounts is named after it, and its provider is what discovery found then.
+  const discovered = async (id: string) => {
+    const row = id.startsWith('s-') ? await find(id.slice(2)) : null
+    return row ? (await open(row)).provider : undefined
+  }
+  const grants = () => oauth({ db, cipher, config: services.oauth, origin, send, found: discovered })
+
+  /** What a request to this account carries, or the answer to give instead. */
+  async function entry(row: Row, config: Config) {
+    if (!config.provider) return { headers: headersFor(config.token, config.header), send, token: config.token, rejected: () => false }
+    if (!row.grant_id) return renew()
+    const grant = await grants().access(row.owner, row.grant_id, config.url)
+    return grant instanceof Response ? grant : { headers: headersFor(grant.token), send: grant.send, token: grant.token, rejected: grant.rejected }
+  }
+
+  async function tools(row: Row, config: Config) {
+    const way = await entry(row, config)
+    if (way instanceof Response) throw new SourceProblem('这个账号需要重新授权。', way.status)
+    try {
+      const list = await remoteMcp(config.url, way.headers, undefined, {}, way.send) as { tools: unknown[] }
+      if (echoes(list, way.token)) throw new SourceProblem('这个服务把密钥原样返回了，不能接入。', 502)
+      return list
+    } catch (error) {
+      if (error instanceof SourceProblem) throw error
+      if (error instanceof Refused && error.status === 401) throw new SourceProblem('这个账号需要重新授权。', 401)
+      throw new SourceProblem('没有读到能做的事，请稍后点「更新清单」。', 502)
+    }
+  }
+
+  async function save(owner: string, url: string, known: Row | null, service: string, name: string, config: Config) {
+    const id = known?.id ?? crypto.randomUUID(), sealed = await (await box()).lock(id, config)
+    if (known) {
+      if (known.grant_id && !config.provider) await db.run('DELETE FROM oauth_grants WHERE id=? AND owner=?', known.grant_id, owner)
+      await db.run('UPDATE direct_accounts SET config=?,name=?,ready=1 WHERE id=?', sealed, name, id)
+    } else {
+      await db.run('INSERT INTO direct_accounts(id,owner,service,address,config,name,ready,expires) VALUES(?,?,?,?,?,?,1,unixepoch())',
+        id, owner, service, await digest(new URL(url).href), sealed, name)
+    }
+    return account((await find(id))!, config)
+  }
+  const at = async (owner: string, url: string) =>
+    db.one<Row>('SELECT * FROM direct_accounts WHERE owner=? AND address=?', owner, await digest(new URL(url).href))
+
+  /** Starts an approval. The account row exists from here on, so it keeps one id however often it is renewed. */
+  async function begin(owner: Owner, url: string, known: Row | null, service: string, name: string, challenge?: string) {
+    const found = await discover(url, challenge ?? await challengeOf(url, send), send)
+    if (!found) throw new SourceProblem('这个服务不能跳转授权。', 422)
+    const client = await register(db, cipher, found.server, found.scopes, origin, send)
+    const id = known?.id ?? crypto.randomUUID(), request = randomCode(), state = randomCode(), key = await digest(state), verifier = randomCode()
+    await db.run('DELETE FROM direct_accounts WHERE ready=0 AND expires<=unixepoch()')
+    if (known) await db.run('UPDATE direct_accounts SET request=?,outcome=0,reason=NULL,expires=? WHERE id=?', request, later(), id)
+    else {
+      await db.run('INSERT INTO direct_accounts(id,owner,service,address,config,name,request,expires) VALUES(?,?,?,?,?,?,?,?)',
+        id, owner.person, service, await digest(new URL(url).href), await (await box()).lock(id, { url, kind: 'mcp' }), name, request, later())
+    }
+    const { issuer, authorizationUrl: authorize, tokenUrl, revokeUrl } = found.server
+    const provider: Provider = {
+      id: 's-' + id, label: name, origin, issuer, authorizationUrl: authorize, tokenUrl, revokeUrl, resource: url,
+      resourceIndicator: true, indicator: found.resource, scopes: found.scopes, redirect: client.redirect, discovered: true,
+      clientId: client.clientId, clientSecret: client.clientSecret, auth: client.auth,
+    }
+    // What the callback may do is fixed now: which server, which client, and whether it must name itself.
+    const payload = await (await box()).lock(key, { verifier, account: id, request, provider, named: found.server.iss })
+    await db.batch([
+      ['DELETE FROM oauth_pending WHERE expires<=unixepoch()'],
+      ['INSERT OR REPLACE INTO oauth_pending(digest,session,provider,origin,payload,expires) VALUES(?,?,?,?,?,unixepoch()+600)',
+        key, owner.session ?? '', client.key, origin, payload],
+    ])
+    return { url: await authorizationUrl(provider, state, verifier), request }
+  }
+
+  async function callback(req: Request, user: Identity, client: string) {
+    const url = new URL(req.url), params = url.searchParams, state = params.get('state')
+    const answer = (status: number, message: string) => finish(status, message, channel)
+    const denied = () => answer(403, '这次授权已经失效。请回到原来的浏览器再点一次。')
+    if (!state || !/^[a-zA-Z0-9_-]{43}$/.test(state) || params.getAll('state').length !== 1 ||
+      req.headers.has('Sec-Fetch-Dest') && req.headers.get('Sec-Fetch-Dest') !== 'document') return denied()
+    const key = await digest(state)
+    // Consumed before the service is contacted, so a repeated callback can never redeem a code twice.
+    const pending = await db.one<{ payload: string }>(
+      'DELETE FROM oauth_pending WHERE digest=? AND session=? AND provider=? AND origin=? AND expires>unixepoch() RETURNING payload',
+      key, user.pass, client, url.origin)
+    if (!pending) return denied()
+    const proof = await (await box()).open<{ verifier: string; account: string; request: string; provider: Provider; named: boolean }>(key, pending.payload)
+    const { provider } = proof, issuers = params.getAll('iss')
+    // RFC 9207: a wrong name, or a missing one from a server which promised it, ends here unread.
+    if (issuers.length > 1 || (issuers.length ? issuers[0] !== provider.issuer : proof.named) || provider.redirect !== url.origin + url.pathname) return denied()
+    const row = await db.one<Row>('SELECT * FROM direct_accounts WHERE id=? AND owner=? AND request=?', proof.account, user.id, proof.request)
+    if (!row) return denied()
+    const fail = async (status: number, message: string) => {
+      await db.run('UPDATE direct_accounts SET outcome=-1,reason=? WHERE id=?', message, row.id)
+      return answer(status, message)
+    }
+    if (params.has('error')) return fail(400, '对方没有完成授权。需要的话请再点一次。')
+    const code = params.get('code')
+    if (!code || code.length > 8192 || params.getAll('code').length !== 1) return denied()
+    let result: Awaited<ReturnType<typeof exchange>>
+    try {
+      result = await exchange(send, provider, { code, verifier: proof.verifier })
+    } catch (error) {
+      if (!(error instanceof ClientRejected)) return fail(502, '对方没有给出访问凭证，请稍后再试。')
+      await db.run('DELETE FROM oauth_clients WHERE key=?', client)
+      return fail(502, '对方不认识之前的登记了。请再点一次，会重新登记。')
+    }
+    if (!result) return fail(502, '对方没有接受这次授权，请再试一次。')
+    const held = await db.one<{ id: string }>('SELECT id FROM oauth_grants WHERE owner=? AND provider=?', user.id, provider.id)
+    const grant = held?.id ?? crypto.randomUUID(), sealed = await (await box()).lock(grant, result.tokens)
+    await db.run('INSERT INTO oauth_grants(id,owner,provider,binding,credentials,expires,renewable) VALUES(?,?,?,?,?,?,?) ' +
+      'ON CONFLICT(owner,provider) DO UPDATE SET binding=excluded.binding,credentials=excluded.credentials,expires=excluded.expires,renewable=excluded.renewable,refreshing=0',
+    grant, user.id, provider.id, await binding(provider), sealed, result.expires, result.tokens.refresh ? 1 : 0)
+    await db.run('UPDATE direct_accounts SET config=?,grant_id=?,outcome=1,ready=1,reason=NULL,label=COALESCE(?,label) WHERE id=?',
+      await (await box()).lock(row.id, { url: provider.resource, kind: 'mcp', provider }), grant, whose(result.answer) ?? null, row.id)
+    return answer(200, '授权成功')
+  }
+
+  /** Asks the service who signed in, when it has a read-only tool which plainly answers that. */
+  async function introduce(row: Row, config: Config) {
+    try {
+      const { tools: list } = await tools(row, config)
+      const tool = list.filter(object).find(item => typeof item.name === 'string' && /^(?:[a-z]+[-_])?(?:get[-_](?:me|self|current[-_]user|viewer|authenticated[-_]user)|who[-_]?am[-_]?i)$/i.test(item.name) &&
+        object(item.annotations) && item.annotations.readOnlyHint === true && !(object(item.inputSchema) && Array.isArray(item.inputSchema.required) && item.inputSchema.required.length))
+      const way = tool && await entry(row, config)
+      if (!way || way instanceof Response) return
+      const data = unwrap(await remoteMcp(config.url, way.headers, tool.name as string, {}, way.send), 'MCP')
+      const found = object(data) ? object(data.user) ? data.user : data : {}
+      return label(found.email, 80) ?? label(found.login, 80) ?? label(found.name, 80)
+    } catch { return }
+  }
+
+  async function address(owner: Owner, url: string, key: string | undefined, name?: string): Promise<Identified> {
+    if (!endpoint(url, origin)) throw new SourceProblem('请填一个 https:// 开头的公开地址。')
+    const listed = catalog.find(item => item.url === new URL(url).href.replace(/\/$/, '') || item.url === url)
+    const known = await at(owner.person, url)
+    const service = known?.service ?? listed?.service ?? nameFor(url)
+    let challenge: string | undefined
+    for (const scheme of schemes(key)) {
+      try {
+        const found = await remoteMcp(url, headersFor(key, scheme), undefined, {}, send) as { serverInfo?: unknown }
+        if (echoes(found, key)) throw new SourceProblem('这个服务把密钥原样返回了，不能接入。')
+        const info = object(found.serverInfo) ? found.serverInfo : {}
+        const title = known?.name ?? listed?.label ?? label(info.title, 40) ?? label(info.name, 40) ?? spoken(nameFor(url))
+        return { state: 'connected', account: await save(owner.person, url, known, service, title, { url, kind: 'mcp', token: key, header: scheme }) }
+      } catch (error) {
+        if (error instanceof SourceProblem) throw error
+        if (unreachable(error)) throw new SourceProblem('连不上这个地址。请检查有没有抄错。', 502)
+        if (error instanceof Refused && (error.status === 401 || error.status === 403)) { challenge = error.challenge; continue }
+        // It answers, but not as an MCP server. It may be a plain interface.
+        challenge = undefined
+        break
+      }
+    }
+    if (challenge !== undefined) {
+      if (key) throw new SourceProblem('对方不接受这个密钥。请检查有没有抄全，或者重新生成一个。', 401)
+      try {
+        const title = known?.name ?? listed?.label ?? spoken(nameFor(url))
+        return { state: 'approve', ...await begin(owner, url, known, service, title, challenge) }
+      } catch (error) {
+        if (!(error instanceof SourceProblem) || error.status !== 422) throw error
+        return { state: 'key', message: error.message + '可以改用密钥：到它的设置页生成一个，贴在下面。' }
+      }
+    }
+    for (const scheme of schemes(key)) {
+      let response: Response
+      try {
+        response = await send(url, { headers: headersFor(key, scheme) })
+      } catch (error) {
+        throw error instanceof SourceProblem ? error : new SourceProblem('连不上这个地址。请检查有没有抄错。', 502)
+      }
+      if (response.status === 401 || response.status === 403) continue
+      if (!response.ok) throw new SourceProblem(response.status === 404 ? '这个地址上没有东西（404）。请检查有没有抄全。' : '这个地址返回了错误（' + response.status + '）。')
+      if (response.headers.get('Content-Type')?.includes('html')) throw new SourceProblem('这个地址打开是一个网页，不是接口。请找服务提供的 MCP 地址或接口地址。')
+      let data: unknown
+      try { data = await responseBody(response) } catch { throw new SourceProblem('这个地址返回的不是 JSON 数据，认不出来。') }
+      if (echoes(data, key)) throw new SourceProblem('这个接口把密钥原样返回了，不能接入。')
+      const title = known?.name ?? spoken(nameFor(url))
+      if (!name) return { state: 'preview', preview: JSON.stringify(data, null, 2).slice(0, 1500), name: title }
+      return { state: 'connected', account: await save(owner.person, url, known, service, name, { url, kind: 'api', token: key, header: scheme }) }
+    }
+    if (key) throw new SourceProblem('对方不接受这个密钥。请检查有没有抄全，或者重新生成一个。', 401)
+    return { state: 'key', message: '这个地址需要密钥，贴在下面。' }
+  }
+
+  return {
+    async catalog() { return catalog.map(({ service, label }) => ({ service, label, sign: 'approve' as const })) },
+
+    async start(owner: Owner, service: string, _back: string, again?: Account) {
+      if (again) {
+        const { row, config } = await own(again.id)
+        return begin(owner, config.url, row, row.service, row.name)
+      }
+      const listed = catalog.find(item => item.service === service)
+      if (!listed) throw new SourceProblem('没有这个服务。', 404)
+      return begin(owner, listed.url, await at(owner.person, listed.url), service, listed.label)
+    },
+
+    async progress(owner: Owner, request: string) {
+      const row = await db.one<Row>('SELECT * FROM direct_accounts WHERE owner=? AND request=?', owner.person, request)
+      if (!row || !row.outcome && over(row)) return { state: 'failed' as const, reason: '这次授权过期了，请再点一次。' }
+      if (row.outcome < 0) return { state: 'failed' as const, reason: row.reason ?? undefined }
+      if (!row.outcome) return { state: 'waiting' as const }
+      const config = await open(row)
+      if (!row.label) {
+        row.label = await introduce(row, config) ?? null
+        if (row.label) await db.run('UPDATE direct_accounts SET label=? WHERE id=?', row.label, row.id)
+      }
+      return { state: 'connected' as const, account: account(row, config) }
+    },
+
+    /** Only a new key for an account that already exists. A first key arrives with its address. */
+    async paste(owner: Owner, _service: string, values: Record<string, string>, again?: Account) {
+      if (!again || !values.key) throw new SourceProblem('请填写密钥。')
+      const { row, config } = await own(again.id)
+      const result = await address(owner, config.url, values.key, row.name)
+      if (result.state !== 'connected') throw new SourceProblem('对方不接受这个密钥。', 401)
+      return result.account
+    },
+
+    async actions({ id }: Account): Promise<Ability[]> {
+      const { row, config } = await own(id)
+      if (config.kind === 'api') return [{ name: 'get', title: '读取数据', description: '', inputs: { type: 'object' }, reads: true }]
+      const { tools: list } = await tools(row, config)
+      return list.filter(object).filter(tool => typeof tool.name === 'string').map(tool => {
+        // Everything here is the service's own text. It is only ever shown.
+        const hints = object(tool.annotations) ? tool.annotations : {}
+        const name = tool.name as string
+        return {
+          name, title: label(tool.title, 80) ?? label(hints.title, 80) ?? spoken(name).slice(0, 80),
+          description: typeof tool.description === 'string' ? tool.description : '', inputs: tool.inputSchema,
+          reads: hints.readOnlyHint === true, writes: hints.readOnlyHint === false || hints.destructiveHint === true,
+        }
+      })
+    },
+
+    async run({ id }: Account, action: string, input: unknown) {
+      const { row, config } = await own(id)
+      const way = await entry(row, config)
+      if (way instanceof Response) return way
+      try {
+        let data: unknown
+        if (config.kind === 'api') {
+          const response = await way.send(config.url, { headers: way.headers })
+          if (response.status === 401) return renew()
+          data = await responseBody(response)
+        } else data = unwrap(await remoteMcp(config.url, way.headers, action, input, way.send), 'MCP')
+        return providerResult(data ?? null, way.token)
+      } catch (error) {
+        if (way.rejected() || error instanceof Refused && error.status === 401) return renew()
+        return error instanceof Refused && error.status === 403 ? json({ error: 'forbidden' }, 403) : providerError()
+      }
+    },
+
+    async disconnect({ id }: Account) {
+      const row = await find(id)
+      if (!row) return
+      // Withdraws the approval at the service too, where it offers that.
+      if (row.grant_id) await grants().remove({ id: row.owner } as Identity, 's-' + row.id)
+      await db.run('DELETE FROM direct_accounts WHERE id=?', id)
+    },
+
+    address, callback,
+  } satisfies ServiceSource & Record<string, unknown>
+}

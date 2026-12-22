@@ -37,6 +37,7 @@ import { slashCommands, SlashMenu, type SlashBridge } from './doc/SlashMenu'
 import { TableBar } from './doc/TableBar'
 import { insertTable } from './doc/data/insert'
 import { TableKeys } from './doc/data/table'
+import { Pick } from '../shell/Pick'
 import { HistoryTools, identity, Tool, TopBar, type Workspace } from './toolbar'
 import { agentLogo } from './logos'
 import '../shell/anchors.css'
@@ -81,21 +82,16 @@ function LinkDialog({ editor, close }: { editor: Editor; close: () => void }) {
   </Dialog>
 }
 
+const levels = ['正文', '标题 1', '标题 2', '标题 3'].map((label, value) => ({ value: String(value), label }))
+
 function Formatting({ editor, open }: { editor: Editor; open: (name: 'link') => void }) {
   const heading = editor.getAttributes('heading').level ?? 0
   return <>
-    <label className="ink-format">
-      <select aria-label="段落样式" value={heading} onChange={e => {
-        const level = Number(e.target.value)
-        if (level === 0) format(editor, c => c.setParagraph())
-        else format(editor, c => c.setHeading({ level: level as 1 | 2 | 3 }))
-      }}>
-        <option value="0">正文</option>
-        <option value="1">标题 1</option>
-        <option value="2">标题 2</option>
-        <option value="3">标题 3</option>
-      </select>
-    </label>
+    <div className="ink-format"><Pick label="段落样式" value={String(heading)} choices={levels} change={value => {
+      const level = Number(value)
+      if (level === 0) format(editor, c => c.setParagraph())
+      else format(editor, c => c.setHeading({ level: level as 1 | 2 | 3 }))
+    }} /></div>
     <i />
     <Tool label="加粗" shortcut="⌘ / Ctrl B" icon={Bold} active={editor.isActive('bold')} onClick={() => format(editor, c => c.toggleBold())} />
     <Tool label="斜体" shortcut="⌘ / Ctrl I" icon={Italic} active={editor.isActive('italic')} onClick={() => format(editor, c => c.toggleItalic())} />

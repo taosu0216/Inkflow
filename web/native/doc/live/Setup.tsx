@@ -4,6 +4,7 @@ import {
   at, columnsOf, labelColumn, leaves, lists, numericColumns, pathName, shape, suggest, suggestColumns, unwrap, type Look,
 } from '../../../../src/live'
 import { readReviewBlock, type Live } from '../../../../src/review'
+import { Pick } from '../../../shell/Pick'
 import { workspaceApi as api } from '../../../workspace-api'
 import { TextCell } from '../data/cells'
 import { forgetConnections, type Audience, type Catalog, type Operation } from './connections'
@@ -12,6 +13,7 @@ type Values = Record<string, string | boolean>
 type Fields = NonNullable<Live['fields']>
 const views: [Live['view'], string][] = [['table', '表格'], ['value', '单个数字'], ['bar', '柱状图'], ['line', '折线图'], ['text', '文字']]
 const intervals: [number, string][] = [[0, '不自动刷新'], [30, '每 30 秒'], [60, '每分钟'], [300, '每 5 分钟'], [3600, '每小时']]
+const worded = (words: string[]) => words.map(word => ({ value: word, label: word }))
 const hints: Record<string, string> = { number: '数字', boolean: '开或关', json: 'JSON', string: '文字' }
 
 function start(operation: Operation, initial?: Live): Values {
@@ -19,12 +21,15 @@ function start(operation: Operation, initial?: Live): Values {
     const old = initial?.connection === operation.id ? initial.input[name] : undefined
     if (rule === 'boolean') return [name, old === true]
     if (old !== undefined) return [name, rule === 'json' ? JSON.stringify(old, null, 2) : String(old)]
-    return [name, Array.isArray(rule) ? rule[0] : '']
+    return [name, Array.isArray(rule) && !operation.optional?.includes(name) ? rule[0] : '']
   }))
 }
 
 function typed(operation: Operation, values: Values) {
-  return Object.fromEntries(Object.entries(operation.inputs).map(([name, rule]) => {
+  // What may be left out and was left empty is not sent, so the service uses its own default.
+  const sent = Object.entries(operation.inputs).filter(([name, rule]) => !operation.optional?.includes(name) ||
+    (rule === 'boolean' ? values[name] === true : !!String(values[name]).trim()))
+  return Object.fromEntries(sent.map(([name, rule]) => {
     const value = values[name]
     if (rule === 'boolean') return [name, value === true]
     if (!String(value).trim()) throw Error('请填写「' + name + '」。')
@@ -96,35 +101,29 @@ function Display({ data, look, change }: { data: unknown; look: Look; change: (l
       {views.map(([view, name]) => <button key={view} type="button" role="radio" aria-checked={look.view === view} disabled={!can[view]}
         onClick={() => change(arrange(view, look.path))}>{name}</button>)}
     </div>
-    {(look.view === 'table' || chart) && offered.length > 1 && <label>用哪一组数据
-      <select value={look.path ?? ''} onChange={event => change(arrange(look.view, event.target.value))}>
-        {offered.map(list => <option key={list.path} value={list.path}>{pathName(list.path)}（{list.length} 条）</option>)}
-      </select></label>}
+    {(look.view === 'table' || chart) && offered.length > 1 && <div className="ink-live-field">用哪一组数据
+      <Pick label="用哪一组数据" value={look.path ?? ''} change={path => change(arrange(look.view, path))}
+        choices={offered.map(list => ({ value: list.path, label: pathName(list.path) + '（' + list.length + ' 条）' }))} /></div>}
     {look.view === 'table' && columns.length > 0 && <Columns legend="显示哪些列" keys={columns} most={20}
       chosen={look.fields ?? columns.slice(0, 12).map(key => ({ key }))} change={fields => change({ ...look, fields })} />}
     {chart && <>
-      <label>横轴
-        <select value={x.key} onChange={event => change({ ...look, fields: [{ key: event.target.value },
-          ...(look.fields ?? []).slice(1).filter(field => field.key !== event.target.value)] })}>
-          {columns.map(key => <option key={key}>{key}</option>)}
-        </select></label>
+      <div className="ink-live-field">横轴
+        <Pick label="横轴" value={x.key} choices={worded(columns)}
+          change={key => change({ ...look, fields: [{ key }, ...(look.fields ?? []).slice(1).filter(field => field.key !== key)] })} /></div>
       <Columns legend="画哪些数字" keys={numericColumns(rows).filter(key => key !== x.key)} most={6}
         chosen={(look.fields ?? []).slice(1)} change={series => change({ ...look, fields: [x, ...series] })} />
     </>}
     {look.view === 'value' && <>
-      <label>哪一个值
-        <select value={look.path ?? ''} onChange={event => change({ ...arrange('value', event.target.value), ...look.fields && { fields: look.fields } })}>
-          {values.map(leaf => <option key={leaf.path} value={leaf.path}>{leaf.label}：{String(leaf.value ?? '—')}</option>)}
-        </select></label>
+      <div className="ink-live-field">哪一个值
+        <Pick label="哪一个值" value={look.path ?? ''} change={path => change({ ...arrange('value', path), ...look.fields && { fields: look.fields } })}
+          choices={values.map(leaf => ({ value: leaf.path, label: leaf.label + '：' + String(leaf.value ?? '—') }))} /></div>
       <label>数字旁的说明
         <TextCell label="数字旁的说明" placeholder="例如：待处理订单" max={60} value={look.fields?.[0]?.label ?? ''}
           commit={label => change({ view: 'value', path: look.path, ...label.trim() && { fields: [{ key: look.path || 'value', label }] } })} /></label>
     </>}
-    {look.view === 'text' && values.length > 1 && <label>显示哪一段
-      <select value={look.path ?? ''} onChange={event => change({ view: 'text', ...event.target.value && { path: event.target.value } })}>
-        <option value="">整个结果</option>
-        {values.filter(leaf => leaf.path && typeof at(data, leaf.path) === 'string').map(leaf => <option key={leaf.path} value={leaf.path}>{leaf.label}</option>)}
-      </select></label>}
+    {look.view === 'text' && values.length > 1 && <div className="ink-live-field">显示哪一段
+      <Pick label="显示哪一段" value={look.path ?? ''} change={path => change({ view: 'text', ...path && { path } })}
+        choices={[{ value: '', label: '整个结果' }, ...values.filter(leaf => leaf.path && typeof at(data, leaf.path) === 'string').map(leaf => ({ value: leaf.path, label: leaf.label }))]} /></div>}
   </>
 }
 
@@ -141,7 +140,8 @@ function Who({ operation, catalog, value, change }: { operation: Operation; cata
     {options.map(([audience, name, allowed]) => <label key={audience}>
       <input type="radio" name="audience" checked={value === audience} disabled={!allowed} onChange={() => change(audience)} />{name}
     </label>)}
-    <p>{!shared ? '这是你的个人连接器，只有你能看到数据。要让别人看到，请添加一个空间成员可用的操作。'
+    <p>{!shared ? operation.account ? '这是你自己连的账号，只有你能看到数据。要让别人看到，请在「连接器」里打开「给空间成员也用」。'
+        : '这是你的个人连接器，只有你能看到数据。要让别人看到，请添加一个空间成员可用的操作。'
       : value === 'public' ? '发布后，打开公开链接的任何人不用登录就能看到这份数据，数据用的是这个连接器的账户。'
       : operation.linked === 'public' ? '会收回读者的访问。这件作品里用这个操作的内容都一起改。'
       : '空间成员打开文档时能看到数据。公开页的读者看不到。'}</p>
@@ -169,9 +169,11 @@ async function allow(room: Room, operation: string, audience: Audience) {
 function Inputs({ operation, values, fill }: { operation: Operation; values: Values; fill: (values: Values) => void }) {
   return <>{Object.entries(operation.inputs).map(([key, rule]) => rule === 'boolean'
     ? <label key={key} className="ink-live-switch"><input type="checkbox" checked={values[key] === true} onChange={event => fill({ ...values, [key]: event.target.checked })} />{key}</label>
-    : <label key={key}><span>{key}{!Array.isArray(rule) && rule !== 'string' && <em>{hints[rule]}</em>}</span>
-      {Array.isArray(rule) ? <select value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })}>{rule.map(option => <option key={option}>{option}</option>)}</select>
-        : rule === 'json' ? <textarea spellCheck={false} value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })} />
+    : Array.isArray(rule) ? <div key={key} className="ink-live-field"><span>{key}{operation.optional?.includes(key) && <em>可不填</em>}</span>
+      <Pick label={key} value={String(values[key])} change={value => fill({ ...values, [key]: value })}
+        choices={operation.optional?.includes(key) ? [{ value: '', label: '不限' }, ...worded(rule)] : worded(rule)} /></div>
+    : <label key={key}><span>{key}{rule !== 'string' && <em>{hints[rule]}</em>}{operation.optional?.includes(key) && <em>可不填</em>}</span>
+      {rule === 'json' ? <textarea spellCheck={false} value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })} />
         : <input inputMode={rule === 'number' ? 'decimal' : undefined} value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })} />}
     </label>)}</>
 }
@@ -202,7 +204,7 @@ export function Connect({ room, catalog, operation, initial, reload, done, close
       const look = suggest(await ask(operation, input))
       const block = readReviewBlock({
         type: 'live', id: initial?.id ?? 'live-' + Math.random().toString(36).slice(2, 8), connection: operation.id, input,
-        ...look, title: initial?.title ?? (operation.description || operation.name).slice(0, 120), ...initial?.every && { every: initial.every },
+        ...look, title: initial?.title ?? (operation.title || operation.description || operation.name).slice(0, 120), ...initial?.every && { every: initial.every },
       }) as Live
       await allow(room, operation.id, operation.linked ?? (operation.workspace ? 'team' : 'personal'))
       done(block)
@@ -215,7 +217,8 @@ export function Connect({ room, catalog, operation, initial, reload, done, close
   useEffect(() => { if (plain) void place() }, [])
 
   return <form className="ink-live-inputs" noValidate onSubmit={(event: FormEvent) => { event.preventDefault(); void place() }}>
-    <p className="ink-live-chosen"><strong>{operation.description || operation.name}</strong></p>
+    <p className="ink-live-chosen"><strong>{operation.title || operation.description || operation.name}</strong>
+      {operation.account && <small>{operation.service} · {operation.description}</small>}</p>
     {operation.live === 'confirm' && <div className="ink-live-warning">
       <p>这个操作是{operation.method === 'MCP' ? '一个远程工具' : '用 POST 发送的'}，可能会改动数据。放进文档后，打开文档就会自动调用它。</p>
       {manager ? <label><input type="checkbox" checked={accepted} onChange={event => accept(event.target.checked)} />我确认这个操作只查询数据，不会改动任何东西。</label>
@@ -271,10 +274,9 @@ export function Settings({ room, catalog, operation, block, reload, change, repl
       <Inputs operation={operation} values={values} fill={fill} />
       <button type="submit" className="ink-live-fetch" disabled={!runs}>重新取数据</button>
     </form>}
-    <label>自动刷新
-      <select value={block.every ?? 0} onChange={event => change({ every: Number(event.target.value) || undefined })}>
-        {intervals.concat(intervals.some(([seconds]) => seconds === (block.every ?? 0)) ? [] : [[block.every!, '每 ' + block.every + ' 秒']]).map(([seconds, text]) => <option key={seconds} value={seconds}>{text}</option>)}
-      </select></label>
+    <div className="ink-live-field">自动刷新
+      <Pick label="自动刷新" value={String(block.every ?? 0)} change={seconds => change({ every: Number(seconds) || undefined })}
+        choices={intervals.concat(intervals.some(([seconds]) => seconds === (block.every ?? 0)) ? [] : [[block.every!, '每 ' + block.every + ' 秒']]).map(([seconds, label]) => ({ value: String(seconds), label }))} /></div>
     <Who operation={operation} catalog={catalog} value={widening ? 'public' : operation.linked ?? (operation.workspace ? 'team' : 'personal')}
       change={audience => { if (audience === 'public' && operation.linked !== 'public') widen(true); else grant(audience) }} />
     {widening && <div className="ink-live-warning">

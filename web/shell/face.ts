@@ -1,4 +1,5 @@
 import { createContext, useSyncExternalStore } from 'react'
+import type { Project } from '../../src/domain'
 import type { RoomSummary } from '../../src/platform'
 import type { Action, Row, useSidebar } from './Sidebar'
 
@@ -13,7 +14,8 @@ export type Face = {
   rename?: (title: string) => void
   active?: string
   presenting?: boolean
-  open: (panel: 'connections' | 'agents' | 'mentions') => void
+  /** What a panel about the space needs in order to link something to the open work. */
+  work?: { room?: { id: string; key: string }; project: Project; change: (project: Project) => void }
   /** Opens templates and drafts. Only a work that could be read has somewhere to show them. */
   create?: () => void
   settings: () => void
@@ -24,8 +26,8 @@ export type Face = {
 export const SideContext = createContext<ReturnType<typeof useSidebar>>(null!)
 
 /** Typing changes the work many times a second and the list not at all, so it hears only of what differs. */
-const drawn = ({ room, title, kind, status, rows, actions, rename, create, active, presenting }: Face) =>
-  JSON.stringify([room?.id, title, kind, status, active, !!rename, !!create, presenting, rows.map(({ run, icon, ...row }) => row), actions.map(item => item.label)])
+const drawn = ({ room, title, kind, status, rows, actions, rename, create, active, presenting, work }: Face) =>
+  JSON.stringify([room?.id, title, kind, status, active, !!rename, !!create, presenting, work?.room?.id, work?.project.files['inkflow.json'], rows.map(({ run, icon, ...row }) => row), actions.map(item => item.label)])
 
 let latest: Face | undefined, shown: Face | undefined
 const listeners = new Set<() => void>()

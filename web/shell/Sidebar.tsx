@@ -21,6 +21,8 @@ export type Row = { id: string; label: string; icon: LucideIcon; note?: string; 
 export type Action = { label: string; icon: LucideIcon; done?: string; run: () => unknown }
 type Found = RoomSummary & { excerpt?: string }
 export type { Notice }
+/** What the list opens that is about the space rather than one work. */
+export type Aside = 'mentions' | 'connections' | 'agents'
 const kinds: [Kind, string, LucideIcon][] = [['document', '文档', kindIcons.document], ['board', '白板', kindIcons.board],
   ['html', '网页', kindIcons.html], ['react', '应用', kindIcons.react], ['bundle', '上传 ZIP', Upload]]
 const address = (id: string, key?: string) => '/room/' + id + (key ? '#edit=' + encodeURIComponent(key) : '')
@@ -230,7 +232,7 @@ function Project({ project, open, fold, editable, count, only, make, rename, rem
 }
 
 /** What stands beside every work. It is drawn once and stays while works change. */
-export function Sidebar({ side, id }: { side: ReturnType<typeof useSidebar>; /** The work on screen. */ id?: string }) {
+export function Sidebar({ side, id, panel: aside, open: openAside }: { side: ReturnType<typeof useSidebar>; /** The work on screen. */ id?: string; panel?: Aside; open: (panel: Aside) => void }) {
   const latest = useFace()
   // Until the new work has spoken, the old one has nothing to say about it.
   const face = latest && latest.room?.id === id ? latest : undefined
@@ -293,11 +295,9 @@ export function Sidebar({ side, id }: { side: ReturnType<typeof useSidebar>; /**
   const more = { project: canEdit(space) ? addProject : undefined, templates: face?.create ? () => { leave(); latestFace()?.create?.() } : undefined }
 
   if (narrow && !side.open) return null
-  const row = ({ id, label, icon: Icon, note, alert, run: work }: Row) => <button type="button" key={id} className="is-row" data-alert={alert || undefined} aria-label={label} title={rail ? label : undefined}
-    aria-description={alert ? note + ' 条未读' : undefined} aria-expanded={id === face?.active} data-active={id === face?.active || undefined} onClick={run(work)}>
-    <Icon size={17} strokeWidth={1.75} /><span>{label}</span>{note && <small>{note}</small>}{alert && <i />}</button>
-  const panelRow = (name: 'mentions' | 'connections' | 'agents', label: string, icon: LucideIcon, note?: string) =>
-    row({ id: name, label, icon, note, alert: !!note, run: () => latestFace()?.open(name) })
+  const panelRow = (name: Aside, label: string, Icon: LucideIcon, note?: string) => <button type="button" className="is-row" data-alert={!!note || undefined} aria-label={label} title={rail ? label : undefined}
+    aria-description={note ? note + ' 条未读' : undefined} aria-haspopup="dialog" data-active={name === aside || undefined} onClick={run(() => openAside(name))}>
+    <Icon size={17} strokeWidth={1.75} /><span>{label}</span>{note && <small>{note}</small>}{note && <i />}</button>
   const writable = canEdit(space) && space!.projects.length > 1
   const expand = () => toggle(true)
   const work = (item: RoomSummary) => <Work key={item.id} item={item} face={item.id === id ? face : undefined} rail={rail} expand={expand} leave={leave}

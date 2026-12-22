@@ -9,7 +9,7 @@ import { ReviewPanel, sentIn, unsentIn } from './shell/ReviewPanel'
 import { RenameContext, Title } from './shell/Title'
 import { Surface } from './shell/Surface'
 import { kindIcons } from './shell/kinds'
-import { Mentions, type Action, type Row } from './shell/Sidebar'
+import type { Action, Row } from './shell/Sidebar'
 import { report, SideContext } from './shell/face'
 import { go } from './shell/router'
 import { Sheet } from './shell/Sheet'
@@ -27,14 +27,14 @@ const Comments = lazy(() => import('./shell/Comments'))
 const Versions = lazy(() => import('./shell/Versions'))
 const Source = lazy(() => import('./shell/Source'))
 const Settings = lazy(() => import('./shell/Settings'))
-const WorkspacePanel = lazy(() => import('./WorkspacePanel'))
 
 const panels = {
   review: '提交给助手',
   comments: '评论', versions: '版本', members: '成员', create: '从模板或文件',
-  connections: '连接器', agents: '连接 AI 助手', mentions: 'Inbox', publish: '发布作品', reload: '读取最新版本',
+  publish: '发布作品', reload: '读取最新版本',
 }
 type Panel = keyof typeof panels
+const spaceWide = new Set<Panel>(['create', 'reload'])
 
 export default function Studio(session: StudioProps) {
   const { room, draft, dirty, busy, pending, connected, error, conflict, access, commentsTick } = session
@@ -143,7 +143,8 @@ export default function Studio(session: StudioProps) {
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || settings) return
+      // Keys in a panel in the middle of the page are that panel's own.
+      if (event.defaultPrevented || event.isComposing || settings || (event.target as Element).closest?.('dialog[data-center]')) return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && editable) {
         event.preventDefault()
         if (!blocked && !panel) void session.save()
@@ -171,9 +172,6 @@ export default function Studio(session: StudioProps) {
   function content() {
     switch (panel) {
       case 'create': return <NewWork session={session} close={close} />
-      case 'connections': case 'agents':
-        return <WorkspacePanel key={panel} tab={panel} room={editable ? room : undefined} project={draft} change={session.change} close={close} />
-      case 'mentions': return <Mentions room={room?.id} />
       case 'members': return <Members session={session} manage={() => { close(); arrange('people') }} />
       case 'review': return <ReviewPanel review={review} />
       case 'publish': return editable && <Publish session={session} />
@@ -229,7 +227,8 @@ export default function Studio(session: StudioProps) {
   const seats = session.names.filter(name => name !== session.author).map((name, id) => ({ id, name, color: tint(name), agent: false }))
   // The list beside the work shows these. It stays while works come and go.
   useLayoutEffect(() => report({ room, title: draft.title, kind: draft.kind, status: standing, rows, actions, rename, active: panel, presenting,
-    open, create: () => open('create'), settings: () => { close(); arrange('account') }, known: session.known }))
+    work: { room: editable ? room : undefined, project: draft, change: session.change },
+    create: () => open('create'), settings: () => { close(); arrange('account') }, known: session.known }))
   return <ReviewContext.Provider value={review.context}><RenameContext.Provider value={rename}>
     {editing && sourceAvailable && <div className="if-ui if-source-slot">
       <Suspense fallback={<p role="status">正在打开源码…</p>}><Source session={session} close={() => edit(false)} /></Suspense>
@@ -258,7 +257,7 @@ export default function Studio(session: StudioProps) {
       {presenting ? <button className="if-exit" title="退出演示" aria-label="退出演示" onClick={exitPresentation}>
         <Close trigger="auto" size={17} />
       </button> : <>
-        {panel && <Sheet title={panel === 'members' && session.canInvite ? '邀请协作' : panels[panel]} right={panel === 'comments' || panel === 'members' || panel === 'publish' || panel === 'review'} hidden={picking} close={close}>
+        {panel && <Sheet title={panel === 'members' && session.canInvite ? '邀请协作' : panels[panel]} center={spaceWide.has(panel)} hidden={picking} close={close}>
           <Suspense fallback={<p role="status">正在打开…</p>}>{content()}</Suspense>
         </Sheet>}
         {session.visit && !conflict && !error && <div className="if-visit" role="status"><i aria-hidden="true" />{session.visit}</div>}
