@@ -177,9 +177,9 @@ claim、by、design、before、after、evidence、reason 任何一项改了，�
 | 列的字段 | 写法 |
 | --- | --- |
 | id | 必填，不能叫 id |
-| label | 列名，最多 60 个字，省略时用 id |
+| label | 列名，最多 60 个字，省略时用 id。写 "" 是还没起名的列 |
 | type | text（默认，最多 500 个字）、number、select、date（2026-01-31）、check（true 或 false）、link（http 或 https 网址） |
-| options | 只用于 select，1 至 30 个，每个最多 60 个字 |
+| options | 只用于 select，最多 30 个，每个最多 60 个字。空列表是还没建选项 |
 | editable | true 表示评审的人能改这一列 |
 | total | 表尾汇总。sum、average、min、max 只用于数字列，count 任何列都行 |
 
@@ -211,8 +211,8 @@ search,搜索,低
 | --- | --- |
 | id | 必填 |
 | form | line 看随时间变化（默认），bar 比较大小 |
-| x | 横轴标签，1 至 400 个，文字或数字，每个最多 60 个字 |
-| series | 1 至 6 组。每组是 {"name", "values"}。values 的个数和 x 相同，缺数据写 null |
+| x | 横轴标签，1 至 400 个，文字或数字，每个最多 60 个字。还没填的位置写 "" |
+| series | 1 至 6 组。每组是 {"name", "values"}。values 的个数和 x 相同，缺数据写 null。name 不能重复，还没起名写 "" |
 | title、unit、note | 标题（最多 120 个字）、单位（最多 20 个字）、图下说明（最多 400 个字） |
 | source | 取数脚本的名字 |
 

@@ -1,12 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { Room } from '../../../../sdk/client'
 import {
   at, columnsOf, labelColumn, leaves, lists, numericColumns, pathName, shape, suggest, suggestColumns, unwrap, type Look,
 } from '../../../../src/live'
 import { readReviewBlock, type Live } from '../../../../src/review'
 import { workspaceApi as api } from '../../../workspace-api'
+import { TextCell } from '../data/cells'
 import { forgetConnections, type Audience, type Catalog, type Operation } from './connections'
-import { ShownView } from './Shown'
 
 type Values = Record<string, string | boolean>
 type Fields = NonNullable<Live['fields']>
@@ -76,8 +76,8 @@ function Columns({ legend, keys, chosen, most, change }: { legend: string; keys:
         : [...chosen, { key }].sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key)))
       return <div key={key}>
         <label><input type="checkbox" checked={!!field} disabled={field ? chosen.length === 1 : chosen.length >= most} onChange={toggle} />{key}</label>
-        {field && <input aria-label={key + ' 显示为'} placeholder="改个名字" maxLength={60} value={field.label ?? ''}
-          onChange={event => change(chosen.map(item => item.key === key ? { key, ...event.target.value && { label: event.target.value } } : item))} />}
+        {field && <TextCell label={key + ' 显示为'} placeholder="改个名字" max={60} value={field.label ?? ''}
+          commit={label => change(chosen.map(item => item.key === key ? { key, ...label.trim() && { label } } : item))} />}
       </div>
     })}
   </fieldset>
@@ -117,8 +117,8 @@ function Display({ data, look, change }: { data: unknown; look: Look; change: (l
           {values.map(leaf => <option key={leaf.path} value={leaf.path}>{leaf.label}：{String(leaf.value ?? '—')}</option>)}
         </select></label>
       <label>数字旁的说明
-        <input maxLength={60} placeholder="例如：待处理订单" value={look.fields?.[0]?.label ?? ''}
-          onChange={event => change({ view: 'value', path: look.path, ...event.target.value && { fields: [{ key: look.path || 'value', label: event.target.value }] } })} /></label>
+        <TextCell label="数字旁的说明" placeholder="例如：待处理订单" max={60} value={look.fields?.[0]?.label ?? ''}
+          commit={label => change({ view: 'value', path: look.path, ...label.trim() && { fields: [{ key: look.path || 'value', label }] } })} /></label>
     </>}
     {look.view === 'text' && values.length > 1 && <label>显示哪一段
       <select value={look.path ?? ''} onChange={event => change({ view: 'text', ...event.target.value && { path: event.target.value } })}>
@@ -148,30 +148,49 @@ function Who({ operation, catalog, value, change }: { operation: Operation; cata
   </fieldset>
 }
 
-export function Setup({ room, catalog, operation, initial, reload, done, close }: {
-  room: Room; catalog: Catalog; operation: Operation; initial?: Live; reload: () => Promise<void>; done: (data: string) => void; close: () => void
+const failure = (problem: unknown) => {
+  const status = (problem as { status?: number }).status
+  return status === 502 ? '外部服务没有返回可用结果。请检查填的内容，或稍后再试。' : status === 400 ? '这个操作不接受填的内容。' : (problem as Error).message
+}
+
+/** A real answer from the service, which decides what can be shown. */
+async function ask(operation: Operation, input: Record<string, unknown>) {
+  return unwrap(await api('connections/' + operation.id + '/invoke', 'POST', { input }), operation.method)
+}
+
+async function allow(room: Room, operation: string, audience: Audience) {
+  try { await api('rooms/' + room.id + '/links', 'POST', { connection: operation, audience }, room) } catch (problem) {
+    throw Error((problem as { status?: number }).status === 403 ? '你不能给这件作品授权这个操作。请让空间里能编辑的人来插入。' : (problem as Error).message)
+  }
+  forgetConnections()
+}
+
+/** What an operation needs before it can run. */
+function Inputs({ operation, values, fill }: { operation: Operation; values: Values; fill: (values: Values) => void }) {
+  return <>{Object.entries(operation.inputs).map(([key, rule]) => rule === 'boolean'
+    ? <label key={key} className="ink-live-switch"><input type="checkbox" checked={values[key] === true} onChange={event => fill({ ...values, [key]: event.target.checked })} />{key}</label>
+    : <label key={key}><span>{key}{!Array.isArray(rule) && rule !== 'string' && <em>{hints[rule]}</em>}</span>
+      {Array.isArray(rule) ? <select value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })}>{rule.map(option => <option key={option}>{option}</option>)}</select>
+        : rule === 'json' ? <textarea spellCheck={false} value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })} />
+        : <input inputMode={rule === 'number' ? 'decimal' : undefined} value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })} />}
+    </label>)}</>
+}
+
+/** Only asks what cannot be guessed. How it looks and who sees it are changed on the block itself. */
+export function Connect({ room, catalog, operation, initial, reload, done, close }: {
+  room: Room; catalog: Catalog; operation: Operation; initial?: Live; reload: () => Promise<void>; done: (block: Live) => void; close: () => void
 }) {
-  const same = initial?.connection === operation.id ? initial : undefined
   const [values, fill] = useState(() => start(operation, initial))
   const [accepted, accept] = useState(false)
-  const [result, receive] = useState<{ data: unknown; sent: string }>()
-  const [look, change] = useState<Look | undefined>(same && { view: same.view, path: same.path, fields: same.fields })
-  const [title, name] = useState(initial ? initial.title ?? '' : (operation.description || operation.name).slice(0, 120))
-  const [every, repeat] = useState(initial?.every ?? 0)
-  const [audience, allow] = useState<Audience>(operation.linked ?? (operation.workspace ? 'team' : 'personal'))
-  const [agreed, agree] = useState(false)
   const [busy, work] = useState(false)
   const [error, report] = useState('')
   const manager = operation.owned || catalog.role === 'owner'
   const blocked = operation.live === 'confirm' && !(manager && accepted)
-  const input = attempt(() => typed(operation, values))
-  const stale = !!result && JSON.stringify(input) !== result.sent
-  const shown = result && look ? shape(result.data, look) : undefined
-  const exposing = audience === 'public' && operation.linked !== 'public'
+  const plain = operation.live === 'yes' && !Object.keys(operation.inputs).length
 
-  async function fetchData() {
-    let sent: Record<string, unknown>
-    try { sent = typed(operation, values) } catch (problem) { report((problem as Error).message); return }
+  async function place() {
+    let input: Record<string, unknown>
+    try { input = typed(operation, values) } catch (problem) { report((problem as Error).message); return }
     work(true)
     report('')
     try {
@@ -180,76 +199,89 @@ export function Setup({ room, catalog, operation, initial, reload, done, close }
         forgetConnections()
         await reload()
       }
-      const data = unwrap(await api('connections/' + operation.id + '/invoke', 'POST', { input: sent }), operation.method)
-      receive({ data, sent: JSON.stringify(sent) })
-      change(old => old && !('problem' in shape(data, old)) ? old : suggest(data))
+      const look = suggest(await ask(operation, input))
+      const block = readReviewBlock({
+        type: 'live', id: initial?.id ?? 'live-' + Math.random().toString(36).slice(2, 8), connection: operation.id, input,
+        ...look, title: initial?.title ?? (operation.description || operation.name).slice(0, 120), ...initial?.every && { every: initial.every },
+      }) as Live
+      await allow(room, operation.id, operation.linked ?? (operation.workspace ? 'team' : 'personal'))
+      done(block)
     } catch (problem) {
-      const status = (problem as { status?: number }).status
-      report(status === 502 ? '外部服务没有返回可用结果。请检查填的内容，或稍后再试。'
-        : status === 400 ? '这个操作不接受填的内容。' : (problem as Error).message)
-    } finally { work(false) }
-  }
-  // Nothing to fill in, or settings being reopened: show the answer without another click.
-  useEffect(() => { if (operation.live === 'yes' && (same || !Object.keys(operation.inputs).length)) void fetchData() }, [])
-
-  async function place(event: FormEvent) {
-    event.preventDefault()
-    if (!result || !look) return
-    work(true)
-    report('')
-    try {
-      const fields = look.fields?.map(({ key, label }) => ({ key, ...label?.trim() && { label: label.trim() } }))
-      const { type: _, ...data } = readReviewBlock({
-        type: 'live', id: initial?.id ?? 'live-' + Math.random().toString(36).slice(2, 8), connection: operation.id,
-        input: JSON.parse(result.sent), view: look.view, ...title.trim() && { title: title.trim() },
-        ...look.path && { path: look.path }, ...fields?.length && { fields }, ...every && { every },
-      })
-      if (audience !== operation.linked) {
-        await api('rooms/' + room.id + '/links', 'POST', { connection: operation.id, audience }, room)
-        forgetConnections()
-      }
-      done(JSON.stringify(data))
-    } catch (problem) {
-      report((problem as { status?: number }).status === 403 ? '你不能给这件作品授权这个操作。请让空间里能编辑的人来插入。' : (problem as Error).message)
+      report(failure(problem))
       work(false)
     }
   }
+  // Nothing to decide, so choosing the operation was enough.
+  useEffect(() => { if (plain) void place() }, [])
 
-  return <>
-    <p className="ink-live-chosen"><strong>{operation.description || operation.name}</strong>
-      <small>{operation.name} · {operation.service} · {operation.workspace ? '空间' : '个人'}</small></p>
+  return <form className="ink-live-inputs" noValidate onSubmit={(event: FormEvent) => { event.preventDefault(); void place() }}>
+    <p className="ink-live-chosen"><strong>{operation.description || operation.name}</strong></p>
     {operation.live === 'confirm' && <div className="ink-live-warning">
-      <p>这个操作是{operation.method === 'MCP' ? '一个远程工具' : '用 POST 发送的'}，可能会改动数据。做成实时数据后，打开文档就会自动调用它。</p>
+      <p>这个操作是{operation.method === 'MCP' ? '一个远程工具' : '用 POST 发送的'}，可能会改动数据。放进文档后，打开文档就会自动调用它。</p>
       {manager ? <label><input type="checkbox" checked={accepted} onChange={event => accept(event.target.checked)} />我确认这个操作只查询数据，不会改动任何东西。</label>
         : <p>只有添加它的人或空间所有者能确认它只查询。请让他们先插入一次。</p>}
     </div>}
-    <form className="ink-live-inputs" noValidate onSubmit={event => { event.preventDefault(); void fetchData() }}>
-      {Object.entries(operation.inputs).map(([key, rule]) => rule === 'boolean'
-        ? <label key={key} className="ink-live-switch"><input type="checkbox" checked={values[key] === true} onChange={event => fill({ ...values, [key]: event.target.checked })} />{key}</label>
-        : <label key={key}><span>{key}<em>必填{Array.isArray(rule) ? '' : ' · ' + hints[rule]}</em></span>
-          {Array.isArray(rule) ? <select value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })}>{rule.map(option => <option key={option}>{option}</option>)}</select>
-            : rule === 'json' ? <textarea spellCheck={false} value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })} />
-            : <input inputMode={rule === 'number' ? 'decimal' : undefined} value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })} />}
-        </label>)}
-      <button type="submit" className="ink-live-fetch" disabled={busy || blocked}>{busy ? '正在取…' : result ? '重新取数据' : '取数据'}</button>
-    </form>
+    <Inputs operation={operation} values={values} fill={fill} />
+    {plain && !error && <p role="status">正在取数据…</p>}
     {error && <p role="alert">{error}</p>}
-    {result && look && <form className="ink-live-options" onSubmit={place}>
-      <Display data={result.data} look={look} change={change} />
-      <section className="ink-live-preview" aria-label="预览">
-        {stale && <p role="status">填的内容改过了，请重新取数据。</p>}
-        {!shown ? null : 'problem' in shown ? <p role="alert">{shown.problem}</p> : <ShownView shown={shown} id="live-preview" />}
-      </section>
-      <label>标题<input maxLength={120} value={title} onChange={event => name(event.target.value)} /></label>
-      <label>自动刷新
-        <select value={every} onChange={event => repeat(Number(event.target.value))}>
-          {intervals.concat(intervals.some(([seconds]) => seconds === every) ? [] : [[every, '每 ' + every + ' 秒']]).map(([seconds, text]) => <option key={seconds} value={seconds}>{text}</option>)}
-        </select></label>
-      <Who operation={operation} catalog={catalog} value={audience} change={value => { allow(value); agree(false) }} />
-      {exposing && <label className="ink-live-switch"><input type="checkbox" checked={agreed} onChange={event => agree(event.target.checked)} />我确认向所有读者开放这份数据</label>}
-      <footer><button type="button" onClick={close}>取消</button>
-        <button type="submit" disabled={busy || stale || !shown || 'problem' in shown || exposing && !agreed}>{initial ? '保存' : '插入'}</button></footer>
+    <footer><button type="button" onClick={close}>取消</button><button type="submit" disabled={busy || blocked}>{busy ? '正在取…' : '插入'}</button></footer>
+  </form>
+}
+
+/** Opens under the block's heading. Each choice shows on the block at once. */
+export function Settings({ room, catalog, operation, block, reload, change, replace }: {
+  room: Room; catalog: Catalog; operation: Operation; block: Live; reload: () => Promise<void>
+  change: (patch: Partial<Live>) => void; replace: () => void
+}) {
+  const [values, fill] = useState(() => start(operation, block))
+  const [data, receive] = useState<{ value: unknown }>()
+  const [error, report] = useState('')
+  const [widening, widen] = useState(false)
+  const runs = operation.live === 'yes'
+  const fetchData = useCallback(async (input: Record<string, unknown>) => {
+    report('')
+    try {
+      const value = await ask(operation, input)
+      receive({ value })
+      return { value }
+    } catch (problem) { report(failure(problem)) }
+  }, [operation.id])
+  useEffect(() => { if (runs) void fetchData(block.input) }, [])
+  const look: Look = { view: block.view, path: block.path, fields: block.fields }
+  const show = (next: Look) => change({ view: next.view, path: next.path, fields: next.fields })
+  const shaped = data && shape(data.value, look)
+
+  async function refetch(event: FormEvent) {
+    event.preventDefault()
+    let input: Record<string, unknown>
+    try { input = typed(operation, values) } catch (problem) { report((problem as Error).message); return }
+    const answer = await fetchData(input)
+    if (answer) change({ input, ...'problem' in shape(answer.value, look) ? suggest(answer.value) : {} })
+  }
+  function grant(audience: Audience) {
+    widen(false)
+    report('')
+    allow(room, operation.id, audience).then(reload, problem => report((problem as Error).message))
+  }
+
+  return <div className="ink-live-settings" role="group" aria-label="连接器设置">
+    {data && <Display data={data.value} look={look} change={show} />}
+    {shaped && 'problem' in shaped && <p role="alert">{shaped.problem}</p>}
+    {Object.keys(operation.inputs).length > 0 && <form className="ink-live-inputs" noValidate onSubmit={refetch}>
+      <Inputs operation={operation} values={values} fill={fill} />
+      <button type="submit" className="ink-live-fetch" disabled={!runs}>重新取数据</button>
     </form>}
-    {!(result && look) && <footer><button type="button" onClick={close}>取消</button></footer>}
-  </>
+    <label>自动刷新
+      <select value={block.every ?? 0} onChange={event => change({ every: Number(event.target.value) || undefined })}>
+        {intervals.concat(intervals.some(([seconds]) => seconds === (block.every ?? 0)) ? [] : [[block.every!, '每 ' + block.every + ' 秒']]).map(([seconds, text]) => <option key={seconds} value={seconds}>{text}</option>)}
+      </select></label>
+    <Who operation={operation} catalog={catalog} value={widening ? 'public' : operation.linked ?? (operation.workspace ? 'team' : 'personal')}
+      change={audience => { if (audience === 'public' && operation.linked !== 'public') widen(true); else grant(audience) }} />
+    {widening && <div className="ink-live-warning">
+      <p>打开公开链接的任何人不用登录就能看到这份数据。</p>
+      <div><button type="button" onClick={() => grant('public')}>确认向所有读者开放</button><button type="button" onClick={() => widen(false)}>取消</button></div>
+    </div>}
+    {error && <p role="alert">{error}</p>}
+    <button type="button" className="ink-live-back" onClick={replace}>换一个操作</button>
+  </div>
 }

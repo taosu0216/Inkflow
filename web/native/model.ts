@@ -6,10 +6,11 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import TextAlign from '@tiptap/extension-text-align'
 import StarterKit from '@tiptap/starter-kit'
 import { prosemirrorJSONToYDoc, yDocToProsemirrorJSON } from '@tiptap/y-tiptap'
+import { Fragment } from '@tiptap/pm/model'
 import * as Y from 'yjs'
 import type { Project } from '../../src/domain.ts'
 
-import { reviewTypes } from '../../src/review.ts'
+import { readReviewBlock, reviewTypes } from '../../src/review.ts'
 import { decideNodes } from './doc/decide/model.ts'
 import { blockFields, boardIcons, boardItems, boardShapeTypes, boardStyles, encodeNative, openNative } from '../../src/native.ts'
 import type { BoardShape } from '../../src/native.ts'
@@ -102,12 +103,21 @@ export const Day = Node.create({
   renderText: ({ node }) => node.attrs.value,
 })
 
-/** One value per block keeps two editors from merging halves of a list. The words stay out of a rich-text copy, like an embed. */
+/** One value per block keeps two editors from merging halves of a list. */
+
+/** Pasted HTML may come from anywhere. Only content the room would accept becomes a block. */
+function readable(type: string, data: string | null) {
+  try { return !!readReviewBlock({ type, ...JSON.parse(data!) }) } catch { return false }
+}
 export const reviewNodes = reviewTypes.map(name => Node.create({
   name, group: 'block', atom: true, draggable: true,
   ...blockFields[name] && { content: 'words*', isolating: true },
-  addAttributes: () => Object.fromEntries([['data', { default: '{}', rendered: false }], ...(blockFields[name] ?? []).map(key => [key, { default: null, rendered: false }])]),
-  renderHTML: () => ['div', { 'data-type': name }, '评审内容'],
+  // The content travels with a copy. The editor itself keeps a fuller copy (see doc/clipboard.ts);
+  // this one is what still arrives in another browser.
+  addAttributes: () => Object.fromEntries([['data', { default: '{}', parseHTML: (element: HTMLElement) => element.getAttribute('data-block'), renderHTML: (attributes: Record<string, unknown>) => ({ 'data-block': attributes.data }) }],
+    ...(blockFields[name] ?? []).map(key => [key, { default: null, rendered: false }])]),
+  parseHTML: () => [{ tag: `div[data-type="${name}"]`, getAttrs: element => readable(name, element.getAttribute('data-block')) ? null : false, getContent: () => Fragment.empty }],
+  renderHTML: ({ HTMLAttributes }) => ['div', { 'data-type': name, ...HTMLAttributes }, '评审内容'],
 }))
 
 /** A poll is written like a list: a question, then one line for each option. Votes live in the room, not in the text. */

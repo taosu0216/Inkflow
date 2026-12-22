@@ -33,7 +33,9 @@ const find = (ref: string | null) => [...held(), ...memory].find(item => item.re
 function serializer(schema: Schema, from?: string) {
   const base = DOMSerializer.fromSchema(schema)
   const nodes = { ...base.nodes }
-  for (const name of whole) nodes[name] = (node: Node) => ['div', { 'data-type': name, 'data-ink': hold({ attrs: node.attrs, content: node.content.toJSON() ?? undefined, from }) }, name === 'embed' ? '交互内容' : '评审内容']
+  for (const name of whole) nodes[name] = (node: Node) => ['div', { 'data-type': name, 'data-ink': hold({ attrs: node.attrs, content: node.content.toJSON() ?? undefined, from }),
+    // A data block also takes its values along, for a paste in another browser. A page that runs never does.
+    ...name !== 'embed' && { 'data-block': node.attrs.data } }, name === 'embed' ? '交互内容' : '评审内容']
   for (const name of shells) {
     const usual = base.nodes[name]
     nodes[name] = (node: Node) => {
