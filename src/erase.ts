@@ -1,3 +1,4 @@
+import { leaving, retryRevocations } from './connect/revoke'
 import type { Identity } from './identity'
 import type { Database, Statement } from './platform'
 import type { Services } from './services'
@@ -56,7 +57,10 @@ export async function erase(services: Services, request: Request, user: Identity
   const ofRooms = (sql: string): Statement => [sql + inList, list]
   const ofSpaces = (sql: string): Statement => [sql + inList, spaces]
   const ofPerson = (sql: string): Statement => [sql, person]
+  // Their approvals at other services are taken back after they are gone, from the little which is kept for that.
+  const origin = new URL(request.url).origin, later = await leaving(services, person, origin)
   await db.batch([
+    ...later,
     ofRooms('DELETE FROM work_text WHERE id '), ofRooms('DELETE FROM work_files WHERE room '), ofRooms('DELETE FROM mentions WHERE room '),
     ofRooms('DELETE FROM links WHERE room '), ofRooms('DELETE FROM personal_links WHERE room '), ofRooms('DELETE FROM activity WHERE room '),
     ofRooms('DELETE FROM browser_previews WHERE room '), ofRooms('DELETE FROM artifacts WHERE id '),
@@ -76,6 +80,8 @@ export async function erase(services: Services, request: Request, user: Identity
     ['DELETE FROM verifications WHERE instr(identifier,(SELECT email FROM people WHERE id=?))>0', person],
     ofPerson('DELETE FROM people WHERE id=?'),
   ])
+  // At once if the services answer quickly, without keeping the person waiting. The timer does the rest.
+  if (later.length) await Promise.race([retryRevocations(services, origin).catch(() => {}), new Promise(done => setTimeout(done, 3000))])
   for (const { id } of [...plan.remove, ...plan.leave]) await disconnect(id, person)
   // The account is gone. A file that cannot be removed now is unreachable, so it does not undo that.
   const storage = services.storage

@@ -290,6 +290,10 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
       const held = (await db.all<{ person: string }>('SELECT person FROM gateway_people WHERE person=? OR heir=?', person, person)).map(row => row.person)
       // Someone who never used the gateway must still be able to delete the account while it is down.
       if (!held.length) return
+      // Each approval is taken back at its service first, where the gateway can. The deletion below does not.
+      for (const account of await db.all<{ id: string; service: string }>('SELECT id,service FROM gateway_accounts WHERE person=?', person)) {
+        await this.disconnect(account).catch(() => {})
+      }
       for (const holder of held) {
         const response = await call('DELETE', '/api/scopes/' + await scopeOf(holder), admin)
         if (response.status !== 200) throw unreachable()
