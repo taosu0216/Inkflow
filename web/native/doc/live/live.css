@@ -120,12 +120,6 @@
 .ink-native .ink-live-settings :is(input:not([type="checkbox"],[type="radio"]), select, textarea), .ink-native .ink-live-dialog select {
   width: 100%; margin: 0; padding: 7px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit;
 }
-.ink-native :is(.ink-live-settings, .ink-live-dialog) select {
-  appearance: none; padding-right: 30px; cursor: pointer;
-  background: var(--paper) linear-gradient(45deg, transparent 50%, var(--muted) 50%) calc(100% - 16px) 55% / 5px 5px no-repeat;
-  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position: calc(100% - 15px) 55%, calc(100% - 10px) 55%;
-}
 .ink-live-settings input:is([type="checkbox"],[type="radio"]) { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--solid) }
 .ink-live-settings label.ink-live-switch, .ink-live-settings :is(.ink-live-who, .ink-live-columns, .ink-live-warning) label { display: flex; align-items: center; gap: 8px }
 .ink-live-settings fieldset { display: flex; flex-wrap: wrap; gap: 8px 16px; min-width: 0; margin: 0; padding: 0; border: 0 }
