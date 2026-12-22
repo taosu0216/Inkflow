@@ -7,10 +7,8 @@ import { titles } from '../review'
 import { FormContext, type Update } from './fields'
 import { GalleryForm } from './gallery'
 import { CheckForm, type Design } from './check'
-import { ChartForm } from './chart'
-import { RecordsForm } from './records'
 import { ImageForm, NotesForm } from './simple'
-import { finish, fromData, parseRaw, problems, toData, withoutSpares, type Draft, type Drafts, type FormType } from './model'
+import { finish, fromData, parseRaw, problems, toData, type Draft, type Drafts, type FormType } from './model'
 import './forms.css'
 
 type Props = {
@@ -51,8 +49,6 @@ function Fields({ type, draft, update, host }: { type: FormType; draft: Draft; u
   switch (type) {
     case 'gallery': return <GalleryForm {...props} />
     case 'check': return <CheckForm {...props} designs={designs} />
-    case 'chart': return <ChartForm {...props} />
-    case 'records': return <RecordsForm {...props} />
     case 'image': return <ImageForm {...props} />
     case 'notes': return <NotesForm {...props} />
     default: return null
@@ -101,8 +97,7 @@ function FormDialog({ type, initial, apply, close, inserting, changed, reload, h
     if (problem) { show(true); fail('先改好「高级」里的内容，再应用。'); return }
     setTried(number => number + 1)
     if (Object.keys(problems(type, draft as Drafts[typeof type])).length) return
-    const written = toData(type, draft as Drafts[typeof type])
-    const result = finish(type, inserting && type === 'records' ? withoutSpares(written) : written)
+    const result = finish(type, toData(type, draft as Drafts[typeof type]))
     if ('problem' in result) { fail(result.problem); return }
     if (changed && !anyway) return
     apply(result.data)

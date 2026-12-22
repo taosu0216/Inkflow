@@ -32,6 +32,8 @@ import { Outline } from './doc/Outline'
 import { SelectionBar } from './doc/SelectionBar'
 import { slashCommands, SlashMenu, type SlashBridge } from './doc/SlashMenu'
 import { TableBar } from './doc/TableBar'
+import { insertTable } from './doc/data/insert'
+import { TableKeys } from './doc/data/table'
 import { HistoryTools, identity, Tool, TopBar, type Workspace } from './toolbar'
 import { agentLogo } from './logos'
 import '../shell/anchors.css'
@@ -103,7 +105,7 @@ function Formatting({ editor, open }: { editor: Editor; open: (name: 'link' | In
     <Tool label="有序列表" icon={ListOrdered} active={editor.isActive('orderedList')} onClick={() => format(editor, c => c.toggleOrderedList())} />
     <Tool label="引用" icon={Quote} active={editor.isActive('blockquote')} onClick={() => format(editor, c => c.toggleBlockquote())} />
     <Tool label="代码块" icon={Code} active={editor.isActive('codeBlock')} onClick={() => format(editor, c => c.toggleCodeBlock())} />
-    <Tool label="表格" icon={Table2} active={editor.isActive('table')} onClick={() => format(editor, c => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }))} />
+    <Tool label="表格" icon={Table2} active={editor.isActive('table')} onClick={() => format(editor, insertTable)} />
     <Tool label="网页片段" icon={Blocks} onClick={() => open('embed')} />
     <Tool label="插入更多内容" icon={Plus} shortcut="行首输入 /" onClick={() => action(editor, () => {
       const { $from, empty } = editor.state.selection
@@ -159,6 +161,8 @@ function caret({ name, color, id, agent }: Record<string, unknown>) {
 
 /** What an empty line is for. Inside a table or beside a bullet, the shape already says it. */
 function hintFor(editor: Editor, pos: number) {
+  // Hints are worked out while a change is applied, when the editor still holds the text before it.
+  if (pos > editor.state.doc.content.size) return ''
   const parent = editor.state.doc.resolve(pos).parent.type.name
   return parent === 'doc' ? '输入 / 插入内容' : parent === 'taskItem' ? '待办' : parent === 'callout' ? '写点提示' : parent === 'blockquote' ? '引用' : ''
 }
@@ -183,7 +187,7 @@ export default function Document(workspace: Workspace) {
   const editor = useEditor({
     editable: editing,
     extensions: [
-      ...writingExtensions(readOnly, [...richNodes, ...pollNodes, ...inlineNodes, ...richReviewNodes]), Slides,
+      ...writingExtensions(readOnly, [...richNodes, ...pollNodes, ...inlineNodes, ...richReviewNodes]), Slides, TableKeys,
       ...(readOnly ? [] : [
         slashCommands(slash), Folding,
         Placeholder.configure({
@@ -366,7 +370,7 @@ export default function Document(workspace: Workspace) {
     {previewing && <button type="button" className="ink-return" onClick={() => preview(false)}><PencilLine size={16} />继续编辑</button>}
     {dialog === 'link' && <LinkDialog editor={editor} close={close} />}
     {dialog === 'live' && <LiveDialog room={workspace.room} preset={preset} close={close} apply={data => action(editor, () => insertBlock(editor, { type: 'live', attrs: { data } }))} />}
-    {dialog && dialog !== 'image' && dialog !== 'file' && dialog !== 'live' && isReviewType(dialog) && <DataDialog type={dialog} initial={samples[dialog]()} inserting close={close}
+    {dialog && dialog !== 'image' && dialog !== 'file' && dialog !== 'live' && dialog !== 'records' && dialog !== 'chart' && isReviewType(dialog) && <DataDialog type={dialog} initial={samples[dialog]()} inserting close={close}
       apply={data => action(editor, () => insertBlock(editor, { type: dialog, attrs: { data } }))} />}
     {dialog === 'embed' && <EmbedDialog close={close} apply={attrs => {
       action(editor, () => editor.chain().focus().insertContent([{ type: 'embed', attrs }, { type: 'paragraph' }]).run())

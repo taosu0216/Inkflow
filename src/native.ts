@@ -215,8 +215,10 @@ export function publicProject(project: Project): Project {
   if (project.kind !== 'document') return project
   const doc = openNative(project), fragment = doc.getXmlFragment('default')
   const notes = Array.from(elements(doc)).filter(node => node.nodeName === 'notes')
-  if (!notes.length) return project
+  if (!notes.length && !fieldChanges(doc).size) return project
   for (const node of notes) remove(node)
+  // These hold what cells said before they were changed.
+  fieldChanges(doc).clear()
   if (!fragment.length) fragment.insert(0, [element('paragraph')])
   return saveNative(project, doc)
 }
@@ -237,6 +239,9 @@ export type DocumentTheme = typeof documentThemes[number]
 const tones = ['note', 'tip', 'warning']
 const alignments = ['center', 'right', 'justify']
 const tableLimit = { rows: 200, columns: 30 }
+
+/** The latest change to each place in a data block, so changes made at once are all kept. See web/native/doc/data. */
+export const fieldChanges = (doc: Y.Doc) => doc.getMap<unknown>('fields')
 
 /** Reading preferences live beside the body, so they sync and restore with it. */
 export const documentSettings = (doc: Y.Doc) => doc.getMap<unknown>('settings')
@@ -811,7 +816,7 @@ export function describeNative(project: Project) {
   }
   const doc = openNative(project)
   const root = kind === 'document' ? 'default' : 'shapes'
-  check([...doc.share.keys()].every(k => k === root || (kind === 'document' && k === 'settings')))
+  check([...doc.share.keys()].every(k => k === root || (kind === 'document' && (k === 'settings' || k === 'fields'))))
   if (kind === 'document') {
     const blocks = readBlocks(doc.getXmlFragment(root).toArray())
     const settings: Fields = documentSettings(doc).toJSON()
