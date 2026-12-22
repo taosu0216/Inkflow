@@ -68,8 +68,9 @@ html.is-dragging, html.is-dragging * { cursor: grabbing !important; user-select:
 .is-say { padding: 0 9px; font-size: 12.5px; line-height: 1.6; color: var(--if-sub) } .is-say[role="alert"] { color: var(--if-seal) }
 .if-stage[data-presenting] > .if-side { position: absolute; visibility: hidden }
 
-.is-find { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 9px; border-radius: 9px; background: #1a1b1e09; color: var(--if-sub) }
-.is-find:focus-within { background: #fff; box-shadow: 0 0 0 1.5px var(--if-ink) } .is-find input { flex: 1; border: 0; padding: 0; background: none; color: var(--if-ink); outline: 0 }
+.if-side .is-find { flex: none; justify-content: flex-start; gap: 10px; min-height: 34px; padding: 0 9px; border-radius: 9px; background: #1a1b1e09; color: var(--if-sub); font-weight: 450 }
+.if-side .is-find:hover { background: var(--hover) } .is-find > span { flex: 1; text-align: left } .is-find > kbd { font: 11.5px/1 inherit; font-family: inherit; opacity: .65 }
+.if-side[data-rail] .is-find { background: none } .if-side[data-rail] .is-find:hover { background: var(--hover) } .if-side[data-rail] .is-find > :is(span, kbd) { opacity: 0 } .if-side[data-drawer] .is-find > kbd { display: none }
 
 .is-body { flex: 1; min-height: 0; margin: 0 -10px; padding: 2px 10px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin }
 .is-body { overflow-anchor: none } .is-body section + section { margin-top: 14px } .is-body section > :is(.is-row, .is-project) + :is(.is-row, .is-project) { margin-top: 1px }
@@ -140,7 +141,6 @@ html.is-dragging, html.is-dragging * { cursor: grabbing !important; user-select:
   .is-folder:is(:hover, :focus-within):has(> .is-dots) > .is-row { padding-right: 82px }
   .if-side[data-drawer] .if-icon { width: 40px; height: 40px }
   .if-side[data-drawer] > header { height: 42px } .if-side[data-drawer] header a { align-items: center }
-  .if-side[data-drawer] .is-find input { align-self: stretch }
 }
 
 .is-notices { display: grid; gap: 4px; margin: -6px } .is-notices a { display: grid; gap: 3px; padding: 10px 12px; border-radius: 11px; color: var(--if-body) } .is-notices a:hover { background: var(--if-wash) }

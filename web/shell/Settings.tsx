@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CircleUserRound, Users, X } from 'lucide-react'
 import { workspaceApi as api, type RunTask, type WorkspaceInfo } from '../workspace-api'
 import { destinationFor } from './api'
@@ -24,12 +24,13 @@ export default function Settings({ part: first, roomId, close }: { part: Setting
   const refresh = async () => know(await api<WorkspaceInfo>('session', 'POST', {}))
   // Signing in has a window of its own. Two on top of each other say nothing more.
   useEffect(() => { addEventListener('inkflow:account', close); return () => removeEventListener('inkflow:account', close) }, [close])
-  useEffect(() => {
+  // Closed while still on the page, so the keyboard goes back to where it came from.
+  useLayoutEffect(() => {
     const node = dialog.current!
     node.showModal()
-    run(refresh)
     return () => node.close()
   }, [])
+  useEffect(() => run(refresh), [])
   const at = info && destinationFor(roomId, info), space = info?.workspaces.find(item => item.projects.some(project => project.id === at))
   return <dialog ref={dialog} className="if-ui is-settings" aria-label="设置" onCancel={event => { event.preventDefault(); close() }} onPointerDown={event => { if (event.target === dialog.current) close() }}>
     <div>

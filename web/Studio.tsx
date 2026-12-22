@@ -1,7 +1,7 @@
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Download from 'kubai-icons-react/line/icons/download'
 import Close from 'kubai-icons-react/line/icons/x'
-import { Send, Code2, Copy, Download as Save, History, Link, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Smartphone, UserPlus } from 'lucide-react'
+import { Send, Code2, Copy, Download as Save, Globe, History, Link, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Smartphone, UserPlus } from 'lucide-react'
 import type { StudioProps } from './session'
 import type { Project } from '../src/domain'
 import { ReviewContext, useReview } from './review'
@@ -189,6 +189,7 @@ export default function Studio(session: StudioProps) {
   const permissions = session.canInvite ? '邀请协作' : editable ? '可编辑' : access === 'comment' ? '可评论' : '仅查看'
   const press = (name: Panel) => () => panel === name ? close() : open(name)
   const unsent = unsentIn(review), sent = sentIn(review)
+  const publishing = !session.publishedUrl ? '发布' : session.unpublished ? '更新发布' : '已发布'
   const collaboration = room && !presenting && <>
     {(unsent > 0 || sent || panel === 'review') && <button className="is-share is-line is-hand" type="button" title={unsent ? '提交给助手' : '已提交，等助手读取'} aria-label={unsent ? '提交给助手，' + unsent + ' 项' : '已提交，等助手读取'} disabled={picking} aria-expanded={panel === 'review'} onClick={press('review')}>
       <Send size={14} strokeWidth={2} /><span>{unsent ? '提交给助手' : '已提交'}</span>{unsent > 0 && <b>{unsent}</b>}</button>}
@@ -198,7 +199,7 @@ export default function Studio(session: StudioProps) {
       <UserPlus size={15} strokeWidth={2} /><span>{permissions}</span></button>
     {/* With nothing new to send, the button reads as a state and stops calling for a press. */}
     {editable && <button className={'is-share ' + (session.publishedUrl && !session.unpublished ? 'is-line' : 'is-solid')} type="button" disabled={picking} aria-expanded={panel === 'publish'} onClick={press('publish')}>
-      {!session.publishedUrl ? '发布' : session.unpublished ? '更新发布' : '已发布'}</button>}
+      {publishing}</button>}
   </>
   const menu = side.narrow && !presenting && <button type="button" className="if-open" aria-label="展开 inkFlow 菜单" aria-expanded={side.open} onClick={() => side.toggle(true)}>
     <Menu size={19} strokeWidth={1.75} />{(error || conflict || dirty) && <i />}</button>
@@ -212,6 +213,14 @@ export default function Studio(session: StudioProps) {
     session.fail('没能复制，请手动复制：' + url)
     throw Error()
   })
+  const link: Action[] = session.publishedUrl ? [{ label: '复制公开链接', icon: Link, done: '链接已复制', run: () => copyLink(session.publishedUrl!) }] : []
+  // The buttons over the work, for the command panel, under the names they have there.
+  const commands: Action[] = room && !presenting ? [
+    { label: '评论', icon: MessageSquare, run: () => open('comments') },
+    ...session.canInvite ? [{ label: '邀请协作', icon: UserPlus, run: () => open('members') }] : [],
+    ...editable ? [{ label: publishing, icon: Globe, run: () => open('publish') }] : [],
+    ...link,
+  ] : []
   // Seldom needed, so they wait behind the dots beside the name.
   const actions: Action[] = [
     ...!native ? [{ label: phone ? '恢复全宽' : '预览手机尺寸', icon: phone ? Monitor : Smartphone, run: () => togglePhone(!phone) },
@@ -219,14 +228,14 @@ export default function Studio(session: StudioProps) {
     ...room && !room.key && editable ? [{ label: '复制一份', icon: Copy, run: () => void duplicate() }] : [],
     ...editable && draft.kind !== 'bundle' ? [{ label: '下载草稿', icon: Save, run: download }] : [],
     // People who can publish find the link in that panel.
-    ...!editable && session.publishedUrl ? [{ label: '复制公开链接', icon: Link, done: '链接已复制', run: () => copyLink(session.publishedUrl!) }] : [],
+    ...!editable ? link : [],
   ]
   const rename = editable && !conflict ? (title: string) => settled(() => { const now = latest.current; now.change({ ...now.draft, title }); if (now.room) void now.save() }) : undefined
   // The draft name is in the list and in the bar. A page's own bar would repeat it over the page.
   const Kind = kindIcons[draft.kind]
   const seats = session.names.filter(name => name !== session.author).map((name, id) => ({ id, name, color: tint(name), agent: false }))
   // The list beside the work shows these. It stays while works come and go.
-  useLayoutEffect(() => report({ room, title: draft.title, kind: draft.kind, status: standing, rows, actions, rename, active: panel ?? (editing ? 'source' : undefined), presenting,
+  useLayoutEffect(() => report({ room, title: draft.title, kind: draft.kind, status: standing, rows, actions, commands, rename, active: panel ?? (editing ? 'source' : undefined), presenting,
     work: { room: editable ? room : undefined, project: draft, change: session.change },
     create: () => open('create'), settings: () => { close(); arrange('account') }, known: session.known }))
   return <ReviewContext.Provider value={review.context}><RenameContext.Provider value={rename}>

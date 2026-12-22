@@ -11,6 +11,8 @@ export type Face = {
   status?: string
   rows: Row[]
   actions: Action[]
+  /** What the buttons over the work do, for the command panel. */
+  commands?: Action[]
   rename?: (title: string) => void
   active?: string
   presenting?: boolean
@@ -26,8 +28,8 @@ export type Face = {
 export const SideContext = createContext<ReturnType<typeof useSidebar>>(null!)
 
 /** Typing changes the work many times a second and the list not at all, so it hears only of what differs. */
-const drawn = ({ room, title, kind, status, rows, actions, rename, create, active, presenting, work }: Face) =>
-  JSON.stringify([room?.id, title, kind, status, active, !!rename, !!create, presenting, work?.room?.id, work?.project.files['inkflow.json'], rows.map(({ run, icon, ...row }) => row), actions.map(item => item.label)])
+const drawn = ({ room, title, kind, status, rows, actions, commands, rename, create, active, presenting, work }: Face) =>
+  JSON.stringify([room?.id, title, kind, status, active, !!rename, !!create, presenting, work?.room?.id, work?.project.files['inkflow.json'], rows.map(({ run, icon, ...row }) => row), actions.map(item => item.label), commands?.map(item => item.label)])
 
 let latest: Face | undefined, shown: Face | undefined
 const listeners = new Set<() => void>()
