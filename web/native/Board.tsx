@@ -17,7 +17,10 @@ import {
   relayer, resizeBox, rotate, snap, toScreen, zoomAt, type Arrange, type Bounds, type Guide, type Handle, type Layer, type Point, type View,
 } from './geometry'
 import { cameraOf, followView, Laser, leading, MateSelections, Pointers, readMates, shareSelection } from './board/presence'
-import { StylePanel } from './board/StylePanel'
+import { StyleBar } from './board/StylePanel'
+import { Notes } from './board/notes'
+import { Arriving, Pictures, pictureSource, pictureTypes, usePictureUploads } from './board/picture'
+import { clipboardFiles } from './doc/files/upload'
 import { IconPicker, ShapeMenu, Toolbar, toolFor, type Mode } from './board/tools'
 
 type Gesture =
@@ -34,7 +37,9 @@ type Gesture =
 type Modifiers = { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean; pointerType?: string }
 type Change = { shapes: BoardShape[]; guides?: Guide[] }
 
-const labelable = (shape: BoardShape) => shape.type !== 'pen' && shape.type !== 'icon'
+const labelable = (shape: BoardShape) => shape.type !== 'pen' && shape.type !== 'icon' && shape.type !== 'image'
+/** Pictures and frames have no colour to choose. */
+const inked = (type: BoardShape['type']) => type !== 'image' && type !== 'frame'
 const readable = (shape: BoardShape) => isBox(shape) && shape.type !== 'frame' && labelable(shape) && !!shape.text?.trim()
 const eventPoint = (e: { clientX: number; clientY: number }, node: HTMLElement) => {
   const box = node.getBoundingClientRect()
@@ -44,6 +49,7 @@ const hit = (e: { clientX: number; clientY: number }) =>
   document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-shape]')?.getAttribute('data-shape')
 const turned = (degrees: number) => Math.round((degrees % 360 + 360) % 360 * 10) / 10 % 360
 const clipboardType = 'application/x-inkflow-board'
+const clipboardWork = 'application/x-inkflow-room'
 let clipboard = ''
 
 function viewportOf(canvas: HTMLElement, readOnly: boolean) {
@@ -115,7 +121,17 @@ export default function Whiteboard(workspace: Workspace) {
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [popover, open] = useState<'shapes' | 'icons'>()
   const [menu, showMenu] = useState<Point>()
-  const [refused, refuse] = useState(false)
+  // A finger or button is down on the canvas. The style bar stays out of the way until it lifts.
+  const [held, hold] = useState(false)
+  const chooser = useRef<HTMLInputElement>(null)
+  const uploads = usePictureUploads(workspace.room, shape => {
+    commit(() => addShape(items, { ...shape, order: (readShapes(doc).at(-1)?.order ?? 0) + 1 }))
+    // Arrivals are selected, unless the person has picked up something else meanwhile.
+    arrived.current.add(shape.id)
+    setSelection(old => old.every(id => arrived.current.has(id)) ? [...old, shape.id] : old)
+  })
+  const arrived = useRef(new Set<string>())
+  const source = useMemo(() => pictureSource(workspace.room, workspace.publishedId), [workspace.room?.id, workspace.room?.key, workspace.publishedId])
   const menuBox = useRef<HTMLDivElement>(null)
   // Where the keyboard was before a popover opened.
   const opener = useRef<HTMLElement | null>(null)
@@ -142,7 +158,8 @@ export default function Whiteboard(workspace: Workspace) {
   const selected = painted.filter(s => selection.includes(s.id))
   const single = selected.length === 1 ? selected[0] : undefined
   const writing = painted.find(s => s.id === editing)
-  const chosen = selected.length && selected.every(s => s.color === selected[0].color) ? selected[0].color
+  const coloured = selected.filter(s => inked(s.type))
+  const chosen = coloured.length && coloured.every(s => s.color === coloured[0].color) ? coloured[0].color
     : selected.length ? '' : drawingColor
   const compact = !!area?.compact
   const [epoch] = useState(() => nativeData(workspace.project).epoch ?? '')
@@ -153,11 +170,6 @@ export default function Whiteboard(workspace: Workspace) {
     setView(next)
   }, [])
   useLayoutEffect(() => { if (menu) menuBox.current?.focus({ preventScroll: true }) }, [menu])
-  useEffect(() => {
-    if (!refused) return
-    const timer = setTimeout(() => refuse(false), 3000)
-    return () => clearTimeout(timer)
-  }, [refused])
   useLayoutEffect(() => boardAnchors(canvas.current!, epoch, painted, view, navigate, area),
     [epoch, painted, view, area, navigate])
 
@@ -273,6 +285,7 @@ export default function Whiteboard(workspace: Workspace) {
     setGuides([])
     setHidden(new Set())
     setMarquee(undefined)
+    hold(false)
   }
   function dismiss() {
     open(undefined)
@@ -421,7 +434,8 @@ export default function Whiteboard(workspace: Workspace) {
       const to = { x: grip.x + point.x - drag.start.x, y: grip.y + point.y - drag.start.y }
       const min = !one || one.type === 'pen' || one.type === 'icon' ? { w: 12, h: 12 }
         : one.type === 'note' || one.type === 'text' ? { w: 60, h: 46 } : { w: 24, h: 24 }
-      const options = { ratio: !one || one.type === 'icon' ? !keys.shiftKey || !one : keys.shiftKey, centered: keys.altKey }
+      const ratio = !one || one.type === 'image' || (one.type === 'icon' ? !keys.shiftKey : keys.shiftKey)
+      const options = { ratio, centered: keys.altKey }
       let guides: Guide[] = []
       let next = resizeBox(box, handle, to, min, options)
       if (!free && one && !one.rotation && !options.ratio && !options.centered) {
@@ -552,6 +566,27 @@ export default function Whiteboard(workspace: Workspace) {
     setSelection([...ids.values()])
     return true
   }
+  async function pasteBoard(json: string, from: string, text: string) {
+    let next = json
+    if (from && from !== workspace.room?.id) {
+      try {
+        const shapes = JSON.parse(json) as BoardShape[]
+        const pictures = shapes.filter(s => s.type === 'image').map(s => s.src!)
+        if (pictures.length) {
+          const missing = await uploads.bring(from, pictures)
+          next = JSON.stringify(shapes.filter(s => !missing.has(s.src!)))
+        }
+      } catch { /* Not our shapes. The checks in paste will say so. */ }
+    }
+    if (!paste(next)) pasteText(text)
+  }
+  function addPictures(files: File[], at = fromScreen(center(), view)) {
+    if (readOnly || !files.length) return
+    setMode('select')
+    setSelection([])
+    arrived.current.clear()
+    void uploads.add(files, at)
+  }
   function pasteText(text: string) {
     const lines = text.trim().slice(0, 4000)
     if (!lines) return
@@ -572,6 +607,7 @@ export default function Whiteboard(workspace: Workspace) {
     if (e.button > 1) return
     dismiss()
     chat(undefined)
+    hold(true)
     const node = e.currentTarget
     const screen = eventPoint(e, node)
     const start = fromScreen(screen, view)
@@ -581,6 +617,7 @@ export default function Whiteboard(workspace: Workspace) {
     if (touches.current.size > 1) {
       const [a, b] = [...touches.current.values()]
       cancelGesture()
+      hold(true)
       gesture.current = { kind: 'pinch', center: midpoint(a, b), distance: distance(a, b) || 1, view }
       return
     }
@@ -709,7 +746,10 @@ export default function Whiteboard(workspace: Workspace) {
     }
     cancelGesture()
     const remaining = [...touches.current.values()][0]
-    if (remaining) gesture.current = { kind: 'pan', start: remaining, view }
+    if (remaining) {
+      gesture.current = { kind: 'pan', start: remaining, view }
+      hold(true)
+    }
   }
 
   useEffect(() => {
@@ -784,18 +824,20 @@ export default function Whiteboard(workspace: Workspace) {
       if (readOnly || !selected.length || !idle(e.target) || !e.clipboardData) return
       e.clipboardData.setData('text/plain', copyText())
       e.clipboardData.setData(clipboardType, clipboard)
+      e.clipboardData.setData(clipboardWork, workspace.room?.id ?? '')
       e.preventDefault()
       if (e.type === 'cut') remove(selection)
     }
     const insert = (e: ClipboardEvent) => {
       if (readOnly || !idle(e.target) || !e.clipboardData) return
-      const board = e.clipboardData.getData(clipboardType)
-      const text = e.clipboardData.getData('text/plain')
-      if (!board || !paste(board)) {
-        if (text.trim()) pasteText(text)
-        else if (e.clipboardData.files.length) refuse(true)
-      }
       e.preventDefault()
+      const data = e.clipboardData
+      const board = data.getData(clipboardType)
+      const text = data.getData('text/plain')
+      if (board) return void pasteBoard(board, data.getData(clipboardWork), text)
+      const files = clipboardFiles(data)
+      if (files.length) addPictures(files, pointer.current)
+      else pasteText(text)
     }
     window.addEventListener('keydown', keydown)
     window.addEventListener('keyup', release)
@@ -832,6 +874,13 @@ export default function Whiteboard(workspace: Workspace) {
   const targets = line ? painted.filter(s => s.id === line.from || s.id === line.to) : []
   const mate = following !== undefined && awareness ? readMates(awareness).find(m => m.id === following) : undefined
   const turnable = selected.length > 0 && selected.every(s => boardFields(s.type).includes('rotation') || (isConnector(s) && selected.length > 1))
+  // The selection on screen with the room its handles take, so the style bar stays clear of both.
+  const outline = selected.length && !compact ? bounds(selected) : undefined
+  const around = outline && {
+    x1: outline.x * view.zoom + view.x - 17, y1: outline.y * view.zoom + view.y - (turnable ? 40 : 18),
+    x2: (outline.x + outline.w) * view.zoom + view.x + 17, y2: (outline.y + outline.h) * view.zoom + view.y + 18,
+  }
+  const offscreen = !!around && !!area && (around.x2 < 0 || around.y2 < 0 || around.x1 > area.width || around.y1 > area.height)
   const menuItems: [string, string, () => void, boolean?][] = menu ? [
     ...(single && labelable(single) ? [['编辑文字', 'Enter', () => edit(single.id)] as [string, string, () => void]] : []),
     ...(selected.length ? [
@@ -856,7 +905,7 @@ export default function Whiteboard(workspace: Workspace) {
 
   return <>
     <TopBar workspace={workspace} onPeer={id => follow(old => old === id ? undefined : id)} following={following}>
-      <Toolbar mode={mode} compact={compact} choose={choose} popover={popover} open={reveal} />
+      <Toolbar mode={mode} compact={compact} choose={choose} popover={popover} open={reveal} picture={() => chooser.current?.click()} />
       {area?.layout === 'short' && <><i />{history}</>}
     </TopBar>
     <div ref={canvas} className="ink-canvas" tabIndex={0} aria-label="白板画布"
@@ -877,12 +926,12 @@ export default function Whiteboard(workspace: Workspace) {
         open(undefined)
         showMenu(eventPoint(e, e.currentTarget))
       }}
-      onDragOver={e => { if (!readOnly && e.dataTransfer.types.includes('Files')) e.preventDefault() }}
+      onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }}
       onDrop={e => {
         // Without this the browser leaves the board to show the file.
         if (!e.dataTransfer.types.includes('Files')) return
         e.preventDefault()
-        refuse(true)
+        addPictures([...e.dataTransfer.files], fromScreen(eventPoint(e, e.currentTarget), view))
       }}
       onDoubleClick={e => {
         if (readOnly || mode !== 'select') return
@@ -905,7 +954,8 @@ export default function Whiteboard(workspace: Workspace) {
       style={{ backgroundSize: spacing + 'px ' + spacing + 'px', backgroundPosition: view.x + 'px ' + view.y + 'px' }}>
       <svg width="100%" height="100%">
         <g transform={'translate(' + view.x + ' ' + view.y + ') scale(' + view.zoom + ')'}>
-          {painted.map(s => <Shape key={s.id} shape={s} editing={s.id === editing} />)}
+          <Pictures.Provider value={source}>{painted.map(s => <Shape key={s.id} shape={s} editing={s.id === editing} />)}</Pictures.Provider>
+          <Arriving items={uploads.sending} />
           <MateSelections awareness={awareness} shapes={painted} size={1 / view.zoom} />
           {targets.map(s => <Outline key={s.id} shape={s} size={1.6 / view.zoom} />)}
           {selected.length > 0 && !editing && <Selection shapes={selected} size={1 / view.zoom} compact={compact}
@@ -916,11 +966,20 @@ export default function Whiteboard(workspace: Workspace) {
         </g>
       </svg>
       <Pointers awareness={awareness} view={view} width={area?.width ?? 0} height={area?.height ?? 0} follow={follow} />
+      {workspace.threads && !workspace.presenting && <Notes threads={workspace.threads} shapes={painted} epoch={epoch} view={view}
+        width={area?.width ?? 0} height={area?.height ?? 0} open={id => workspace.onThread?.(id)} />}
     </div>
     {mate && <div className="ink-following" style={{ borderColor: mate.color }}>
       <button type="button" style={{ backgroundColor: mate.color }} onClick={() => follow(undefined)}>正在跟着 {mate.name} 看 · 停止</button>
     </div>}
-    {refused && <div className="ink-warning" role="status">白板还不能放图片和文件</div>}
+    {uploads.problems.length > 0 && <div className="ink-warning ink-notice" role="status">
+      {uploads.problems.map(problem => <p key={problem.text}>{problem.text}</p>)}
+      {uploads.problems.some(problem => !problem.passing) && <button type="button" onClick={uploads.dismiss}>知道了</button>}
+    </div>}
+    <input ref={chooser} type="file" hidden multiple accept={pictureTypes.join(',')} onChange={e => {
+      addPictures([...e.target.files ?? []])
+      e.target.value = ''
+    }} />
     {!readOnly && !shapes.length && mode === 'select' && !marquee && !popover &&
       <button className="ink-board-empty" onClick={() => place('note', fromScreen(center(), view))}>
         <StickyNote size={34} trigger="parent" />写下第一张便签
@@ -976,16 +1035,21 @@ export default function Whiteboard(workspace: Workspace) {
       {menuItems.map(([label, shortcut, run, off]) => <button key={label} type="button" role="menuitem" disabled={off}
         onClick={() => { showMenu(undefined); canvas.current?.focus({ preventScroll: true }); run() }}><span>{label}</span><kbd>{shortcut}</kbd></button>)}
     </div>}
-    {popover === 'shapes' && <ShapeMenu mode={mode} compact={compact} choose={choose} icons={() => open('icons')} />}
+    {popover === 'shapes' && <ShapeMenu mode={mode} compact={compact} choose={choose} icons={() => open('icons')}
+      picture={() => { dismiss(); canvas.current?.focus({ preventScroll: true }); chooser.current?.click() }} />}
     {popover === 'icons' && <IconPicker insert={icon => {
       open(undefined)
       canvas.current?.focus({ preventScroll: true })
       place('icon', fromScreen(center(), view), { icon })
     }} />}
-    {!readOnly && !editing && !popover && (selected.length || drawable) ?
-      <StylePanel key={compact ? 'compact' : 'side'} selected={selected} color={chosen} styles={shared} fields={fields} compact={compact}
+    {!readOnly && area && !editing && !popover && !menu && !held && !dragging && !offscreen && (selected.length || drawable) ?
+      <StyleBar key={selection.join() || mode} selected={selected} color={chosen} styles={shared} fields={fields} compact={compact}
+        colorable={selected.length ? coloured.length > 0 : !!drawable && inked(drawable)} around={around}
+        limits={{ width: area.width, height: area.height, top: 62, bottom: area.height - area.bottom + 20 }}
         editable={!!single && labelable(single)} recolor={recolor} restyle={restyle} edit={() => single && edit(single.id)}
-        duplicate={() => duplicate()} remove={() => remove(selection)} align={align} layer={layer}
+        duplicate={() => duplicate()} align={align} layer={layer}
+        remove={() => { remove(selection); canvas.current?.focus({ preventScroll: true }) }}
+        leave={() => canvas.current?.focus({ preventScroll: true })}
         group={selected.length > 1 && !selected.every(s => s.group && s.group === selected[0].group) ? () => group(crypto.randomUUID()) : undefined}
         ungroup={selected.some(s => s.group) ? () => group() : undefined} /> : null}
     <div className="ink-zoom ink-tools" role="toolbar" aria-label="画布视图">

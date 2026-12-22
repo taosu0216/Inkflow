@@ -65,7 +65,8 @@
 /* A field shows focus on its own border. A ring around that border would be a second box. */
 .if-ui :is(textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"])):focus-visible { outline: 0; border-color: var(--if-ink) }
 /* The arrow of a list is the chevron of the icon set, the same distance from the edge as the text. */
-.if-ui.if-ui select {
+/* The two :not()s only add weight: table cells and data dialogs set their own padding and background on every box. */
+.if-ui.if-ui select, .ink-native.ink-document select:not([multiple]):not([size]) {
   appearance: none; cursor: pointer; text-overflow: ellipsis; padding-right: 32px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23878a90' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 10px center; background-size: 15px;
@@ -245,6 +246,15 @@
 .if-actions > :is(button, a) { flex: 1 }
 .if-actions > .if-input { flex: 3 1 124px }
 .if-label { display: flex; flex-direction: column; gap: 7px; font-size: 13px; color: var(--if-sub) }
+.if-choose { min-width: 0 }
+.if-choose-value { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; padding: 7px 11px; border: 1px solid var(--if-line); border-radius: 9px; background: var(--if-paper); color: var(--if-ink); font: 14px/1.4 inherit; font-family: inherit; text-align: left; cursor: pointer }
+.if-choose-value span, .if-choose-list button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.if-choose-list { position: fixed; inset: auto; margin: 0; max-width: min(320px, calc(100vw - 16px)); max-height: 208px; overflow-y: auto; padding: 4px; border: 1px solid var(--if-line); border-radius: 10px; background: var(--if-paper); color: var(--if-ink); box-shadow: 0 8px 30px #1a1b1e1f }
+.if-choose-list small { display: block; padding: 6px 8px 2px; font-size: 12px; color: var(--if-sub) }
+.if-choose-list button { display: flex; width: 100%; align-items: center; gap: 8px; min-height: 34px; padding: 5px 8px; border: 0; border-radius: 7px; background: none; color: inherit; font-size: 14px; font-family: inherit; text-align: left; cursor: pointer }
+.if-choose-list button:is(:hover, :focus-visible):not(:disabled) { background: var(--if-wash) }
+.if-choose-list button:disabled { opacity: .45; cursor: default }
+.if-choose button:focus-visible { outline: 2px solid var(--if-focus); outline-offset: -2px }
 .if-input {
   width: 100%;
   border-radius: 10px;
@@ -395,8 +405,8 @@
 .if-review textarea { resize: none }
 .is-hand b { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--if-solid, var(--solid)); color: var(--if-paper, var(--paper)); font-size: 11.5px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums }
 /* The hidden copy of the words gives the box its width, so it grows as they are typed. */
-.ink-title { display: inline-grid; min-width: 0; margin: 0 -7px; border-radius: 7px; transition: background .15s, box-shadow .15s }
-.ink-title::after { content: attr(data-text); visibility: hidden; white-space: pre; overflow: hidden }
-.ink-title > input, .ink-title::after { grid-area: 1 / 1; min-width: 0; padding: 4px 7px; font: inherit; color: inherit }
-.ink-title > input { width: 100%; border: 0 !important; outline: 0 !important; background: none !important; box-shadow: none !important; text-overflow: ellipsis; cursor: text }
-.ink-title:hover { background: color-mix(in srgb, currentColor 7%, transparent) } .ink-title:focus-within { background: var(--paper, #fff); box-shadow: 0 0 0 1px var(--edge, #1a1b1e2e); color: var(--ink, #1a1b1e) }
+.ink-worktitle { display: inline-grid; min-width: 0; margin: 0 -7px; border-radius: 7px; transition: background .15s, box-shadow .15s }
+.ink-worktitle::after { content: attr(data-text); visibility: hidden; white-space: pre; overflow: hidden }
+.ink-worktitle > input, .ink-worktitle::after { grid-area: 1 / 1; min-width: 0; padding: 4px 7px; font: inherit; color: inherit }
+.ink-worktitle > input { width: 100%; border: 0 !important; outline: 0 !important; background: none !important; box-shadow: none !important; text-overflow: ellipsis; cursor: text }
+.ink-worktitle:hover { background: color-mix(in srgb, currentColor 7%, transparent) } .ink-worktitle:focus-within { background: var(--paper, #fff); box-shadow: 0 0 0 1px var(--edge, #1a1b1e2e); color: var(--ink, #1a1b1e) }

@@ -10,7 +10,7 @@ export function Title({ title }: { title: string }) {
   // Someone else may rename the work. That never takes the words from under a person typing here.
   useEffect(() => { if (document.activeElement !== input.current) write(title) }, [title])
   if (!rename) return <span title={title}>{title}</span>
-  return <span className="ink-title" data-text={text || '未命名'}>
+  return <span className="ink-worktitle" data-text={text || '未命名'}>
     <input ref={input} aria-label="作品名称" maxLength={120} placeholder="未命名" value={text} title={title} onChange={event => write(event.target.value)}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing) return

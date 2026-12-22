@@ -4,10 +4,8 @@ import { X } from 'lucide-react'
 import { type ReviewType } from '../../../../src/review'
 import { titles } from '../review'
 import { FormContext, type Update } from './fields'
-import { ChartForm } from './chart'
-import { RecordsForm } from './records'
 import { ImageForm, NotesForm } from './simple'
-import { finish, fromData, parseRaw, problems, toData, withoutSpares, type Draft, type Drafts, type FormType } from './model'
+import { finish, fromData, parseRaw, problems, toData, type Draft, type Drafts, type FormType } from './model'
 import './forms.css'
 
 type Props = {
@@ -31,8 +29,6 @@ export function DataDialog(props: Props) {
 function Fields({ type, draft, update }: { type: FormType; draft: Draft; update: Update<any> }): ReactNode {
   const props = { draft: draft as any, update }
   switch (type) {
-    case 'chart': return <ChartForm {...props} />
-    case 'records': return <RecordsForm {...props} />
     case 'image': return <ImageForm {...props} />
     case 'notes': return <NotesForm {...props} />
     default: return null
@@ -81,8 +77,7 @@ function FormDialog({ type, initial, apply, close, inserting, changed, reload }:
     if (problem) { show(true); fail('先改好「高级」里的内容，再应用。'); return }
     setTried(number => number + 1)
     if (Object.keys(problems(type, draft as Drafts[typeof type])).length) return
-    const written = toData(type, draft as Drafts[typeof type])
-    const result = finish(type, inserting && type === 'records' ? withoutSpares(written) : written)
+    const result = finish(type, toData(type, draft as Drafts[typeof type]))
     if ('problem' in result) { fail(result.problem); return }
     if (changed && !anyway) return
     apply(result.data)

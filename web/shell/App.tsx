@@ -16,10 +16,13 @@ const CopyPublished = lazy(() => import('./NewWork').then(m => ({ default: m.Cop
 
 function Status({ error }: { error?: string }) {
   return (
-    <main style={{ font: '15px system-ui', textAlign: 'center', padding: '20vh 24px', color: '#1a1b1e' }}>
+    <main className="if-ui" style={{ textAlign: 'center', padding: '20vh 24px' }}>
       <img src="/inkflow.svg" width="32" height="32" alt="" />
-      <p role="status">{error || '正在读取作品…'}</p>
-      {error && <><button onClick={() => location.reload()}>重试</button>　<a href="/">返回首页</a></>}
+      <p role="status" style={{ margin: '14px 0 18px' }}>{error || '正在读取作品…'}</p>
+      {error && <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10 }}>
+        <button className="if-secondary" onClick={() => location.reload()}>重试</button>
+        <a className="if-quiet" href="/">返回首页</a>
+      </div>}
     </main>
   )
 }

@@ -7,15 +7,17 @@ import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import { Placeholder } from '@tiptap/extensions'
 import {
-  Blocks, Bold, ChevronDown, Code, Italic, Link, List, ListChecks, ListOrdered, PencilLine, Plus, Quote, Strikethrough, Table2, Underline,
+  Bold, Code, Italic, Link, List, ListChecks, ListOrdered, PencilLine, Plus, Quote, Strikethrough, Table2, Underline,
 } from 'lucide-react'
 import * as Y from 'yjs'
 import type { DocumentTheme } from '../../src/native'
 import { documentSettings, documentTheme, nativeData, writingExtensions } from './model'
 import { documentAnchors } from './anchors'
 import { action, format } from './doc/action'
-import { Dialog, DocumentContext, EmbedDialog, richNodes } from './doc/blocks'
-import { BlockHandle } from './doc/BlockHandle'
+import { Dialog, DocumentContext, richNodes } from './doc/blocks'
+import { Clipboard } from './doc/clipboard'
+import { BlockHandle, BlockKeys } from './doc/BlockHandle'
+import { pasteLines } from './doc/paste'
 import type { BlockCommand, Insert } from './doc/commands'
 import { pasteOptions, pollNodes } from './doc/Poll'
 import { decideViews } from './doc/decide'
@@ -25,13 +27,15 @@ import { openSection } from './doc/section'
 import { ModeMenu } from './doc/ModeMenu'
 import { looksLikeMarkdown, markdownToHtml } from './doc/markdown'
 import { LiveDialog } from './doc/LiveView'
-import { DataDialog, richReviewNodes, samples } from './doc/review'
+import { richReviewNodes } from './doc/review'
 import { clipboardFiles, useUploads } from './doc/files/upload'
 import { Deck, Slides } from './doc/Slides'
 import { Outline } from './doc/Outline'
 import { SelectionBar } from './doc/SelectionBar'
 import { slashCommands, SlashMenu, type SlashBridge } from './doc/SlashMenu'
 import { TableBar } from './doc/TableBar'
+import { insertTable } from './doc/data/insert'
+import { TableKeys } from './doc/data/table'
 import { HistoryTools, identity, Tool, TopBar, type Workspace } from './toolbar'
 import { agentLogo } from './logos'
 import '../shell/anchors.css'
@@ -76,7 +80,7 @@ function LinkDialog({ editor, close }: { editor: Editor; close: () => void }) {
   </Dialog>
 }
 
-function Formatting({ editor, open }: { editor: Editor; open: (name: 'link' | Insert) => void }) {
+function Formatting({ editor, open }: { editor: Editor; open: (name: 'link') => void }) {
   const heading = editor.getAttributes('heading').level ?? 0
   return <>
     <label className="ink-format">
@@ -89,7 +93,7 @@ function Formatting({ editor, open }: { editor: Editor; open: (name: 'link' | In
         <option value="1">标题 1</option>
         <option value="2">标题 2</option>
         <option value="3">标题 3</option>
-      </select><ChevronDown size={14} />
+      </select>
     </label>
     <i />
     <Tool label="加粗" shortcut="⌘ / Ctrl B" icon={Bold} active={editor.isActive('bold')} onClick={() => format(editor, c => c.toggleBold())} />
@@ -98,14 +102,13 @@ function Formatting({ editor, open }: { editor: Editor; open: (name: 'link' | In
     <Tool label="删除线" icon={Strikethrough} active={editor.isActive('strike')} onClick={() => format(editor, c => c.toggleStrike())} />
     <Tool label="链接" icon={Link} shortcut="⌘ / Ctrl K" active={editor.isActive('link')} onClick={() => open('link')} />
     <i />
-    <Tool label="待办列表" icon={ListChecks} active={editor.isActive('taskList')} onClick={() => format(editor, c => c.toggleTaskList())} />
+    <Tool label="待办" icon={ListChecks} active={editor.isActive('taskList')} onClick={() => format(editor, c => c.toggleTaskList())} />
     <Tool label="无序列表" icon={List} active={editor.isActive('bulletList')} onClick={() => format(editor, c => c.toggleBulletList())} />
     <Tool label="有序列表" icon={ListOrdered} active={editor.isActive('orderedList')} onClick={() => format(editor, c => c.toggleOrderedList())} />
     <Tool label="引用" icon={Quote} active={editor.isActive('blockquote')} onClick={() => format(editor, c => c.toggleBlockquote())} />
-    <Tool label="代码块" icon={Code} active={editor.isActive('codeBlock')} onClick={() => format(editor, c => c.toggleCodeBlock())} />
-    <Tool label="表格" icon={Table2} active={editor.isActive('table')} onClick={() => format(editor, c => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }))} />
-    <Tool label="网页片段" icon={Blocks} onClick={() => open('embed')} />
-    <Tool label="插入更多内容" icon={Plus} shortcut="行首输入 /" onClick={() => action(editor, () => {
+    <Tool label="代码" icon={Code} active={editor.isActive('codeBlock')} onClick={() => format(editor, c => c.toggleCodeBlock())} />
+    <Tool label="表格" icon={Table2} active={editor.isActive('table')} onClick={() => format(editor, insertTable)} />
+    <Tool label="插入内容" icon={Plus} shortcut="行首输入 /" onClick={() => action(editor, () => {
       const { $from, empty } = editor.state.selection
       const chain = editor.chain().focus()
       // The menu needs a line of its own. Never split the sentence at the caret.
@@ -157,12 +160,6 @@ function caret({ name, color, id, agent }: Record<string, unknown>) {
   return node
 }
 
-/** What an empty line is for. Inside a table or beside a bullet, the shape already says it. */
-function hintFor(editor: Editor, pos: number) {
-  const parent = editor.state.doc.resolve(pos).parent.type.name
-  return parent === 'doc' ? '输入 / 插入内容' : parent === 'taskItem' ? '待办' : parent === 'callout' ? '写点提示' : parent === 'blockquote' ? '引用' : ''
-}
-
 export default function Document(workspace: Workspace) {
   const { doc, readOnly, awareness, project, publishedId, onAnnotate } = workspace
   const [dialog, setDialog] = useState<'link' | Insert>()
@@ -183,16 +180,17 @@ export default function Document(workspace: Workspace) {
   const editor = useEditor({
     editable: editing,
     extensions: [
-      ...writingExtensions(readOnly, [...richNodes, ...pollNodes, ...inlineNodes, ...richReviewNodes, ...decideViews()]), Slides,
+      ...writingExtensions(readOnly, [...richNodes, ...pollNodes, ...inlineNodes, ...richReviewNodes, ...decideViews()]), Slides, TableKeys,
       ...(readOnly ? [] : [
-        slashCommands(slash), Folding,
+        slashCommands(slash), Folding, BlockKeys,
         Placeholder.configure({
           includeChildren: true,
-          placeholder: ({ node, editor, pos }) => node.type.name === 'heading' ? '标题 ' + node.attrs.level : node.type.name === 'pollTitle' ? '想问什么？'
-            : node.type.name !== 'paragraph' ? '' : editor.isEmpty ? '写点什么，输入 / 插入内容，输入 @ 提到某人' : hintFor(editor, pos),
+          placeholder: ({ node, editor }) => node.type.name === 'heading' ? '标题 ' + node.attrs.level : node.type.name === 'pollTitle' ? '想问什么？'
+            : node.type.name !== 'paragraph' ? '' : editor.isEmpty ? '写点什么，输入 / 插入内容，输入 @ 提到某人' : '输入 / 插入内容',
         }),
       ]),
       Collaboration.configure({ document: doc }),
+      Clipboard.configure({ room: workspace.room }),
       ...(awareness ? [CollaborationCaret.configure({
         provider: { awareness }, user: identity(awareness.clientID), render: caret,
         selectionRender: ({ color }) => ({ class: 'collaboration-carets__selection', style: `--peer: ${color}` }),
@@ -220,7 +218,9 @@ export default function Document(workspace: Workspace) {
         const text = data?.getData('text/plain') ?? ''
         if (writer.current && pasteOptions(writer.current, text)) return true
         // Rich content already carries its structure. Code stays exactly as copied.
-        if (!text || data?.getData('text/html') || view.state.selection.$from.parent.type.spec.code || !looksLikeMarkdown(text)) return false
+        if (!text || data?.getData('text/html') || view.state.selection.$from.parent.type.spec.code) return false
+        if (pasteLines(view, text)) return true
+        if (!looksLikeMarkdown(text)) return false
         const body = new DOMParser().parseFromString(markdownToHtml(text), 'text/html').body
         const slice = BlockParser.fromSchema(view.state.schema).parseSlice(body)
         view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView())
@@ -267,12 +267,6 @@ export default function Document(workspace: Workspace) {
 
   if (!editor) return null
   const close = () => setDialog(undefined)
-  const pick = (kind: 'image' | 'file') => {
-    const input = picker.current!
-    input.accept = kind === 'image' ? 'image/png,image/jpeg,image/webp,image/gif' : ''
-    input.click()
-  }
-
   // The page keeps up with one person until the reader scrolls, types or presses the picture again.
   const latest = useRef(reveal)
   latest.current = reveal
@@ -337,7 +331,8 @@ export default function Document(workspace: Workspace) {
     <div className="ink-page" data-theme={theme} data-margin={!!workspace.margin || undefined} data-presenting={workspace.presenting || undefined}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}
       onDrop={event => {
-        if (event.defaultPrevented || !event.dataTransfer.files.length) return
+        // Drops on the text belong to the editor. This runs before it for a drop on a custom block, so it has to look.
+        if (event.defaultPrevented || (event.target as Element).closest('.tiptap') || !event.dataTransfer.files.length) return
         event.preventDefault()
         place.current?.([...event.dataTransfer.files], editor.state.doc.content.size)
       }}>
@@ -352,7 +347,7 @@ export default function Document(workspace: Workspace) {
       <TableBar editor={editor} />
       <SlashMenu editor={editor} bridge={slash} workspace={workspace} open={(name, preset) => {
         // A file is chosen in the system's own window. Another window before it would only be in the way.
-        if (name === 'image' || name === 'file') return pick(name)
+        if (name === 'file') return picker.current!.click()
         choose(preset)
         setDialog(name)
       }} />
@@ -366,10 +361,5 @@ export default function Document(workspace: Workspace) {
     {previewing && <button type="button" className="ink-return" onClick={() => preview(false)}><PencilLine size={16} />继续编辑</button>}
     {dialog === 'link' && <LinkDialog editor={editor} close={close} />}
     {dialog === 'live' && <LiveDialog room={workspace.room} preset={preset} close={close} apply={data => action(editor, () => insertBlock(editor, { type: 'live', attrs: { data } }))} />}
-    {(dialog === 'records' || dialog === 'chart') && <DataDialog type={dialog} initial={samples[dialog]()} inserting close={close}
-      apply={data => action(editor, () => insertBlock(editor, { type: dialog, attrs: { data } }))} />}
-    {dialog === 'embed' && <EmbedDialog close={close} apply={attrs => {
-      action(editor, () => editor.chain().focus().insertContent([{ type: 'embed', attrs }, { type: 'paragraph' }]).run())
-    }} />}
   </DocumentContext.Provider>
 }

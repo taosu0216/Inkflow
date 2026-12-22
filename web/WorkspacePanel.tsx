@@ -11,6 +11,7 @@ import { People } from './shell/settings/People'
 import './shell/settings.css'
 import Connections from './Connections'
 import Upload from './bundle/Upload'
+import { Pick } from './shell/Pick'
 import { destinationFor, rememberDestination } from './shell/api'
 import './workspace.css'
 
@@ -69,8 +70,7 @@ export default function WorkspacePanel(props:Props){
   return <div className="ink-space" aria-busy={busy}>
     {/* Beside a work, the sidebar already says which project this is. */}
     {!props.close&&<div className="ink-line">
-      <select aria-label="当前空间与项目" disabled={busy} value={current} onChange={e=>{
-        const activeProject=e.target.value
+      <Pick label="当前空间与项目" disabled={busy} value={current??''} change={activeProject=>{
         setSwitching(true)
         run(async()=>{
           try {
@@ -83,11 +83,7 @@ export default function WorkspacePanel(props:Props){
             window.dispatchEvent(new Event('inkflow:space'))
           } finally {setSwitching(false)}
         })
-      }}>
-        {info.workspaces.map(w=><optgroup key={w.id} label={w.name}>
-          {w.projects.map(p=><option key={p.id} value={p.id}>{w.name} / {p.name}</option>)}
-        </optgroup>)}
-      </select>
+      }} choices={info.workspaces.flatMap(w=>w.projects.map(p=>({value:p.id,label:p.name,group:w.name})))}/>
       <small>{roleName[space.role]}</small>
     </div>}
     {error&&<p role="alert">{error}</p>}

@@ -77,9 +77,7 @@
 .ink-live-chosen { display: grid }
 .ink-live-chosen strong { font-size: 15px; color: var(--ink) }
 .ink-live-warning { display: grid; gap: 7px; padding: 11px 13px; border-radius: 9px; background: color-mix(in srgb, var(--seal, #c23b22) 10%, var(--raised)); color: var(--ink) }
-.ink-live-inputs, .ink-live-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0 }
-.ink-native .ink-live-dialog .ink-live-fetch { justify-self: start; min-height: 36px; padding: 0 16px; border-radius: 9px; background: var(--solid); color: var(--on-solid); font-weight: 550 }
-.ink-live-options { padding-top: 14px; border-top: 1px solid var(--line) }
+.ink-live-inputs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0 }
 .ink-live-views { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 11px; background: var(--canvas) }
 .ink-native .ink-live-views button { flex: 1 0 auto; min-height: 32px; padding: 0 10px; border-radius: 8px; color: var(--muted) }
 .ink-native .ink-live-views button[aria-checked="true"] { background: var(--raised); color: var(--ink); font-weight: 600; box-shadow: var(--lift) }
@@ -87,16 +85,11 @@
 .ink-live-columns > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; min-height: 36px }
 .ink-live-columns label { overflow-wrap: anywhere }
 .ink-native .ink-live-dialog .ink-live-columns > div > input { padding: 5px 9px }
-.ink-live-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; padding: 12px; border: 1px dashed var(--edge); border-radius: 12px }
-.ink-live-preview .ink-live-scroll { max-height: 260px }
 /* The connection form and accounts keep their own layout, in this work's colors. */
 .ink-live-dialog .ink-space { --if-paper: var(--raised); --if-line: var(--edge); --if-wash: var(--canvas); --if-press: var(--press); --if-sub: var(--muted); --if-ink: var(--ink); --if-solid: var(--solid); --if-on-solid: var(--on-solid); --if-focus: var(--accent); --if-seal: var(--seal) }
 .ink-native .ink-live-dialog .ink-space button { border-radius: 9px; background: var(--hover); color: var(--ink) }
 .ink-native .ink-live-dialog .ink-space button.ink-accent { background: var(--solid); color: var(--on-solid) }
 .ink-live-dialog .ink-space .ink-line > button:first-child { flex-grow: 0 }
-/* The preview chart sits outside the page that carries the theme. */
-.ink-native:has(> .ink-page[data-theme="night"]) .ink-live-dialog .ink-chart { --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --series-5: #e24d8b; --series-6: #0aac23 }
-.ink-live-dialog .ink-chart :is(ul) { display: flex; flex-wrap: wrap; gap: 3px 16px; margin: 0 0 6px; padding: 0; list-style: none; font-size: .9em }
 
 .ink-page[data-presenting] .ink-live-block { border: 0; padding: 0 }
 .ink-page[data-presenting] .ink-live-scroll { max-height: 62vh }
@@ -116,3 +109,27 @@
   .ink-native .ink-live-scroll :is(th,td,td[data-size],[data-number],a) { min-width: 0; white-space: normal; overflow-wrap: anywhere }
   .ink-live-short { display: none } .ink-live-full { display: inline }
 }
+
+/* Settings open inside the block, with the same controls as the dialog. */
+.ink-live-block > header > .ink-title { flex: 1 1 160px; min-width: 0 }
+.ink-live-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; border-radius: 10px; background: var(--canvas); font: 13.5px/1.6 var(--ui) }
+.ink-paper .tiptap .ink-live-settings p { margin: 0 }
+.ink-live-settings [role="alert"] { color: var(--seal) }
+.ink-live-settings label { display: grid; gap: 3px; min-width: 0 }
+.ink-live-settings label em { margin-left: 8px; font-style: normal; font-size: 12px; color: var(--muted) }
+.ink-native .ink-live-settings :is(input:not([type="checkbox"],[type="radio"]), select, textarea), .ink-native .ink-live-dialog select {
+  width: 100%; margin: 0; padding: 7px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit;
+}
+.ink-live-settings input:is([type="checkbox"],[type="radio"]) { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--solid) }
+.ink-live-settings label.ink-live-switch, .ink-live-settings :is(.ink-live-who, .ink-live-columns, .ink-live-warning) label { display: flex; align-items: center; gap: 8px }
+.ink-live-settings fieldset { display: flex; flex-wrap: wrap; gap: 8px 16px; min-width: 0; margin: 0; padding: 0; border: 0 }
+.ink-live-settings legend { float: left; width: 100%; margin-bottom: 6px; padding: 0 }
+.ink-live-settings .ink-live-columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 6px 14px; max-height: 180px; overflow-y: auto }
+.ink-native .ink-live-settings :is(.ink-live-back, .ink-live-fetch, .ink-live-warning button) { justify-self: start; min-height: 32px; margin-right: 6px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--edge); background: var(--paper); color: var(--ink) }
+.ink-native .ink-live-settings :is(.ink-live-back, .ink-live-fetch, .ink-live-warning button):hover:not(:disabled) { background: var(--hover) }
+.ink-native .ink-live-settings .ink-live-views { background: var(--paper) }
+.ink-native .ink-live-settings .ink-live-views button[aria-checked="true"] { background: var(--hover) }
+.ink-live-settings :is(button,input,select,textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.ink-live-dialog footer { display: flex; justify-content: flex-end; gap: 8px }
+.ink-live-dialog footer button[type="submit"] { background: var(--solid); color: var(--on-solid) }
+.ink-page[data-presenting] .ink-live-settings { display: none }

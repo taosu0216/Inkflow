@@ -6,19 +6,28 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import TextAlign from '@tiptap/extension-text-align'
 import StarterKit from '@tiptap/starter-kit'
 import { prosemirrorJSONToYDoc, yDocToProsemirrorJSON } from '@tiptap/y-tiptap'
+import { Fragment } from '@tiptap/pm/model'
 import * as Y from 'yjs'
 import type { Project } from '../../src/domain.ts'
 
-import { reviewTypes } from '../../src/review.ts'
+import { assetPattern, readReviewBlock, reviewTypes } from '../../src/review.ts'
 import { decideNodes } from './doc/decide/model.ts'
-import { boardIcons, boardItems, boardShapeTypes, boardStyles, encodeNative, openNative } from '../../src/native.ts'
+import { blockFields, boardIcons, boardItems, boardShapeTypes, boardStyles, encodeNative, openNative } from '../../src/native.ts'
 import type { BoardShape } from '../../src/native.ts'
 export { addShape, boardItems, createBoard, documentSettings, documentTheme, editLabel, nativeData, openNative, saveNative, type BoardShape } from '../../src/native.ts'
+
+/** Text typed inside a block that is otherwise one piece: a caption, a snippet's source. It merges like any other text. */
+export const Words = Node.create({
+  name: 'words', content: 'text*', marks: '', selectable: false, code: true,
+  renderHTML: () => ['span', { 'data-type': 'words' }, 0],
+})
 
 export const Embed = Node.create({
   name: 'embed',
   group: 'block',
+  content: 'words*',
   atom: true,
+  isolating: true,
   draggable: true,
   addAttributes: () => ({ html: { default: '' }, height: { default: 220 } }),
   // Stripping the source on rich-text copy avoids turning a paste into executable content.
@@ -94,14 +103,21 @@ export const Day = Node.create({
   renderText: ({ node }) => node.attrs.value,
 })
 
-/** One value per block keeps two editors from merging halves of a list. The words stay out of a rich-text copy, like an embed. */
+/** One value per block keeps two editors from merging halves of a list. */
+
+/** Pasted HTML may come from anywhere. Only content the room would accept becomes a block. */
+function readable(type: string, data: string | null) {
+  try { return !!readReviewBlock({ type, ...JSON.parse(data!) }) } catch { return false }
+}
 export const reviewNodes = reviewTypes.map(name => Node.create({
   name, group: 'block', atom: true, draggable: true,
-  // A picture keeps its source in a copy, so that moving it does not lose it. The other blocks leave their words out of a rich-text copy.
-  addAttributes: () => ({ data: name === 'image' ? { default: '{}', parseHTML: node => node.getAttribute('data-image') ?? '{}', renderHTML: a => ({ 'data-image': a.data }) }
-    : { default: '{}', rendered: false } }),
-  parseHTML: () => name === 'image' ? [{ tag: 'div[data-type="image"][data-image]', priority: 60 }] : [],
-  renderHTML: ({ HTMLAttributes }) => ['div', { ...HTMLAttributes, 'data-type': name }, '评审内容'],
+  ...blockFields[name] && { content: 'words*', isolating: true },
+  // The content travels with a copy. The editor itself keeps a fuller copy (see doc/clipboard.ts);
+  // this one is what still arrives in another browser.
+  addAttributes: () => Object.fromEntries([['data', { default: '{}', parseHTML: (element: HTMLElement) => element.getAttribute('data-block'), renderHTML: (attributes: Record<string, unknown>) => ({ 'data-block': attributes.data }) }],
+    ...(blockFields[name] ?? []).map(key => [key, { default: null, rendered: false }])]),
+  parseHTML: () => [{ tag: `div[data-type="${name}"]`, getAttrs: element => readable(name, element.getAttribute('data-block')) ? null : false, getContent: () => Fragment.empty }],
+  renderHTML: ({ HTMLAttributes }) => ['div', { 'data-type': name, ...HTMLAttributes }, '评审内容'],
 }))
 
 /** A poll is written like a list: a question, then one line for each option. Votes live in the room, not in the text. */
@@ -135,6 +151,7 @@ const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Embed, PollT
 
 export const writingExtensions = (readOnly = false, nodes: AnyExtension[] = plainNodes) => [
   ...nodes,
+  Words,
   Highlight,
   TextAlign.configure({ types: ['heading', 'paragraph'] }),
   Table.configure({ resizable: !readOnly, renderWrapper: true, cellMinWidth: 72 }),
@@ -181,6 +198,8 @@ export function readShapes(doc: Y.Doc) {
     if (!/^#[0-9a-f]{6}$/i.test(shape.color)) shape.color = '#1d1c1a'
     if (typeof shape.text !== 'string') shape.text = ''
     if (shape.type === 'icon' && !boardIcons.includes(shape.icon ?? '')) return
+    if (shape.type === 'image' && !assetPattern.test(shape.src ?? '')) return
+    if (shape.alt !== undefined && typeof shape.alt !== 'string') delete shape.alt
     // A newer editor may store a style that this one cannot draw.
     for (const [name, values] of Object.entries(boardStyles)) {
       const key = name as keyof typeof boardStyles
