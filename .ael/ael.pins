@@ -28,7 +28,7 @@
         },
         "web::preview::bridge::attachBridge": {
           "file": "web/preview/bridge.ts",
-          "signature_hash": "100a7c9e417188a51466f5c02afaa521214da71a22a0cd8de40ce38b555e939b"
+          "signature_hash": "01703f2d94dc1194352af1eff2993d99abe9e909c67650439a1e76ae7ad19a59"
         }
       }
     }
