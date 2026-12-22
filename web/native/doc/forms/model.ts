@@ -1,4 +1,4 @@
-import { cellProblem, readReviewBlock, type Cell, type Chart, type Column, type ReviewType } from '../../../../src/review.ts'
+import { cellProblem, readReviewBlock, type Cell, type Column, type ReviewType } from '../../../../src/review.ts'
 import { parseCsv, recordsFromCsv } from '../../../../src/csv.ts'
 
 /** What a form holds. It is close to the stored JSON but may be unfinished: a number can still be "1." or "abc". */
@@ -13,14 +13,12 @@ export type CheckDraft = {
   id: string; claim: string; by: string; design: string; compare: 'none' | 'design' | 'own'
   before: PictureDraft; after: PictureDraft; evidence: string; reason: string; extra: Extra
 }
-export type Series = { key: string; name: string }
-export type ChartDraft = { id: string; title: string; form: string; unit: string; note: string; series: Series[]; rows: Row[]; extra: Extra }
 export type ColumnDraft = { key: string; id: string; label: string; type: Column['type']; options?: string[]; editable?: boolean; total?: Column['total'] }
 export type RecordsDraft = { id: string; title: string; columns: ColumnDraft[]; rows: Row[]; extra: Extra }
 export type ImageDraft = { src: string; alt: string; caption: string; width: string; extra: Extra }
 export type NotesDraft = { text: string; extra: Extra }
 /** Files and live data are edited on their own surfaces. Here they only get the advanced view. */
-export type Drafts = { gallery: GalleryDraft; check: CheckDraft; chart: ChartDraft; records: RecordsDraft; image: ImageDraft; notes: NotesDraft; file: Extra; live: Extra }
+export type Drafts = { gallery: GalleryDraft; check: CheckDraft; records: RecordsDraft; image: ImageDraft; notes: NotesDraft; file: Extra; live: Extra }
 export type FormType = keyof Drafts
 export type Draft = Drafts[FormType]
 export type Errors = Record<string, string>
@@ -85,22 +83,6 @@ const readers: { [T in FormType]: (data: Extra) => Drafts[T] } = {
     evidence: words(data.evidence, 'evidence'), reason: words(data.reason, 'reason'),
     extra: rest(data, 'id', 'claim', 'by', 'design', 'before', 'after', 'evidence', 'reason'),
   }),
-  chart: data => {
-    const x = list(data.x, 'x').map(value => words(value, 'x'))
-    const series = list(data.series, 'series').map((value, index) => {
-      const name = 'series 的第 ' + (index + 1) + ' 组', item = object(value, name), values = list(item.values, name + ' 的 values')
-      if (values.length !== x.length) throw new Shape(name + '有 ' + values.length + ' 个值，横轴 x 有 ' + x.length + ' 项。两边要一样多，缺数据的位置写 null。')
-      const extra = rest(item, 'name', 'values')
-      if (Object.keys(extra).length) throw new Shape(name + '里有不认识的字段 ' + Object.keys(extra).join('、') + '。')
-      return { key: 's' + index, name: words(item.name, name + ' 的 name'), values: values.map(entry => cell(entry, name + ' 的 values')) }
-    })
-    return {
-      id: words(data.id, 'id'), title: words(data.title, 'title'), form: data.form === undefined ? 'line' : words(data.form, 'form'),
-      unit: words(data.unit, 'unit'), note: words(data.note, 'note'), series: series.map(({ key, name }) => ({ key, name })),
-      rows: x.map((label, row) => ({ key: fresh('k'), cells: { x: label, ...Object.fromEntries(series.map(item => [item.key, item.values[row]])) } })),
-      extra: rest(data, 'id', 'title', 'form', 'unit', 'note', 'x', 'series'),
-    }
-  },
   records: data => {
     const columns = list(data.columns, 'columns').map((value, index): ColumnDraft => {
       const name = 'columns 的第 ' + (index + 1) + ' 列', item = object(value, name), id = words(item.id, name + ' 的 id')
@@ -186,14 +168,6 @@ const writers: { [T in FormType]: (draft: Drafts[T]) => Extra } = {
     ...draft.after.mode === 'none' ? {} : { after: writePicture(draft.after) },
     ...optional('evidence', draft.evidence), ...optional('reason', draft.reason),
   }),
-  chart: draft => {
-    const rows = draft.rows.filter(row => !isBlank(row))
-    return {
-      ...draft.extra, id: draft.id, ...optional('title', draft.title), form: draft.form, x: rows.map(row => String(row.cells.x ?? '')),
-      series: draft.series.map(item => ({ name: item.name, values: rows.map(row => toNumber(row.cells[item.key] ?? null)) })),
-      ...optional('unit', draft.unit), ...optional('note', draft.note),
-    }
-  },
   records: draft => ({
     ...draft.extra, id: draft.id, ...optional('title', draft.title), columns: draft.columns.map(writeColumn),
     rows: draft.rows.map(row => writeRow(row, draft.columns)),
@@ -207,12 +181,6 @@ const writers: { [T in FormType]: (draft: Drafts[T]) => Extra } = {
   live: draft => draft,
 }
 export const toData = <T extends FormType>(type: T, draft: Drafts[T]): Extra => writers[type](draft)
-
-/** A new table starts with blank lines to type into. Unused ones are dropped, unless other people are meant to fill them in. */
-export function withoutSpares(data: Extra): Extra {
-  const columns = data.columns as Column[], rows = data.rows as Extra[]
-  return columns.some(column => column.editable) ? data : { ...data, rows: rows.filter(row => Object.keys(row).length > 1) }
-}
 
 /* ---- what is wrong, in words a person can act on ---- */
 
@@ -230,10 +198,6 @@ function seen(errors: Errors, key: string, draft: PictureDraft) {
   most(errors, key + '.label', draft.label, 80, '小标题')
 }
 const repeated = (values: string[]) => values.findIndex((value, index) => filled(value) && values.indexOf(value) !== index)
-
-const cellWords: Record<Column['type'], string> = {
-  number: '要填数字', check: '只能是勾选或不勾', select: '要从选项里挑一个', date: '日期请写成 2026-01-31', link: '请填以 http:// 或 https:// 开头的网址', text: '最多 500 个字',
-}
 
 const checks: { [T in FormType]: (draft: Drafts[T], errors: Errors) => void } = {
   gallery: (draft, errors) => {
@@ -256,53 +220,8 @@ const checks: { [T in FormType]: (draft: Drafts[T], errors: Errors) => void } = 
     if (draft.by === 'agent' && !filled(draft.evidence) && draft.after.mode === 'none') errors.evidence = '选了「已经验证过」就要附上证据：在这里贴核对结果，或在「实际结果」里放文字、图片。'
     if (draft.by === 'gap' && !filled(draft.reason)) errors.reason = '选了「没有验证」就要写明原因。'
   },
-  chart: (draft, errors) => {
-    most(errors, 'title', draft.title, 120, '标题')
-    most(errors, 'unit', draft.unit, 20, '单位')
-    most(errors, 'note', draft.note, 400, '说明')
-    const rows = draft.rows.filter(row => !isBlank(row))
-    if (!rows.length) errors.rows = '表格里至少要有一行数据。'
-    if (rows.length > limits.points) errors.rows = '最多 ' + limits.points + ' 行，现在 ' + rows.length + ' 行。'
-    if (!draft.series.length) errors.series = '至少要有一列数值。'
-    if (draft.series.length > limits.series) errors.series = '最多 ' + limits.series + ' 列数值。'
-    draft.series.forEach((item, index) => need(errors, 'series.' + index, item.name, 60, '给第 ' + (index + 1) + ' 列数值起个名称。', '名称'))
-    const again = repeated(draft.series.map(item => item.name))
-    if (again >= 0) errors['series.' + again] = '名称「' + draft.series[again].name + '」重复了。'
-    draft.rows.forEach((row, number) => {
-      if (isBlank(row)) return
-      const at = 'cell.' + row.key + '.', label = String(row.cells.x ?? '')
-      need(errors, at + 'x', label, 60, '第 ' + (number + 1) + ' 行缺少横轴的值。', '横轴的值')
-      for (const item of draft.series) {
-        const value = toNumber(row.cells[item.key] ?? null)
-        if (value !== null && !(typeof value === 'number' && Number.isFinite(value)))
-          errors[at + item.key] = '第 ' + (number + 1) + ' 行「' + item.name + '」要填数字，没有数据就留空。'
-      }
-    })
-  },
-  records: (draft, errors) => {
-    most(errors, 'title', draft.title, 120, '标题')
-    if (!draft.columns.length) errors.columns = '至少要有一列。'
-    if (draft.columns.length > limits.columns) errors.columns = '最多 ' + limits.columns + ' 列。'
-    if (draft.rows.length > limits.rows) errors.rows = '最多 ' + limits.rows + ' 行，现在 ' + draft.rows.length + ' 行。'
-    for (const [index, column] of draft.columns.entries()) {
-      const at = 'column.' + column.key
-      need(errors, at, column.label, 60, '第 ' + (index + 1) + ' 列还没有名称。', '列名')
-      if (column.type !== 'select') continue
-      const options = column.options ?? []
-      if (!options.length) errors[at + '.options'] = '「' + column.label + '」是单选列，请至少写一个选项。'
-      else if (options.length > limits.choices) errors[at + '.options'] = '最多 ' + limits.choices + ' 个选项。'
-      else if (options.some(option => option.length > 60)) errors[at + '.options'] = '每个选项最多 60 个字。'
-      else if (repeated(options) >= 0) errors[at + '.options'] = '选项「' + options[repeated(options)] + '」写了两遍。'
-    }
-    draft.rows.forEach((row, number) => {
-      for (const column of draft.columns) {
-        const value = stored(column, row.cells[column.key])
-        // A select column without options has its own message.
-        if (value === undefined || column.type === 'select' && !column.options?.length) continue
-        if (cellProblem(column, value)) errors['cell.' + row.key + '.' + column.key] = '第 ' + (number + 1) + ' 行「' + column.label + '」' + cellWords[column.type] + '。'
-      }
-    })
-  },
+  // A table is edited where it stands, and each cell answers for itself there.
+  records: () => {},
   image: (draft, errors) => {
     if (!draft.src) errors.src = '请选一张图片。'
     need(errors, 'alt', draft.alt, 300, '请用一句话描述图片，看不见图片的人靠它了解内容。', '替代文字')
@@ -436,16 +355,6 @@ function within(count: number, limit: number, what: string) {
   if (count > limit) throw new Shape('最多 ' + limit + ' ' + what + '，这次有 ' + count + ' ' + what + '。表格没有改动。')
 }
 
-/** Replace the chart with a table that starts with its column names. */
-export function chartTable(draft: ChartDraft, table: string[][]): ChartDraft {
-  const [head, ...body] = table, columns = width(table)
-  if (columns < 2 || !body.length) throw new Shape('需要至少两列和一行数据。第一行是名称，第一列是横轴。')
-  within(columns - 1, limits.series, '列数值')
-  within(body.length, limits.points, '行')
-  const series = Array.from({ length: columns - 1 }, (_, index) => ({ key: draft.series[index]?.key ?? fresh('s'), name: (head[index + 1] ?? '').trim() }))
-  return { ...draft, series, rows: body.map(row => ({ key: fresh('k'), cells: { x: (row[0] ?? '').trim(), ...Object.fromEntries(series.map((item, index) => [item.key, (row[index + 1] ?? '').trim()])) } })) }
-}
-
 /** Hands each old key out once. A file may repeat an id, and two lines on screen must never share a key. */
 function once(known: { id?: string; key: string }[], prefix: string) {
   const keys = new Map(known.map(item => [item.id, item.key]))
@@ -480,23 +389,6 @@ function header(draft: RecordsDraft, [first, ...body]: string[][]) {
 }
 
 /** Paste at (row, column). Row -1 is the header. A copied table with its own header replaces the whole table. */
-export function pasteChart(draft: ChartDraft, row: number, column: number, table: string[][]): ChartDraft {
-  const titled = table.length > 1 && table[0].slice(1).some(value => value.trim() && typeof toNumber(value) !== 'number')
-  if (column === 0 && (row === -1 || row === 0 && titled)) return chartTable(draft, table)
-  const series = [...draft.series], rows = [...draft.rows]
-  within(column + width(table) - 1, limits.series, '列数值')
-  while (series.length < column + width(table) - 1) series.push({ key: fresh('s'), name: '系列 ' + (series.length + 1) })
-  const body = row === -1 ? table.slice(1) : table, first = Math.max(0, row)
-  if (row === -1) table[0].forEach((name, index) => { series[column + index - 1] = { ...series[column + index - 1], name: name.trim() } })
-  within(first + body.length, limits.points, '行')
-  body.forEach((values, offset) => {
-    const at = first + offset, target = rows[at] ?? { key: fresh('k'), cells: {} }, cells = { ...target.cells }
-    values.forEach((value, index) => { cells[column + index === 0 ? 'x' : series[column + index - 1].key] = value.trim() })
-    rows[at] = { ...target, cells }
-  })
-  return { ...draft, series, rows }
-}
-
 export const newRow = (): Row => ({ key: fresh('k'), id: fresh('r'), cells: {} })
 export const newColumn = (label: string): ColumnDraft => { const id = fresh('c'); return { key: id, id, label, type: 'text' } }
 
@@ -531,19 +423,4 @@ export function retype(draft: RecordsDraft, key: string, type: Column['type']): 
     ...type === 'select' && { options: before.options ?? [...new Set(written.map(value => String(stored({ type: 'text' }, value)).trim()))].filter(value => value && value.length <= 60).slice(0, limits.choices) } }
   const rows = before.type !== 'check' ? draft.rows : draft.rows.map(row => typeof row.cells[key] === 'boolean' ? { ...row, cells: { ...row.cells, [key]: row.cells[key] ? '是' : '否' } } : row)
   return { ...draft, columns: draft.columns.map(item => item.key === key ? after : item), rows }
-}
-
-/** What the preview can draw from an unfinished table. */
-export function preview(draft: ChartDraft): Chart {
-  const rows = draft.rows.filter(row => !isBlank(row)).slice(0, limits.points), used = new Set<string>()
-  return {
-    type: 'chart', id: draft.id, form: draft.form === 'bar' ? 'bar' : 'line', unit: draft.unit, note: draft.note, title: draft.title.trim() || undefined,
-    x: rows.map((row, index) => String(row.cells.x ?? '').trim() || '第 ' + (index + 1) + ' 行'),
-    series: draft.series.slice(0, limits.series).map((item, index) => {
-      let name = item.name.trim() || '系列 ' + (index + 1)
-      while (used.has(name)) name += ' '
-      used.add(name)
-      return { name, values: rows.map(row => { const value = toNumber(row.cells[item.key] ?? null); return typeof value === 'number' && Number.isFinite(value) ? value : null }) }
-    }),
-  }
 }

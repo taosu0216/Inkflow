@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import type { Node } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
+import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import { action } from '../action'
 import { fresh } from './edit'
 
@@ -35,6 +36,23 @@ export function pictureHome(editor: Editor, at?: number): Home | undefined {
     }
     if (type === 'compareOption') return cardHome(editor, String($pos.node(depth - 1).attrs.id), id, image)
     if (type === 'verify') return shotHome(editor, id, image)
+    if (type === 'tableCell' || type === 'tableHeader') return cellHome(editor, $pos.end(depth), image)
+  }
+}
+
+/** A table cell has no name, so its end is followed while others type. */
+function cellHome(editor: Editor, end: number, image: (data: string) => Node): Home {
+  const binding = () => ySyncPluginKey.getState(editor.state)!.binding
+  const place = absolutePositionToRelativePosition(end, binding().type, binding().mapping)
+  return data => {
+    const { doc: shared, type, mapping } = binding()
+    const at = relativePositionToAbsolutePosition(shared, type, place, mapping)
+    if (at === null) return false
+    const $end = editor.state.doc.resolve(at)
+    // The picture takes the place of the empty line an empty cell starts with.
+    const empty = $end.parent.childCount === 1 && $end.nodeBefore?.type.name === 'paragraph' && !$end.nodeBefore.content.size
+    action(editor, () => editor.view.dispatch(editor.state.tr.replaceWith(empty ? at - 2 : at, at, image(data))))
+    return true
   }
 }
 

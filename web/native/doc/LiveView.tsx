@@ -7,8 +7,11 @@ import type { Live } from '../../../src/review'
 import { workspaceApi as api } from '../../workspace-api'
 import { action } from './action'
 import { DocumentContext } from './blocks'
-import { forgetConnections } from './live/connections'
+import { TextCell } from './data/cells'
+import { editBlock } from './data/merge'
+import { forgetConnections, loadCatalog, type Catalog } from './live/connections'
 import { LiveDialog } from './live/LiveDialog'
+import { Settings } from './live/Setup'
 import { passing, readLive, type Answer } from './live/read'
 import { ShownView } from './live/Shown'
 import './live/live.css'
@@ -75,12 +78,15 @@ function clock(at: number) {
   return time.toLocaleString('zh-CN', { ...!today && { month: 'numeric', day: 'numeric' }, hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
+const reveal = (node: HTMLElement | null) => node?.scrollIntoView({ block: 'nearest' })
 const offers = { team: '授权给空间成员', personal: '授权自己使用', public: '向所有读者开放' }
 const fixable = ['gone', 'writes_data', 'input_mismatch', 'shape']
 
 export function LiveView({ live }: { live: Live }) {
   const { data, problem, busy, load, renew, room, editing, saved } = useAnswer(live)
   const [settings, open] = useState(false)
+  const [replacing, replace] = useState(false)
+  const [catalog, know] = useState<Catalog>()
   const [confirm, ask] = useState(false)
   const [refused, refuse] = useState('')
   const root = useRef<HTMLDivElement>(null)
@@ -93,8 +99,8 @@ export function LiveView({ live }: { live: Live }) {
       .then(() => { forgetConnections(); load(true) }, error => refuse(error.message))
   }
 
-  /** The block is found by its id, because other people may have moved it since the dialog opened. */
-  function save(data: string) {
+  /** The block is found by its id, because other people may have moved it since it was drawn. */
+  function save(change: (live: Live) => Live, typing?: boolean) {
     const editor = (root.current?.closest('.tiptap') as (HTMLElement & { editor?: Editor }) | null)?.editor
     if (!editor) return
     let place: number | undefined
@@ -103,19 +109,24 @@ export function LiveView({ live }: { live: Live }) {
       return place === undefined
     })
     if (place === undefined) return
-    action(editor, () => editor.commands.command(({ tr }) => { tr.setNodeAttribute(place!, 'data', data); return true }))
+    const apply = () => editBlock<Live>(editor, place!, change)
+    if (typing) apply(); else action(editor, apply)
   }
+  const reload = useCallback(async () => { if (room) know(await loadCatalog(room, true)); renew() }, [room?.id, room?.key, renew])
+  useEffect(() => { if (settings && room) void loadCatalog(room, true).then(know, error => refuse(error.message)) }, [settings, room?.id])
+  const operation = catalog?.operations.find(item => item.id === live.connection)
 
   const { source, label } = data ?? problem ?? {}
-  const title = live.title ?? label ?? source ?? '实时数据'
+  const title = live.title ?? label ?? source ?? '连接器数据'
   const meta = [source && '来自连接器 ' + (label && label !== title ? '「' + label + '」' : source), data?.at ? clock(data.at) + ' 更新' : ''].filter(Boolean).join(' · ')
   return <div ref={root} className="ink-live-block" aria-busy={busy}>
     <header>
-      <h4>{title}</h4>
+      {editing ? <span className="ink-title ink-data"><TextCell value={live.title ?? ''} label="标题" placeholder={label ?? source ?? '连接器数据'} max={120}
+        commit={name => save(({ title: _, ...rest }) => name.trim() ? { ...rest, title: name } : rest, true)} /></span> : <h4>{title}</h4>}
       <small>{meta}</small>
       {saved && <span className="ink-live-actions">
         <button type="button" aria-label="刷新数据" title="刷新" disabled={busy} onClick={() => load(true)}><RefreshCw size={14} data-spin={busy || undefined} /></button>
-        {editing && <button type="button" aria-label="连接器设置" title="设置" onClick={() => open(true)}><Settings2 size={14} />设置</button>}
+        {editing && <button type="button" aria-label="连接器设置" title="设置" aria-expanded={settings} onClick={() => open(!settings)}><Settings2 size={14} /></button>}
       </span>}
     </header>
     {!saved && <p className="ink-live-empty">保存作品后显示数据。</p>}
@@ -127,14 +138,19 @@ export function LiveView({ live }: { live: Live }) {
         {passing(problem.error) && <button type="button" disabled={busy} onClick={() => load(true)}>重试</button>}
         {editing && problem.fix?.map(audience => <button key={audience} type="button" onClick={() => grant(audience)}>
           {audience === 'public' && confirm ? '确认向所有读者开放' : offers[audience]}</button>)}
-        {editing && fixable.includes(problem.error ?? '') && <button type="button" onClick={() => open(true)}>打开设置</button>}
+        {editing && !settings && fixable.includes(problem.error ?? '') && <button type="button" onClick={() => open(true)}>打开设置</button>}
       </span>
       {confirm && <p role="alert">确认后，打开公开链接的任何人不用登录就能看到这份数据。</p>}
       {refused && <p role="alert">{refused}</p>}
     </div>}
     {data?.shown && <ShownView shown={data.shown} id={live.id} />}
     {data?.shown && editing && data.audience === 'personal' && <p className="ink-live-note">只有你能看到这份数据。</p>}
-    {settings && createPortal(<LiveDialog room={room} initial={live} close={() => open(false)} apply={next => { save(next); renew() }} />,
+    {/* Under the data, which stays put and shows each choice as it is made. */}
+    {settings && editing && room && catalog && <div ref={reveal}>{operation
+      ? <Settings key={operation.id} room={room} catalog={catalog} operation={operation} block={live} reload={reload}
+        change={patch => save(now => ({ ...now, ...patch }))} replace={() => replace(true)} />
+      : <div className="ink-live-settings"><p role="alert">原来选的连接器现在看不到了。</p><button type="button" className="ink-live-back" onClick={() => replace(true)}>换一个操作</button></div>}</div>}
+    {replacing && createPortal(<LiveDialog room={room} initial={live} close={() => replace(false)} apply={next => { save(() => ({ ...JSON.parse(next), type: undefined }) as unknown as Live); renew() }} />,
       root.current!.closest('.ink-native') ?? document.body)}
   </div>
 }

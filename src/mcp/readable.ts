@@ -58,7 +58,7 @@ function blocks(input: Fields[], depth = 0): Part[] {
       case 'image': return [{ type: 'paragraph', text: '［图片：' + block.alt + '］' + (block.caption ?? '') }]
       case 'file': return [{ type: 'paragraph', text: '［文件：' + block.name + '］' + (block.caption ?? '') }]
       // The answer belongs to whoever asks. A plain reader gets the question's name only.
-      case 'live': return [{ type: 'paragraph', text: '［实时数据：' + (block.title ?? block.connection) + '］' }]
+      case 'live': return [{ type: 'paragraph', text: '［连接器数据：' + (block.title ?? block.connection) + '］' }]
       default: return [{ type: 'paragraph', text }]
     }
   })

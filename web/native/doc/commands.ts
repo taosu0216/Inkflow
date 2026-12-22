@@ -6,6 +6,7 @@ import {
 import type { ReviewType } from '../../../src/review'
 import { insertPoll } from './Poll'
 import { insertCalendar } from './calendar/insert'
+import { insertData, insertTable } from './data/insert'
 import { insertCompare } from './decide/Compare'
 import { insertNotes } from './decide/Notes'
 import { insertCheck } from './decide/Verify'
@@ -61,7 +62,7 @@ export const blockCommands: BlockCommand[] = [
   { id: 'image', title: '图片', hint: '也可以直接粘贴或拖进来', icon: ImageIcon, keys: 'image picture photo tupian tp', group: '插入', open: 'image' },
   { id: 'file', title: '视频和文件', hint: '视频、PDF、表格和文本能在页面里直接看', icon: Paperclip, keys: 'file video audio pdf attachment upload wenjian wj shipin sp fujian fj yinpin', group: '插入', open: 'file' },
   { id: 'table', title: '表格', hint: '自由填写的表格，可以拖动列宽', icon: Table2, keys: 'table biaoge bg', group: '插入',
-    active: editor => editor.isActive('table'), run: chain => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
+    active: editor => editor.isActive('table'), run: insertTable },
   { id: 'calendar', title: '日历', hint: '一段时间的格子，在里面记待办、指派给人', icon: CalendarRange, keys: 'calendar schedule rili rl riqi 日期 日程 排期 待办', group: '插入', run: insertCalendar },
   { id: 'callout', title: '提示框', hint: '点图标可以换成建议或注意', icon: Info, keys: 'callout note tip warning tishi ts shuoming jianyi zhuyi', group: '插入', active: editor => editor.isActive('callout'),
     run: chain => chain.insertContent({ type: 'callout', attrs: { tone: 'note' }, content: [{ type: 'paragraph' }] }) },
@@ -75,8 +76,8 @@ export const blockCommands: BlockCommand[] = [
   { id: 'poll', title: '投票', hint: '每个人投自己的一票，能看到谁投了什么', icon: Vote, keys: 'poll vote choice question toupiao tp xuanze xz xuanzeti 选择题 选项 多选 单选', group: '一起决定', run: insertPoll },
   { id: 'gallery', title: '方案对比', hint: '几个方案并排放，请人选一个', icon: GalleryHorizontal, keys: 'gallery options compare fanganzu fangan fa bijiao', group: '一起决定', run: insertCompare },
   { id: 'check', title: '验收项', hint: '请人判断通过还是驳回', icon: ClipboardCheck, keys: 'check verify review yanshou ys', group: '一起决定', run: insertCheck },
-  { id: 'records', title: '数据表', hint: '列有类型，能排序、筛选和合计，可以导入 CSV', icon: Sheet, keys: 'records data csv shujubiao sjb', group: '数据', open: 'records' },
-  { id: 'chart', title: '图表', hint: '折线图或柱状图', icon: ChartLine, keys: 'chart graph line bar tubiao tb', group: '数据', open: 'chart' },
+  { id: 'records', title: '数据表', hint: '列有类型，能排序、筛选和合计，可以导入 CSV', icon: Sheet, keys: 'records data csv shujubiao sjb', group: '数据', run: insertData('records') },
+  { id: 'chart', title: '图表', hint: '折线图或柱状图', icon: ChartLine, keys: 'chart graph line bar tubiao tb', group: '数据', run: insertData('chart') },
   { id: 'notes', title: '演讲者备注', hint: '放映时只出现在你的演讲者窗口', icon: MicVocal, keys: 'notes speaker beizhu bz yanjiang', group: '放映',
     run: insertNotes },
 ]

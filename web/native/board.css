@@ -23,7 +23,7 @@
 .ink-canvas[data-mode="text"] { cursor: text }
 .ink-canvas[data-mode="erase"] { cursor: cell }
 .ink-canvas[data-dragging] :is([data-handle], .ink-turn) .ink-knob { opacity: 0 }
-.ink-note { filter: drop-shadow(0 1px 1px #1a1b1e1f) drop-shadow(0 5px 7px #1a1b1e1a) }
+.ink-sticky { filter: drop-shadow(0 1px 1px #1a1b1e1f) drop-shadow(0 5px 7px #1a1b1e1a) }
 .ink-frame { fill: var(--paper); stroke: var(--edge); stroke-width: 1.5 }
 .ink-frame-title {
   font: 550 14px/22px var(--ui); color: var(--muted); padding: 0 2px;

@@ -22,7 +22,8 @@ function scale(values: number[], zero: boolean) {
   return Array.from({ length: count + 1 }, (_, index) => Number((from + index * step).toPrecision(12)))
 }
 
-export function Chart({ chart }: { chart: Data }) {
+/** `bare` leaves out the heading and the note, where an editor draws its own. */
+export function Chart({ chart, bare }: { chart: Data; bare?: boolean }) {
   const { form, x, series, unit = '', title } = chart
   const [at, point] = useState<number>()
   const [table, tabulate] = useState(false)
@@ -82,11 +83,11 @@ export function Chart({ chart }: { chart: Data }) {
     const base = y(0), tip = y(value), round = Math.min(4, thick / 2, Math.abs(base - tip)), turn = tip < base ? round : -round
     return `M${left} ${base}V${tip + turn}q0 ${-turn} ${round} ${-turn}h${thick - 2 * round}q${round} 0 ${round} ${turn}V${base}Z`
   }
-  return <figure className="ink-chart" aria-labelledby={title && name}>
-    <header>
+  return <figure className="ink-chart" aria-labelledby={title && !bare ? name : undefined}>
+    {!bare && <header>
       {title && <figcaption id={name}>{title}{unit && <small>单位：{unit}</small>}</figcaption>}
       <button type="button" aria-pressed={table} onClick={() => tabulate(!table)}>{table ? '看图' : '看数字'}</button>
-    </header>
+    </header>}
     {series.length > 1 && <ul className="ink-legend">{series.map((item, index) => <li key={item.name}><i data-series={index + 1} />{item.name}</li>)}</ul>}
     {table ? <div className="ink-chart-table"><table><thead><tr><th /><>{series.map(item => <th key={item.name}>{item.name}</th>)}</></tr></thead>
       <tbody>{x.map((label, index) => <tr key={index}><th scope="row">{label}</th>{series.map(item => <td key={item.name}>{amount(item.values[index])}</td>)}</tr>)}</tbody></table></div>
@@ -104,7 +105,7 @@ export function Chart({ chart }: { chart: Data }) {
           {at !== undefined && (form === 'bar' ? <rect className="ink-band" x={size.left + band * at} y={size.top} width={band} height={plot.height} />
             : <line className="ink-cross" x1={middle(at)} x2={middle(at)} y1={size.top} y2={size.top + plot.height} />)}
           {series.map((item, order) => <g key={item.name} data-series={order + 1}>
-            {form === 'line' ? <><path className="ink-line" d={line(item)} />
+            {form === 'line' ? <><path className="ink-plot" d={line(item)} />
               {item.values.map((value, index) => value !== null && (index === at || x.length === 1 || item.values[index - 1] == null && item.values[index + 1] == null)
                 && <circle key={index} cx={middle(index)} cy={y(value)} r={4.5} />)}</>
               : item.values.map((value, index) => value !== null && value !== 0 && <path key={index} className="ink-column" d={bar(value, index, order)} />)}
@@ -115,6 +116,6 @@ export function Chart({ chart }: { chart: Data }) {
           <b>{x[at]}</b>{series.map((item, index) => <span key={item.name}><i data-series={index + 1} />{item.name}<strong>{amount(item.values[at])}</strong></span>)}
         </div>}
       </div>}
-    {chart.note && <p className="ink-chart-note">{chart.note}</p>}
+    {!bare && chart.note && <p className="ink-chart-note">{chart.note}</p>}
   </figure>
 }

@@ -8,7 +8,7 @@ import type { RunTask, Space } from '../../../workspace-api'
 import '../../../workspace.css'
 import { Dialog } from '../blocks'
 import { loadCatalog, type Catalog, type Operation } from './connections'
-import { Setup } from './Setup'
+import { Connect } from './Setup'
 import './live.css'
 
 const personal: Space = { id: '', name: '', role: 'read', projects: [] }
@@ -39,13 +39,14 @@ function Pick({ catalog, choose }: { catalog: Catalog; choose: (item: Operation)
   </>
 }
 
-/** Choose an operation, fill it in, look at the real answer, then place it in the document.
- * `apply` receives the block as JSON without its type. `preset` is an operation chosen in a menu. */
+/** Choose an operation, fill in what it needs, and place it in the document.
+ * `apply` receives the block as JSON without its type. `preset` is an operation chosen in a menu.
+ * `initial` is the block whose operation is being replaced. */
 export function LiveDialog({ room, preset, initial, close, apply }: {
   room?: Room; preset?: string; initial?: Live; close: () => void; apply: (data: string) => void
 }) {
   const [catalog, show] = useState<Catalog>()
-  const [chosen, choose] = useState(initial?.connection ?? preset)
+  const [chosen, choose] = useState(preset)
   const [adding, add] = useState<{ account?: string }>()
   const [busy, work] = useState(false)
   const [error, report] = useState('')
@@ -71,7 +72,7 @@ export function LiveDialog({ room, preset, initial, close, apply }: {
     })
   }
 
-  return <Dialog label={initial ? '连接器设置' : '插入连接器数据'} close={close}>
+  return <Dialog label="连接器数据" close={close}>
     <div className="ink-live-dialog">
       {!room ? <p role="alert">请先保存作品，再插入连接器数据。</p>
         : !catalog ? <p role="status">{error ? '' : '正在读取连接器…'}</p>
@@ -80,9 +81,10 @@ export function LiveDialog({ room, preset, initial, close, apply }: {
         </div>
         : operation ? <>
           <button type="button" className="ink-live-back" onClick={() => { choose(undefined); report('') }}><ChevronLeft size={15} />换一个操作</button>
-          <Setup key={operation.id} room={room} catalog={catalog} operation={operation} initial={initial} reload={reload} done={data => { apply(data); close() }} close={close} />
+          <Connect key={operation.id} room={room} catalog={catalog} operation={operation} initial={initial} reload={reload}
+            done={({ type: _, ...data }) => { apply(JSON.stringify(data)); close() }} close={close} />
         </> : <>
-          {chosen && <p role="alert">原来选的连接器现在看不到了。请换一个，或关掉这个窗口保持原样。</p>}
+          {chosen && <p role="alert">选的连接器现在看不到了，请换一个。</p>}
           <Pick catalog={catalog} choose={item => { notify(''); choose(item.id) }} />
           {notice && <p role="status">{notice}</p>}
           {!!providers.length && <details className="ink-space" open={!catalog.operations.length || undefined}>
