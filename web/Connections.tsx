@@ -61,14 +61,11 @@ export default function Connections({run,busy,space,room,project,change}:Props) 
   }
   if(form) return <ConnectionForm {...{space,busy,run,providers}} done={name=>{open(false);if(name)run(()=>load(name))}}/>
   return <>
-    <div className="ink-line">
-      <span><strong>外部服务</strong><small>每个操作都有独立的使用范围。</small></span>
-      <button onClick={()=>open(true)}><Plus size={16}/>添加操作</button>
-    </div>
+    <button onClick={()=>open(true)}><Plus size={16} trigger="auto"/>添加操作</button>
     {!room&&<p>请保存作品，再关联云端操作。</p>}
     {message&&<p role="status">{message}</p>}
     {!!providers.length&&<ConnectionOAuth {...{providers,busy,run,notify}} reload={load}/>}
-    {items.length===0&&<div className="ink-empty"><strong>连接应用和数据源</strong><p>用服务地址添加查询、写入或删除操作，也可以选择云端 MCP 工具。</p></div>}
+    {items.length===0&&<p>还没有连接任何应用或数据。</p>}
     {items.map(item=>{
       const binding=links.find(l=>l.connection===item.id)
       const selected=active===item.id

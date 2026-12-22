@@ -5,11 +5,11 @@ import Check from 'kubai-icons-react/line/icons/check'
 import Arrow from 'kubai-icons-react/line/icons/arrow-up-right'
 import Save from 'kubai-icons-react/line/icons/save'
 import UserPlus from 'kubai-icons-react/line/icons/user-plus'
-import Globe from 'kubai-icons-react/icons/globe'
 import { manifest, type Project } from '../../src/domain'
 import { client, messageFor, type StudioProps } from '../session'
 import { AgentMark, tint } from '../native/mark'
 import { doingWords, useSeats } from '../native/seats'
+import { when } from './discussion'
 
 export function SavePrompt({ session, children }: { session: StudioProps; children: string }) {
   return <div className="if-stack">
@@ -44,12 +44,17 @@ function LinkBox({ url, invite = false }: { url: string; invite?: boolean }) {
   </div>
 }
 
+/** Edited in place. Enter or leaving the field keeps the new name. */
 export function Identity({ session }: { session: StudioProps }) {
   const [value, setValue] = useState(session.author)
-  return <form className="if-actions" onSubmit={e => { e.preventDefault(); session.setAuthor(value); setValue(value.trim()) }}>
+  function keep() {
+    const next = value.trim()
+    if (next && next !== session.author) session.setAuthor(next)
+    setValue(next || session.author)
+  }
+  return <form onSubmit={e => { e.preventDefault(); keep() }}>
     <input className="if-input" value={value} maxLength={60} aria-label="我的昵称" placeholder="我的昵称"
-      onFocus={e => e.target.select()} onChange={e => setValue(e.target.value)} />
-    <button className="if-secondary" type="submit" disabled={!value.trim() || value.trim() === session.author}>更新昵称</button>
+      onFocus={e => e.target.select()} onChange={e => setValue(e.target.value)} onBlur={keep} />
   </form>
 }
 
@@ -62,8 +67,11 @@ function Roster({ session, room }: { session: StudioProps; room: Room }) {
   const seats = useSeats()
   useEffect(() => {
     let current = true
-    client.people(room).then(({ people }) => { if (current) show(people) }, () => { /* The names of those present still show. */ })
-    return () => { current = false }
+    const read = () => void client.people(room).then(({ people }) => { if (current) show(people) }, () => { /* The names of those present still show. */ })
+    read()
+    // A new nickname renames the account, or the same person would show twice.
+    window.addEventListener('inkflow:space', read)
+    return () => { current = false; window.removeEventListener('inkflow:space', read) }
   }, [room, session.access])
   // Documents and boards know what each person is doing. Other works only know the names.
   const here = new Map<string, { agent: boolean; doing?: string; color?: string }>(session.names.map(name => [name, { agent: false }]))
@@ -73,7 +81,7 @@ function Roster({ session, room }: { session: StudioProps; room: Room }) {
   const row = (key: string, name: string, role: string, agent = false) => {
     const now = name === session.author ? { agent: false, doing: '你' } : here.get(name)
     return <li key={key}>
-      <b data-agent={agent || undefined} style={agent ? undefined : { background: tint(name) }}>{agent ? <AgentMark name={name} /> : Array.from(name)[0]}{now && <i />}</b>
+      <b data-agent={agent || undefined} style={agent ? undefined : { background: here.get(name)?.color ?? tint(name) }}>{agent ? <AgentMark name={name} /> : Array.from(name)[0]}{now && <i />}</b>
       <span>{name}<small>{now ? now.doing ?? '在线' : '不在线'}</small></span><em>{role}</em>
     </li>
   }
@@ -160,7 +168,7 @@ function Invites({ room }: { room: Room }) {
       <h3>已发出的邀请</h3>
       {grants.map(grant => <div className="if-inline if-grant" key={grant.inviteId}>
         <strong>{roles[grant.access]}</strong>
-        <small>{new Date(grant.createdAt).toLocaleString('zh-CN')}</small>
+        <small>{when(String(grant.createdAt))}</small>
         {selected === grant.inviteId ? <>
           <button className="if-quiet" disabled={busy} onClick={() => select('')}>取消</button>
           <button className="if-quiet if-danger" disabled={busy} onClick={() => void modify(grant.inviteId)}>确认撤销</button>
@@ -170,32 +178,22 @@ function Invites({ room }: { room: Room }) {
   </>
 }
 
-export function Share({ session, publish, members }: { session: StudioProps; publish: () => void; members: () => void }) {
+/** The public link and nothing else. Publishing and inviting have their own buttons in the corner. */
+export function Share({ session }: { session: StudioProps }) {
   const [confirm, setConfirm] = useState(false)
+  if (!session.publishedUrl) return <p role="status">作品现在没有公开。草稿和版本记录都在。</p>
   const native = session.draft.kind === 'document' || session.draft.kind === 'board'
   return <div className="if-stack">
-    {native && session.canInvite && <div className="if-stack if-note">
-      <h3>一起编辑</h3>
-      <p>给同伴发可编辑的邀请。你们会看到彼此的修改。</p>
-      <button className="if-primary" onClick={members}><UserPlus trigger="auto" size={17} />邀请成员一起编辑</button>
-    </div>}
-    {native && <h3>公开阅读</h3>}
-    {session.publishedUrl ? <>
-      <p>{native ? '公开链接供读者查看。读者不能改原稿。' : '获得公开链接的人可以使用已发布的作品。'}草稿改动需要重新发布才会公开。</p>
-      <LinkBox url={session.publishedUrl} />
-      {session.access === 'edit' && (confirm ? <div className="if-stack if-note">
-        <p>撤下后，原公开链接将无法打开作品。草稿和版本记录保留。</p>
-        <div className="if-actions">
-          <button className="if-secondary" onClick={() => setConfirm(false)}>取消</button>
-          <button className="if-secondary if-danger" disabled={session.busy || session.pending || session.conflict}
-            onClick={async () => { if (await session.unpublish()) setConfirm(false) }}>确认撤下</button>
-        </div>
-      </div> : <button className="if-quiet if-danger" onClick={() => setConfirm(true)}>撤下公开作品</button>)}
-    </> : session.access !== 'edit' ? <p>作品还未公开。</p> : <>
-      <p>作品还未公开。发布后，读者可以打开链接使用作品。</p>
-      <button className="if-primary" onClick={publish}>发布作品<Arrow trigger="auto" size={17} /></button>
-    </>}
-    {!native && session.canInvite && <button className="if-secondary" onClick={members}><UserPlus trigger="auto" size={17} />邀请成员一起编辑</button>}
+    <p>拿到链接的人能看到上次发布的内容{native ? '，不能改原稿' : ''}。</p>
+    <LinkBox url={session.publishedUrl} />
+    {session.access === 'edit' && (confirm ? <div className="if-stack if-note">
+      <p>撤下后，原公开链接将无法打开作品。草稿和版本记录保留。</p>
+      <div className="if-actions">
+        <button className="if-secondary" onClick={() => setConfirm(false)}>取消</button>
+        <button className="if-secondary if-danger" disabled={session.busy || session.pending || session.conflict}
+          onClick={async () => { if (await session.unpublish()) setConfirm(false) }}>确认撤下</button>
+      </div>
+    </div> : <button className="if-quiet if-danger" onClick={() => setConfirm(true)}>撤下公开作品</button>)}
   </div>
 }
 
@@ -222,21 +220,26 @@ function DataAccess({ project }: { project: Project }) {
   </>
 }
 
-export function Publish({ session, done }: { session: StudioProps; done: () => void }) {
+export function Publish({ session }: { session: StudioProps }) {
   const published = !!session.publishedUrl
   const [reviewed] = useState(session.draft)
+  const [sent, send] = useState(false)
   const changed = reviewed !== session.draft
+  // The link appears where the person confirmed, so nothing jumps to the other side of the screen.
+  if (sent && session.publishedUrl) return <div className="if-stack">
+    <p role="status">已发布。读者现在看到的是这一版。</p>
+    <LinkBox url={session.publishedUrl} />
+  </div>
   return <div className="if-stack">
-    <h3><Globe color="currentColor" size={22} trigger="auto" />{session.draft.title}</h3>
-    <p>{published ? '这次发布会更新原来的公开链接。' : '发布后，任何拿到链接的人都能使用作品。'}
-      {(session.draft.kind === 'document' || session.draft.kind === 'board') && '公开链接不能修改原稿。想一起编辑，请使用「邀请协作」。'}
-      {session.draft.kind === 'bundle' ? '读者可以下载前端文件。' : '发布会保存草稿，公开全部作品文件。'}
-      请移除密钥和私人信息。</p>
+    <p>{published ? '公开链接会换成现在这一版。'
+      : session.draft.kind === 'document' || session.draft.kind === 'board' ? '拿到链接的人能看，不能改。' : '拿到链接的人都能使用作品。'}
+      {session.draft.kind === 'bundle' ? '读者可以下载前端文件。'
+        : session.draft.kind !== 'document' && session.draft.kind !== 'board' && '全部作品文件会公开，请先移除密钥和私人信息。'}</p>
     <DataAccess project={session.draft} />
     {session.pending && <p role="status">有更改尚未同步，请等待保存完成。</p>}
     {changed && <p role="alert">草稿已更新。请关闭面板，检查内容后再发布。</p>}
     <button className="if-primary" disabled={session.busy || session.pending || session.conflict || changed}
-      onClick={async () => { if (await session.publish()) done() }}>
+      onClick={async () => { if (await session.publish()) send(true) }}>
       {session.busy ? '发布中…' : '确认发布'}<Arrow trigger="auto" size={17} />
     </button>
   </div>

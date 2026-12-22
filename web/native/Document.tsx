@@ -14,9 +14,11 @@ import type { DocumentTheme } from '../../src/native'
 import { documentSettings, documentTheme, nativeData, writingExtensions } from './model'
 import { documentAnchors } from './anchors'
 import { action, format } from './doc/action'
-import { ChoiceDialog, Dialog, DocumentContext, EmbedDialog, richNodes } from './doc/blocks'
+import { Dialog, DocumentContext, EmbedDialog, richNodes } from './doc/blocks'
 import { BlockHandle } from './doc/BlockHandle'
 import type { BlockCommand, Insert } from './doc/commands'
+import { pasteOptions, pollNodes } from './doc/Poll'
+import { decideViews } from './doc/decide'
 import { inlineNodes } from './doc/inline'
 import { Folding, unfoldAll } from './doc/folding'
 import { openSection } from './doc/section'
@@ -24,10 +26,8 @@ import { ModeMenu } from './doc/ModeMenu'
 import { looksLikeMarkdown, markdownToHtml } from './doc/markdown'
 import { LiveDialog } from './doc/LiveView'
 import { DataDialog, richReviewNodes, samples } from './doc/review'
-import { FileDialog } from './doc/files/FileDialog'
 import { clipboardFiles, useUploads } from './doc/files/upload'
 import { Deck, Slides } from './doc/Slides'
-import { isReviewType } from '../../src/review'
 import { Outline } from './doc/Outline'
 import { SelectionBar } from './doc/SelectionBar'
 import { slashCommands, SlashMenu, type SlashBridge } from './doc/SlashMenu'
@@ -104,7 +104,7 @@ function Formatting({ editor, open }: { editor: Editor; open: (name: 'link' | In
     <Tool label="引用" icon={Quote} active={editor.isActive('blockquote')} onClick={() => format(editor, c => c.toggleBlockquote())} />
     <Tool label="代码块" icon={Code} active={editor.isActive('codeBlock')} onClick={() => format(editor, c => c.toggleCodeBlock())} />
     <Tool label="表格" icon={Table2} active={editor.isActive('table')} onClick={() => format(editor, c => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }))} />
-    <Tool label="插入交互块" icon={Blocks} onClick={() => open('embed')} />
+    <Tool label="网页片段" icon={Blocks} onClick={() => open('embed')} />
     <Tool label="插入更多内容" icon={Plus} shortcut="行首输入 /" onClick={() => action(editor, () => {
       const { $from, empty } = editor.state.selection
       const chain = editor.chain().focus()
@@ -157,6 +157,12 @@ function caret({ name, color, id, agent }: Record<string, unknown>) {
   return node
 }
 
+/** What an empty line is for. Inside a table or beside a bullet, the shape already says it. */
+function hintFor(editor: Editor, pos: number) {
+  const parent = editor.state.doc.resolve(pos).parent.type.name
+  return parent === 'doc' ? '输入 / 插入内容' : parent === 'taskItem' ? '待办' : parent === 'callout' ? '写点提示' : parent === 'blockquote' ? '引用' : ''
+}
+
 export default function Document(workspace: Workspace) {
   const { doc, readOnly, awareness, project, publishedId, onAnnotate } = workspace
   const [dialog, setDialog] = useState<'link' | Insert>()
@@ -164,10 +170,11 @@ export default function Document(workspace: Workspace) {
   const [preset, choose] = useState<string>()
   const [previewing, preview] = useState(false)
   const [theme, setTheme] = useTheme(doc)
-  const slash = useRef<SlashBridge | null>(null)
+  const slash = useRef<SlashBridge | null>(null), picker = useRef<HTMLInputElement>(null)
   const editing = !readOnly && !previewing
   const uploads = useUploads(workspace.room)
   const place = useRef<((files: File[], at?: number) => void) | null>(null)
+  const writer = useRef<Editor | null>(null)
   const syncTasks = ({ editor }: { editor: Editor }) => {
     editor.view.dom.querySelectorAll<HTMLInputElement>('li input[type="checkbox"]').forEach(box => {
       if (box.disabled === editor.isEditable) box.disabled = !editor.isEditable
@@ -176,13 +183,13 @@ export default function Document(workspace: Workspace) {
   const editor = useEditor({
     editable: editing,
     extensions: [
-      ...writingExtensions(readOnly, [...richNodes, ...inlineNodes, ...richReviewNodes]), Slides,
+      ...writingExtensions(readOnly, [...richNodes, ...pollNodes, ...inlineNodes, ...richReviewNodes, ...decideViews()]), Slides,
       ...(readOnly ? [] : [
         slashCommands(slash), Folding,
         Placeholder.configure({
           includeChildren: true,
-          placeholder: ({ node, editor }) => node.type.name === 'heading' ? '标题 ' + node.attrs.level
-            : node.type.name !== 'paragraph' ? '' : editor.isEmpty ? '写点什么，输入 / 插入内容，输入 @ 提到某人' : '输入 / 插入内容',
+          placeholder: ({ node, editor, pos }) => node.type.name === 'heading' ? '标题 ' + node.attrs.level : node.type.name === 'pollTitle' ? '想问什么？'
+            : node.type.name !== 'paragraph' ? '' : editor.isEmpty ? '写点什么，输入 / 插入内容，输入 @ 提到某人' : hintFor(editor, pos),
         }),
       ]),
       Collaboration.configure({ document: doc }),
@@ -211,6 +218,7 @@ export default function Document(workspace: Workspace) {
         const files = clipboardFiles(data)
         if (files.length) { place.current?.(files); return true }
         const text = data?.getData('text/plain') ?? ''
+        if (writer.current && pasteOptions(writer.current, text)) return true
         // Rich content already carries its structure. Code stays exactly as copied.
         if (!text || data?.getData('text/html') || view.state.selection.$from.parent.type.spec.code || !looksLikeMarkdown(text)) return false
         const body = new DOMParser().parseFromString(markdownToHtml(text), 'text/html').body
@@ -219,7 +227,7 @@ export default function Document(workspace: Workspace) {
         return true
       },
     },
-    onCreate: syncTasks,
+    onCreate: ({ editor }) => { writer.current = editor; syncTasks({ editor }) },
     onUpdate: syncTasks,
     shouldRerenderOnTransaction: true,
   }, [doc])
@@ -259,21 +267,30 @@ export default function Document(workspace: Workspace) {
 
   if (!editor) return null
   const close = () => setDialog(undefined)
+  const pick = (kind: 'image' | 'file') => {
+    const input = picker.current!
+    input.accept = kind === 'image' ? 'image/png,image/jpeg,image/webp,image/gif' : ''
+    input.click()
+  }
 
   // The page keeps up with one person until the reader scrolls, types or presses the picture again.
   const latest = useRef(reveal)
   latest.current = reveal
   useEffect(() => {
-    if (!awareness || following === undefined) return
+    if (!editor || !awareness || following === undefined) return
     let timer: ReturnType<typeof setTimeout> | undefined, seen = ''
+    // A steady pace, so someone who types without a pause is still followed.
+    const soon = () => { timer ??= setTimeout(() => { timer = undefined; latest.current(following) }, 160) }
+    // A picture or a PDF above that finishes loading pushes the place down.
+    const grown = new ResizeObserver(soon)
+    grown.observe(editor.view.dom)
     const track = () => {
       const state = awareness.getStates().get(following)
       if (!state) return follow(undefined)
       const at = JSON.stringify(state.cursor?.head ?? null)
       if (at === seen) return
       seen = at
-      clearTimeout(timer)
-      timer = setTimeout(() => latest.current(following), 160)
+      soon()
     }
     // Pressing the picture again is for the picture to handle. Any other key stops, though the picture still has the keyboard.
     const stop = (event: Event) => {
@@ -285,10 +302,11 @@ export default function Document(workspace: Workspace) {
     events.forEach(name => window.addEventListener(name, stop, { capture: true, passive: true }))
     return () => {
       clearTimeout(timer)
+      grown.disconnect()
       awareness.off('change', track)
       events.forEach(name => window.removeEventListener(name, stop, true))
     }
-  }, [awareness, following])
+  }, [editor, awareness, following])
 
   function visit(id: number) {
     follow(following === id ? undefined : id)
@@ -306,7 +324,7 @@ export default function Document(workspace: Workspace) {
     editor.view.dom.querySelector(`[data-peer="${id}"]`)?.classList.add('is-moving')
   }
 
-  return <DocumentContext.Provider value={{ manifest: project.files['inkflow.json'], room: workspace.room, publishedId, editing, dark: theme === 'night' }}>
+  return <DocumentContext.Provider value={{ manifest: project.files['inkflow.json'], room: workspace.room, publishedId, editing, dark: theme === 'night', place: (files, at) => place.current?.(files, at) }}>
     <TopBar workspace={workspace} onPeer={visit} following={following}
       menu={!readOnly && <ModeMenu reading={previewing} theme={theme} setTheme={setTheme}
         read={value => {
@@ -332,19 +350,23 @@ export default function Document(workspace: Workspace) {
       <div className="ink-tools ink-float" role="toolbar" aria-label="文档工具"><Formatting editor={editor} open={setDialog} /></div>
       <BlockHandle editor={editor} />
       <TableBar editor={editor} />
-      <SlashMenu editor={editor} bridge={slash} workspace={workspace} open={(name, preset) => { choose(preset); setDialog(name) }} />
+      <SlashMenu editor={editor} bridge={slash} workspace={workspace} open={(name, preset) => {
+        // A file is chosen in the system's own window. Another window before it would only be in the way.
+        if (name === 'image' || name === 'file') return pick(name)
+        choose(preset)
+        setDialog(name)
+      }} />
+      <input ref={picker} hidden multiple type="file" onChange={event => {
+        const files = [...event.target.files ?? []]
+        event.target.value = ''
+        if (files.length) place.current?.(files)
+      }} />
     </>}
     {(editing || onAnnotate) && !previewing && <SelectionBar editor={editor} epoch={epoch} editing={editing} annotate={onAnnotate} link={() => setDialog('link')} />}
     {previewing && <button type="button" className="ink-return" onClick={() => preview(false)}><PencilLine size={16} />继续编辑</button>}
     {dialog === 'link' && <LinkDialog editor={editor} close={close} />}
-    {dialog === 'choice' && <ChoiceDialog close={close} apply={question => {
-      action(editor, () => editor.chain().focus().insertContent([
-        { type: 'choice', attrs: { ...question, id: crypto.randomUUID() } }, { type: 'text', text: ' ' },
-      ]).run())
-    }} />}
     {dialog === 'live' && <LiveDialog room={workspace.room} preset={preset} close={close} apply={data => action(editor, () => insertBlock(editor, { type: 'live', attrs: { data } }))} />}
-    {(dialog === 'image' || dialog === 'file') && <FileDialog accept={dialog === 'image' ? 'image/png,image/jpeg,image/webp,image/gif' : undefined} close={close} insert={files => place.current?.(files)} />}
-    {dialog && dialog !== 'image' && dialog !== 'file' && dialog !== 'live' && isReviewType(dialog) && <DataDialog type={dialog} initial={samples[dialog]()} inserting close={close}
+    {(dialog === 'records' || dialog === 'chart') && <DataDialog type={dialog} initial={samples[dialog]()} inserting close={close}
       apply={data => action(editor, () => insertBlock(editor, { type: dialog, attrs: { data } }))} />}
     {dialog === 'embed' && <EmbedDialog close={close} apply={attrs => {
       action(editor, () => editor.chain().focus().insertContent([{ type: 'embed', attrs }, { type: 'paragraph' }]).run())

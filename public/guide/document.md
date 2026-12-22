@@ -45,9 +45,10 @@ title 显示在页面顶栏和作品列表，不会出现在正文里。正文�
 | gallery、check、records、chart、image、notes | 请人评审用的内容块，见[评审内容块](#评审内容块) |
 | live | 从外部服务取数据，打开文档时显示最新结果，见[实时数据](#实时数据) |
 
-- text 可以是一段文字，也可以是片段数组。片段有 {text, marks, href}、{break: true}、{choice}、{mention} 和 {date}。
+- text 可以是一段文字，也可以是片段数组。片段有 {text, marks, href}、{break: true}、{choice}、{mention}、{work} 和 {date}。
 - {"mention": {"name": "小林", "id": 成员编号}} 点名一位空间成员。成员编号从 GET /api/rooms/作品编号/people 取得，只写 name 时按名字对应。id 写 agent 表示叫助手来处理，name 写 AI 助手。
-- 被点名的成员在 inkFlow 左侧栏的「提到我的」看到提醒。提醒只在站内，没有邮件和推送。凭链接进来、不是空间成员的人收不到。
+- 被点名的成员在 inkFlow 左侧栏的「Inbox」看到提醒。提醒只在站内，没有邮件和推送。凭链接进来、不是空间成员的人收不到。
+- {"work": {"id": 作品编号, "title": "发布计划", "kind": "document"}} 引用另一件作品，页面上显示成一个可以点开的标签。kind 可省略。对方有权限才打得开。
 - {"date": "2026-12-25"} 是一个日期。能编辑的人点它打开日历改期，只能看的人看到日期文字。写真实日期，不要写「下周三」。
 - marks 可用 bold、italic、underline、strike、code、highlight。code 不能和其他样式一起用。
 - align 可用 center、right、justify。
@@ -64,6 +65,22 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 建议给每个 choice 写 id，例如 {"choice": {"id": "release", "options": ["周三", "周五"]}}。id 用 1 至 40 个字母、数字、横线或下划线，以字母或数字开头。改这段话时保留 id，用户的选择才对得上。
 
 不要把决定藏在长段落里。一件事一个 choice，放在说明它的那句话里。
+
+### 投票
+
+```json
+{"type": "poll", "id": "trip", "question": "下次团建去哪？", "options": [
+  {"id": "hill", "text": "爬山", "blocks": [{"type": "image", "src": "asset:…", "alt": "路线图"}]},
+  {"id": "sea", "text": "海边，两天一夜"}
+]}
+```
+
+- 每个能评论的人各投一票，大家当场看到票数和投票人。票不写进正文，也不用提交。
+- "anonymous": true 是匿名投票，默认实名。匿名时谁都读不到投票人和时间，只有票数，包括作者和你。匿名时投的票以后改回实名也不会显示名字。改这个投票时保留 anonymous。
+- 1 至 20 个选项。question 和 text 的写法同段落的 text，blocks 只能放 paragraph 和 image。
+- 默认单选。"multiple": true 可以选多项，"closed": true 结束投票。
+- 票按 id 记录，改内容时保留 poll 和选项的 id。删掉的选项不再计票。
+- 用 inkflow review、read_feedback 或 wait_feedback 读，polls 里有每项的票数和投票人（by）。匿名投票没有 by。只有 closed 才算定下来，没结束时先问用户。
 
 ## 修改
 
@@ -87,8 +104,9 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 
 | 要做什么 | 用什么 |
 | --- | --- |
-| 一句话里定时间、人选 | choice，见上文 |
-| 几个设计或做法并排看，选一个 | gallery（方案组） |
+| 一句话里定时间、人选，由一个人定 | choice，见上文 |
+| 让每个人各投一票 | poll（投票），见下文 |
+| 几个设计或做法并排看，选一个 | gallery（方案对比） |
 | 逐条确认有没有做到 | check（验收项） |
 | 几十行数据，让人筛选、排序、逐格改 | records（数据表）。几行固定的对照用 table |
 | 看变化趋势、比大小 | chart（图表） |
@@ -100,10 +118,11 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 - gallery、check、records、chart 要有 id，格式和 choice 的 id 相同。整份文档里不要重复。用户的选择按 id 记录，改内容时不要换。
 - 写了表里没有的字段会报错。
 - 修改时，一个内容块算一段。
+- gallery、check、notes 在页面上逐字编辑，多人可以同时改。用户还没填完时，读到的 question、label、claim、text 可能是空字符串，原样写回即可。
 
 ### 图和预览
 
-方案、before、after 里放下面三种之一，只能填一种。
+方案里放下面三种之一，只能填一种。before、after 里 image 和 html 选一种，text 可以和它们一起写。
 
 | 字段 | 内容 |
 | --- | --- |
@@ -115,13 +134,13 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 
 命令行只在这几处读本机路径：图片块的 src、方案和验收的 image、文件块的 src、数据表的 csv。文件要在 JSON 文件所在目录里，链接按实际指向算。目录外的文件要加 --allow-outside，只在用户同意后加。隐藏文件、.env 和密钥一类的文件一律不上传。文件块只写 src 时，name 和 size 自动填好，单个文件最大 25 MiB。
 
-### gallery 方案组
+### gallery 方案对比
 
 | 字段 | 写法 |
 | --- | --- |
 | id | 必填 |
 | question | 必填，最多 200 个字 |
-| options | 2 至 8 个方案。每个有 id、label（最多 80 个字）、可选的 note（最多 400 个字），再加 image、html、text 里的一种 |
+| options | 2 至 8 个方案。每个有 id、label（最多 200 个字）、可选的 note（最多 2000 个字），再加 image、html、text 里的一种。页面上只有文字的方案用 text，有图或网页片段时文字在 note |
 | recommend | 你建议的方案 id |
 | height | html 预览的高度，80 至 1600，默认 260 |
 
@@ -245,7 +264,7 @@ src 只在上传它的作品里能打开。把地址抄进别的作品读不到�
 
 ### notes 演讲者备注
 
-字段只有 text，最多 4000 个字。放在它说明的那一页里，不要嵌在提示框或列表里。
+字段只有 text，最多 20000 个字。放在它说明的那一页里，不要嵌在提示框或列表里。
 
 正文里只有能编辑的人看得到备注，公开页不显示。公开作品的源文件里也没有备注。能打开草稿的人用演讲者视图能看到。不要写密码、报价底线这类秘密。
 

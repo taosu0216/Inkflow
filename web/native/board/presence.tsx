@@ -103,7 +103,7 @@ export function Pointers({ awareness, view, width, height, follow }: {
       <div key={id} className={'ink-pointer' + (agent ? ' is-agent' : '')} aria-label={name + ' 的光标'}
         style={{ color, transform: 'translate(' + pointer.x * view.zoom + 'px,' + pointer.y * view.zoom + 'px)' }}>
         <svg width="20" height="21" viewBox="0 0 20 21"><path d="M2.5 2.2 16.4 9.3c.9.5.8 1.8-.2 2.1l-5.3 1.5-2.6 4.9c-.5.9-1.9.7-2.1-.3Z" fill="currentColor" stroke="#fff" strokeWidth="1.5" strokeLinejoin="round" /></svg>
-        <button type="button" title={'跟随 ' + name} style={{ backgroundColor: color }} onClick={() => follow(id)}
+        <button type="button" title={'跟着 ' + name + ' 看'} style={{ backgroundColor: color }} onClick={() => follow(id)}
           onPointerDown={e => e.stopPropagation()}>{agent && agentLogo(name) && <img className="ink-logo" src={agentLogo(name)} alt="" />}{name}{chat && <b>{chat}</b>}</button>
       </div>)}
   </div>
@@ -113,7 +113,7 @@ export function Pointers({ awareness, view, width, height, follow }: {
       const p = toScreen(target, view)
       if (p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height) return null
       const x = Math.max(inset, Math.min(width - inset, p.x)), y = Math.max(inset + 44, Math.min(height - inset - 60, p.y))
-      return <button key={id} type="button" className={'ink-away' + (agent ? ' is-agent' : '')} title={'跟随 ' + name} aria-label={'跟随画面外的 ' + name}
+      return <button key={id} type="button" className={'ink-away' + (agent ? ' is-agent' : '')} title={'跟着 ' + name + ' 看'} aria-label={'跟着画面外的 ' + name + ' 看'}
         onPointerDown={e => e.stopPropagation()} onClick={() => follow(id)} style={{ left: x, top: y, backgroundColor: color }}>
         <i style={{ transform: 'rotate(' + Math.atan2(p.y - y, p.x - x) + 'rad)' }} />{agent && agentLogo(name) ? <img className="ink-logo" src={agentLogo(name)} alt="" /> : name[0]}
       </button>

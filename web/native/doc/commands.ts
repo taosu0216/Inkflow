@@ -1,13 +1,17 @@
 import type { ChainedCommands, Editor } from '@tiptap/core'
 import {
-  AtSign, Blocks, CalendarDays, ChartLine, CircleHelp, ClipboardCheck, Code, GalleryHorizontal, Heading1, Heading2, Heading3, ImageIcon, Info,
-  List, ListChecks, ListOrdered, MicVocal, Minus, Paperclip, Pilcrow, Plug, Quote, Sheet, Table2, Workflow, type LucideIcon,
+  AtSign, Blocks, CalendarDays, ChartLine, ClipboardCheck, Code, GalleryHorizontal, Heading1, Heading2, Heading3, ImageIcon, Info,
+  List, ListChecks, ListOrdered, MicVocal, Minus, Paperclip, Pilcrow, Plug, Quote, Sheet, Table2, Vote, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { ReviewType } from '../../../src/review'
+import { insertPoll } from './Poll'
+import { insertCompare } from './decide/Compare'
+import { insertNotes } from './decide/Notes'
+import { insertCheck } from './decide/Verify'
 import { dayText, findDays, guessed, showDay } from './days'
 
-export type Insert = 'choice' | 'embed' | ReviewType
-export type Group = '日期' | '基础' | '插入' | '外部数据' | '评审'
+export type Insert = 'embed' | ReviewType
+export type Group = '日期' | '基础' | '插入' | '一起决定' | '数据' | '放映'
 export type BlockCommand = {
   id: string
   title: string
@@ -53,25 +57,26 @@ export const blockCommands: BlockCommand[] = [
   { id: 'code', title: '代码', hint: '按语言高亮，可以一键复制', icon: Code, keys: 'code daima dm', group: '基础', mark: '```', convert: true,
     active: editor => editor.isActive('codeBlock'), run: chain => chain.toggleCodeBlock() },
   { id: 'divider', title: '分隔线', hint: '放映时从这里开始新的一页', icon: Minus, keys: 'divider hr fenge fg', group: '基础', mark: '---', run: chain => chain.setHorizontalRule() },
-  { id: 'image', title: '图片', hint: '选择图片，也可以直接粘贴或拖进来', icon: ImageIcon, keys: 'image picture photo tupian tp', group: '插入', open: 'image' },
+  { id: 'image', title: '图片', hint: '也可以直接粘贴或拖进来', icon: ImageIcon, keys: 'image picture photo tupian tp', group: '插入', open: 'image' },
   { id: 'file', title: '视频和文件', hint: '视频、PDF、表格和文本能在页面里直接看', icon: Paperclip, keys: 'file video audio pdf attachment upload wenjian wj shipin sp fujian fj yinpin', group: '插入', open: 'file' },
   { id: 'table', title: '表格', hint: '自由填写的表格，可以拖动列宽', icon: Table2, keys: 'table biaoge bg', group: '插入',
     active: editor => editor.isActive('table'), run: chain => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
   { id: 'callout', title: '提示框', hint: '点图标可以换成建议或注意', icon: Info, keys: 'callout note tip warning tishi ts shuoming jianyi zhuyi', group: '插入', active: editor => editor.isActive('callout'),
     run: chain => chain.insertContent({ type: 'callout', attrs: { tone: 'note' }, content: [{ type: 'paragraph' }] }) },
-  { id: 'person', title: '提到某人', hint: '对方会在侧边栏「提到我的」里看到', icon: AtSign, keys: 'mention at person tidao td chengyuan', group: '插入', mark: '@', run: chain => chain.insertContent('@') },
+  { id: 'person', title: '提到某人', hint: '对方会在侧边栏「Inbox」里看到', icon: AtSign, keys: 'mention at person tidao td chengyuan', group: '插入', mark: '@', run: chain => chain.insertContent('@') },
   { id: 'date', title: '日期', hint: '插入后可以在日历里改。也可以直接输入「/明天」或「/12月25日」', icon: CalendarDays, keys: 'date day riqi rq jintian', group: '插入',
     run: chain => insertDay(chain, dayText(new Date()), true) },
   { id: 'mermaid', title: '流程图', hint: '用几行文字描述，自动画出来', icon: Workflow, keys: 'mermaid diagram flow liuchengtu lct', group: '插入',
     run: chain => chain.insertContent({ type: 'codeBlock', attrs: { language: 'mermaid' }, content: [{ type: 'text', text: diagram }] }) },
   { id: 'embed', title: '网页片段', hint: '一小段能操作的 HTML', icon: Blocks, keys: 'embed html jiaohu jh wangye', group: '插入', open: 'embed' },
-  { id: 'live', title: '连接器数据', hint: '从已连接的服务取数据，显示成表格、数字或图', icon: Plug, keys: 'live connector data api mcp lianjieqi ljq shuju sj', group: '外部数据', open: 'live' },
-  { id: 'choice', title: '选择题', hint: '放在句子里，请人选一个答案', icon: CircleHelp, keys: 'choice ask question xuanze xz', group: '评审', open: 'choice' },
-  { id: 'gallery', title: '方案对比', hint: '几个方案并排放，请人选一个', icon: GalleryHorizontal, keys: 'gallery options compare fanganzu fangan fa bijiao', group: '评审', open: 'gallery' },
-  { id: 'check', title: '验收项', hint: '请人判断通过还是驳回', icon: ClipboardCheck, keys: 'check verify review yanshou ys', group: '评审', open: 'check' },
-  { id: 'records', title: '数据表', hint: '列有类型，能排序、筛选和合计，可以导入 CSV', icon: Sheet, keys: 'records data csv shujubiao sjb', group: '评审', open: 'records' },
-  { id: 'chart', title: '图表', hint: '折线图或柱状图', icon: ChartLine, keys: 'chart graph line bar tubiao tb', group: '评审', open: 'chart' },
-  { id: 'notes', title: '演讲者备注', hint: '放映时只出现在你的演讲者窗口', icon: MicVocal, keys: 'notes speaker beizhu bz yanjiang', group: '评审', open: 'notes' },
+  { id: 'live', title: '连接器数据', hint: '从已连接的服务取数据，显示成表格、数字或图', icon: Plug, keys: 'live connector data api mcp lianjieqi ljq shuju sj', group: '数据', open: 'live' },
+  { id: 'poll', title: '投票', hint: '每个人投自己的一票，能看到谁投了什么', icon: Vote, keys: 'poll vote choice question toupiao tp xuanze xz xuanzeti 选择题 选项 多选 单选', group: '一起决定', run: insertPoll },
+  { id: 'gallery', title: '方案对比', hint: '几个方案并排放，请人选一个', icon: GalleryHorizontal, keys: 'gallery options compare fanganzu fangan fa bijiao', group: '一起决定', run: insertCompare },
+  { id: 'check', title: '验收项', hint: '请人判断通过还是驳回', icon: ClipboardCheck, keys: 'check verify review yanshou ys', group: '一起决定', run: insertCheck },
+  { id: 'records', title: '数据表', hint: '列有类型，能排序、筛选和合计，可以导入 CSV', icon: Sheet, keys: 'records data csv shujubiao sjb', group: '数据', open: 'records' },
+  { id: 'chart', title: '图表', hint: '折线图或柱状图', icon: ChartLine, keys: 'chart graph line bar tubiao tb', group: '数据', open: 'chart' },
+  { id: 'notes', title: '演讲者备注', hint: '放映时只出现在你的演讲者窗口', icon: MicVocal, keys: 'notes speaker beizhu bz yanjiang', group: '放映',
+    run: insertNotes },
 ]
 
 /** The caret ends after a space, so the sentence goes on. A guessed day opens its calendar instead. */
@@ -93,4 +98,4 @@ export function findCommands(query: string, extra: BlockCommand[] = []) {
   return [...dayCommands(text), ...all.map(item => ({ item, rank: rank(item) })).filter(entry => entry.rank < 3)
     .sort((a, b) => a.rank - b.rank).map(entry => entry.item)]
 }
-const order: Group[] = ['日期', '基础', '插入', '外部数据', '评审']
+const order: Group[] = ['日期', '基础', '插入', '一起决定', '数据', '放映']

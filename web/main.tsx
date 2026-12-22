@@ -7,11 +7,11 @@ window.addEventListener('hashchange', event => {
   const before = new URLSearchParams(new URL(event.oldURL).hash.slice(1))
   const after = new URLSearchParams(new URL(event.newURL).hash.slice(1))
   if ((location.pathname.startsWith('/room/') && before.get('edit') !== after.get('edit')) ||
-      (location.pathname === '/' && (after.has('join') || after.has('transfer') || after.has('agent')))) location.reload()
+      (location.pathname === '/' && ['join', 'transfer', 'agent', 'invite', 'account'].some(name => after.has(name)))) location.reload()
 })
 
 // The front page arrives as complete HTML, so it never waits for the editor.
-if (location.pathname === '/' && !/^#(agent|join|transfer)=/.test(location.hash)) void import('./shell/home').then(home => home.startHome())
+if (location.pathname === '/' && !/^#(agent|join|transfer|invite|account)=/.test(location.hash)) void import('./shell/home').then(home => home.startHome())
 else {
   void import('./shell/App')
   if (/^\/room\/|[?&]sample\b/.test(location.pathname + location.search)) void import('./Studio')

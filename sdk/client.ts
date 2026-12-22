@@ -188,6 +188,10 @@ export class InkflowClient {
     return this.request<RoomComment>('/api/rooms/'+validId(room.id)+'/comments/'+validId(id),room.key,'PATCH',{resolved})
   }
   /** Choices, verdicts and cell values, with every round people have submitted. */
+  /** Casts this person's vote in a poll, or takes it back with null. */
+  vote(room:Room,poll:string,options:string[]|null,author?:string,anonymous?:boolean){
+    return this.request<{target:string;value:string[]|null}>('/api/rooms/'+validId(room.id)+'/feedback',room.key,'PUT',{target:poll,kind:'vote',value:options,author,anonymous})
+  }
   feedback(room:Room){return this.request<Feedback>('/api/rooms/'+validId(room.id)+'/feedback',room.key)}
   /** Needs comment access. A null value clears the decision. */
   decide(room:Room,target:string,kind:FeedbackKind,value:unknown,details:{note?:string;author?:string;text?:string|null}={}){

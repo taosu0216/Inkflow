@@ -1,6 +1,7 @@
 import type { Manifest, Project, Snapshot } from '../domain'
 import { batch, execute, type RecordStore, type StoredRow } from '../records'
 import type { FeedbackEntry, FeedbackRound } from '../feedback'
+import type { Vote } from '../votes'
 import type { HistoryEntry, RoomComment } from './types'
 import {encode} from '../http'
 import {replayNative} from './native'
@@ -38,6 +39,7 @@ export class RoomStore {
       CREATE TABLE IF NOT EXISTS assets (hash TEXT PRIMARY KEY, bytes INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS asset_tickets (ticket TEXT PRIMARY KEY, hash TEXT NOT NULL, inviteId TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS feedback (target TEXT PRIMARY KEY, body TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS votes (poll TEXT NOT NULL, who TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (poll, who));
       CREATE TABLE IF NOT EXISTS feedback_rounds (number INTEGER PRIMARY KEY, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS feedback_round_entries (number INTEGER NOT NULL, part INTEGER NOT NULL, body TEXT NOT NULL,
         PRIMARY KEY(number, part));
@@ -48,6 +50,16 @@ export class RoomStore {
         PRIMARY KEY(bucket, id));
       CREATE TABLE IF NOT EXISTS counters (channel TEXT PRIMARY KEY, version INTEGER NOT NULL);
     `)
+  }
+
+  /** Empties every table, the subscriptions of the room included. */
+  destroy() {
+    this.storage.transactionSync(() => {
+      for (const { name } of this.sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\'").toArray()) {
+        this.sql.exec('DELETE FROM "' + name + '"')
+      }
+    })
+    this.latest = undefined
   }
 
   head() {
@@ -178,6 +190,19 @@ export class RoomStore {
   ticketed(ticket: string, hash: string, now = Math.floor(Date.now() / 1000)) {
     return this.sql.exec('SELECT 1 FROM asset_tickets t JOIN grants g ON g.inviteId = t.inviteId WHERE t.ticket = ? AND t.hash = ? AND t.expires > ?',
       ticket, hash, now).toArray().length > 0
+  }
+
+  votes(): Vote[] {
+    return this.sql.exec<{ body: string }>('SELECT body FROM votes ORDER BY rowid').toArray().map(row => JSON.parse(row.body))
+  }
+
+  /** One vote for each person and poll. Voting again replaces it and keeps its place in the list. */
+  vote(vote: Vote & { who: string }) {
+    this.sql.exec('INSERT INTO votes VALUES (?, ?, ?) ON CONFLICT(poll, who) DO UPDATE SET body = excluded.body', vote.poll, vote.who, JSON.stringify(vote))
+  }
+
+  unvote(poll: string, who: string) {
+    this.sql.exec('DELETE FROM votes WHERE poll = ? AND who = ?', poll, who)
   }
 
   entries(): FeedbackEntry[] {

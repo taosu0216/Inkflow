@@ -136,11 +136,16 @@ export class RoomSockets {
     }
   }
 
-  disconnect(userId: string) {
+  /** `except` names the one sign-in that stays connected. */
+  disconnect(userId: string, except?: string) {
     for (const socket of this.connections()) {
       const subject=peer(socket).userId
-      if (subject===userId || subject?.startsWith(userId+':')) socket.close(4004, 'Access revoked')
+      if (subject!==except && (subject===userId || subject?.startsWith(userId+':'))) socket.close(4004, 'Access revoked')
     }
+  }
+
+  closeAll() {
+    for (const socket of this.connections()) socket.close(4004, 'Work removed')
   }
 
   withdraw() {

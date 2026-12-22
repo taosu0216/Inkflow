@@ -9,6 +9,7 @@ import { client, messageFor, type StudioProps } from '../session'
 import { Surface } from './Surface'
 import { SavePrompt } from './Publication'
 import {groupHistory} from './history'
+import { when } from './discussion'
 
 export default function Versions({ session, close }: { session: StudioProps; close: () => void }) {
   const { room, revision, dirty, busy, pending, conflict, reviewTick, restore } = session
@@ -67,13 +68,16 @@ export default function Versions({ session, close }: { session: StudioProps; clo
         {item.published && <small>已发布</small>}
       </div>
       {item.label&&<strong className="if-label">{item.label}</strong>}
-      <p>{item.title}{item.restoredFrom != null && ' · 恢复自版本 ' + item.restoredFrom}</p>
-      <small>{item.actor} · {new Date(item.createdAt).toLocaleString('zh-CN')}</small>
+      {/* A title is news only when it differs from the one on screen. */}
+      {(item.title !== session.draft.title || item.restoredFrom != null) && <p>{[item.title !== session.draft.title && item.title,
+        item.restoredFrom != null && '恢复自版本 ' + item.restoredFrom].filter(Boolean).join(' · ')}</p>}
+      <small>{item.actor} · <time dateTime={String(item.createdAt)}>{when(String(item.createdAt))}</time></small>
       {naming?.revision===item.revision?<form className="if-stack" onSubmit={event=>{
         event.preventDefault()
         void nameVersion(naming,String(new FormData(event.currentTarget).get('label')??''))
       }}>
-        <input autoFocus name="label" aria-label="版本名称" placeholder="例如，展前定稿" maxLength={60}
+        <input autoFocus className="if-input" name="label" aria-label="版本名称" placeholder="例如，展前定稿" maxLength={60}
+          onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();editName(undefined)}}}
           defaultValue={naming.label} required={!naming.label}/>
         {naming.label&&<small>清空名称可以移除标记。</small>}
         <div className="if-actions">

@@ -28,11 +28,11 @@ export function ChartForm({ draft, update }: { draft: ChartDraft; update: Update
   const shown = useMemo(() => preview(draft), [draft])
   return <>
     <div className="ink-fields">
-      <Field label="标题（可不填）" at="title">{control => <input {...control} data-autofocus value={draft.title} placeholder="例如：每周访问"
+      <Field label="标题" at="title">{control => <input {...control} data-autofocus value={draft.title} placeholder="例如：每周访问"
         onChange={event => { const title = event.target.value; update(old => ({ ...old, title })) }} />}</Field>
       <div className="ink-field"><span aria-hidden="true">图表类型</span>
         <Segments label="图表类型" value={draft.form} options={[['line', '折线'], ['bar', '柱状']]} choose={form => update(old => ({ ...old, form }))} /></div>
-      <Field label="单位（可不填）" at="unit">{control => <input {...control} className="ink-short" value={draft.unit} placeholder="次、元、%"
+      <Field label="单位" at="unit">{control => <input {...control} className="ink-short" value={draft.unit} placeholder="次、元、%"
         onChange={event => { const unit = event.target.value; update(old => ({ ...old, unit })) }} />}</Field>
     </div>
     <div className="ink-chart-edit">
@@ -56,10 +56,10 @@ export function ChartForm({ draft, update }: { draft: ChartDraft; update: Update
           <CsvButton fail={refuse} load={source => replace(() => chartTable(now.current, parseCsv(source)))} />
         </div>
         {refused && <p role="alert" className="ink-form-error">{refused}</p>}
-        <p className="ink-hint">可以从 Excel、Numbers、飞书表格复制后直接粘贴。连同第一行名称粘到左上角，会换掉整张表。</p>
+        <p className="ink-hint">也可以从别的表格复制，直接粘进来。</p>
       </section>
       <section className="ink-preview" aria-label="预览"><Chart chart={shown} /></section>
     </div>
-    <Field label="图下说明（可不填）" at="note">{control => <input {...control} value={draft.note} onChange={event => { const note = event.target.value; update(old => ({ ...old, note })) }} />}</Field>
+    <Field label="图下说明" at="note">{control => <input {...control} value={draft.note} onChange={event => { const note = event.target.value; update(old => ({ ...old, note })) }} />}</Field>
   </>
 }

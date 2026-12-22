@@ -5,6 +5,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
 import type { Workspace } from '../../toolbar'
 import { action } from '../action'
+import { pictureHome } from '../decide/pictures'
 
 const largest = 25 * 1024 * 1024
 
@@ -94,8 +95,10 @@ export function useUploads(room: Workspace['room']) {
   }, [sending.length > 0])
 
   async function add(editor: Editor, files: File[], at?: number) {
-    if (!room) { report(['这件作品还没有保存。请点屏幕上的 inkFlow 按钮，选「保存到我的空间」，然后再插入一次。']); return }
+    if (!room) { report(['这件作品还没有保存。请先把它保存到你的空间，再插入一次。']); return }
     let place = here(editor, at)
+    // A poll option, a card or a check keeps the picture inside itself.
+    const home = pictureHome(editor, at)
     const queue = files.map(file => ({ file, id: crypto.randomUUID(), name: file.name || '文件', part: 0 }))
     report([])
     show(list => [...list, ...queue])
@@ -106,7 +109,8 @@ export function useUploads(room: Workspace['room']) {
         if (!file.size) throw Error('这是空文件或文件夹。')
         const src = await send(room, file, part => show(list => list.map(item => item.id === id ? { ...item, part } : item)))
         if (editor.isDestroyed || !editor.isEditable) throw Error('作品已经重新读取或不能编辑了，请重新插入。')
-        place = insert(editor, place, blockFor(src, file))
+        const block = blockFor(src, file)
+        if (!(block.type === 'image' && home?.(block.data))) place = insert(editor, place, block)
       } catch (error) {
         report(list => [...list, '没能插入「' + name + '」：' + (error as Error).message])
       }

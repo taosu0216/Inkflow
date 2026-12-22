@@ -54,14 +54,14 @@ export async function scopeFor(req:Request,services:Services,user:Identity|null,
   return {req,services,user,id,reader,headers,meta}
 }
 
-export async function disconnect(services:Services,workspace:string,userId:string) {
+export async function disconnect(services:Services,workspace:string,userId:string,except?:string) {
   if(!services.db) return
   const ids=await services.db.all<{id:string}>('SELECT a.id FROM artifacts a JOIN projects p ON a.project=p.id WHERE p.workspace=?',workspace)
   // Keep the number of simultaneous Durable Object requests bounded.
   for(let start=0;start<ids.length;start+=5) {
     await Promise.all(ids.slice(start,start+5).map(({id})=>services.rooms.dispatch(id,'disconnect',
       new Request('https://rooms.invalid/api/rooms/'+id+'/disconnect',{
-        headers:{'x-inkflow-internal':'1'},method:'POST',body:JSON.stringify({userId}),
+        headers:{'x-inkflow-internal':'1'},method:'POST',body:JSON.stringify({userId,except}),
       }))))
   }
 }

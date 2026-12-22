@@ -71,7 +71,7 @@ export function LiveDialog({ room, preset, initial, close, apply }: {
     })
   }
 
-  return <Dialog label={initial ? '连接器设置' : '插入连接器'} close={close}>
+  return <Dialog label={initial ? '连接器设置' : '插入连接器数据'} close={close}>
     <div className="ink-live-dialog">
       {!room ? <p role="alert">请先保存作品，再插入连接器数据。</p>
         : !catalog ? <p role="status">{error ? '' : '正在读取连接器…'}</p>

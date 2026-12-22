@@ -9,7 +9,11 @@ import { connectors, links, liveBlock, invoke as callConnection } from './connec
 import { packageLimits } from './archive'
 import type { Metadata } from './platform'
 import { forbidden, invalid, json, missing, payload, readBytes, tooLarge, unavailable } from './http'
-import { identify, preparePreview } from './identity'
+import { preparePreview } from './identity'
+import { throttle } from './limits'
+import { googleCallback, login as signIn } from './login'
+import { identify, withCookies } from './session'
+import { invitations } from './spaces'
 import { agentLogin, oauthMetadata, oauthServer } from './oauth-agent'
 import { creation, disconnect, forward, makeRoom, scopeFor, clone } from './meta'
 import { discovery, draftPage, editorPage, fill, homePage, pageLinks } from './mcp/discovery'
@@ -17,6 +21,7 @@ import { readable } from './mcp/readable'
 import { parseProject } from './domain'
 import { recordLimits } from './records'
 import type { Services } from './services'
+import type { Identity } from './identity'
 
 const allowed=new Set(['','publish','unpublish','history','restore','comments','feedback','invite','live','collab','data','changes','mcp'])
 const shell=/^\/(?:room\/[\w-]+|p\/[\w-]+|index\.html|new)?$/
@@ -112,6 +117,14 @@ function isNative(bytes:Uint8Array) {
   } catch {return false}
 }
 
+/** A renewed or replaced session cookie travels with whatever the request answered, unless that answer sets its own. */
+function carry(response:Response,cookies:string[]) {
+  const name=(cookie:string)=>cookie.slice(0,cookie.indexOf('='))
+  const own=new Set(response.headers.getSetCookie().map(name))
+  const added=cookies.filter(cookie=>!own.has(name(cookie)))
+  return added.length&&response.status!==101?withCookies(response,added):response
+}
+
 async function handle(input:Request,services:Services):Promise<Response> {
   const url=new URL(input.url), path=url.pathname
   if(path.startsWith('/.well-known/oauth-')) return services.db&&services.mcp&&input.method==='GET'&&oauthMetadata(url.origin,path)||missing()
@@ -120,7 +133,9 @@ async function handle(input:Request,services:Services):Promise<Response> {
   if(!path.startsWith('/api/')&&path!=='/mcp'&&!/^\/oauth\/(?:authorize|token|register)$/.test(path)) return serve(input,services,r=>handle(r,services))
   const origin=input.headers.get('Origin')
   if(origin&&origin!==url.origin) return forbidden()
-  const callback=input.method==='GET'&&/^\/api\/connections\/oauth\/[a-z][a-z0-9-]{0,39}\/callback$/.test(path)
+  // Both arrive from another site's page, and each checks a one-time state of its own.
+  const google=input.method==='GET'&&path==='/api/auth/callback/google'
+  const callback=google||input.method==='GET'&&/^\/api\/connections\/oauth\/[a-z][a-z0-9-]{0,39}\/callback$/.test(path)
   if(input.headers.get('Sec-Fetch-Site')==='cross-site'&&!callback&&!consent) return forbidden()
   const isZip=path==='/api/bundles'||/^\/api\/rooms\/[\w-]+\/bundle$/.test(path)
   // Only an upload may be this large. Every other request keeps its own limit.
@@ -135,6 +150,11 @@ async function handle(input:Request,services:Services):Promise<Response> {
   // A file is passed on as bytes. Wrapping it in a second request would hold it in memory twice.
   const req=input.body&&!isFile?new Request(input.url,{method:input.method,headers:input.headers,body:bytes}):input
   const method=req.method
+  // An agent sign-in starts before anyone is known, and each one is stored.
+  if(path==='/oauth/authorize'||path==='/api/agent-login'&&method==='POST') {
+    const slow=await throttle(services,req,'agent-login',[['ip',30,600],['ip',200,86400]])
+    if(slow) return slow
+  }
   if(path.startsWith('/oauth/')) return services.db?oauthServer(req,services.db,path):missing()
   if(path==='/mcp'&&services.mcp) return services.mcp(req,r=>handle(r,services))
   if(path==='/api/sdk'&&method==='GET') {
@@ -148,10 +168,20 @@ async function handle(input:Request,services:Services):Promise<Response> {
     const {name,input}=await payload(req)
     return typeof name==='string'?services.registry.invoke(name,input):invalid()
   }
-  const user=services.db?await identify(services.db,req):null
+  const {user,cookies}=await identify(services,req)
+  return carry(await route(req,services,user,bytes),cookies)
+}
+
+async function route(req:Request,services:Services,user:Identity|null,bytes:Uint8Array<ArrayBuffer>):Promise<Response> {
+  const url=new URL(req.url), path=url.pathname, {method}=req
   if(/^\/api\/connections\/oauth(?:\/[a-z][a-z0-9-]{0,39}(?:\/callback)?)?$/.test(path)) return connectors(req,services,user)
-  const login=/^\/api\/agent-login(?:\/(token|approve|refuse))?$/.exec(path)
-  if(login) return services.db?agentLogin(req,services.db,user,login[1]):missing()
+  const agent=/^\/api\/agent-login(?:\/(token|approve|refuse))?$/.exec(path)
+  if(agent) return services.db?agentLogin(req,services.db,user,agent[1]):missing()
+  if(path==='/api/auth/callback/google') return method==='GET'&&services.db?googleCallback(req,services,user):missing()
+  const own=/^\/api\/login(?:\/([a-z]+(?:\/[\w-]+)?))?$/.exec(path)
+  if(own) return services.db?signIn(req,services,user,own[1]??''):missing()
+  const invited=/^\/api\/invitations(?:\/([\w-]{36}))?$/.exec(path)
+  if(invited) return services.db?invitations(req,services,user,invited[1]):missing()
   if(path==='/api/compose'&&method==='POST') return compose(req,services,user)
   if(/^\/api\/connections(?:\/[\w-]+(?:\/(?:activity|invoke))?)?$/.test(path)) return connectors(req,services,user)
   if(path==='/api/bundles'&&method==='POST') return upload(req,services,user,bytes)
@@ -163,7 +193,7 @@ async function handle(input:Request,services:Services):Promise<Response> {
     return makeRoom(req,services,permit,crypto.randomUUID(),data)
   }
   if(services.db&&(/^\/api\/(session|workspaces|projects|mentions)(?:\/|$)/.test(path)||path==='/api/rooms'&&method==='GET')) {
-    return account(req,{db:services.db,user,disconnect:(space,person)=>disconnect(services,space,person)})
+    return account(req,{services,user,disconnect:(space,person)=>disconnect(services,space,person)})
   }
   const match=/^\/api\/(rooms|p)\/([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})(?:\/([a-z]+)(?:\/([\w-]{1,96}))?)?$/.exec(path)
   if(!match) return missing()

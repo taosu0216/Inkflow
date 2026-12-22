@@ -178,6 +178,14 @@
 .ink-options { top: calc(100% + 6px); left: 0; display: block; width: max-content; min-width: 210px; max-width: min(320px, 80cqw); font-size: 14px }
 .ink-options em { color: var(--accent) !important }
 .ink-options form { display: block; margin: 4px 0 }
+.ink-choice-list { display: grid; gap: 4px; min-width: 230px }
+.ink-choice-list > span { display: flex; align-items: center; gap: 2px }
+.ink-native .ink-choice-list > span > button { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 7px; color: var(--muted) }
+.ink-native .ink-choice-list > span > button:hover:not(:disabled) { background: var(--hover); color: var(--ink) }
+.ink-native .ink-choice-list > span > button:disabled { opacity: .35 }
+.ink-native .ink-choice-list > span > button[aria-pressed="true"] { color: var(--accent) } .ink-choice-list button[aria-pressed="true"] svg { fill: currentColor }
+.ink-choice-list small { padding: 0 6px; color: var(--seal) }
+.ink-options-more small { margin-right: auto; align-self: center; padding-left: 8px }
 .ink-options input { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); outline-color: var(--accent) }
 .ink-options-more { display: flex; justify-content: flex-end; gap: 2px; font-size: 12px; color: var(--muted) }
 .ink-options-more button { padding: 5px 8px }
@@ -234,6 +242,8 @@
 .ink-slash > p { margin: 0; padding: 8px 14px 9px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.5; color: var(--muted) }
 
 .ink-mention { padding: .04em .36em; border-radius: 6px; background: var(--accent-wash); color: var(--accent); font-weight: 550; white-space: nowrap }
+.ink-work a { padding: .04em .34em; border-radius: 6px; color: var(--accent); font-weight: 550; text-decoration: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background .15s } .ink-work a:hover { background: var(--accent-wash) } .ink-work svg { display: inline; margin-right: .26em; vertical-align: -.13em }
+:is(.ink-work, .ink-mention).ProseMirror-selectednode, .ProseMirror-selectednode > :is(.ink-work, .ink-mention) { border-radius: 6px; background: var(--accent-wash); outline: 2px solid var(--accent) }
 .ink-mention img { display: inline; width: .95em; height: .95em; margin-right: .28em; vertical-align: -.1em }
 .ink-day { position: relative; display: inline-block; font-family: var(--ui) }
 .ink-native .ink-day > :is(button,time) { display: inline-flex; align-items: baseline; gap: 5px; padding: .02em .5em; border-radius: 7px; background: var(--hover); color: var(--ink); font-size: .9em; line-height: 1.6; white-space: nowrap }
@@ -271,8 +281,8 @@
   position: absolute; z-index: 10; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%);
   gap: 1px; max-width: calc(100% - 24px); padding: 5px; border-radius: 15px; box-shadow: var(--lift);
 }
-.ink-native .ink-plain { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; font-size: 13px; font-weight: 550; color: var(--body) }
-.ink-native .ink-plain:is(:hover,[aria-expanded="true"]) { background: var(--hover); color: var(--ink) }
+.ink-native .ink-switch { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; font-size: 13px; font-weight: 550; color: var(--body) }
+.ink-native .ink-switch:is(:hover,[aria-expanded="true"]) { background: var(--hover); color: var(--ink) }
 .ink-mode { position: relative }
 .ink-mode .ink-menu { top: calc(100% + 6px); right: 0; width: 264px }
 .ink-themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 2px 4px 5px }
@@ -321,18 +331,84 @@
   .ink-handle { display: none }
 }
 @container (max-width: 1180px) and (min-width: 600px) { .ink-native .ink-float { overflow-x: auto; scrollbar-width: none } }
+/* Beside an open sidebar the tools tighten up, so that none of them hides off the end. */
+@container (max-width: 699px) and (min-width: 600px) { .ink-native .ink-float .ink-tool { min-width: 31px; padding: 0 3px } .ink-native .ink-float > i { margin: 0 2px } }
+/* Beside a long title, who is typing already shows on their picture. */
+@container (max-width: 900px) { .ink-document .ink-crew > em { display: none } }
 @container (max-width: 900px) { .ink-outline { display: none } .ink-page { grid-template-columns: 0 minmax(0,1fr) 0 } .ink-paper .tiptap { max-width: var(--column); margin-inline: auto } }
 @container (max-width: 599px) {
-  .ink-native .ink-float { flex-wrap: wrap; justify-content: center; width: calc(100% - 16px); max-width: none; bottom: max(8px, env(safe-area-inset-bottom)) }
+  /* Even columns a finger can hit, instead of a second row that trails off in the middle. */
+  .ink-native .ink-float { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); width: calc(100% - 16px); max-width: none; bottom: max(8px, env(safe-area-inset-bottom)) }
+  .ink-native .ink-float .ink-tool { min-width: 0; height: 40px }
+  /* The block style shows its name in one column, so sixteen tools make two full rows. */
+  .ink-native .ink-float .ink-format { height: 40px }
+  .ink-native .ink-float .ink-format select { width: 100%; padding: 0; text-align: center; text-align-last: center; font-size: 12px }
+  .ink-native .ink-float .ink-format svg { display: none }
   .ink-float > i { display: none }
-  .ink-document > .ink-warning { bottom: 112px }
+  .ink-document > .ink-warning { bottom: 120px }
   .ink-paper .tiptap { padding: 24px 20px 40dvh; --size: 16px }
-  .ink-document .ink-top { padding: max(8px, env(safe-area-inset-top)) 10px 8px; gap: 6px }
+  .ink-document .ink-top { padding: max(8px, env(safe-area-inset-top)) 8px; gap: 4px }
+  .ink-document .ink-presence, .ink-document .ink-crew { gap: 3px }
   .ink-mode { position: static }
   .ink-mode .ink-menu { top: calc(100% - 4px); right: 10px }
-  .ink-mode .ink-plain span, .ink-mode .ink-plain svg:last-child { display: none }
+  .ink-mode .ink-switch span, .ink-mode .ink-switch svg:last-child { display: none }
 }
+@media (max-width: 599px), (pointer: coarse) {
+  .ink-native .ink-switch { min-width: 40px; height: 40px; justify-content: center }
+  .ink-native :is(.ink-embed-actions, .ink-bar) .ink-tool { min-width: 40px; height: 40px }
+  .ink-native .ink-item, .ink-native .ink-slash .ink-item { min-height: 40px }
+  .ink-calendar { width: min(300px, calc(100vw - 24px)) }
+  .ink-native .ink-day > button { position: relative } .ink-native .ink-day > button::after { content: ''; position: absolute; inset: -8px 0 }
+  .ink-native :is(.ink-quick button, .ink-days button, .ink-month button) { height: 40px }
+  .ink-native .ink-month button { width: 40px }
+  .ink-paper ul[data-type="taskList"] > li > label { position: relative }
+  .ink-paper ul[data-type="taskList"] > li > label::after { content: ''; position: absolute; inset: -7px -12px }
+}
+@container (max-width: 359px) { .ink-native .ink-float { grid-template-columns: repeat(7, minmax(0, 1fr)) } }
+@media (max-width: 359px) { :root:has(.ink-float) .if-review { bottom: calc(164px + env(safe-area-inset-bottom)) } }
 @media print {
   .ink-top, .ink-float, .ink-outline, .if-margin, .ink-return { display: none !important }
   .ink-page, .ink-native, .if-stage, .if-surface { display: block !important; height: auto !important; overflow: visible !important }
 }
+
+/* The browser draws a caret after one of these at the edge of its outermost box, and ignores margins.
+   That box is a little wider than what is drawn, so the caret stands beside the piece. */
+.ink-paper .react-renderer:is(.node-choice, .node-mention, .node-work, .node-date) { display: inline-block; max-width: 100%; padding-inline: 3px }
+.ink-native .ink-slash .ink-item:hover:not([aria-selected="true"]) { background: none }
+
+.ink-poll { margin: 1.1em 0; font-family: var(--ui); font-size: .94em }
+.ink-poll .ink-poll-title { margin: 0 0 .5em; font-size: 1.12em; font-weight: 600; color: var(--ink) }
+.ink-option { position: relative; display: flex; align-items: flex-start; gap: 11px; margin: 0 0 6px; padding: 9px 12px; border-radius: 11px; isolation: isolate }
+.ink-option::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--hover); clip-path: inset(0 calc((1 - var(--share)) * 100%) 0 0); transition: clip-path .35s cubic-bezier(.2,.75,.24,1), background .2s }
+/* Names that open from one line stay above the lines below. */
+.ink-option:has(.ink-voters:is([data-listed], :hover, :focus-within)) { z-index: 3 }
+.ink-option::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); pointer-events: none }
+.ink-option[data-on]::after { box-shadow: inset 0 0 0 1.5px var(--accent) } .ink-option[data-on]::before { background: var(--accent-wash) }
+.ink-poll[data-votable] .ink-option { cursor: pointer } .ink-poll[data-votable] .ink-option:hover::after { box-shadow: inset 0 0 0 1.5px var(--faint) } .ink-poll[data-votable] .ink-option[data-on]:hover::after { box-shadow: inset 0 0 0 1.5px var(--accent) }
+.ink-native .ink-vote { display: grid; place-items: center; flex: none; width: 18px; height: 18px; margin-top: .22em; padding: 0; border: 1.5px solid var(--faint); border-radius: 50%; background: var(--paper); color: var(--paper); transition: border-color .15s, background .15s } .ink-poll[data-multiple] .ink-vote { border-radius: 6px }
+.ink-native .ink-vote:not(:disabled):hover { border-color: var(--accent) } .ink-native .ink-vote[aria-checked="true"] { border-color: var(--accent); background: var(--accent) }
+.ink-option-text { flex: 1; min-width: 0 } .ink-option-text p { margin: 0 !important; line-height: 1.6 } .ink-option-text .ink-review { margin: 8px 0 2px } .ink-option-text img { max-height: 220px; width: auto; margin: 0; border-radius: 8px }
+/* A picture inside an option or a card keeps its buttons on the picture, without the name and the grip. */
+.ink-paper .tiptap :is(.ink-option-text,.ink-cmp-card,.ink-vf-shot) .ink-review > .ink-embed-actions { top: 6px; right: 6px } .ink-paper .tiptap :is(.ink-option-text,.ink-cmp-card,.ink-vf-shot) .ink-embed-actions > span { display: none }
+.ink-option-text p:first-child:has(> br:only-child)::before { content: '选项'; float: left; height: 0; color: var(--faint); pointer-events: none }
+.ink-tally { flex: none; display: flex; align-items: center; gap: 8px; height: 1.6em; user-select: none }
+.ink-tally em { min-width: 2ch; font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; color: var(--muted) }
+.ink-voters { position: relative; display: flex }
+.ink-native .ink-voters > button { display: flex; align-items: center; gap: 3px; padding: 0; border-radius: 10px; font: inherit }
+.ink-voters b { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; color: #fff; font-size: 10.5px; font-weight: 650; line-height: 1 }
+.ink-voters b.is-unnamed { background: var(--faint) }
+.ink-voters i { font-style: normal; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted) }
+.ink-voter-card { position: absolute; top: calc(100% + 6px); right: 0; display: none; gap: 6px; width: max-content; max-width: min(240px, 70cqw); max-height: 220px; overflow: auto; padding: 8px 12px; border-radius: 10px; background: var(--raised); box-shadow: var(--lift); font-size: 13px; line-height: 1.5; color: var(--body) }
+.ink-voter-card > span { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap }
+.ink-voters[data-listed] .ink-voter-card, .ink-voters:has(> button:focus-visible) .ink-voter-card { display: grid }
+@media (hover: hover) { .ink-voters:hover .ink-voter-card { display: grid } }
+/* The bridge keeps the card open while the pointer crosses to it. */
+.ink-voter-card::before { content: ''; position: absolute; left: 0; right: 0; top: -7px; height: 7px }
+.ink-option-tools { flex: none; display: flex; height: 1.6em; align-items: center; opacity: 0; transition: opacity .15s } .ink-option:is(:hover, :focus-within) .ink-option-tools { opacity: 1 } .ink-native .ink-option-tools button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 7px; color: var(--muted) } .ink-native .ink-option-tools button:hover { background: var(--press); color: var(--ink) }
+.ink-poll > footer { display: flex; align-items: center; gap: 2px; min-height: 28px; font-size: 13px; color: var(--muted); user-select: none } .ink-poll > footer > span:first-child { flex: 1 }
+.ink-native .ink-poll > footer :is(button:not([role]), .ink-drop > button) { display: inline-flex; align-items: center; gap: 4px; min-width: 28px; height: 28px; padding: 0 8px; border-radius: 7px; color: var(--muted); opacity: 0; transition: opacity .15s } .ink-native .ink-poll:is(:hover, :focus-within, :has(.ProseMirror-focused)) > footer :is(button:not([role]), .ink-drop > button) { opacity: 1 } .ink-native .ink-poll > footer :is(button:not([role]), .ink-drop > button):hover { background: var(--hover); color: var(--ink) }
+.ink-poll footer .ink-drop .ink-menu { left: auto; right: 0 }
+.ink-rows { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none } .ink-rows li { display: flex; align-items: center; gap: 6px } .ink-rows li input { flex: 1; min-width: 0 }
+.ink-native .ink-rows button { height: 32px; padding: 0 9px; border-radius: 8px; color: var(--faint); font-size: 13px } .ink-native .ink-rows button[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent) }
+@media (hover: none), (pointer: coarse) { .ink-option-tools, .ink-native .ink-poll > footer :is(button:not([role]), .ink-drop > button) { opacity: 1; min-width: 40px; height: 36px } .ink-native .ink-vote { position: relative } .ink-native .ink-vote::after { content: ''; position: absolute; inset: -12px } }
+@media print { .ink-poll > footer > :is(button, .ink-drop), .ink-option-tools { display: none } }

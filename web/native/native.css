@@ -78,7 +78,7 @@
 /* An agent's logo keeps its own colours on a white tile, also inside a coloured name tag. */
 .ink-logo { flex: none; box-sizing: border-box; width: 16px; height: 16px; padding: 1.5px; border-radius: 4px; background: #fff; vertical-align: -3px; margin: 0 5px 0 -2px }
 .ink-top.ink-viewing { grid-template-columns: minmax(0,1fr) auto }
-.ink-native .ink-collaborate, .ink-native .ink-discuss, .ink-read-status summary {
+.ink-native .ink-collaborate, .ink-native .ink-discuss {
   display: inline-flex; justify-content: center; align-items: center; gap: 6px;
   height: 32px; font-size: 13px; font-weight: 550; white-space: nowrap;
 }
@@ -91,17 +91,6 @@
 .ink-native .ink-top.ink-public {
   display: flex; align-items: center; justify-content: flex-end;
   gap: 8px; padding: max(9px, env(safe-area-inset-top)) 16px 9px;
-}
-.ink-read-status { color: var(--body); font-size: 13px }
-.ink-read-status summary {
-  padding: 0 11px; cursor: pointer; list-style: none; background: var(--raised);
-  border: 1px solid var(--line); border-radius: 18px; font-weight: 500;
-}
-.ink-read-status summary::-webkit-details-marker { display: none }
-.ink-read-status summary:hover, .ink-read-status[open] summary { color: var(--ink); background: var(--hover) }
-.ink-read-status p {
-  position: absolute; top: 100%; right: 10px; width: min(270px, 86cqw); margin: 0; padding: 13px 15px;
-  border-radius: 12px; border: 1px solid var(--line); box-shadow: var(--lift); line-height: 1.7; background: var(--raised);
 }
 .ink-tools {
   gap: 2px;
@@ -173,7 +162,7 @@
   box-shadow: 0 18px 80px #1a1b1e30;
   overscroll-behavior: contain;
 }
-.ink-dialog::backdrop { background: #1a1b1e52; backdrop-filter: blur(2px) }
+.ink-dialog::backdrop { background: #1a1b1e29 }
 .ink-dialog > div { padding: 23px }
 .ink-native .ink-dialog h2 { font: 640 18px/1.4 var(--ui); margin: 0 0 18px; letter-spacing: 0 }
 .ink-dialog label, .ink-preview-label { color: var(--body); font-size: 13px }
@@ -185,9 +174,11 @@
   padding: 10px 12px;
   border-radius: 9px;
   border: 1px solid var(--edge);
-  outline-color: var(--accent);
+  outline: 0;
   color: var(--ink);
+  transition: border-color .15s, box-shadow .15s;
 }
+.ink-dialog :is(input:not([type="checkbox"],[type="radio"]),textarea,select):focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash) }
 .ink-dialog textarea { min-height: 130px; height: 23dvh; resize: vertical; font: 13px/1.6 ui-monospace, monospace }
 .ink-dialog input[type="number"] { display: inline-block; width: 78px; padding: 5px }
 .ink-preview-label { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 3px }
@@ -224,9 +215,11 @@
   .ink-native .ink-collaborate svg { display: none }
   .ink-native .ink-discuss, .ink-native .ink-collaborate { height: 35px }
   .ink-native .ink-top.ink-public { padding-inline: 10px }
-  .ink-read-status summary { height: 35px; font-size: 12px }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ink-native *, .ink-native *::before, .ink-native *::after { transition: none !important; animation: none !important }
 }
+/* The icon says saved. Words are for when there is something to wait for or worry about. */
+.ink-connection[data-saved] span { display: none }
+@media (max-width: 599px), (pointer: coarse) { .ink-native .ink-dialog footer button { min-height: 40px } }

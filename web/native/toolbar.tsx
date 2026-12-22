@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import type { Awareness } from 'y-protocols/awareness'
 import type { Doc } from 'yjs'
-import { BookOpen as Book, CloudCheck, CloudOff, FileText as File, PenTool as Board, Redo2 as Redo, RefreshCw as CloudSync, Undo2 as Undo } from 'lucide-react'
+import { CloudCheck, CloudOff, FileText as File, PenTool as Board, Redo2 as Redo, RefreshCw as CloudSync, Undo2 as Undo } from 'lucide-react'
 import { agentLogo } from './logos'
 import type { Project } from '../../src/domain'
 import { Presence } from './presence'
@@ -32,7 +32,7 @@ export type Workspace = NativeActions & {
 }
 
 type ToolProps = {
-  icon: ComponentType<{ size?: number; strokeWidth?: number }>
+  icon: ComponentType<{ size?: number; strokeWidth?: number; trigger?: 'parent' }>
   label: string
   shortcut?: string
   active?: boolean
@@ -45,7 +45,8 @@ export function Tool({ icon: Icon, label, shortcut, active, disabled, onClick, c
   return <button type="button" title={shortcut ? label + ' · ' + shortcut : label}
     className="ink-tool" aria-label={label} aria-pressed={active} disabled={disabled}
     onMouseDown={event => event.preventDefault()} onClick={onClick}>
-    <Icon size={18} strokeWidth={1.75} />{children}
+    {/* An icon that listens for focus itself becomes a second tab stop. */}
+    <Icon size={18} strokeWidth={1.75} trigger="parent" />{children}
   </button>
 }
 
@@ -94,6 +95,17 @@ export function usePeers(awareness?: Awareness, includePointer = false) {
   return peers
 }
 
+/** Saving takes a moment after every key. Only a wait long enough to wonder about is worth showing. */
+function useLasting(now: boolean, wait = 2000) {
+  const [lasting, show] = useState(false)
+  useEffect(() => {
+    if (!now) return show(false)
+    const timer = setTimeout(() => show(true), wait)
+    return () => clearTimeout(timer)
+  }, [now, wait])
+  return now && lasting
+}
+
 export function TopBar({ workspace, children, menu, onPeer, following }: {
   workspace: Workspace
   children?: ReactNode
@@ -102,17 +114,11 @@ export function TopBar({ workspace, children, menu, onPeer, following }: {
   onPeer?: (id: number) => void
   following?: number
 }) {
-  const { project, awareness, connection, pending, readOnly, actions } = workspace
+  const { project, awareness, connection, readOnly, actions } = workspace, pending = useLasting(workspace.pending)
   const seats = usePeers(awareness)
   useEffect(() => { publishSeats(seats) }, [seats])
   useEffect(() => () => publishSeats([]), [])
   if (readOnly && workspace.publishedId) return <header className="ink-top ink-public">
-    <details className="ink-read-status"
-      onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}
-      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}>
-      <summary><Book size={15} />公开阅读</summary>
-      <p>想一起改原稿，请让作者点「邀请协作」，发给你可编辑的链接。复制后，你和同伴改的是另一份。</p>
-    </details>
     {actions}
   </header>
   if (readOnly && !actions) return null
@@ -121,11 +127,11 @@ export function TopBar({ workspace, children, menu, onPeer, following }: {
   const Status = online ? (pending ? CloudSync : CloudCheck) : connection === 'connecting' ? CloudSync : CloudOff
   const status = online ? pending ? '保存中' : '已保存' : connection === 'connecting' ? '连接中' : '未同步'
   return <header className={'ink-top' + (readOnly ? ' ink-viewing' : '')}>
-    <div className="ink-name">{workspace.menu}<Icon size={17} strokeWidth={1.75} /><span>{project.title}</span></div>
+    <div className="ink-name">{workspace.menu}<Icon size={17} strokeWidth={1.75} /><span title={project.title}>{project.title}</span></div>
     {!readOnly && children && <div className="ink-tools" role="toolbar" aria-label={project.kind === 'board' ? '白板工具' : '文档工具'}>{children}</div>}
     <div className="ink-presence">
       <Presence seats={seats} onPick={onPeer} following={following} />
-      {connection && !readOnly && <span className="ink-connection" title={status}>
+      {connection && !readOnly && <span className="ink-connection" title={status} data-saved={status === '已保存' || undefined}>
         <Status size={15} strokeWidth={1.75} />
         <span>{status}</span>
       </span>}

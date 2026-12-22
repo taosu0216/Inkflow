@@ -66,7 +66,7 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
   const naming = session?.char === '@', query = session?.query ?? ''
   const operations = useConnections(session && !naming ? workspace.room : undefined)
   const connectors = useMemo(() => operations.map(({ id, name, description, service }): BlockCommand => ({
-    id: 'live-' + id, title: name, hint: description || '从 ' + service + ' 取数据', icon: Plug, keys: 'live ' + service + ' ' + description, group: '外部数据', open: 'live', preset: id,
+    id: 'live-' + id, title: name, hint: description || '从 ' + service + ' 取数据', icon: Plug, keys: 'live ' + service + ' ' + description, group: '数据', open: 'live', preset: id,
   })), [operations])
   const people = usePeople(workspace.room, workspace.awareness, naming)
   const works = useWorks(naming ? query : undefined, workspace.room?.id)
@@ -75,7 +75,7 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
       sign: person.logo ? <img src={person.logo} alt="" /> : <b style={{ color: tint(person.name) }}>{Array.from(person.name)[0]}</b>,
       run: chain => chain.insertContent([{ type: 'mention', attrs: { name: person.name, id: person.id ?? null } }, { type: 'text', text: ' ' }]) })),
     ...works.map(({ id, title, kind }): Entry => { const Icon = kindIcons[kind]; return { id: 'work' + id, title, hint: '插入这件作品的链接', group: '作品', sign: <Icon size={16} strokeWidth={1.75} />,
-      run: chain => chain.insertContent([{ type: 'text', text: '《' + title + '》', marks: [{ type: 'link', attrs: { href: location.origin + '/room/' + id } }] }, { type: 'text', text: ' ' }]) } }),
+      run: chain => chain.insertContent([{ type: 'work', attrs: { id, title, kind } }, { type: 'text', text: ' ' }]) } }),
     ...(query ? dayCommands(query) : ['今天', '明天'].flatMap(dayCommands)).map(entry),
   // People arrive after the menu opens. Their list is new on every render, so its length and names stand in for it.
   ], [session, naming, query, connectors, works, people.map(person => person.name).join('\n')])
@@ -112,6 +112,14 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
     },
   }
 
+  // The caret stays in the text, so the text field says which option is highlighted.
+  useEffect(() => {
+    const field = editor.view.dom
+    if (!chosen) return
+    field.setAttribute('aria-controls', name + 'list')
+    field.setAttribute('aria-activedescendant', name + current)
+    return () => { field.removeAttribute('aria-controls'); field.removeAttribute('aria-activedescendant') }
+  }, [editor, chosen?.id, current, name])
   useLayoutEffect(() => {
     const node = menu.current, frame = node?.closest('.ink-native')?.getBoundingClientRect()
     if (!session?.rect || !node || !frame) return
@@ -125,10 +133,10 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
 
   if (!session || !count) return null
   return <div ref={menu} className="ink-menu ink-slash" style={place ?? { visibility: 'hidden' }} onMouseDown={event => event.preventDefault()}>
-    <div role="listbox" aria-label={naming ? '提到' : '插入内容'} aria-describedby={name}>
+    <div role="listbox" id={name + 'list'} aria-label={naming ? '提到' : '插入内容'} aria-describedby={name}>
       {items.map((item, i) => <div key={item.id}>
         {(naming || !query) && item.group !== items[i - 1]?.group && <small>{item.group}</small>}
-        <div role="option" aria-selected={i === current} className="ink-item" onPointerMove={() => move(i)} onClick={() => run(item)}>
+        <div role="option" id={name + i} aria-selected={i === current} className="ink-item" onPointerMove={() => move(i)} onClick={() => run(item)}>
           <i>{item.sign}</i><span>{item.title}</span>{item.mark && <kbd>{item.mark}</kbd>}
         </div>
       </div>)}

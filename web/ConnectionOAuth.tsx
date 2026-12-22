@@ -54,7 +54,7 @@ export default function ConnectionOAuth({providers,run,busy,reload,notify}:Props
     })
   }
   return <div className="ink-stack">
-    <span><strong>外部账户</strong><small>服务方会请你确认权限。添加操作时可选择已授权的账户。</small></span>
+    <strong>外部账户</strong>
     {providers.map(p=><div className="ink-copy" key={p.id}>
       <div className="ink-line">
         <span>{p.label}<small>{p.unavailable?'服务已停用':p.expired?'请撤销后重新授权':p.connected?'已授权 · '+p.actions+' 项操作':'未授权'}</small></span>
