@@ -1,3 +1,4 @@
+import { deletedWork } from '../../src/errors'
 import { Component, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as Press, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Menu, X } from 'lucide-react'
@@ -200,7 +201,7 @@ function Missing({ id, error }: { id?: string; error?: string }) {
       {side?.narrow && <button type="button" className="if-open" aria-label="展开 inkFlow 菜单" aria-expanded={side.open} onClick={() => side.toggle(true)}><Menu size={19} strokeWidth={1.75} /></button>}
       <p role="status">{error || '正在读取作品…'}</p>
       {error && <div>
-        <button type="button" className="if-secondary" onClick={() => location.reload()}>重试</button>
+        {error !== deletedWork && <button type="button" className="if-secondary" onClick={() => location.reload()}>重试</button>}
         <a className="if-quiet" href="/">返回首页</a>
       </div>}
     </main>
