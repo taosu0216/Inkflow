@@ -247,6 +247,8 @@
 .if-actions > .if-input { flex: 3 1 124px }
 .if-label { display: flex; flex-direction: column; gap: 7px; font-size: 13px; color: var(--if-sub) }
 .if-choose { min-width: 0 }
+/* Inside a document the editor takes a press on words as choosing the whole block. A press on the button itself it leaves alone. */
+.if-choose button > * { pointer-events: none }
 .if-choose-value > svg { transition: transform .18s } .if-choose-value[aria-expanded="true"] > svg { transform: rotate(180deg) }
 .if-choose-list { animation: if-choose .14s ease-out; transform-origin: top } .if-choose-list[data-above="true"] { transform-origin: bottom }
 @keyframes if-choose { from { opacity: 0; transform: scale(.98) } }
