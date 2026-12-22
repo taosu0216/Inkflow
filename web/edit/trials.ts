@@ -6,7 +6,7 @@ import type { Detail, Ref } from './reports'
 import type { SharedEdits, Write } from './shared'
 
 /** One property or run of words being tried: from what, to what, and by whom. */
-export type Change = { before: string; after: string; shown?: string; by?: string; mine?: boolean; sent?: boolean; local?: boolean }
+export type Change = { before: string; after: string; shown?: string; by?: string; mine?: boolean; sent?: boolean; round?: number; local?: boolean }
 /** What has been tried on one element. Nothing here has touched the work yet. */
 export type Item = Ref & {
   key: string
@@ -80,7 +80,7 @@ function grouped(shared: SharedEdits) {
     if (!item) items.set(key, item = { key, selector: value.s, said: value.t, name: value.n, tag: value.g, classes: value.c, trail: value.tr, link: value.l,
       component: value.m, page: value.pg, all: false, count: value.k, width: value.w, css: {}, runs: {} })
     if (value.all) item.all = true
-    const change: Change = { before: value.b, after: value.a, shown: value.bs, by: author, mine, sent: handed !== undefined, local }
+    const change: Change = { before: value.b, after: value.a, shown: value.bs, by: author, mine, sent: handed !== undefined, round: handed, local }
     if (value.p === 'text') item.runs[value.i!] = change
     else item.css[property] = change
   }

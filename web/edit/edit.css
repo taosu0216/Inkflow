@@ -75,6 +75,13 @@
 .if-stage .if-edit-bar .is-talk[aria-pressed="true"] { background: color-mix(in srgb, currentColor 14%, transparent) }
 .if-stage .if-edit-bar .is-talk:disabled { opacity: .35; cursor: default }
 .if-stage .if-edit-bar .is-share { margin-left: 6px }
+.if-top > strong svg { flex: none }
+/* A narrow window keeps the name of the work readable while editing. */
+@container (max-width: 760px) {
+  .if-top[data-editing] > small { display: none }
+  .if-stage .if-top[data-editing] > .is-share:has(svg) { width: 34px; padding: 0 }
+  .if-top[data-editing] > .is-share:has(svg) span { display: none }
+}
 .is-menu:has(.if-edit-changes) { width: 300px }
 .if-edit-changes > div { display: flex; align-items: flex-start; gap: 2px }
 .if-edit-changes > div + div { border-top: 1px solid var(--if-line) }
@@ -103,4 +110,12 @@
   .if-top[data-editing] > .if-edit-bar { margin-left: auto }
   .if-stage .if-edit-bar .is-talk { width: 32px; height: 40px }
   .if-stage .if-edit-bar .is-share { margin-left: 4px; padding: 0 10px }
+}
+
+/* The narrowest phones give up spacing before they give up a button. */
+@media (max-width: 379px) {
+  .if-top[data-editing] { gap: 3px; padding-inline: 8px }
+  .if-stage .if-top[data-editing] .if-edit-bar .is-share { margin-left: 3px; padding: 0 8px }
+  .if-stage .if-top[data-editing] .if-edit-bar .is-talk { width: 30px }
+  .if-top[data-editing] > .if-edit-bar { gap: 0 }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type MouseEvent as ReactMouse, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Code2, Eye, Redo2, Undo2, X } from 'lucide-react'
+import { Check, Eye, Redo2, Undo2, X } from 'lucide-react'
 import type { Project } from '../../src/domain'
 import { Popover } from '../shell/Popover'
 import { allowedStyle } from '../../src/edit'
@@ -50,7 +50,7 @@ const place = ({ x, y, w, h }: Box): CSSProperties => ({ left: x, top: y, width:
 const itemFor = (list: Item[], ref: Ref) => list.find(item => item.selector === ref.selector)
 const pageName = (item: Item) => item.page?.split('/').at(-1)?.replace(/\.html$/, '')
 
-export default function Editor({ link, kind, shared, active, presenting, slot, done, source, count, text, rewrite, hand }: {
+export default function Editor({ link, kind, shared, active, presenting, slot, done, closable, count, text, rewrite, hand }: {
   link: PageLink
   kind: 'html' | 'react' | 'bundle'
   /** What everyone is trying on the work. */
@@ -60,8 +60,8 @@ export default function Editor({ link, kind, shared, active, presenting, slot, d
   /** Where the buttons of this mode go, in the bar above the page. */
   slot: HTMLElement | null
   done: () => void
-  /** Opens the source, where the work has one to open. */
-  source?: () => void
+  /** Whether the list beside the work is out of sight, so the bar needs its own way out. */
+  closable: boolean
   count: (changes: number) => void
   /** The page's source, to tell beforehand what cannot be written into it. */
   text: string
@@ -487,15 +487,14 @@ export default function Editor({ link, kind, shared, active, presenting, slot, d
       <button type="button" className="is-talk" aria-label="撤销" title="撤销 ⌘Z" disabled={!trials.canUndo} onClick={trials.undo}><Undo2 size={16} /></button>
       <button type="button" className="is-talk" aria-label="重做" title="重做 ⇧⌘Z" disabled={!trials.canRedo} onClick={trials.redo}><Redo2 size={16} /></button>
       <button type="button" className="is-talk" aria-label="按住看修改前" title="按住看修改前" aria-pressed={before} disabled={!total} {...peek}><Eye size={17} /></button>
-      {source && <button type="button" className="is-talk" aria-label="源码" title="源码" onClick={source}><Code2 size={17} /></button>}
     </>}
     {total > 0 && <>
-      <button type="button" ref={counter} className="is-share is-line" aria-haspopup="dialog" aria-expanded={listing} aria-label={'看试改的 ' + total + ' 处'} title="看改了什么" onClick={() => list(!listing)}>{total} 处</button>
+      <button type="button" ref={counter} className="is-share is-line" aria-haspopup="dialog" aria-expanded={listing} title="看改了什么" onClick={() => list(!listing)}>{total} 处试改</button>
       {/* One thing to do next: write what can be written, then hand over the rest. */}
       {savable.length > 0 ? <button type="button" className="is-share is-solid" disabled={saving} title="写进源码 ⌘S" onClick={() => void save()}>保存</button>
         : handable.length > 0 && <button type="button" className="is-share is-solid" disabled={saving} title={kind === 'html' ? '这些写不进源码，让 AI 助手改' : '让 AI 助手写进代码'} onClick={() => void give()}>交给 AI 助手</button>}
     </>}
-    {active && <button type="button" className="is-share is-line" onClick={done}>完成</button>}
+    {active && closable && <button type="button" className="is-share is-line" onClick={done}>完成</button>}
     {listing && total > 0 && <Popover anchor={counter} close={() => list(false)} label="试改的地方" role="group">
       <div className="if-edit-changes">{shared.problem && <p role="alert">{shared.problem}</p>}
         {tried.map(item => {
@@ -506,7 +505,7 @@ export default function Editor({ link, kind, shared, active, presenting, slot, d
               {item.page && <small>在 {pageName(item)} 页</small>}
               {lines(item).map(([line, by]) => <small key={line}>{line}{by && <b>{by}</b>}</small>)}
               {onPage(item, link.page) && gone.includes(item.selector) ? <em>页面里找不到了</em>
-                : handed ? <small className="is-handed">已交给 AI 助手</small>
+                : handed ? <small>{changes(item).some(([, change]) => shared.handed.unread.has(change.round!)) ? '已交给 AI 助手' : '助手已收到'}</small>
                   : refused[item.selector] && <em>写不进源码：{refused[item.selector]}</em>}
               {changes(item).some(([, change]) => change.local) && <em>太长或没传上去：别人看不到，也交不了给助手</em>}
             </button>
@@ -516,6 +515,7 @@ export default function Editor({ link, kind, shared, active, presenting, slot, d
         })}
         {others.length > 0 && <button type="button" className="if-edit-all is-check" aria-pressed={!mineOnly} onClick={() => keepToMine(!mineOnly)}>
           <i aria-hidden="true">{!mineOnly && <Check size={12} />}</i>包括 {[...new Set(others)].join('、')} 改的 {others.length} 项</button>}
+        {shared.handed.newest && <button type="button" className="if-edit-all" onClick={() => void shared.takeBack()}>撤回刚交给助手的</button>}
         {total > 1 && <button type="button" className="if-edit-all" onClick={() => { trials.change('drop', () => []); list(false) }}>全部撤掉</button>}</div>
     </Popover>}
   </>, slot)

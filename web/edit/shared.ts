@@ -16,6 +16,8 @@ export function useShared(room: Room | undefined, wanted: boolean, tick: number,
   const [kept, keep] = useState(new Map<string, Shared>())
   const [drawn, redraw] = useState(0)
   const [problem, report] = useState('')
+  // Rounds no assistant has read yet, and the newest one if it can still be taken back.
+  const [handed, note] = useState<{ unread: Set<number>; newest?: number }>({ unread: new Set() })
   // Changes on their way. What is here shows at once, over what was last read.
   const queue = useRef(new Map<string, EditValue | null>())
   // Too long to share, or a work that is not saved anywhere yet. These stay in this browser.
@@ -27,8 +29,11 @@ export function useShared(room: Room | undefined, wanted: boolean, tick: number,
   async function read() {
     const turn = ++reading.current, at = latest.current.room
     if (!at) return
-    const { entries } = await client.trials(at)
+    const { entries, rounds } = await client.trials(at)
     if (turn !== reading.current || at !== latest.current.room) return
+    const unread = new Set(rounds.filter(round => !round.receivedAt && !round.withdrawnAt).map(round => round.number))
+    const last = rounds.findLast(round => !round.withdrawnAt)
+    note({ unread, newest: last?.edits && unread.has(last.number) ? last.number : undefined })
     keep(new Map(entries.flatMap(entry => entry.kind === 'edit' && !editProblem(entry.target, entry.value)
       ? [[entry.target, { value: entry.value as EditValue, author: entry.author, mine: !!entry.mine, round: entry.round }] as const] : [])))
   }
@@ -98,6 +103,17 @@ export function useShared(room: Room | undefined, wanted: boolean, tick: number,
     return () => removeEventListener('beforeunload', ask)
   }, [stuck])
 
-  return { entries, write, problem, read, flush: () => sending.current ?? Promise.resolve() }
+  async function takeBack() {
+    if (!handed.newest) return
+    try {
+      await client.withdrawFeedback(latest.current.room!, handed.newest)
+      report('')
+    } catch (error) {
+      report(messageFor(error))
+    }
+    await read().catch(() => {})
+  }
+
+  return { entries, write, problem, read, handed, takeBack, flush: () => sending.current ?? Promise.resolve() }
 }
 export type SharedEdits = ReturnType<typeof useShared>
