@@ -99,6 +99,13 @@ const RichPoll = Poll.extend({
         const next = here.index + 2 < here.poll.childCount ? here.poll.child(here.index + 2) : undefined
         if (next && empty(next) && state.selection.empty && here.first && $from.parentOffset === $from.parent.content.size) return editor.commands.setTextSelection(here.at + here.option.nodeSize + 2)
         if (here.poll.childCount - 1 >= voteLimits.options) return true
+        // At the end of its words the next option starts empty. A split would hand it this option's picture.
+        if (state.selection.empty && here.first && $from.parentOffset === $from.parent.content.size) return editor.commands.command(({ tr }) => {
+          const { pollOption, paragraph } = state.schema.nodes, after = here.at + here.option.nodeSize
+          tr.insert(after, pollOption.create({ id: name() }, paragraph.create()))
+          tr.setSelection(TextSelection.create(tr.doc, after + 2)).scrollIntoView()
+          return true
+        })
         return editor.commands.splitListItem('pollOption')
       },
       'Mod-Enter': () => leave(),
