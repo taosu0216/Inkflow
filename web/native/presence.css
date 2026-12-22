@@ -2,6 +2,7 @@
 .ink-crew { display: flex; align-items: center; gap: 9px; min-width: 0; font: 13px/1.4 'Hanken Grotesk Variable', -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif }
 .ink-crew > span { display: flex; padding-left: 7px }
 .ink-crew > small { font-size: 12px; opacity: .65 }
+.ink-crew > small.ink-hidden { display: none }
 .ink-crew > em { overflow: hidden; max-width: 210px; text-overflow: ellipsis; white-space: nowrap; font-style: normal; color: var(--muted, #6d7076) }
 .ink-crew .ink-face {
   --ring: var(--paper, #fff);
@@ -31,4 +32,4 @@
 @keyframes ink-run { to { --run: 360deg } }
 @media (prefers-reduced-motion: reduce) { .ink-face, .ink-face::before, .ink-face u { animation: none !important } }
 @container (max-width: 760px) { .ink-crew > em { display: none } }
-@container (max-width: 599px) { .ink-crew .ink-face:not(:nth-last-child(-n+2)) { display: none } }
+@container (max-width: 599px) { .ink-crew .ink-face:not(:nth-last-child(-n+2)) { display: none } .ink-crew > small { display: none } .ink-crew > small.ink-hidden { display: inline } }
