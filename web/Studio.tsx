@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react'
 import Download from 'kubai-icons-react/line/icons/download'
 import Close from 'kubai-icons-react/line/icons/x'
-import { Send, Code2, Copy, Download as Save, History, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Smartphone, UserPlus } from 'lucide-react'
+import { Send, Code2, Copy, Download as Save, History, Link, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Smartphone, UserPlus } from 'lucide-react'
 import type { StudioProps } from './session'
 import type { Project } from '../src/domain'
 import { ReviewContext, useReview } from './review'
@@ -195,7 +195,9 @@ export default function Studio(session: StudioProps) {
       <MessageSquare size={17} strokeWidth={1.75} />{unread && <i />}</button>
     <button className="is-share is-line" type="button" title={permissions} aria-label={permissions} disabled={picking} aria-expanded={panel === 'members'} onClick={press('members')}>
       <UserPlus size={15} strokeWidth={2} /><span>{permissions}</span></button>
-    {editable && <button className="is-share is-solid" type="button" disabled={picking} aria-expanded={panel === 'publish'} onClick={press('publish')}>{session.publishedUrl ? '更新发布' : '发布'}</button>}
+    {/* With nothing new to send, the button reads as a state and stops calling for a press. */}
+    {editable && <button className={'is-share ' + (session.publishedUrl && !session.unpublished ? 'is-line' : 'is-solid')} type="button" disabled={picking} aria-expanded={panel === 'publish'} onClick={press('publish')}>
+      {!session.publishedUrl ? '发布' : session.unpublished ? '更新发布' : '已发布'}</button>}
   </>
   const menu = side.narrow && !presenting && <button type="button" className="if-open" aria-label="展开 inkFlow 菜单" aria-expanded={side.open} onClick={() => side.toggle(true)}>
     <Menu size={19} strokeWidth={1.75} />{(error || conflict || dirty) && <i />}</button>
@@ -205,12 +207,18 @@ export default function Studio(session: StudioProps) {
     { id: 'present', label: '演示', icon: Presentation, run: () => settled(startPresentation) },
     ...sourceAvailable ? [{ id: 'source', label: editing ? '关闭源码' : '编辑源码', icon: Code2, run: () => { edit(!editing); close() } }] : [],
   ]
+  const copyLink = (url: string) => navigator.clipboard.writeText(url).catch(() => {
+    session.fail('没能复制，请手动复制：' + url)
+    throw Error()
+  })
   // Seldom needed, so they wait behind the dots beside the name.
   const actions: Action[] = [
     ...!native ? [{ label: phone ? '恢复全宽' : '预览手机尺寸', icon: phone ? Monitor : Smartphone, run: () => togglePhone(!phone) },
       { label: '重新载入预览', icon: RotateCcw, run: () => refreshPreview(n => n + 1) }] : [],
     ...room && !room.key && editable ? [{ label: '复制一份', icon: Copy, run: () => void duplicate() }] : [],
     ...editable && draft.kind !== 'bundle' ? [{ label: '下载草稿', icon: Save, run: download }] : [],
+    // People who can publish find the link in that panel.
+    ...!editable && session.publishedUrl ? [{ label: '复制公开链接', icon: Link, done: '链接已复制', run: () => copyLink(session.publishedUrl!) }] : [],
   ]
   const rename = editable && !conflict ? (title: string) => settled(() => { const now = latest.current; now.change({ ...now.draft, title }); if (now.room) void now.save() }) : undefined
   // The draft name is in the list and in the bar. A page's own bar would repeat it over the page.

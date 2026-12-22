@@ -2,7 +2,7 @@ import { registerAnchors, type AnchorHost, type ContentAnchor } from '../shell/a
 import type { attachBridge } from './bridge'
 
 type Element = Extract<ContentAnchor, { kind: 'element' }>
-type Found = { x: number; y: number; hidden: boolean } | null
+type Found = { x: number; y: number; top?: number; bottom?: number; hidden: boolean } | null
 const key = ({ selector, text, x, y }: Element) => JSON.stringify([selector, text, x, y])
 
 /** Keeps comment markers on their elements while an isolated page scrolls, resizes or is rewritten. */
@@ -32,7 +32,12 @@ export function pageAnchors(frame: HTMLIFrameElement) {
       if (!place) return place
       if (place.hidden) return
       const box = frame.getBoundingClientRect()
-      if (place.x >= 0 && place.x <= box.width && place.y >= 0 && place.y <= box.height) return { x: box.left + place.x, y: box.top + place.y }
+      if (place.x >= 0 && place.x <= box.width && place.y >= 0 && place.y <= box.height) {
+        const { top, bottom } = place
+        // A marker can clear something the height of a heading or a button. Taller areas are marked at the point itself.
+        const clear = top !== undefined && bottom !== undefined && bottom - top <= 96 ? { above: box.top + top, below: box.top + bottom } : {}
+        return { x: box.left + place.x, y: box.top + place.y, ...clear }
+      }
       if (!reveal) return
       bridge?.reveal(anchor)
       return { x: box.left + Math.max(0, Math.min(box.width, place.x)), y: box.top + box.height / 2 }

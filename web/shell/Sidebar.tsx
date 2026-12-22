@@ -12,7 +12,8 @@ import { useWays } from '../login/open'
 import './sidebar.css'
 
 export type Row = { id: string; label: string; icon: LucideIcon; note?: string; alert?: boolean; disabled?: boolean; run: () => void }
-export type Action = { label: string; icon: LucideIcon; run: () => void }
+/** With `done`, the list stays for a moment to say it worked, unless `run` fails. */
+export type Action = { label: string; icon: LucideIcon; done?: string; run: () => unknown }
 type Found = RoomSummary & { excerpt?: string }
 export type Notice = { room: string; title: string; excerpt: string; author: string; created: number; seen: number }
 
@@ -127,6 +128,16 @@ function Spaces({ info, project, pick, load }: { info: WorkspaceInfo; project?: 
 function Current({ title, icon: Icon, open, rename, actions }: { title: string; icon: LucideIcon; open: boolean; rename?: (title: string) => void; actions: Action[] }) {
   const menu = useMenu<HTMLButtonElement>()
   const [naming, name] = useState(false)
+  const [did, say] = useState('')
+  useEffect(() => {
+    if (!did) return
+    const timer = setTimeout(() => { say(''); menu.close() }, 900)
+    return () => clearTimeout(timer)
+  }, [did])
+  const choose = ({ label, done, run }: Action) => {
+    if (!done) { menu.close(); void run(); return }
+    void Promise.resolve(run()).then(() => say(label), () => menu.close())
+  }
   const done = (input: HTMLInputElement) => { const next = input.value.trim(); name(false); if (next && next !== title) rename?.(next) }
   if (naming && open) return <div className="is-row is-current"><Icon size={17} strokeWidth={1.75} />
     <input autoFocus aria-label="作品名称" maxLength={120} defaultValue={title} onFocus={event => event.target.select()} onBlur={event => done(event.target)} onKeyDown={event => {
@@ -139,7 +150,8 @@ function Current({ title, icon: Icon, open, rename, actions }: { title: string; 
     {open && (rename || actions.length > 0) && <button type="button" ref={menu.trigger} className="is-dots" aria-label="更多操作" aria-haspopup="true" aria-expanded={menu.open} onClick={() => menu.toggle(!menu.open)}><Ellipsis size={17} /></button>}
     {menu.open && <div className="is-menu">
       {rename && <button type="button" onClick={() => { menu.toggle(false); name(true) }}><Pencil size={15} strokeWidth={1.75} /><span>重命名</span></button>}
-      {actions.map(({ label, icon: Mark, run }) => <button type="button" key={label} onClick={() => { menu.close(); run() }}><Mark size={15} strokeWidth={1.75} /><span>{label}</span></button>)}
+      {actions.map(action => { const Mark = did === action.label ? Check : action.icon; return <button type="button" key={action.label} onClick={() => choose(action)}>
+        <Mark size={15} strokeWidth={1.75} /><span aria-live="polite">{did === action.label ? action.done : action.label}</span></button> })}
     </div>}
   </div>
 }
