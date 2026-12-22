@@ -18,7 +18,7 @@ async function insert(page: Page, command: string, name: string) {
   await page.getByRole('textbox', { name: '文档正文' }).click()
   await page.keyboard.type('/' + command)
   await page.keyboard.press('Enter')
-  const dialog = page.getByRole('dialog', { name: '编辑' + name })
+  const dialog = page.getByRole('dialog', { name: '插入' + name })
   await expect(dialog).toBeVisible()
   return dialog
 }
@@ -29,7 +29,7 @@ async function edit(page: Page, name: string) {
   await expect(dialog).toBeVisible()
   return dialog
 }
-const apply = async (dialog: Locator) => { await button(dialog, '应用').click(); await expect(dialog).toBeHidden() }
+const apply = async (dialog: Locator, verb = '应用') => { await button(dialog, verb).click(); await expect(dialog).toBeHidden() }
 /** What a spreadsheet puts on the clipboard. */
 const paste = (target: Locator, text: string) => target.evaluate((node, text) => {
   const data = new DataTransfer()
@@ -46,8 +46,11 @@ test('图表：在表格里填数，键盘移动，粘贴整张表，再编辑�
   const dialog = await insert(page, 'tubiao', '图表')
   await dialog.getByLabel('标题（可不填）').fill('每周访问')
   const cell = (name: string) => dialog.getByLabel(name, { exact: true })
+  await expect(cell('第 1 列数值的名称')).toHaveValue('')
+  await cell('第 1 列数值的名称').fill('访问')
+  await cell('横轴，第 1 行').fill('周一')
   await cell('访问，第 1 行').fill('很多')
-  await button(dialog, '应用').click()
+  await button(dialog, '插入').click()
   await expect(dialog.getByRole('alert')).toContainText('1 处需要改')
   await expect(dialog.getByText('第 1 行「访问」要填数字')).toBeVisible()
   await expect(cell('访问，第 1 行')).toBeFocused()
@@ -64,20 +67,20 @@ test('图表：在表格里填数，键盘移动，粘贴整张表，再编辑�
   await expect(cell('访问，第 1 行')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(cell('横轴，第 2 行')).toBeFocused()
-  await cell('访问，第 4 行').press('Enter')
-  await expect(cell('访问，第 5 行')).toBeFocused()
+  await cell('访问，第 3 行').press('Enter')
+  await expect(cell('访问，第 4 行')).toBeFocused()
 
   await paste(cell('横轴，第 1 行'), '日期\t桌面\t手机\r\n周一\t1,200\t800\r\n周二\t1500\t\r\n周三\t900\t950\r\n')
   await expect(cell('第 1 列数值的名称')).toHaveValue('桌面')
   await expect(cell('桌面，第 1 行')).toHaveValue('1,200')
   await expect(cell('横轴，第 4 行')).toHaveCount(0)
-  await expect(dialog.getByRole('region', { name: '预览' }).getByRole('img')).toHaveAttribute('aria-label', /桌面，最低 900次，最高 1,500次/)
+  await expect(dialog.getByRole('region', { name: '预览' }).getByRole('img')).toHaveAttribute('aria-label', /桌面，最低 900，最高 1,500/)
   // A few cells pasted into the middle spread from there.
   await paste(cell('手机，第 2 行'), '700\n750')
   await expect(cell('手机，第 3 行')).toHaveValue('750')
   await dialog.getByRole('radio', { name: '柱状' }).check()
   await dialog.getByLabel('单位（可不填）').fill('次')
-  await apply(dialog)
+  await apply(dialog, '插入')
   const made = await block(page, id, 'chart')
   expect(made).toMatchObject({ title: '每周访问', form: 'bar', unit: '次', x: ['周一', '周二', '周三'], series: [{ name: '桌面', values: [1200, 1500, 900] }, { name: '手机', values: [800, 700, 750] }] })
 
@@ -103,9 +106,12 @@ test('方案组：增删和排序方案，上传图片，推荐和别人的选�
   const id = await setup(page)
   const dialog = await insert(page, 'fanganzu', '方案组')
   const card = (n: number) => dialog.getByRole('listitem', { name: '第 ' + n + ' 个方案' })
-  await dialog.getByLabel('问题').fill('')
-  await card(1).getByLabel('名称').fill('')
-  await button(dialog, '应用').click()
+  await expect(dialog.getByLabel('问题')).toHaveValue('')
+  await expect(card(1).getByLabel('名称')).toHaveValue('')
+  await card(2).getByLabel('名称').fill('方案二')
+  await card(1).getByLabel('内容文字').fill('一行一条')
+  await card(2).getByLabel('内容文字').fill('写下这个方案的做法。')
+  await button(dialog, '插入').click()
   await expect(dialog.getByRole('alert')).toContainText('2 处需要改')
   await expect(dialog.getByText('请写下要请人决定的问题')).toBeVisible()
   await expect(card(1).getByText('给这个方案起个名称')).toBeVisible()
@@ -116,7 +122,7 @@ test('方案组：增删和排序方案，上传图片，推荐和别人的选�
   await button(dialog, '添加方案').click()
   await card(3).getByLabel('名称').fill('画廊')
   await card(3).getByRole('radio', { name: '图片' }).check()
-  await button(dialog, '应用').click()
+  await button(dialog, '插入').click()
   await expect(card(3).getByText('请选一张图片')).toBeVisible()
   await card(3).getByLabel('选择图片').setInputFiles({ name: '图.png', mimeType: 'image/png', buffer: png })
   await expect.poll(() => card(3).getByRole('img').evaluate(node => (node as HTMLImageElement).naturalWidth)).toBe(1)
@@ -129,7 +135,7 @@ test('方案组：增删和排序方案，上传图片，推荐和别人的选�
   await button(card(3), '上移第 3 个方案').click()
   await button(card(2), '上移第 2 个方案').click()
   await expect(card(1).getByLabel('名称')).toHaveValue('画廊')
-  await apply(dialog)
+  await apply(dialog, '插入')
   const made = await block(page, id, 'gallery')
   expect(made.options.map((option: { label: string }) => option.label)).toEqual(['画廊', '列表', '方案二'])
   expect(made.recommend).toBe(made.options[0].id)
@@ -159,17 +165,17 @@ test('验收项：按谁来判断要求证据或原因，可以对照文档里�
   const id = await setup(page, [{ type: 'gallery', id: 'layout', question: '设置页用哪种布局？', options: [{ id: 'side', label: '左侧导航', text: '侧栏' }, { id: 'tabs', label: '顶部标签', text: '标签' }] }, { type: 'paragraph', text: '' }])
   const dialog = await insert(page, 'yanshou', '验收项')
   await dialog.getByLabel('要确认的事').fill('页面和选定的布局一致')
-  await dialog.getByRole('group', { name: '实际结果' }).getByRole('radio', { name: '不放' }).check()
+  await expect(dialog.getByRole('group', { name: '实际结果' }).getByRole('radio', { name: '不放' })).toBeChecked()
   await dialog.getByRole('radio', { name: '已经验证过' }).check()
-  await button(dialog, '应用').click()
+  await button(dialog, '插入').click()
   await expect(dialog.getByText('选了「已经验证过」就要附上证据')).toBeVisible()
   await expect(dialog.getByLabel('证据（必填）')).toBeFocused()
   await dialog.getByRole('radio', { name: '没有验证' }).check()
-  await button(dialog, '应用').click()
+  await button(dialog, '插入').click()
   await expect(dialog.getByText('选了「没有验证」就要写明原因')).toBeVisible()
   await dialog.getByLabel('原因（必填）').fill('没有真机')
   await dialog.getByLabel('对照的设计').selectOption({ label: '方案组：设置页用哪种布局？' })
-  await apply(dialog)
+  await apply(dialog, '插入')
   const made = await block(page, id, 'check')
   expect(made).toMatchObject({ claim: '页面和选定的布局一致', by: 'gap', reason: '没有真机', design: 'layout' })
   expect(made.after).toBeUndefined()
@@ -187,9 +193,13 @@ test('验收项：按谁来判断要求证据或原因，可以对照文档里�
   expect(changed.design).toBeUndefined()
 })
 
+const todo = { type: 'records', id: 'todo', title: '待办清单', columns: [{ id: 'title', label: '事项', type: 'text' },
+  { id: 'state', label: '决定', type: 'select', options: ['做', '以后再说', '不做'], editable: true }, { id: 'days', label: '天数', type: 'number', editable: true, total: 'sum' }],
+  rows: [{ id: 'one', title: '第一件事', state: '做', days: 2 }, { id: 'two', title: '第二件事', days: 1 }] }
+
 test('数据表：设置列，粘贴和导入表格，行编号不变', async ({ page }) => {
-  const id = await setup(page)
-  const dialog = await insert(page, 'shujubiao', '数据表')
+  const id = await setup(page, [todo, { type: 'paragraph', text: '' }])
+  const dialog = await edit(page, '数据表')
   const cell = (name: string) => dialog.getByLabel(name, { exact: true })
   await expect(cell('决定，第 1 行')).toHaveValue('做')
   await button(dialog, '设置列 天数').click()
@@ -243,8 +253,24 @@ test('数据表：设置列，粘贴和导入表格，行编号不变', async ({
   await apply(imported)
   const replaced = await block(page, id, 'records')
   // Columns that people fill in are not in the file. Their values stay with the row.
-  expect(replaced.rows).toMatchObject([{ id: 'two', title: '登录', days: 4 }, { id: 'one', title: '搜索', days: 6, state: '做' }])
-  expect(replaced.columns[1]).toMatchObject({ label: '天数', total: 'max', editable: true })
+  const stageId = made.columns[4].id
+  expect(replaced.rows).toEqual([{ id: 'two', title: '登录', days: 4, [stageId]: '结束' }, { id: 'one', title: '搜索', days: 6, state: '做' }])
+  expect(replaced.columns.map((column: { label: string }) => column.label)).toEqual(['事项', '决定', '天数', '阶段'])
+  expect(replaced.columns[2]).toMatchObject({ label: '天数', total: 'max', editable: true })
+
+  // Without an id column a row is known by its first cell.
+  const reordered = await edit(page, '数据表')
+  await reordered.getByLabel('导入 CSV').setInputFiles({ name: 'c.csv', mimeType: 'text/csv', buffer: Buffer.from('事项,天数\n搜索,7\n登录,8') })
+  await expect(reordered.getByLabel('天数，第 1 行')).toHaveValue('7')
+  await apply(reordered)
+  expect((await block(page, id, 'records')).rows).toEqual([{ id: 'one', title: '搜索', days: 7, state: '做' }, { id: 'two', title: '登录', days: 8, [stageId]: '结束' }])
+
+  const doubled = await edit(page, '数据表')
+  await doubled.getByLabel('导入 CSV').setInputFiles({ name: 'd.csv', mimeType: 'text/csv', buffer: Buffer.from('id,事项\none,甲\none,乙') })
+  await doubled.getByLabel('事项，第 2 行').fill('丙')
+  await expect(doubled.getByLabel('事项，第 1 行')).toHaveValue('甲')
+  await button(doubled, '应用').click()
+  await expect(doubled.getByRole('alert')).toContainText('行的 id 不能重复')
 })
 
 test('备注和图片：Esc 前确认，输入法回车不提交，按键不进正文', async ({ page }) => {
@@ -378,4 +404,68 @@ test('文件块没有表单，仍能在高级里改', async ({ page }) => {
   await raw.fill((await raw.inputValue()).replace('旧名', '新名'))
   await apply(dialog)
   expect(await block(page, id, 'file')).toMatchObject({ name: '新名.zip' })
+})
+
+test('插入的新内容是空的，示例只作占位提示', async ({ page }) => {
+  const id = await setup(page)
+  const table = await insert(page, 'shujubiao', '数据表')
+  await expect(table.getByLabel('标题（可不填）')).toHaveValue('')
+  await expect(table.getByLabel('第 1 列的名称')).toHaveAttribute('placeholder', '例如：事项')
+  await button(table, '插入').click()
+  await expect(table.getByText('第 1 列还没有名称')).toBeVisible()
+  await expect(table.getByText('第 2 列还没有名称')).toBeVisible()
+  // A copied table with words only still brings its own names into an untouched table.
+  await paste(table.locator('[data-r="0"][data-c="0"]'), '城市\t负责人\n杭州\t甲')
+  await expect(table.getByLabel('第 1 列的名称')).toHaveValue('城市')
+  await button(table, '添加一行').click()
+  await apply(table, '插入')
+  const made = await block(page, id, 'records')
+  expect(made.columns.map((column: { label: string }) => column.label)).toEqual(['城市', '负责人'])
+  // The line nobody typed in is not content.
+  expect(made.rows).toHaveLength(1)
+
+  await page.getByRole('textbox', { name: '文档正文' }).locator('p').last().click()
+  await page.keyboard.type('/beizhu')
+  await page.keyboard.press('Enter')
+  const notes = page.getByRole('dialog', { name: '插入演讲者备注' })
+  await expect(notes.getByLabel('备注')).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(notes).toBeHidden()
+  expect(await block(page, id, 'notes')).toBeUndefined()
+})
+
+test('两个人同时改同一块：提示出现，可以载入最新内容，也可以仍然应用', async ({ page, browser }) => {
+  const id = await setup(page, [{ type: 'notes', text: '原来的备注' }])
+  const { key } = await (await page.request.post('/api/rooms/' + id + '/invite', { data: { access: 'edit' } })).json()
+  const peer = await browser.newPage()
+  try {
+    await peer.goto('/room/' + id + '#edit=' + key)
+    await expect(peer.getByTitle('已保存', { exact: true })).toBeVisible()
+    const mine = await edit(page, '演讲者备注')
+    await mine.getByLabel('备注').fill('我写到一半')
+    const theirsWrites = async (text: string) => {
+      const theirs = await edit(peer, '演讲者备注')
+      await theirs.getByLabel('备注').fill(text)
+      await apply(theirs)
+    }
+    await theirsWrites('同事先写好了')
+    await expect(mine.getByRole('status')).toHaveText('别人刚改过这一块。')
+    await expect(mine.getByLabel('备注')).toHaveValue('我写到一半')
+    // Neither the keyboard nor a stray Enter overwrites the other person.
+    await mine.getByLabel('备注').press('ControlOrMeta+Enter')
+    await expect(mine).toBeVisible()
+    await expect(button(mine, '应用')).toHaveCount(0)
+    expect((await block(page, id, 'notes')).text).toBe('同事先写好了')
+    await button(mine, '载入最新内容').click()
+    await expect(mine.getByLabel('备注')).toHaveValue('同事先写好了')
+    await expect(mine.getByRole('status')).toHaveCount(0)
+    await expect(button(mine, '应用')).toBeVisible()
+
+    await mine.getByLabel('备注').fill('在最新内容上接着写')
+    await theirsWrites('同事又改了一次')
+    await button(mine, '仍然应用').click()
+    await expect(mine).toBeHidden()
+    await expect.poll(async () => (await block(page, id, 'notes')).text).toBe('在最新内容上接着写')
+    await expect(peer.getByText('在最新内容上接着写')).toBeVisible()
+  } finally { await peer.close() }
 })

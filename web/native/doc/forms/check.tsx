@@ -36,8 +36,8 @@ export function CheckForm({ draft, update, designs }: { draft: CheckDraft; updat
       {(missing || draft.compare === 'design' && !draft.design) && <option value={'design:' + draft.design}>{missing ? '找不到的方案组（' + draft.design + '）' : '请选一个'}</option>}
       <option value="own">自己填文字或图片</option>
     </select>}</Field>
-    {draft.compare === 'own' && <PictureField name="设计" at="before" draft={draft.before} set={edit => update(old => ({ ...old, before: edit(old.before) }))} />}
-    <PictureField name="实际结果" at="after" optional draft={draft.after} set={edit => update(old => ({ ...old, after: edit(old.after) }))} />
+    {draft.compare === 'own' && <PictureField name="设计" hint="原来定的样子" at="before" draft={draft.before} set={edit => update(old => ({ ...old, before: edit(old.before) }))} />}
+    <PictureField name="实际结果" hint="实际看到的结果" at="after" optional draft={draft.after} set={edit => update(old => ({ ...old, after: edit(old.after) }))} />
     <Field label={draft.by === 'agent' && draft.after.mode === 'none' ? '证据（必填）' : '证据（可不填）'} at="evidence">{control =>
       <textarea {...control} className="ink-code-input" rows={4} spellCheck={false} value={draft.evidence} placeholder="核对时看到的输出、日志或链接"
         aria-required={draft.by === 'agent' && draft.after.mode === 'none' || undefined}

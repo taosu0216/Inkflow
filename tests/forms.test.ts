@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readReviewBlock } from '../src/review.ts'
-import { finish, fromData, jsonProblem, parseTable, pasteRecords, problems, toData, type FormType, recordsTable } from '../web/native/doc/forms/model.ts'
+import { finish, fromData, jsonProblem, parseTable, pasteRecords, problems, toData, type FormType, recordsTable, withoutSpares } from '../web/native/doc/forms/model.ts'
 
 const blocks: [FormType, Record<string, unknown>][] = [
   ['gallery', { id: 'g', question: '选哪个？', height: 200, recommend: 'b', options: [{ id: 'a', label: '甲', html: '<b>1</b>' }, { id: 'b', label: '乙', note: '快', image: 'asset:' + 'a'.repeat(64) + '.png' }] }],
@@ -42,5 +42,15 @@ describe('forms', () => {
     const draft = fromData('records', blocks[3][1])
     expect(pasteRecords(draft, 0, 0, [['城市', '人数'], ['杭州', '12']]).columns.map(column => column.label)).toEqual(['城市', '人数', '定'])
     expect(pasteRecords(draft, 0, 0, [['丙', '做'], ['丁', '不做']]).rows.map(row => row.id)).toEqual(['r1', 'r2'])
+  })
+  it('drops unused lines of a new table, but keeps blank lines that others are meant to fill', () => {
+    const columns = [{ id: 'a', label: 'A', type: 'text' }], rows = [{ id: '1', a: 'x' }, { id: '2' }]
+    expect(withoutSpares({ columns, rows }).rows).toEqual([rows[0]])
+    expect(withoutSpares({ columns: [{ ...columns[0], editable: true }], rows }).rows).toEqual(rows)
+  })
+  it('never gives two lines the same key, even when a file repeats an id', () => {
+    const draft = fromData('records', blocks[3][1])
+    const { rows } = recordsTable(draft, 'id,名\nr1,甲\nr1,乙')
+    expect(new Set(rows.map(row => row.key)).size).toBe(2)
   })
 })

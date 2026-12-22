@@ -289,13 +289,12 @@ const views: Record<ReviewType, (view: ReactNodeViewProps) => ReactNode> = { gal
 export const richReviewNodes = reviewNodes.map(node => isReviewType(node.name) ? node.extend({ addNodeView: () => ReactNodeViewRenderer(views[node.name as ReviewType]) }) : node)
 
 const fresh = () => Math.random().toString(36).slice(2, 8)
+/** A new block starts empty and the form shows hints, so no sample words can end up in the text by accident. */
 export const samples: Record<Exclude<ReviewType, 'image' | 'file' | 'live'>, () => object> = {
-  gallery: () => ({ id: 'choice-' + fresh(), question: '选哪个方案？', recommend: 'a', options: [
-    { id: 'a', label: '方案一', text: '写下这个方案的做法。', note: '好处和代价' }, { id: 'b', label: '方案二', text: '写下这个方案的做法。' }] }),
-  check: () => ({ id: 'check-' + fresh(), claim: '写下要确认的结果', by: 'person', after: { text: '写下实际结果，或换成图片。' } }),
-  records: () => ({ id: 'table-' + fresh(), title: '待办清单', columns: [{ id: 'title', label: '事项', type: 'text' },
-    { id: 'state', label: '决定', type: 'select', options: ['做', '以后再说', '不做'], editable: true }, { id: 'days', label: '天数', type: 'number', editable: true, total: 'sum' }],
-    rows: [{ id: 'one', title: '第一件事', state: '做', days: 2 }, { id: 'two', title: '第二件事', days: 1 }] }),
-  chart: () => ({ id: 'chart-' + fresh(), title: '每周访问', form: 'line', unit: '次', x: ['第 1 周', '第 2 周', '第 3 周', '第 4 周'], series: [{ name: '访问', values: [120, 180, 160, 240] }] }),
-  notes: () => ({ text: '写下讲到这里要说的话。' }),
+  gallery: () => ({ id: 'choice-' + fresh(), question: '', options: [{ id: 'a', label: '', text: '' }, { id: 'b', label: '', text: '' }] }),
+  check: () => ({ id: 'check-' + fresh(), claim: '', by: 'person' }),
+  records: () => ({ id: 'table-' + fresh(), columns: [{ id: 'col-1', label: '', type: 'text' }, { id: 'col-2', label: '', type: 'text' }],
+    rows: [{ id: 'r' + fresh() }, { id: 'r' + fresh() }, { id: 'r' + fresh() }] }),
+  chart: () => ({ id: 'chart-' + fresh(), form: 'line', x: ['', '', ''], series: [{ name: '', values: [null, null, null] }] }),
+  notes: () => ({ text: '' }),
 }

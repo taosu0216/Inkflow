@@ -29,7 +29,6 @@
 .ink-zoom .ink-embed-preview { border: 1px solid var(--line); border-radius: 8px; overflow: hidden }
 .ink-zoom img { display: block; max-width: 100%; max-height: 72vh; margin: auto }
 .ink-dialog:has(.ink-zoom) { width: min(1100px, calc(100vw - 40px)); max-width: none }
-.ink-dialog .ink-data { min-height: min(420px, 50vh); font: 13px/1.6 var(--mono) }
 .ink-dialog .ink-file input { display: block; margin: 9px 0 4px }
 
 .ink-check { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px }

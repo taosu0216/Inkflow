@@ -5,7 +5,7 @@ import type { ImageDraft, NotesDraft } from './model'
 
 export function NotesForm({ draft, update }: { draft: NotesDraft; update: Update<NotesDraft> }) {
   return <Field label="备注" at="text" hint={'放映时只有你看得到。' + draft.text.length + ' / 4000 字'}>{control =>
-    <textarea {...control} data-autofocus className="ink-notes-input" value={draft.text} onChange={event => { const text = event.target.value; update(old => ({ ...old, text })) }} />}</Field>
+    <textarea {...control} data-autofocus className="ink-notes-input" placeholder="写下讲到这里要说的话" value={draft.text} onChange={event => { const text = event.target.value; update(old => ({ ...old, text })) }} />}</Field>
 }
 
 export function ImageForm({ draft, update }: { draft: ImageDraft; update: Update<ImageDraft> }) {
