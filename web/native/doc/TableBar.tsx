@@ -73,6 +73,8 @@ export function TableBar({ editor }: { editor: Editor }) {
   }, [editor])
   if (!place) return null
   const { table, cell, pos, header } = place
+  // The handle of the whole block sits beside the top of the table. The first row's own stays below it.
+  const rowTop = cell ? Math.max(cell.top + cell.height / 2 - 12, table.top + 27) : 0
 
   /** Adds at the far end of the table and puts the caret in what is new. */
   function grow(direction: 'row' | 'column') {
@@ -108,8 +110,8 @@ export function TableBar({ editor }: { editor: Editor }) {
           {item(close, '删除这一列', Trash2, chain => chain.deleteColumn())}
           {common(close)}
         </>}</Menu></span>
-      <span className="ink-table-tool" onMouseDown={event => event.preventDefault()} style={{ left: table.left - 7, top: cell.top + cell.height / 2 - 14 }}>
-        <Menu label="这一行" className="ink-table-handle is-row" face={<GripVertical size={13} />}>{close => <>
+      <span className="ink-table-tool" onMouseDown={event => event.preventDefault()} style={{ left: table.left - 11, top: rowTop, height: Math.min(24, cell.top + cell.height - rowTop - 1) }}>
+        <Menu label="这一行" className="ink-table-handle is-row" face={<GripVertical size={12} />}>{close => <>
           {item(close, '在上方插入一行', ArrowUp, chain => chain.addRowBefore())}
           {item(close, '在下方插入一行', ArrowDown, chain => chain.addRowAfter())}
           {cell.top - table.top < 4 && item(close, header ? '取消表头' : '设为表头', Heading, chain => chain.toggleHeaderRow())}

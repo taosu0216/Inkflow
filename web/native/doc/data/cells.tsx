@@ -1,5 +1,6 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { GripVertical } from 'lucide-react'
 import type { Editor } from '@tiptap/core'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { Awareness } from 'y-protocols/awareness'
@@ -56,6 +57,48 @@ export function Menu({ label, className, face, children, data }: { label: string
   </>
 }
 
+/** The menu of the row in use. It stands left of the table, outside the part that scrolls and would cut it off. */
+export function RowGrip({ root, children }: { root: RefObject<HTMLDivElement | null>; children: (row: number, close: () => void) => ReactNode }) {
+  const [at, show] = useState<{ row: number; top: number }>()
+  const hovered = useRef<HTMLTableRowElement>(null)
+  const place = () => {
+    const node = root.current
+    // An open menu stays with the row it was opened on.
+    if (!node || node.querySelector('.ink-row-button[aria-expanded="true"]')) return
+    const row = hovered.current?.isConnected ? hovered.current : node.contains(document.activeElement) ? document.activeElement!.closest<HTMLTableRowElement>('tbody tr') : null
+    const box = row?.getBoundingClientRect(), frame = row?.closest('.ink-scroll')!.getBoundingClientRect()
+    if (!box || box.top < frame!.top - 1 || box.bottom > frame!.bottom + 1) { if (!document.activeElement?.matches('.ink-row-button')) show(undefined); return }
+    const top = Math.round(box.top - node.getBoundingClientRect().top + box.height / 2 - 11)
+    show(old => old?.row === row!.sectionRowIndex && old.top === top ? old : { row: row!.sectionRowIndex, top })
+  }
+  useLayoutEffect(place)
+  useEffect(() => {
+    const node = root.current!
+    const over = (event: Event) => {
+      const row = (event.target as Element).closest<HTMLTableRowElement>('tbody tr')
+      if (row) { hovered.current = row; place() }
+    }
+    const away = () => { hovered.current = null; place() }
+    // The keyboard takes the handle with it, wherever the pointer was left.
+    const moved = () => { hovered.current = null; place() }
+    node.addEventListener('pointerover', over)
+    node.addEventListener('pointerleave', away)
+    node.addEventListener('focusin', moved)
+    node.addEventListener('focusout', away)
+    node.addEventListener('scroll', place, true)
+    return () => {
+      node.removeEventListener('pointerover', over)
+      node.removeEventListener('pointerleave', away)
+      node.removeEventListener('focusin', moved)
+      node.removeEventListener('focusout', away)
+      node.removeEventListener('scroll', place, true)
+    }
+  }, [])
+  return at ? <span className="ink-row-grip" style={{ top: at.top }} onMouseDown={event => event.preventDefault()}>
+    <Menu key={at.row} label={'第 ' + (at.row + 1) + ' 行'} className="ink-row-button" face={<GripVertical size={12} />}>{close => children(at.row, close)}</Menu>
+  </span> : null
+}
+
 /* ---- typing in a cell ---- */
 
 type TextProps = {
@@ -87,6 +130,7 @@ export function TextCell({ value, label, commit, placeholder, numeric, long, max
     const problem = latest.current(text) || ''
     warn(problem)
     if (!problem) pending.current = undefined
+    return problem
   }
   const schedule = () => {
     clearTimeout(waiting.current)
@@ -118,7 +162,10 @@ export function TextCell({ value, label, commit, placeholder, numeric, long, max
     onKeyDown: (event: KeyboardEvent) => {
       if (event.nativeEvent.isComposing) return
       // The grid moves on after this, so what was typed goes first.
-      if (event.key === 'Enter' || event.key === 'Tab' || (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' || event.key === 'Backspace' && !(draft ?? value)) flush()
+      if (event.key !== 'Enter' && event.key !== 'Tab' && !((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') && !(event.key === 'Backspace' && !(draft ?? value))) return
+      // Said at once, since the keyboard may have nowhere else to go.
+      const problem = flush()
+      if (problem) complain?.(problem)
     },
   }
   return long ? <span className="ink-grow" data-value={(draft ?? value) || placeholder || ''}><textarea rows={1} {...shared} /></span>
@@ -136,6 +183,8 @@ export type Grid = {
   emptyRow: (row: number) => boolean
   emptyAll: () => boolean
   removeBlock: () => void
+  /** Moves from the title to the first place to fill in. */
+  enter: () => void
 }
 
 export const textField = (target: EventTarget): target is HTMLInputElement | HTMLTextAreaElement =>
@@ -174,7 +223,14 @@ export function useGrid(editor: Editor, pos: () => number | undefined, grid: Gri
     const command = event.metaKey || event.ctrlKey, handled = () => { event.preventDefault(); event.stopPropagation() }
     // The page's undo covers these words and buttons too. The browser's own would forget what others wrote.
     if (command && event.key.toLowerCase() === 'z') { handled(); if (event.shiftKey) editor.commands.redo(); else editor.commands.undo(); return }
-    if (!target.dataset.r || event.nativeEvent.isComposing || event.keyCode === 229 || at === undefined) return
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || at === undefined) return
+    if (target.dataset.title !== undefined) {
+      if (event.key === 'Enter' || event.key === 'ArrowDown') { handled(); grid.enter() }
+      else if (event.key === 'Escape') { handled(); leave(editor, at, 'select') }
+      else if (event.key === 'Backspace' && !(target as HTMLInputElement).value && grid.emptyAll()) { handled(); grid.removeBlock() }
+      return
+    }
+    if (!target.dataset.r) return
     const row = Number(target.dataset.r), column = Number(target.dataset.c), { key, shiftKey } = event
     const field = textField(target) ? target : undefined
     if (command || event.altKey) return
@@ -187,12 +243,16 @@ export function useGrid(editor: Editor, pos: () => number | undefined, grid: Gri
       if (!go(to, column)) go(to, 0)
     }
     if (key === 'Tab') {
-      let to = column + (shiftKey ? -1 : 1), line = row
-      if (to >= grid.columns) { to = 0; line++ }
-      if (to < 0) { to = grid.columns - 1; line-- }
       handled()
+      let line = row, to = column
+      // Past whatever cannot be filled in: a reader may answer only some columns.
+      do {
+        to += shiftKey ? -1 : 1
+        if (to >= grid.columns) { to = 0; line++ }
+        if (to < 0) { to = grid.columns - 1; line-- }
+      } while (line >= -1 && line < grid.rows && !go(line, to))
       if (line >= grid.rows) return grid.addRow ? addThenGo(0) : leave(editor, at, 'after')
-      if (line < -1 || !go(line, to)) leave(editor, at, line < 0 ? 'before' : 'after')
+      if (line < -1) leave(editor, at, 'before')
     } else if (key === 'Enter' && field && !shiftKey) {
       handled()
       if (row === grid.rows - 1 && grid.addRow) addThenGo(column)
