@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
-import { ySyncPluginKey } from '@tiptap/y-tiptap'
+import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
 import type { Workspace } from '../../toolbar'
 import { action } from '../action'
@@ -71,6 +71,24 @@ function insertIntoOption(editor: Editor, id: string, data: string) {
   return true
 }
 
+/** The end of the table cell the caret or the position is in. It stays with that cell while the picture is on its way. */
+function cellHere(editor: Editor, at?: number) {
+  const { state } = editor, $pos = at === undefined ? state.selection.$to : state.doc.resolve(at), binding = ySyncPluginKey.getState(state)!.binding
+  for (let depth = $pos.depth; depth > 0; depth--) if (['tableCell', 'tableHeader'].includes($pos.node(depth).type.name)) {
+    return absolutePositionToRelativePosition($pos.end(depth), binding.type, binding.mapping)
+  }
+}
+function insertIntoCell(editor: Editor, place: Y.RelativePosition, data: string) {
+  const binding = ySyncPluginKey.getState(editor.state)!.binding
+  const end = relativePositionToAbsolutePosition(binding.doc, binding.type, place, binding.mapping)
+  if (end === null) return false
+  const $end = editor.state.doc.resolve(end), image = editor.schema.nodes.image.create({ data })
+  // The picture takes the place of the empty line an empty cell starts with.
+  const empty = $end.parent.childCount === 1 && $end.nodeBefore?.type.name === 'paragraph' && !$end.nodeBefore.content.size
+  action(editor, () => editor.view.dispatch(editor.state.tr.replaceWith(empty ? end - 2 : end, end, image)))
+  return true
+}
+
 /** fetch cannot report how much has been sent, so this uses the older interface. */
 function send(room: NonNullable<Workspace['room']>, file: File, progress: (part: number) => void) {
   return new Promise<string>((resolve, reject) => {
@@ -111,7 +129,7 @@ export function useUploads(room: Workspace['room']) {
   async function add(editor: Editor, files: File[], at?: number) {
     if (!room) { report(['这件作品还没有保存。请先把它保存到你的空间，再插入一次。']); return }
     let place = here(editor, at)
-    const option = optionHere(editor, at)
+    const option = optionHere(editor, at), cell = cellHere(editor, at)
     const queue = files.map(file => ({ file, id: crypto.randomUUID(), name: file.name || '文件', part: 0 }))
     report([])
     show(list => [...list, ...queue])
@@ -123,7 +141,8 @@ export function useUploads(room: Workspace['room']) {
         const src = await send(room, file, part => show(list => list.map(item => item.id === id ? { ...item, part } : item)))
         if (editor.isDestroyed || !editor.isEditable) throw Error('作品已经重新读取或不能编辑了，请重新插入。')
         const block = blockFor(src, file)
-        if (!(option && block.type === 'image' && insertIntoOption(editor, option, block.data))) place = insert(editor, place, block)
+        const held = block.type === 'image' && (option ? insertIntoOption(editor, option, block.data) : !!cell && insertIntoCell(editor, cell, block.data))
+        if (!held) place = insert(editor, place, block)
       } catch (error) {
         report(list => [...list, '没能插入「' + name + '」：' + (error as Error).message])
       }
