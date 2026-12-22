@@ -227,7 +227,8 @@ export default function Studio(session: StudioProps) {
       {menu}<strong><Kind size={17} strokeWidth={1.75} /><Title title={draft.title} /></strong>
       <Presence seats={seats} />
       <small role="status">{status}</small>
-      {editable && (!room || dirty || error) && <button className="is-share is-line" type="button" onClick={() => void session.save()} disabled={blocked}><span>{room ? '保存草稿' : '保存到我的空间'}</span></button>}
+      {/* A saved work keeps itself. The button is for a first save, and for trying again after a failure. */}
+      {editable && !conflict && (!room || error) && <button className="is-share is-line" type="button" onClick={() => void session.save()} disabled={blocked}><span>{room ? '保存草稿' : '保存到我的空间'}</span></button>}
       {collaboration}
     </header>}
     <main className={'if-surface' + (phone && !native && !presenting ? ' is-phone' : '')}>

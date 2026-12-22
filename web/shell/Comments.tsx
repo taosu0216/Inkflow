@@ -130,7 +130,7 @@ export default function Comments({ session, picking, pick, selection, focus }: P
             select(id)
             setLocating(true)
           }
-        }}><Pin trigger="auto" size={15} />{excerpt ? '查看原文' : numbers.has(id) ? '位置 ' + numbers.get(id) : '查看位置'}</button>}
+        }}><Pin trigger="auto" size={15} />{numbers.has(id) ? '位置 ' + numbers.get(id) : excerpt ? '查看原文' : '查看位置'}</button>}
     </>
   }
 
