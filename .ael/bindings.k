@@ -19,7 +19,7 @@ impl.Bind(ref.component("gateway")) {
         impl.glob("src/mcp/**"), impl.glob("src/bundle.ts"), impl.glob("src/portable.ts"), impl.glob("src/compose.ts"),
         impl.glob("src/assets.ts"), impl.glob("src/mentions.ts"),
         impl.glob("src/auth.ts"), impl.glob("src/login.ts"), impl.glob("src/session.ts"), impl.glob("src/mail.ts"),
-        impl.glob("src/limits.ts"), impl.glob("src/spaces.ts"), impl.glob("src/erase.ts"),
+        impl.glob("src/limits.ts"), impl.glob("src/spaces.ts"), impl.glob("src/erase.ts"), impl.glob("src/order.ts"),
     ]
 }
 impl.Bind(ref.component("cloudflare")) {

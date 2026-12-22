@@ -2,6 +2,7 @@ import { accountInfo, authorization, currentProject, editable, issue, type Ident
 import { digest, forbidden, invalid, json, label, missing, payload } from './http'
 import { throttle } from './limits'
 import { notices } from './mentions'
+import { place, projectOrder, workOrder, type Placed } from './order'
 import type { Database, RoomSummary, Statement } from './platform'
 import type { Services } from './services'
 import { endSession, expired, openSession, unconfigured, withCookies } from './session'
@@ -73,7 +74,8 @@ export async function listRooms(db:Database,user:Identity,project?:string|null,s
     'FROM artifacts a JOIN projects p ON p.id=a.project JOIN members m ON p.workspace=m.workspace WHERE m.person=? '+
     'AND (? IS NULL OR m.workspace=?) AND (? IS NULL OR a.project=?) AND (? IS NULL OR p.workspace=?) '+
     'AND (? IS NULL OR p.workspace=(SELECT q.workspace FROM artifacts b JOIN projects q ON q.id=b.project WHERE b.id=?)) '+
-    'ORDER BY a.updated DESC LIMIT ?',
+    // A directory keeps the order people gave it. A plain list is what changed last.
+    'ORDER BY '+(space||beside?workOrder:'a.updated DESC')+' LIMIT ?',
     user.id,user.scope,user.scope,project||null,project||null,space||null,space||null,beside||null,beside||null,space||beside?1000:250)
 }
 
@@ -121,7 +123,14 @@ export async function account(req:Request,{services,user,disconnect}:Options):Pr
     await db.batch(commands)
     return json({id:projectId,name},201)
   }
-  if(route==='projects'&&id&&method==='PATCH') {
+  if(route==='projects'&&id&&resource==='position'&&method==='PUT') {
+    const selected=await authorization(db,user,'project',id)
+    if(!editable(selected?.role)) return forbidden()
+    const others=await db.all<Placed>('SELECT p.id,p.position FROM projects p WHERE p.workspace=? AND p.id<>? ORDER BY '+projectOrder,selected!.workspace,id)
+    await place(db,'projects',others,id,data.before)
+    return json({id})
+  }
+  if(route==='projects'&&id&&!resource&&method==='PATCH') {
     if(!name) return invalid()
     const selected=await authorization(db,user,'project',id)
     if(!editable(selected?.role)) return forbidden()

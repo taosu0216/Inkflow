@@ -1,3 +1,4 @@
+import { projectOrder } from './order'
 import type { Access, Database, Role, Statement } from './platform'
 import { digest, forbidden, json, randomCode } from './http'
 
@@ -58,7 +59,7 @@ export async function issue(person:string, purpose:'agent'|'join'|'transfer', na
 
 export async function accountInfo(db:Database, user:Identity) {
   const projects=await db.all<{id:string;name:string;spaceName:string;workspace:string;role:Role}>(
-    'SELECT p.id,p.name,w.id AS workspace,w.name AS spaceName,m.role FROM members m JOIN workspaces w ON m.workspace=w.id JOIN projects p ON p.workspace=w.id WHERE m.person=? AND (? IS NULL OR m.workspace=?) ORDER BY w.created,w.rowid,p.created,p.rowid',
+    'SELECT p.id,p.name,w.id AS workspace,w.name AS spaceName,m.role FROM members m JOIN workspaces w ON m.workspace=w.id JOIN projects p ON p.workspace=w.id WHERE m.person=? AND (? IS NULL OR m.workspace=?) ORDER BY w.created,w.rowid,'+projectOrder,
     user.id,user.scope,user.scope)
   const workspaces=Array.from(new Set(projects.map(row=>row.workspace))).map(id=>{
     const {spaceName:name,role}=projects.find(row=>row.workspace===id)!

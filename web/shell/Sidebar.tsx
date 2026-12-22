@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent as Press, type ReactNode, type RefObject } from 'react'
 import {
-  Bot, Check, ChevronDown, ChevronRight, Ellipsis, FolderInput, FolderPlus, Inbox, LayoutTemplate, PanelLeftClose, PanelLeftOpen,
+  ArrowDown, ArrowUp, Bot, Check, ChevronDown, ChevronRight, Ellipsis, FolderInput, FolderPlus, Inbox, LayoutTemplate, PanelLeftClose, PanelLeftOpen,
   Pencil, Plug, Plus, Search, Settings2, Trash2, Upload, X, type LucideIcon,
 } from 'lucide-react'
+import Folder from 'kubai-icons-react/icons/folder'
+import FolderOpen from 'kubai-icons-react/icons/folder-open'
 import type { RoomSummary } from '../../src/platform'
 import { workspaceApi as api, type Space, type WorkspaceInfo } from '../workspace-api'
 import { readPreference, writePreference } from './api'
 import { create, type Kind } from './create'
 import { when } from './discussion'
+import { useDrag } from './drag'
 import { latestFace, useFace, type Face } from './face'
 import { kindIcons } from './kinds'
 import { tint } from '../native/mark'
@@ -88,10 +91,12 @@ function Spaces({ info, space, pick, addSpace }: { info: WorkspaceInfo; space?: 
 }
 
 /** The plus: what can be made. Inside a project there is only the kind of work to choose. */
-function New({ className, label, size, make, more, beside }: {
+function New({ className, label, size, text, make, more, beside }: {
   className: string
   label: string
-  size: number
+  size?: number
+  /** Shown in place of the plus. */
+  text?: string
   make: (kind: Kind) => void
   more?: { project?: () => void; templates?: () => void }
   beside?: boolean
@@ -101,7 +106,7 @@ function New({ className, label, size, make, more, beside }: {
   const choose = (work: () => void) => () => { toggle(false); trigger.current?.focus(); work() }
   return <>
     <button type="button" ref={trigger} className={className} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => toggle(!open)}>
-      <Plus size={size} strokeWidth={1.75} /></button>
+      {text ?? <Plus size={size} strokeWidth={1.75} />}</button>
     {open && <Popover anchor={trigger} beside={beside} close={() => toggle(false)} label={label}>
       {kinds.map(([kind, name, Icon]) => <button type="button" role="menuitem" key={kind} onClick={choose(() => make(kind))}><Icon size={15} strokeWidth={1.75} /><span>{name}</span></button>)}
       {(more?.project || more?.templates) && <div>
@@ -112,14 +117,26 @@ function New({ className, label, size, make, more, beside }: {
   </>
 }
 
+/** One step among its neighbours. A step that cannot be taken is left out. */
+type Steps = { up?: () => void; down?: () => void }
+
+function StepItems({ steps, take }: { steps: Steps; take: (step: () => void) => void }) {
+  return <>{([['up', '上移', ArrowUp], ['down', '下移', ArrowDown]] as const).map(([way, label, Icon]) => <button type="button" role="menuitem" key={way}
+    disabled={!steps[way]} onClick={() => take(steps[way]!)}><Icon size={15} strokeWidth={1.75} /><span>{label}</span></button>)}</>
+}
+
 type WorkProps = {
-  item: Pick<RoomSummary, 'id' | 'title' | 'kind'>
+  item: Pick<RoomSummary, 'id' | 'title' | 'kind'> & { projectId?: string }
   /** Given for the work on screen, which has its actions under it. */
   face?: Face
+  current: boolean
+  /** Something else in the list is what is open, so this row is not marked. */
+  quiet?: boolean
   /** The projects it could move to. */
   elsewhere: Space['projects']
   move: (project: string) => void
-  drag?: (on: boolean) => void
+  steps?: Steps
+  grab?: (event: Press<HTMLElement>) => void
   rail: boolean
   /** Opens the narrow strip, where a name cannot be written. */
   expand: () => void
@@ -128,14 +145,17 @@ type WorkProps = {
 }
 
 /** One work in the list. The one on screen is the same row, so nothing is redrawn when another is opened. */
-function Work({ item, face, elsewhere, move, drag, rail, expand, leave }: WorkProps) {
+function Work({ item, face, current, quiet, elsewhere, move, steps, grab, rail, expand, leave }: WorkProps) {
   const [menu, show] = useState<'actions' | 'move'>()
   const [naming, name] = useState(false)
   const [did, say] = useState('')
   const link = useRef<HTMLAnchorElement>(null), dots = useRef<HTMLButtonElement>(null)
   const title = (face?.title ?? item.title) || '未命名', Icon = kindIcons[face?.kind ?? item.kind]
   const rename = face?.rename, actions = face?.actions ?? []
-  const more = !!rename || actions.length > 0 || elsewhere.length > 0
+  const more = !!rename || actions.length > 0 || elsewhere.length > 0 || !!steps
+  // One row is marked: a view or a panel that is open takes the mark from the work.
+  const deeper = !!quiet || !!face?.rows.some(row => row.id === face.active)
+  const mark = current && !deeper || undefined
   const anchor = rail ? link : dots
   const close = () => { show(undefined); say('') }
   const finish = () => { close(); anchor.current?.focus() }
@@ -155,16 +175,15 @@ function Work({ item, face, elsewhere, move, drag, rail, expand, leave }: WorkPr
     if (next && next !== title) latestFace()?.rename?.(next)
     if (key) focusSoon(link)
   }
-  return <>
-    <div className="is-work" data-current={face ? true : undefined}>
+  return <div className="is-entry" data-work={item.projectId && item.id} data-current={current || undefined}>
+    <div className="is-work" data-current={current || undefined}>
       {naming && !rail ? <div className="is-row" data-active><Icon size={17} strokeWidth={1.75} /><Naming label="作品名称" value={face?.title} done={renamed} /></div>
-        : <a ref={link} className="is-row" href={item.id ? address(item.id, face?.room?.key) : location.href} data-active={face ? true : undefined} aria-current={face ? 'page' : undefined}
-          title={rail ? title : undefined} aria-haspopup={rail && face && more ? 'menu' : undefined} draggable={!!drag || undefined}
-          onDragStart={event => { event.dataTransfer.setData('application/x-inkflow-work', item.id); event.dataTransfer.effectAllowed = 'move'; drag?.(true) }} onDragEnd={() => drag?.(false)}
+        : <a ref={link} className="is-row" href={item.id ? address(item.id, face?.room?.key) : location.href} data-active={mark} aria-current={current ? 'page' : undefined}
+          title={rail ? title : undefined} aria-haspopup={rail && face && more ? 'menu' : undefined} draggable={false} onPointerDown={grab}
           onDoubleClick={() => rename && name(true)} onClick={event => {
             // In the narrow strip there are no dots, so the icon of the open work holds its list.
             if (rail && face && more) { event.preventDefault(); show(menu ? undefined : 'actions') }
-            else if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !face) leave()
+            else if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !current) leave()
           }}><Icon size={17} strokeWidth={1.75} /><span>{title}</span></a>}
       {more && !rail && !naming && <button type="button" ref={dots} className="is-dots" aria-label={'更多操作：' + title} title="更多操作" aria-haspopup="menu" aria-expanded={!!menu} onClick={() => menu ? close() : show('actions')}><Ellipsis size={16} /></button>}
       {menu && <Popover anchor={anchor} beside={rail} close={close} label={menu === 'move' ? '移到' : '更多操作'}>
@@ -174,15 +193,16 @@ function Work({ item, face, elsewhere, move, drag, rail, expand, leave }: WorkPr
             {actions.map(action => { const Mark = did === action.label ? Check : action.icon; return <button type="button" role="menuitem" key={action.label} onClick={choose(action)}>
               <Mark size={15} strokeWidth={1.75} /><span aria-live="polite">{did === action.label ? action.done : action.label}</span></button> })}
             {elsewhere.length > 0 && <button type="button" role="menuitem" onClick={() => show('move')}><FolderInput size={15} strokeWidth={1.75} /><span>移到…</span></button>}
+            {steps && <StepItems steps={steps} take={step => { finish(); step(); focusSoon(dots) }} />}
           </>}
       </Popover>}
     </div>
     {/* Saved is the normal state. The line appears when there is something else to know. */}
     {face?.status && <p className="is-status">{face.status}</p>}
     {!!face?.rows.length && <div className="is-tree">{face.rows.map(({ id, label, icon: Mark, note, alert, disabled }) => <button type="button" key={id} className="is-row" data-alert={alert || undefined}
-      aria-label={label} title={rail ? label : undefined} aria-expanded={id === 'present' || id === 'source' ? undefined : id === face.active} data-active={id === face.active || undefined} disabled={disabled}
+      aria-label={label} title={rail ? label : undefined} aria-expanded={id === 'present' || id === 'source' ? undefined : id === face.active} data-active={!quiet && id === face.active || undefined} disabled={disabled}
       onClick={() => { leave(); latestFace()?.rows.find(row => row.id === id)?.run() }}><Mark size={17} strokeWidth={1.75} /><span>{label}</span>{note && <small>{note}</small>}{alert && <i />}</button>)}</div>}
-  </>
+  </div>
 }
 
 type ProjectProps = {
@@ -190,44 +210,44 @@ type ProjectProps = {
   open: boolean
   fold: () => void
   editable: boolean
-  count: number
+  /** Not known until the works have arrived. */
+  count?: number
   only: boolean
+  /** A dragged work is over it. */
+  over: boolean
   make: (kind: Kind) => void
   rename: (name: string) => void
   remove: () => void
-  /** A work dragged from another project can land here. */
-  take: () => string | undefined
-  drop: (work: string) => void
+  steps?: Steps
+  grab?: (event: Press<HTMLElement>) => void
   children: ReactNode
 }
 
-function Project({ project, open, fold, editable, count, only, make, rename, remove, take, drop, children }: ProjectProps) {
+function Project({ project, open, fold, editable, count, only, over, make, rename, remove, steps, grab, children }: ProjectProps) {
   const [menu, show] = useState<'actions' | 'sure' | 'full'>()
   const [naming, name] = useState(false)
-  const [over, hover] = useState(false)
   const row = useRef<HTMLButtonElement>(null), dots = useRef<HTMLButtonElement>(null)
-  const offered = (event: DragEvent) => editable && take() !== undefined
-  return <div className="is-project" data-over={over || undefined}
-    onDragOver={event => { if (!offered(event)) return; event.preventDefault(); hover(true) }}
-    onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) hover(false) }}
-    onDrop={event => { hover(false); const work = take(); if (!work) return; event.preventDefault(); drop(work) }}>
+  const Icon = open ? FolderOpen : Folder
+  return <div className="is-project" data-block={project.id} data-open={open || undefined} data-over={over || undefined}>
     <div className="is-folder">
-      {naming ? <div className="is-row"><ChevronRight size={15} /><Naming label="项目名称" value={project.name} done={(next, key) => { name(false); if (next && next !== project.name) rename(next); if (key) focusSoon(row) }} /></div>
-        : <button type="button" ref={row} className="is-row" aria-expanded={open} onClick={fold}><ChevronRight size={15} /><span>{project.name}</span></button>}
+      {naming ? <div className="is-row"><Icon size={18} trigger="none" /><Naming label="项目名称" value={project.name} done={(next, key) => { name(false); if (next && next !== project.name) rename(next); if (key) focusSoon(row) }} /></div>
+        : <button type="button" ref={row} className="is-row" aria-expanded={open} onClick={fold} onPointerDown={grab}>
+          <Icon size={18} trigger="none" /><span>{project.name}</span><ChevronRight className="is-turn" size={13} />{count !== undefined && <small aria-label={count + ' 件作品'}>{count}</small>}</button>}
       {editable && !naming && <>
         <button type="button" ref={dots} className="is-dots" aria-label={'项目「' + project.name + '」更多操作'} title="更多操作" aria-haspopup="menu" aria-expanded={!!menu} onClick={() => show(menu ? undefined : 'actions')}><Ellipsis size={16} /></button>
         <New className="is-dots" size={16} label={'在「' + project.name + '」里新建'} make={make} />
       </>}
       {menu && <Popover anchor={dots} close={() => show(undefined)} label="项目">
-        {menu === 'full' ? <p role="status">{count ? '里面还有作品。先把它们移到别处，再删除。' : '空间里至少要留一个项目。'}</p>
+        {menu === 'full' ? <p role="status">{count ? '先移走或删除里面的 ' + count + ' 件作品。' : '空间里至少要留一个项目。'}</p>
           : menu === 'sure' ? <button type="button" role="menuitem" onClick={() => { show(undefined); remove() }}><Trash2 size={15} strokeWidth={1.75} /><span>确认删除</span></button>
           : <>
             <button type="button" role="menuitem" onClick={() => { show(undefined); name(true) }}><Pencil size={15} strokeWidth={1.75} /><span>重命名</span></button>
+            {steps && <StepItems steps={steps} take={step => { show(undefined); step(); focusSoon(dots) }} />}
             <button type="button" role="menuitem" onClick={() => show(count || only ? 'full' : 'sure')}><Trash2 size={15} strokeWidth={1.75} /><span>删除</span></button>
           </>}
       </Popover>}
     </div>
-    {open && <div className="is-works">{children}{!count && <p className="is-none">还没有作品</p>}</div>}
+    {open && <div className="is-works">{children}{count === 0 && <p className="is-none">还没有作品{editable && <New className="is-add" text="新建" label={'在「' + project.name + '」里新建'} make={make} />}</p>}</div>}
   </div>
 }
 
@@ -244,7 +264,8 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
   const [found, show] = useState<Found[]>()
   const [adding, add] = useState(false)
   const [making, tell] = useState<{ text: string; failed?: boolean }>()
-  const panel = useRef<HTMLElement>(null), dragged = useRef<RoomSummary>(undefined)
+  const [said, announce] = useState('')
+  const panel = useRef<HTMLElement>(null), body = useRef<HTMLDivElement>(null)
   const { narrow, toggle } = side, rail = !side.open, fresh = notices.filter(item => !item.seen).length
   // What went wrong belongs to the work it happened on.
   useEffect(() => tell(undefined), [id])
@@ -279,6 +300,31 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
   const leave = useCallback(() => { if (innerWidth < 760) toggle(false) }, [toggle])
   const run = (work: () => void) => () => { leave(); work() }
 
+  const inside = (project: string) => list?.rooms.filter(room => room.projectId === project) ?? []
+  function reorder(room: RoomSummary, project: string, before?: string | null) {
+    const others = inside(project).filter(other => other.id !== room.id)
+    const at = before === undefined ? 0 : before === null ? others.length : others.findIndex(other => other.id === before)
+    announce(`「${room.title || '未命名'}」移到第 ${at + 1} 个，共 ${others.length + 1} 个`)
+    void move(room.id, project, before)
+  }
+  function reorderProject(id: string, before: string | null) {
+    const others = space!.projects.filter(item => item.id !== id), at = before === null ? others.length : others.findIndex(item => item.id === before)
+    announce(`项目「${space!.projects.find(item => item.id === id)?.name}」移到第 ${at + 1} 个，共 ${others.length + 1} 个`)
+    void tree.orderProject(id, before)
+  }
+  /** One step up or down, as the name of what it then stands before. */
+  function steps<T extends { id: string }>(items: T[], id: string, to: (before: string | null) => void): Steps {
+    const at = items.findIndex(item => item.id === id)
+    return { up: at > 0 ? () => to(items[at - 1].id) : undefined, down: at >= 0 && at < items.length - 1 ? () => to(items[at + 2]?.id ?? null) : undefined }
+  }
+  const drag = useDrag(body, (item, at) => {
+    if (item.kind === 'project') return reorderProject(item.id, at.before ?? null)
+    const room = list?.rooms.find(other => other.id === item.id)
+    if (room) reorder(room, at.project!, at.before)
+  }, project => fold(project, true))
+  const aim = drag.held?.aim
+  const listed = useCallback((node: HTMLDivElement | null) => { body.current = node; return drag.surface(node) }, [drag.surface])
+
   // Where someone may only read, what they make goes to a space of theirs.
   const own = canEdit(space) ? project : info?.workspaces.find(canEdit)?.projects[0]?.id
   async function make(kind: Kind, into = own) {
@@ -298,11 +344,12 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
   const panelRow = (name: Aside, label: string, Icon: LucideIcon, note?: string) => <button type="button" className="is-row" data-alert={!!note || undefined} aria-label={label} title={rail ? label : undefined}
     aria-description={note ? note + ' 条未读' : undefined} aria-haspopup="dialog" data-active={name === aside || undefined} onClick={run(() => openAside(name))}>
     <Icon size={17} strokeWidth={1.75} /><span>{label}</span>{note && <small>{note}</small>}{note && <i />}</button>
-  const writable = canEdit(space) && space!.projects.length > 1
+  const writable = canEdit(space)
   const expand = () => toggle(true)
-  const work = (item: RoomSummary) => <Work key={item.id} item={item} face={item.id === id ? face : undefined} rail={rail} expand={expand} leave={leave}
+  const work = (item: RoomSummary) => <Work key={item.id} item={item} current={item.id === id} quiet={!!aside} face={item.id === id ? face : undefined} rail={rail} expand={expand} leave={leave}
     elsewhere={writable ? space!.projects.filter(other => other.id !== item.projectId) : []} move={to => void move(item.id, to)}
-    drag={writable ? on => { dragged.current = on ? item : undefined } : undefined} />
+    steps={writable && !rail ? steps(inside(item.projectId), item.id, before => reorder(item, item.projectId, before)) : undefined}
+    grab={writable && !rail ? event => drag.grab(event, { kind: 'work', id: item.id, label: item.title || '未命名' }) : undefined} />
   // A work with no place in the list stands above it: a local draft, someone else's link, or another space than the one chosen.
   const alone = face && face.title && !here && (info === null || !!list && list.read === id)
   const header = <header>
@@ -318,6 +365,7 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
   return <>
     {narrow && <div className="is-shade" onClick={() => toggle(false)} />}
     <aside ref={panel} tabIndex={-1} className="if-ui if-side" data-rail={rail || undefined} data-drawer={narrow || undefined} aria-label="inkFlow">
+      <span className="is-heard" role="status">{said}</span>
       {header}
       {/* Closed, the plus takes the place of the search field, so nothing below has to move. */}
       {rail ? <New className="is-row" size={17} beside label="新建" make={kind => void make(kind)} more={more} />
@@ -325,25 +373,26 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
         <input type="search" aria-label="搜索作品" placeholder="搜索" maxLength={100} value={query} onChange={event => search(event.target.value)}
           onKeyDown={event => { if (event.key === 'Escape' && query) { event.stopPropagation(); search('') } }} /></label>}
       {(making || tree.error) && !rail && <p className="is-say" role={making?.failed || tree.error ? 'alert' : 'status'}>{making?.text ?? tree.error}</p>}
-      <div className="is-body">
+      <div className="is-body" ref={listed}>
         {query.trim() ? <section aria-label="搜索结果"><h2>搜索结果</h2>
           {!found ? <p role="status">正在搜索…</p> : found.length ? found.map(item => { const Icon = kindIcons[item.kind]; return <a key={item.id} className="is-row" href={address(item.id)}
             data-active={item.id === id || undefined} aria-current={item.id === id ? 'page' : undefined} onClick={leave}>
             <Icon size={17} strokeWidth={1.75} /><span>{item.title}{item.excerpt && <em>{item.excerpt}</em>}</span>{!item.excerpt && <small>{when(item.updatedAt)}</small>}</a> })
             : <p role="status">没有找到「{query.trim()}」。</p>}</section> : <>
           {info && <section>{panelRow('mentions', 'Inbox', Inbox, fresh ? String(fresh) : undefined)}</section>}
-          {alone && <section><Work item={{ id: id ?? '', title: face.title, kind: face.kind }} face={face} elsewhere={[]} move={() => {}} rail={rail} expand={expand} leave={leave} /></section>}
+          {alone && <section><Work item={{ id: id ?? '', title: face.title, kind: face.kind }} current quiet={!!aside} face={face} elsewhere={[]} move={() => {}} rail={rail} expand={expand} leave={leave} /></section>}
           {space && <section aria-label="项目">
-            <h2>项目</h2>
+            <div className="is-head"><h2>项目</h2>{canEdit(space) && <button type="button" className="is-dots" aria-label="新建项目" title="新建项目" onClick={addProject}><Plus size={15} strokeWidth={1.75} /></button>}</div>
             {space.projects.map(item => {
-              const inside = list?.rooms.filter(room => room.projectId === item.id) ?? []
               const open = tree.open[item.id] ?? space.projects.length === 1
               // In the narrow strip only the work on screen shows, whether its project is folded or not.
               return <Project key={item.id} project={item} open={open || rail && here?.projectId === item.id} fold={() => fold(item.id, !open)}
-                editable={canEdit(space)} count={inside.length} only={space.projects.length === 1} make={kind => { fold(item.id, true); void make(kind, item.id) }}
+                editable={canEdit(space)} count={list && inside(item.id).length} only={space.projects.length === 1} over={aim?.into === item.id}
+                make={kind => { fold(item.id, true); void make(kind, item.id) }}
                 rename={name => void tree.renameProject(item.id, name)} remove={() => void tree.removeProject(item.id)}
-                take={() => dragged.current && dragged.current.projectId !== item.id ? dragged.current.id : undefined} drop={room => void move(room, item.id)}>
-                {list ? inside.map(work) : null}
+                steps={canEdit(space) && space.projects.length > 1 ? steps(space.projects, item.id, before => reorderProject(item.id, before)) : undefined}
+                grab={writable && !rail ? event => drag.grab(event, { kind: 'project', id: item.id, label: item.name }) : undefined}>
+                {list ? inside(item.id).map(work) : null}
               </Project>
             })}
             {adding && <div className="is-row"><FolderPlus size={15} /><Naming label="项目名称" done={name => { add(false); if (name) void tree.addProject(name) }} /></div>}
@@ -357,6 +406,8 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
           <b aria-hidden="true" style={{ background: tint(info.user.name) }}>{Array.from(info.user.name)[0]}</b><span>{info.user.name}</span>{unbound && <small>未绑定</small>}<Settings2 size={16} strokeWidth={1.75} /></button>
       </footer>}
     </aside>
+    {drag.held && <div ref={drag.ghost} className="if-ui is-ghost" aria-hidden="true">{drag.held.item.label}</div>}
+    {aim?.line && <div className="is-insert" aria-hidden="true" style={aim.line} />}
   </>
 }
 
