@@ -95,6 +95,11 @@ export function ServicePage({ service, canShare, alone, workspace, reload, enter
     : <p>现在读不到要填什么，请稍后再试。</p>
   const web = allow && service.actions.filter(allow.allowed)
 
+  // Stopped already. Only its removal at the source is still to come.
+  if (service.closing) return <div className="ink-service-page" ref={page} tabIndex={-1} aria-label={service.name}>
+    <p role="status">暂时没能断开，会自动重试。它已经停用了。</p>
+  </div>
+
   return <div className="ink-service-page" ref={page} tabIndex={-1} aria-label={service.name} onKeyDown={event => {
     if (event.key === 'Escape' && asking) { event.preventDefault(); event.stopPropagation(); confirm(undefined) }
   }}>

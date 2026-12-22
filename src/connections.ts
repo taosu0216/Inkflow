@@ -109,8 +109,12 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
       .map(item=>item.service?{...item,workspace:shared.has(item.service)?workspace:null}:item)
     // Another person's account which its owner can no longer offer here is not listed. A program lists only what it was lent.
     const usable=items.filter(item=>!item.service||(user.scope?lent(item.owner,JSON.parse(item.contract) as Contract,user):item.workspace||item.owner===user.id))
-    // A service's tools read in the order it gave them, the ones which only look first.
-    const rank=(item:Connection)=>item.service?(JSON.parse(item.contract) as Contract).reads?1:2:0
+    // A service's tools read in the order it gave them: the most used first, then the ones which only look.
+    const rank=(item:Connection)=>{
+      if(!item.service) return 0
+      const {featured,reads}=JSON.parse(item.contract) as Contract
+      return (featured?0:2)+(reads?1:2)
+    }
     const connections=[...usable.filter(item=>!item.service),...usable.filter(item=>item.service).reverse().sort((a,b)=>rank(a)-rank(b))].map(item=>summary(item,user))
     const providers=!user.scope&&(services.oauth||connections.some(item=>item.oauth))?await authorizations().list(user.id):undefined
     return json({connections,providers})

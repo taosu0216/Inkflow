@@ -1,4 +1,5 @@
 import { development, listedOrigin } from './auth'
+import { handOver } from './connect/panel'
 import { json, invalid, forbidden, missing } from './http'
 import type { Identity } from './identity'
 import { throttle } from './limits'
@@ -46,11 +47,10 @@ export async function moveSpaces(db: Database, from: string, to: string, disconn
     ['UPDATE OR IGNORE members SET person=? WHERE person=?', to, from],
     ['DELETE FROM members WHERE person=?', from],
     ['UPDATE OR IGNORE oauth_grants SET owner=? WHERE owner=?', to, from],
+    // Connected accounts first: their operations may be renamed before they change owner below.
+    ...await handOver(db, from, to),
     // A connector follows only if the authorization it uses came along.
     ['UPDATE OR IGNORE connections SET owner=? WHERE owner=? AND (oauth IS NULL OR oauth IN (SELECT id FROM oauth_grants WHERE owner=?))', to, from, to],
-    ['UPDATE OR IGNORE services SET owner=? WHERE owner=?', to, from],
-    ['UPDATE OR IGNORE direct_accounts SET owner=? WHERE owner=?', to, from],
-    ['DELETE FROM service_requests WHERE owner=?', from],
     ['UPDATE OR IGNORE personal_links SET person=? WHERE person=?', to, from],
     ['UPDATE OR IGNORE mentions SET person=? WHERE person=?', to, from],
     ['DELETE FROM agent_logins WHERE person=?', from],

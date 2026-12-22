@@ -35,15 +35,17 @@ export type Offer = {
   icon?: string
   group?: string
   sign: 'approve' | 'paste' | 'none'
-  fields?: { name: string; label: string; secret: boolean; help?: string; link?: string }[]
+  fields?: Field[]
 }
+export type Field = { name: string; label: string; secret: boolean; optional?: boolean; help?: string; link?: string }
 /** `id` is the source's own number for the account. `label` says which account, such as an email address.
  * `name` and `host` describe a service which is not in the catalog. `sign` is how to sign in again. */
 export type Account = { id: string; service: string; label?: string; name?: string; host?: string; sign?: Offer['sign'] }
 /** `session` is the browser session asking, so that an approval can only be finished in it. */
 export type Owner = { person: string; session?: string }
-/** `writes` is set when the source says outright that it changes data, so nobody is asked whether it only queries. */
-export type Ability = { name: string; title: string; description: string; inputs: unknown; reads: boolean; writes?: boolean }
+/** `writes` is set when the source says outright that it changes data, so nobody is asked whether it only queries.
+ * `featured` marks the few most used ones. They come first, and a long list shows only them until searched. */
+export type Ability = { name: string; title: string; description: string; inputs: unknown; reads: boolean; writes?: boolean; featured?: boolean }
 
 /** A refusal with a sentence for the person who asked. */
 export class SourceProblem extends Error {

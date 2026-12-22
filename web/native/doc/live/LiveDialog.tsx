@@ -24,13 +24,17 @@ function Operations({ operations, choose }: { operations: Operation[]; choose: (
   // What the service says changes data has no place in a document, so it is not listed at all.
   const usable = operations.filter(item => item.live !== 'never')
   const found = usable.filter(item => [item.name, item.title, item.description].join(' ').toLowerCase().includes(word))
+  // A large service shows its most used few until something is typed.
+  const top = word ? [] : found.filter(item => item.featured)
+  const shown = top.length ? top : found
   return <>
     <input type="search" aria-label="搜索操作" placeholder="搜索操作" autoFocus value={query} onChange={event => search(event.target.value)} />
     <div className="ink-live-operations">
-      {found.map(item => <button key={item.id} type="button" onClick={() => choose(item)}>
+      {shown.map(item => <button key={item.id} type="button" onClick={() => choose(item)}>
         <span>{item.title || item.description || item.name}</span>
         <small>{[item.live !== 'yes' && '需要确认只查询', item.description].filter(Boolean).join(' · ')}</small>
       </button>)}
+      {shown.length < found.length && <p className="ink-live-empty">另有 {found.length - shown.length} 项，输入名字可以搜到。</p>}
       {!found.length && <p className="ink-live-empty">{word ? '没有找到。' : '没有能放进文档的操作。'}</p>}
     </div>
   </>
@@ -74,7 +78,7 @@ export function LiveDialog({ room, preset, initial, close, apply }: {
   }, [!!catalog])
   const operation = catalog?.operations.find(item => item.id === chosen)
   // The squares stand as in the panel: your own accounts, then what members of the space share, then the rest.
-  const own = listing?.services ?? []
+  const own = listing?.services.filter(service => !service.closing) ?? []
   const lent = (catalog?.operations ?? []).filter(item => item.account && !own.some(service => service.id === item.account))
   const accounts = [
     ...own.map(service => ({ id: service.id, name: service.name, brand: service.service, line: accountLine(service, own), expired: service.expired })),

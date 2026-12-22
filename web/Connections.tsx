@@ -56,7 +56,7 @@ export default function Connections({run,busy,space,room,project,change}:Props) 
       {(data.services.length>0||data.custom.length>0)&&<div className="ink-connected" role="group" aria-label="已连接">
         <h3>已连接</h3>
         <ul className="ink-tiles">
-          {data.services.map(item=><Tile key={item.id} page={item.id} name={item.name} account={accountLine(item,data.services)} expired={item.expired}
+          {data.services.map(item=><Tile key={item.id} page={item.id} name={item.name} account={item.closing?'正在断开':accountLine(item,data.services)} expired={item.expired}
             mark={<ServiceIcon service={item.service} name={item.name}/>} press={()=>enter(item.id)}/>)}
           {data.custom.map(item=><Tile key={item.id} page={item.id} name={item.name} mark={<Plug className="ink-mark" strokeWidth={1.75}/>} press={()=>enter(item.id)}/>)}
         </ul>

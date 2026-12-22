@@ -9,7 +9,7 @@ export type Field = { name: string; label: string; secret: boolean; optional?: b
 export type Ability = { id: string; name: string; title: string; description: string; reads: boolean; agent: boolean; inputs: Record<string, unknown> }
 export type Service = {
   id: string; service: string; name: string; slug: string; account?: string; host?: string
-  sign: Offer['sign']; expired: boolean; shared: boolean; fields?: Field[]; actions: Ability[]
+  sign: Offer['sign']; expired: boolean; closing: boolean; shared: boolean; fields?: Field[]; actions: Ability[]
 }
 export type Listing = { canShare: boolean; alone: boolean; services: Service[]; offers: Offer[] }
 export type Step =
