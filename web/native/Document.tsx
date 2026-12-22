@@ -24,8 +24,9 @@ import { ModeMenu } from './doc/ModeMenu'
 import { looksLikeMarkdown, markdownToHtml } from './doc/markdown'
 import { LiveDialog } from './doc/LiveView'
 import { DataDialog, richReviewNodes, samples } from './doc/review'
+import { FileDialog } from './doc/files/FileDialog'
+import { clipboardFiles, useUploads } from './doc/files/upload'
 import { Deck, Slides } from './doc/Slides'
-import { client, messageFor } from '../session'
 import { isReviewType } from '../../src/review'
 import { Outline } from './doc/Outline'
 import { SelectionBar } from './doc/SelectionBar'
@@ -156,19 +157,6 @@ function caret({ name, color, id, agent }: Record<string, unknown>) {
   return node
 }
 
-const pictures = (data?: DataTransfer | null) => [...data?.files ?? []].filter(file => /^image\/(?:png|jpeg|webp|gif)$/.test(file.type))
-
-function ImageDialog({ insert, close }: { insert: (files: File[]) => void; close: () => void }) {
-  return <Dialog label="插入图片" close={close}>
-    <label className="ink-file">选择图片，PNG、JPEG、WebP 或 GIF，每张最大 4 MiB
-      <input type="file" autoFocus accept="image/png,image/jpeg,image/webp,image/gif" multiple onChange={event => {
-        const files = [...event.target.files ?? []]
-        if (files.length) { insert(files); close() }
-      }} /></label>
-    <footer><button type="button" onClick={close}>取消</button></footer>
-  </Dialog>
-}
-
 export default function Document(workspace: Workspace) {
   const { doc, readOnly, awareness, project, publishedId, onAnnotate } = workspace
   const [dialog, setDialog] = useState<'link' | Insert>()
@@ -178,8 +166,8 @@ export default function Document(workspace: Workspace) {
   const [theme, setTheme] = useTheme(doc)
   const slash = useRef<SlashBridge | null>(null)
   const editing = !readOnly && !previewing
-  const [upload, report] = useState('')
-  const place = useRef<((files: File[]) => void) | null>(null)
+  const uploads = useUploads(workspace.room)
+  const place = useRef<((files: File[], at?: number) => void) | null>(null)
   const syncTasks = ({ editor }: { editor: Editor }) => {
     editor.view.dom.querySelectorAll<HTMLInputElement>('li input[type="checkbox"]').forEach(box => {
       if (box.disabled === editor.isEditable) box.disabled = !editor.isEditable
@@ -212,17 +200,16 @@ export default function Document(workspace: Workspace) {
         return true
       },
       handleDrop: (view, event) => {
-        const files = pictures(event.dataTransfer)
+        const files = [...event.dataTransfer?.files ?? []]
         if (!files.length || !view.editable) return false
         event.preventDefault()
-        const at = view.posAtCoords({ left: event.clientX, top: event.clientY })
-        if (at) editor?.commands.setTextSelection(at.pos)
-        place.current?.(files)
+        place.current?.(files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos)
         return true
       },
       handlePaste: (view, event) => {
         const data = event.clipboardData
-        if (pictures(data).length && !data?.getData('text/html')) { place.current?.(pictures(data)); return true }
+        const files = clipboardFiles(data)
+        if (files.length) { place.current?.(files); return true }
         const text = data?.getData('text/plain') ?? ''
         // Rich content already carries its structure. Code stays exactly as copied.
         if (!text || data?.getData('text/html') || view.state.selection.$from.parent.type.spec.code || !looksLikeMarkdown(text)) return false
@@ -268,22 +255,7 @@ export default function Document(workspace: Workspace) {
     return () => { awareness.off('change', moved); timers.forEach(clearTimeout) }
   }, [editor, awareness])
 
-  place.current = editing ? files => void addImages(files) : null
-  async function addImages(files: File[]) {
-    const { room } = workspace
-    if (!room || !editor) { report('请先保存作品，再插入图片。'); return }
-    report('正在上传图片…')
-    try {
-      for (const file of files) {
-        if (file.size > 4 * 1024 * 1024) throw Error(file.name + ' 超过 4 MiB，请压缩后再传。')
-        const { src } = await client.uploadImage(room, new Uint8Array(await file.arrayBuffer()))
-        if (editor.isDestroyed) return
-        const data = JSON.stringify({ src, alt: file.name.replace(/\.\w+$/, '').slice(0, 300) || '图片' })
-        action(editor, () => insertBlock(editor, { type: 'image', attrs: { data } }))
-      }
-      report('')
-    } catch (error) { report(error instanceof Error && !('status' in error) ? error.message : messageFor(error)) }
-  }
+  place.current = editing && editor ? (files, at) => void uploads.add(editor, files, at) : null
 
   if (!editor) return null
   const close = () => setDialog(undefined)
@@ -343,12 +315,19 @@ export default function Document(workspace: Workspace) {
           if (value) unfoldAll(editor.view)
           preview(value)
         }} />} />
-    <div className="ink-page" data-theme={theme} data-margin={!!workspace.margin || undefined} data-presenting={workspace.presenting || undefined}>
+    {/* A file let go beside the text must not make the browser leave the document to open it. */}
+    <div className="ink-page" data-theme={theme} data-margin={!!workspace.margin || undefined} data-presenting={workspace.presenting || undefined}
+      onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}
+      onDrop={event => {
+        if (event.defaultPrevented || !event.dataTransfer.files.length) return
+        event.preventDefault()
+        place.current?.([...event.dataTransfer.files], editor.state.doc.content.size)
+      }}>
       <EditorContent className="ink-paper" editor={editor} />
       {!previewing && workspace.margin}
     </div>
     {workspace.presenting ? <Deck editor={editor} /> : <Outline editor={editor} />}
-    {upload && <p className="ink-upload" role="status">{upload}{!upload.endsWith('…') && <button type="button" onClick={() => report('')}>知道了</button>}</p>}
+    {uploads.status}
     {editing && <>
       <div className="ink-tools ink-float" role="toolbar" aria-label="文档工具"><Formatting editor={editor} open={setDialog} /></div>
       <BlockHandle editor={editor} />
@@ -364,7 +343,7 @@ export default function Document(workspace: Workspace) {
       ]).run())
     }} />}
     {dialog === 'live' && <LiveDialog room={workspace.room} preset={preset} close={close} apply={data => action(editor, () => insertBlock(editor, { type: 'live', attrs: { data } }))} />}
-    {dialog === 'image' && <ImageDialog close={close} insert={files => place.current?.(files)} />}
+    {(dialog === 'image' || dialog === 'file') && <FileDialog accept={dialog === 'image' ? 'image/png,image/jpeg,image/webp,image/gif' : undefined} close={close} insert={files => place.current?.(files)} />}
     {dialog && dialog !== 'image' && dialog !== 'file' && dialog !== 'live' && isReviewType(dialog) && <DataDialog type={dialog} initial={samples[dialog]()} close={close}
       apply={data => action(editor, () => insertBlock(editor, { type: dialog, attrs: { data } }))} />}
     {dialog === 'embed' && <EmbedDialog close={close} apply={attrs => {
