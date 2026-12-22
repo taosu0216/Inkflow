@@ -12,16 +12,14 @@ import Upload from './bundle/Upload'
 import { destinationFor, rememberDestination } from './shell/api'
 import './workspace.css'
 
-type Props={room?:Room;project:Project;change:(project:Project)=>void;close:()=>void}
+type Props={tab:keyof typeof modes;room?:Room;project:Project;change:(project:Project)=>void;close:()=>void}
 const modes={works:'作品',people:'成员',connections:'连接器',agents:'Agent'}
 const kinds={html:'网页',react:'应用',markdown:'Markdown',document:'文档',board:'白板',bundle:'项目包'}
 
 export default function WorkspacePanel(props:Props){
   const [info,setInfo]=useState<WorkspaceInfo>()
-  const [tab,select]=useState<keyof typeof modes>('works')
+  const {tab}=props
   const [rooms,setRooms]=useState<RoomSummary[]>()
-  const [query,search]=useState('')
-  const [found,setFound]=useState<(RoomSummary&{excerpt?:string})[]>()
   const [adding,showForm]=useState<'workspaces'|'projects'>()
   const [error,report]=useState('')
   const [busy,setBusy]=useState(false)
@@ -51,13 +49,6 @@ export default function WorkspacePanel(props:Props){
     }
     return ()=>{active=false}
   },[current])
-  useEffect(()=>{
-    setFound(undefined)
-    if(!query.trim()) return
-    let active=true
-    const timer=setTimeout(()=>api<{rooms:RoomSummary[]}>('rooms?q='+encodeURIComponent(query.trim())).then(r=>{if(active)setFound(r.rooms)}).catch(err=>{if(active)report(err.message)}),250)
-    return ()=>{active=false;clearTimeout(timer)}
-  },[query])
   function create(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
     const name=new FormData(event.currentTarget).get('name')
@@ -67,6 +58,7 @@ export default function WorkspacePanel(props:Props){
       await refresh(created.project??created.id)
       showForm(undefined)
       setNotice('新作品会保存到这里。')
+      window.dispatchEvent(new Event('inkflow:space'))
     })
   }
   if(!space||!info) return <div className="ink-space">{error?<><p role="alert">{error}</p><button onClick={()=>run(async()=>{await refresh()})}>重试</button></>:<p role="status">正在打开空间…</p>}</div>
@@ -85,6 +77,7 @@ export default function WorkspacePanel(props:Props){
             setInfo(next)
             showForm(undefined)
             setNotice('已切换项目。现有作品保留在原项目。')
+            window.dispatchEvent(new Event('inkflow:space'))
           } finally {setSwitching(false)}
         })
       }}>
@@ -94,19 +87,10 @@ export default function WorkspacePanel(props:Props){
       </select>
       <small>{roleName[space.role]}</small>
     </div>
-    <div className="ink-tabs">
-      {Object.entries(modes).map(([key,label])=><button key={key} aria-pressed={tab===key}
-        onClick={()=>{select(key as keyof typeof modes);report('');setNotice('')}}>{label}</button>)}
-    </div>
     {error&&<p role="alert">{error}</p>}
     {notice&&<p role="status">{notice}</p>}
     {switching?<p role="status">正在切换项目…</p>:tab==='works'?<>
-      <input type="search" className="ink-find" aria-label="搜索作品" placeholder="搜索全部作品的标题和正文" maxLength={100} value={query} onChange={e=>search(e.target.value)}/>
-      {query.trim()?!found?<p role="status">正在搜索…</p>:!found.length?<p role="status">没有找到「{query.trim()}」。</p>:<div className="ink-list">
-        {found.map(item=><a key={item.id} href={'/room/'+item.id}>
-          <span>{item.title}<small>{item.excerpt??kinds[item.kind]}</small></span><Chevron size={16} trigger="auto"/>
-        </a>)}
-      </div>:rooms===undefined||rooms.some(item=>item.projectId!==current)?<p>读取中…</p>:rooms.length===0?<div className="ink-empty">
+      {rooms===undefined||rooms.some(item=>item.projectId!==current)?<p>读取中…</p>:rooms.length===0?<div className="ink-empty">
         <strong>这个项目还没有作品</strong>
         <p>{canEdit?'保存草稿后，你可以从这里找到它。':'团队新增作品后，你可以从这里打开。'}</p>
       </div>:<div className="ink-list">

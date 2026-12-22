@@ -26,7 +26,7 @@ export function usePeople(room: Workspace['room'], awareness: Awareness | undefi
   }, [wanted, awareness])
   const known = new Set(members.map(member => member.name)), agents = new Set(here.filter(item => item.agent).map(item => item.name))
   return [
-    ...members.map((member): Person => ({ ...member, group: '成员', hint: '会在「空间与项目」里收到提醒' })),
+    ...members.map((member): Person => ({ ...member, group: '成员', hint: '对方会在侧边栏「提到我的」里看到' })),
     ...[...new Set(here.filter(item => !item.agent && !known.has(item.name)).map(item => item.name))].map((name): Person => ({ name, group: '正在这里', hint: '通过链接加入，不会收到提醒' })),
     ...[...agents, 'AI 助手'].map((name): Person => ({ id: 'agent', name, group: '助手', hint: '助手下次读取这件作品时会看到这一段', logo: agentLogo(name) })),
   ]

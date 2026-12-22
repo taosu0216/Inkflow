@@ -45,4 +45,3 @@
 .ink-connector pre, .ink-connector code { border-radius: 7px; background: var(--if-wash); padding: 9px; font: 12px/1.6 ui-monospace, monospace; max-height: 150px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 }
 .ink-connector button { font-size: 13px }
 @media(max-width:480px){.ink-space :is(input,select,textarea){font-size:16px}.ink-space button{padding:7px 9px}}
-.ink-find { width: 100%; box-sizing: border-box; margin-bottom: 10px; padding: 9px 12px; border: 1px solid var(--if-border); border-radius: 10px; background: var(--if-paper); font: inherit }

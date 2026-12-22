@@ -372,7 +372,7 @@
 .ink-space .if-tabs button[aria-pressed=true] { background: var(--if-paper) }
 
 .if-review {
-  position: fixed; z-index: 30; left: 50%; bottom: 84px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; box-sizing: border-box; width: max-content; max-width: min(720px, calc(100vw - 24px));
+  position: fixed; z-index: 30; left: calc(50% + var(--side) / 2); bottom: 84px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; box-sizing: border-box; width: max-content; max-width: min(720px, calc(100vw - 24px));
   padding: 7px 8px 7px 16px; transform: translateX(-50%); border-radius: 14px; background: var(--if-paper); border: 1px solid var(--if-line); box-shadow: 0 2px 6px #1a1b1e0d, 0 12px 34px #1a1b1e1f; font-size: 13.5px;
 }
 .if-review > div { display: flex; align-items: center; gap: 7px; min-height: 34px; padding-right: 8px }

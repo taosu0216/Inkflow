@@ -239,11 +239,11 @@
 .ink-native .ink-day > :is(button,time) { display: inline-flex; align-items: baseline; gap: 5px; padding: .02em .5em; border-radius: 7px; background: var(--hover); color: var(--ink); font-size: .9em; line-height: 1.6; white-space: nowrap }
 .ink-native .ink-day > button:hover { background: var(--press) } .ink-day > * > svg { align-self: center; color: var(--muted) }
 .ink-calendar { left: 0; top: calc(100% + 6px); display: grid; gap: 8px; width: 264px; padding: 10px; user-select: none }
-.ink-quick { display: flex; gap: 6px } .ink-native .ink-quick button { flex: 1; height: 30px; border-radius: 8px; background: var(--hover); font-size: 13px } .ink-native .ink-quick button:hover { background: var(--press) }
+.ink-quick { display: flex; gap: 6px } .ink-native .ink-quick button { flex: 1; justify-content: center; height: 30px; padding: 0; text-align: center; border-radius: 8px; background: var(--hover); font-size: 13px } .ink-native .ink-quick button:hover { background: var(--press) }
 .ink-month { display: flex; align-items: center } .ink-month b { flex: 1; text-align: center; font-weight: 600; font-size: 13.5px; color: var(--ink) }
-.ink-native .ink-month button { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px } .ink-native .ink-month button:hover { background: var(--hover) }
+.ink-native .ink-month button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 8px } .ink-native .ink-month button:hover { background: var(--hover) }
 .ink-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; font-size: 13px; font-variant-numeric: tabular-nums } .ink-days i { padding: 2px 0 4px; text-align: center; font-style: normal; font-size: 12px; color: var(--muted) }
-.ink-native .ink-days button { height: 33px; border-radius: 8px } .ink-native .ink-days button:hover { background: var(--hover) } .ink-native .ink-days button[data-outside] { color: var(--faint) }
+.ink-native .ink-days button { width: auto; height: 33px; padding: 0; text-align: center; justify-content: center; border-radius: 8px } .ink-native .ink-days button:hover { background: var(--hover) } .ink-native .ink-days button[data-outside] { color: var(--faint) }
 .ink-native .ink-days button[data-today] { color: var(--accent); font-weight: 650 } .ink-native .ink-days button[aria-pressed="true"] { background: var(--solid); color: var(--paper) }
 .ink-convert { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 0 4px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line) }
 .ink-native .ink-convert button { display: grid; place-items: center; height: 34px }

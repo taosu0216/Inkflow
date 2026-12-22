@@ -60,7 +60,7 @@ export const blockCommands: BlockCommand[] = [
     active: editor => editor.isActive('table'), run: chain => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
   { id: 'callout', title: '提示框', hint: '点图标可以换成建议或注意', icon: Info, keys: 'callout note tip warning tishi ts shuoming jianyi zhuyi', group: '插入', active: editor => editor.isActive('callout'),
     run: chain => chain.insertContent({ type: 'callout', attrs: { tone: 'note' }, content: [{ type: 'paragraph' }] }) },
-  { id: 'person', title: '提到某人', hint: '对方会在「空间与项目」里看到', icon: AtSign, keys: 'mention at person tidao td chengyuan', group: '插入', mark: '@', run: chain => chain.insertContent('@') },
+  { id: 'person', title: '提到某人', hint: '对方会在侧边栏「提到我的」里看到', icon: AtSign, keys: 'mention at person tidao td chengyuan', group: '插入', mark: '@', run: chain => chain.insertContent('@') },
   { id: 'date', title: '日期', hint: '插入后可以在日历里改。也可以直接输入「/明天」或「/12月25日」', icon: CalendarDays, keys: 'date day riqi rq jintian', group: '插入',
     run: chain => insertDay(chain, dayText(new Date()), true) },
   { id: 'mermaid', title: '流程图', hint: '用几行文字描述，自动画出来', icon: Workflow, keys: 'mermaid diagram flow liuchengtu lct', group: '插入',
@@ -81,7 +81,7 @@ export function insertDay(chain: ChainedCommands, value: string, ask = false) {
   return chain.insertContent([{ type: 'date', attrs: { value } }, { type: 'text', text: ' ' }])
 }
 export const dayCommands = (query: string): BlockCommand[] => findDays(query).map(({ label, value }) => ({
-  id: 'day-' + value, title: showDay(value), hint: label === '日期' ? '插入这一天' : label, icon: CalendarDays, keys: '', group: '日期', mark: label === '日期' ? undefined : label,
+  id: 'day-' + value, title: showDay(value), hint: '插入 ' + value, icon: CalendarDays, keys: '', group: '日期', mark: label === '日期' ? undefined : label,
   run: chain => insertDay(chain, value),
 }))
 

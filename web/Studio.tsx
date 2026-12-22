@@ -1,14 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import Message from 'kubai-icons-react/icons/message-circle'
-import History from 'kubai-icons-react/icons/history'
-import MembersIcon from 'kubai-icons-react/icons/user-group'
-import ShareIcon from 'kubai-icons-react/icons/share'
-import Folder from 'kubai-icons-react/icons/folder-open'
-import Code from 'kubai-icons-react/icons/code'
-import Present from 'kubai-icons-react/icons/presentation'
-import Settings from 'kubai-icons-react/icons/settings'
-import Plus from 'kubai-icons-react/line/icons/plus'
-import Chevron from 'kubai-icons-react/line/icons/chevron-right'
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react'
 import Arrow from 'kubai-icons-react/line/icons/arrow-up-right'
 import Save from 'kubai-icons-react/line/icons/save'
 import Download from 'kubai-icons-react/line/icons/download'
@@ -17,13 +7,15 @@ import Phone from 'kubai-icons-react/line/icons/smartphone'
 import Desktop from 'kubai-icons-react/line/icons/monitor'
 import Close from 'kubai-icons-react/line/icons/x'
 import Pencil from 'kubai-icons-react/line/icons/pencil'
-import { MessageSquare, UserPlus } from 'lucide-react'
+import { Code2, History, Menu, MessageSquare, Presentation, Settings2, Share2, UserPlus } from 'lucide-react'
 import type { StudioProps } from './session'
 import type { Project } from '../src/domain'
 import { ReviewContext, useReview } from './review'
 import { ReviewBar } from './shell/ReviewBar'
 import { Surface } from './shell/Surface'
-import Dock from './shell/Dock'
+import { kindIcons, Mentions, Sidebar, useSidebar, type Row } from './shell/Sidebar'
+import { Sheet } from './shell/Sheet'
+import { Presence } from './native/presence'
 import { downloadProject } from './shell/api'
 import { Members, Publish, Share } from './shell/Publication'
 
@@ -35,15 +27,12 @@ const Source = lazy(() => import('./shell/Source'))
 const WorkspacePanel = lazy(() => import('./WorkspacePanel'))
 
 const panels = {
-  menu: 'inkFlow', comments: '评论', versions: '版本', members: '成员', share: '分享',
-  create: '新建作品', workspace: '空间与项目', settings: '作品设置', publish: '发布作品', reload: '读取最新版本',
+  comments: '评论', versions: '版本', members: '成员', share: '分享', create: '新建作品', workspace: '空间与项目', people: '空间成员',
+  connections: '连接器', agents: '连接 AI 助手', mentions: '提到我的', settings: '作品设置', publish: '发布作品', reload: '读取最新版本',
 }
 type Panel = keyof typeof panels
-
-const shortcuts = [
-  ['comments', Message, 'currentColor'], ['versions', History, 'currentColor'],
-  ['members', MembersIcon, 'currentColor'], ['share', ShareIcon, 'currentColor'],
-] as const
+const spacePanels = { workspace: 'works', people: 'people', connections: 'connections', agents: 'agents' } as const
+const tint = (name: string) => ['#c23b22', '#2f6db3', '#2c7d59', '#7a55b0', '#b5651d', '#0f7f8a'][[...name].reduce((sum, letter) => sum + letter.codePointAt(0)!, 0) % 6]
 
 function Rename({ session, close }: { session: StudioProps; close: () => void }) {
   const [original] = useState(session.draft.title)
@@ -68,7 +57,7 @@ function Rename({ session, close }: { session: StudioProps; close: () => void })
 }
 
 export default function Studio(session: StudioProps) {
-  const { room, draft, dirty, busy, pending, connected, error, conflict, revision, access, peers, commentsTick } = session
+  const { room, draft, dirty, busy, pending, connected, error, conflict, revision, access, commentsTick } = session
   const [panel, setPanel] = useState<Panel | undefined>(() => !session.room && new URLSearchParams(location.search).get('open') === 'workspace' ? 'workspace' : undefined)
   const [selection, setSelection] = useState<{anchor: string; quote: string}>()
   const [editing, edit] = useState(false)
@@ -78,7 +67,9 @@ export default function Studio(session: StudioProps) {
   const [preview, render] = useState(draft)
   const [seen, markSeen] = useState(0)
   const [picking, pick] = useState(false)
-  const [wide, widen] = useState(() => innerWidth >= 1180)
+  const side = useSidebar()
+  const [span, measureSpan] = useState(() => innerWidth)
+  const wide = span - side.width >= 1120
   const editable = access === 'edit'
   const review = useReview(session, presenting)
   const native = draft.kind === 'document' || draft.kind === 'board'
@@ -105,7 +96,7 @@ export default function Studio(session: StudioProps) {
   }, [panel, commentsTick, beside])
 
   useEffect(() => {
-    const measure = () => widen(innerWidth >= 1180)
+    const measure = () => measureSpan(innerWidth)
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
   }, [])
@@ -169,60 +160,17 @@ export default function Studio(session: StudioProps) {
 
   function content() {
     switch (panel) {
-      case 'menu': return <div className="if-menu">
-        <div className="if-summary">
-          <button className="if-name" title={editable ? '修改作品名称' : draft.title}
-            disabled={!editable} onClick={() => open('settings')}>
-            <span>{draft.title}</span>{editable && <Pencil trigger="auto" size={15} />}
-          </button>
-          <div className="if-inline">
-            <small>{status}</small>
-            {room && <small>版本 {revision}</small>}
-            {room && <button className="if-online" onClick={() => open('members')}>
-              <i data-online={connected} />{connected ? peers + ' 人在线' : '连接中…'}
-            </button>}
-          </div>
-        </div>
-        <div className="if-shortcuts">
-          {shortcuts.map(([name, Icon, color]) => name === 'versions' && !editable ? null :
-            <button key={name} onClick={() => open(name)}>
-              <Icon trigger="auto" color={color} size={27} />
-              {panels[name]}{name === 'comments' && unread && <i className="if-badge" />}
-            </button>)}
-        </div>
-        <div className="if-group">
-          <button className="if-row" onClick={() => open('workspace')}>
-            <Folder trigger="auto" color="currentColor" size={21} /><span>空间与项目</span><Chevron trigger="auto" size={15} />
-          </button>
-          {sourceAvailable && <button className="if-row" onClick={() => { edit(!editing); close() }}>
-            <Code trigger="auto" color="currentColor" size={21} /><span>{editing ? '关闭源码' : '编辑源码'}</span>
-          </button>}
-          <button className="if-row" disabled={pending} onClick={startPresentation}>
-            <Present trigger="auto" color="currentColor" size={21} /><span>演示</span>
-          </button>
-          <button className="if-row" onClick={() => open('settings')}>
-            <Settings trigger="auto" color="currentColor" size={21} /><span>设置</span><Chevron trigger="auto" size={15} />
-          </button>
-        </div>
-        {editable && (!room || dirty || error) && <button className="if-secondary" onClick={() => void session.save()} disabled={blocked}>
-          <Save trigger="auto" size={17} />{room ? '保存草稿' : '保存到我的空间'}
-        </button>}
-        <div className="if-actions">
-          <button className="if-secondary" onClick={() => open('create')}><Plus trigger="auto" size={16} />新建作品</button>
-          {editable && <button className="if-primary" onClick={() => open('publish')} disabled={blocked}>
-            {session.publishedUrl ? '更新发布' : '发布'}<Arrow trigger="auto" size={17} />
-          </button>}
-        </div>
-      </div>
       case 'create': return <NewWork session={session} />
-      case 'workspace': return <WorkspacePanel room={editable ? room : undefined} project={draft} change={session.change} close={close} />
+      case 'workspace': case 'people': case 'connections': case 'agents':
+        return <WorkspacePanel key={panel} tab={spacePanels[panel]} room={editable ? room : undefined} project={draft} change={session.change} close={close} />
+      case 'mentions': return <Mentions room={room?.id} />
       case 'members': return <Members session={session} />
       case 'share': return <Share session={session} publish={() => open('publish')} members={() => open('members')} />
       case 'publish': return editable && <Publish session={session} done={() => open('share')} />
       case 'comments': return <Comments session={session} picking={picking} pick={pick} selection={selection} />
       case 'versions': return editable && <Versions session={session} close={close} />
       case 'settings': return <div className="if-stack">
-        {editable && <Rename session={session} close={() => open('menu')} />}
+        {editable && <Rename session={session} close={close} />}
         {!native && <div className="if-group">
           <button className="if-row" onClick={() => { togglePhone(!phone); close() }}>
             {phone ? <Desktop trigger="auto" size={18} /> : <Phone trigger="auto" size={18} />}
@@ -246,38 +194,56 @@ export default function Studio(session: StudioProps) {
 
   const readOnly = !editable || presenting
   const permissions = session.canInvite ? '邀请协作' : editable ? '可编辑' : access === 'comment' ? '可评论' : '仅查看'
-  const collaboration = native && room && !presenting && <>
-    <button className="ink-discuss" type="button" title="查看评论" aria-label="查看评论" disabled={picking}
-      aria-expanded={panel === 'comments'} onClick={() => panel === 'comments' ? close() : open('comments')}>
-      <MessageSquare size={17} strokeWidth={1.75} />{unread && <i />}
-    </button>
-    <button className="ink-collaborate" type="button" title={permissions} aria-label={permissions} disabled={picking}
-      aria-expanded={panel === 'members'} onClick={() => panel === 'members' ? close() : open('members')}>
-      <UserPlus size={15} strokeWidth={2} /><span>{permissions}</span>
-    </button>
+  const press = (name: Panel) => () => panel === name ? close() : open(name)
+  const collaboration = room && !presenting && <>
+    <button className="is-talk" type="button" title="查看评论" aria-label="查看评论" disabled={picking} aria-expanded={panel === 'comments'} onClick={press('comments')}>
+      <MessageSquare size={17} strokeWidth={1.75} />{unread && <i />}</button>
+    <button className="is-share is-line" type="button" title={permissions} aria-label={permissions} disabled={picking} aria-expanded={panel === 'members'} onClick={press('members')}>
+      <UserPlus size={15} strokeWidth={2} /><span>{permissions}</span></button>
+    {editable && <button className="is-share is-solid" type="button" disabled={picking || blocked} aria-expanded={panel === 'publish'} onClick={press('publish')}>{session.publishedUrl ? '更新发布' : '发布'}</button>}
   </>
-  return <ReviewContext.Provider value={review.context}><div className="if-stage">
+  const menu = side.narrow && !presenting && <button type="button" className="if-open" aria-label="展开 inkFlow 菜单" aria-expanded={side.open} onClick={() => side.toggle(true)}>
+    <Menu size={19} strokeWidth={1.75} />{(error || conflict || dirty) && <i />}</button>
+  // Talking, inviting and publishing stay in the top right corner. This list holds the rest.
+  const rows: Row[] = [
+    { id: 'share', label: '分享', icon: Share2, note: session.publishedUrl ? '已公开' : undefined, run: press('share') },
+    ...editable ? [{ id: 'versions', label: '版本', icon: History, note: room ? '第 ' + revision + ' 版' : undefined, run: press('versions') }] : [],
+    { id: 'present', label: '演示', icon: Presentation, disabled: pending, run: startPresentation },
+    ...sourceAvailable ? [{ id: 'source', label: editing ? '关闭源码' : '编辑源码', icon: Code2, run: () => { edit(!editing); close() } }] : [],
+    { id: 'settings', label: '设置', icon: Settings2, run: press('settings') },
+  ]
+  // The draft name is in the list and in the bar. A page's own bar would repeat it over the page.
+  const Kind = kindIcons[draft.kind]
+  const seats = session.names.filter(name => name !== session.author).map((name, id) => ({ id, name, color: tint(name), agent: false }))
+  return <ReviewContext.Provider value={review.context}><div className="if-stage" style={{ '--side': (presenting ? 0 : side.width) + 'px' } as CSSProperties}>
+    {!presenting && <Sidebar side={side} room={room} title={draft.title} kind={draft.kind} status={status} rows={rows} active={panel} open={open} create={() => open('create')} />}
     {editing && sourceAvailable && <div className="if-ui if-source-slot">
       <Suspense fallback={<p role="status">正在打开源码…</p>}><Source session={session} close={() => edit(false)} /></Suspense>
     </div>}
+    <div className="if-main">
+    {!native && !presenting && <header className="if-ui if-top">
+      {menu}<strong><Kind size={17} strokeWidth={1.75} /><span>{draft.title}</span></strong>
+      <Presence seats={seats} />
+      <small role="status">{status}</small>
+      {editable && (!room || dirty || error) && <button className="is-share is-line" type="button" onClick={() => void session.save()} disabled={blocked}><span>{room ? '保存草稿' : '保存到我的空间'}</span></button>}
+      {collaboration}
+    </header>}
     <main className={'if-surface' + (phone && !native && !presenting ? ' is-phone' : '')}>
       <Surface key={refresh} draftRef={nativeDraft}
         project={native || draft.kind !== preview.kind ? draft : preview} room={room} readOnly={readOnly} localPreview={!editable}
         margin={beside && <Suspense fallback={null}>
           {/* The space stays when the cards hide, so the text never moves sideways under the pointer. */}
           {panel !== 'comments' && !picking && <Margin session={session} selection={selection} clear={() => setSelection(undefined)} />}</Suspense>}
-        actions={collaboration} presenting={presenting} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
+        actions={native && collaboration} menu={menu} presenting={presenting} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
         onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} />
-    </main>
+    </main></div>
     <div className="if-ui">
       {presenting ? <button className="if-exit" title="退出演示" aria-label="退出演示" onClick={exitPresentation}>
         <Close trigger="auto" size={17} />
       </button> : <>
-        <Dock title={panel && panels[panel]} hidden={picking} close={close} warning={!!error || conflict || dirty || pending}
-          unread={unread} create={() => open('create')} toggle={() => panel ? close() : open('menu')}
-          back={panel !== 'menu' ? () => open('menu') : undefined}>
+        {panel && <Sheet title={panels[panel]} hidden={picking} close={close}>
           <Suspense fallback={<p role="status">正在打开…</p>}>{content()}</Suspense>
-        </Dock>
+        </Sheet>}
         {!picking && <ReviewBar review={review} />}
         {session.visit && !conflict && !error && <div className="if-visit" role="status"><i aria-hidden="true" />{session.visit}</div>}
         {(conflict || error) && panel !== 'reload' && <div className="if-alert" role="alert">

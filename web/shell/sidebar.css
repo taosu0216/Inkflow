@@ -1,0 +1,100 @@
+.if-stage { --side: 0px }
+.if-side {
+  --row: 32px;
+  box-sizing: border-box; flex: none; display: flex; flex-direction: column; gap: 8px; width: 264px; height: 100%; padding: 12px 10px 10px; border-right: 1px solid var(--if-line); outline: 0;
+  background: #f7f7f8; color: var(--if-body); font-size: 13.5px; overflow: hidden;
+  transition: width .3s var(--if-motion);
+}
+.if-side svg { flex: none }
+.if-side > header { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 0 2px 5px }
+.if-side > header a { display: flex; align-items: center; gap: 9px; color: var(--if-ink) } .if-side > header strong { font-size: 15.5px; font-weight: 680; letter-spacing: -.01em }
+.if-side > header img { display: block; border-radius: 8px }
+/* The mark itself opens a closed list, so nothing below it has to move. */
+.is-mark { position: relative; flex: none; width: 26px; height: 26px; padding: 0 !important; border-radius: 8px } .is-mark :is(img,svg) { position: absolute; inset: 0; margin: auto; transition: opacity .16s } .is-mark svg { opacity: 0 }
+.is-mark:is(:hover,:focus-visible) img { opacity: 0 } .is-mark:is(:hover,:focus-visible) svg { opacity: 1 } .if-side .if-icon { width: 32px; height: 32px; border-radius: 9px; color: var(--if-sub) }
+.if-side :is(.is-row, .is-more, .is-spaces button, .is-me, .is-space > button) { width: 100%; justify-content: flex-start; text-align: left; font-weight: 450; color: inherit }
+.if-side .is-row { position: relative; display: flex; align-items: center; gap: 10px; min-height: var(--row); padding: 4px 9px; border-radius: 9px; line-height: 1.45 }
+.if-side .is-row > svg { color: var(--if-sub) }
+.is-row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .is-row > small { flex: none; font-variant-numeric: tabular-nums }
+.is-row em { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-style: normal; font-size: 12px; line-height: 1.5; color: var(--if-sub); white-space: normal }
+.is-row > i { position: absolute; top: 6px; left: 21px; width: 8px; height: 8px; border: 1.5px solid #f7f7f8; border-radius: 50%; background: var(--if-seal); opacity: 0; scale: .4; transition: opacity .2s, scale .3s var(--if-motion) }
+.is-row[data-alert] > small { min-width: 19px; padding: 1px 6px; border-radius: 7px; background: var(--if-solid); color: var(--if-on-solid); text-align: center; font-weight: 600 }
+.if-side :is(.is-row, .is-more, .is-me, .is-spaces button):not(:disabled, .is-current):hover { background: #1a1b1e0a; color: var(--if-ink) }
+.if-side .is-row[data-active], .if-side .is-current { background: #fff; color: var(--if-ink); font-weight: 550; box-shadow: 0 0 0 1px #1a1b1e0d, 0 1px 2px #1a1b1e0a }
+.if-side .is-row[data-active] > svg, .is-current > svg { color: var(--if-ink) !important }
+
+.is-space { position: relative }
+.if-side .is-space > button { gap: 10px; min-height: 46px; padding: 6px 10px 6px 4px; border-radius: 12px; overflow: hidden; transition: background .2s, box-shadow .2s; background: #fff; box-shadow: 0 0 0 1px #1a1b1e0f, 0 1px 2px #1a1b1e0a }
+.is-space > button:hover { box-shadow: 0 0 0 1px #1a1b1e1f, 0 1px 2px #1a1b1e0a }
+.is-space b, .is-me b { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--if-solid); color: var(--if-on-solid); font-size: 13.5px; font-weight: 650 }
+:is(.is-space > button, .is-me) > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--if-ink); font-weight: 600; line-height: 1.35 }
+:is(.is-space > button, .is-me) small { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 400 } :is(.is-space > button, .is-me) > svg { color: var(--if-sub) }
+.is-spaces { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; right: 0; max-height: 56dvh; overflow-y: auto; padding: 6px; border-radius: 13px; background: #fff; box-shadow: 0 0 0 1px #1a1b1e0f, 0 10px 34px #1a1b1e24; scrollbar-width: thin }
+.is-spaces > div + div { margin-top: 6px } .is-spaces small { display: block; padding: 6px 9px 3px } .if-side .is-spaces button { min-height: 32px; padding: 4px 9px; border-radius: 8px } .is-spaces button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.if-side .is-spaces button[aria-pressed="true"] { color: var(--if-ink); font-weight: 600 } .if-side .is-more { color: var(--if-sub) } .is-spaces p { padding: 4px 9px }
+.is-spaces input { width: 100%; padding: 6px 9px; border: 1px solid var(--if-border); border-radius: 8px; background: #fff }
+
+.if-side .is-new { flex: none; min-height: 38px; justify-content: flex-start; gap: 9px; padding: 0 11px; border-radius: 10px; background: var(--if-solid); color: var(--if-on-solid); font-weight: 560 }
+.if-side .is-new:hover { background: var(--if-solid-hover) }
+.is-find { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 10px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px #1a1b1e14; color: var(--if-sub) }
+.is-find:focus-within { box-shadow: 0 0 0 1.5px var(--if-ink) } .is-find input { flex: 1; border: 0; padding: 0; background: none; color: var(--if-ink); outline: 0 }
+
+.is-body { flex: 1; min-height: 0; margin: 0 -10px; padding: 2px 10px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin }
+.is-body section + section { margin-top: 14px } .is-body section > .is-row + .is-row { margin-top: 1px }
+.if-side h2 { padding: 0 9px 6px; font-size: 12px; font-weight: 500; color: var(--if-sub) } .is-body p { padding: 4px 9px; font-size: 12.5px; color: var(--if-sub); line-height: 1.6 }
+.is-body .is-status { padding: 5px 9px 3px 36px; font-size: 12px }
+/* Thin lines tie each action to the work above it. */
+.is-tree { margin-left: 17px; transition: margin .3s var(--if-motion) }
+.if-side .is-tree > .is-row { --row: 30px; margin-left: 12px; width: calc(100% - 12px) }
+.is-tree > .is-row::before { content: ''; position: absolute; left: -12px; top: -1px; bottom: 50%; width: 9px; border: solid #1a1b1e1f; border-width: 0 0 1px 1px; border-radius: 0 0 0 7px }
+.is-tree > .is-row:not(:last-child)::after { content: ''; position: absolute; left: -12px; top: 40%; bottom: -1px; border-left: 1px solid #1a1b1e1f }
+
+.if-side > footer { display: grid; gap: 1px; padding-top: 8px; border-top: 1px solid var(--if-line) }
+.if-side .is-me { gap: 10px; min-height: 46px; margin-top: 4px; padding: 6px 9px 6px 4px; border-radius: 11px } .is-me b { border-radius: 50%; background: var(--if-press); color: var(--if-ink) }
+
+/* Closing only narrows the list. Every icon stays where it was and the words fade, one row after another. */
+.if-side :is(strong, h2, .is-status, .is-row > :is(span,small), .is-new span, .is-find input, .is-me > :is(span,svg), .is-space > button > :is(span,svg)) { transition: opacity .2s ease; transition-delay: calc(60ms + var(--i, 0) * 16ms) }
+.if-side[data-rail] { width: 56px }
+.if-side[data-rail] :is(strong, h2, .is-status, .is-row > :is(span,small), .is-new span, .is-find input, .is-me > :is(span,svg), .is-space > button > :is(span,svg)) { opacity: 0; transition-duration: .1s; transition-delay: 0s }
+.if-side[data-rail] .is-row > i { opacity: 1; scale: 1 }
+.if-side[data-rail] .is-space > button { background: none; box-shadow: none }
+.if-side[data-rail] .is-tree { margin-left: -12px } .if-side .is-tree > .is-row:is(::before,::after) { transition: opacity .2s } .if-side[data-rail] .is-tree > .is-row::before, .if-side[data-rail] .is-tree > .is-row::after { opacity: 0 }
+.if-side[data-rail] .is-body { scrollbar-width: none } .if-side[data-rail]:has(.is-spaces) { overflow: visible } .if-side[data-rail] .is-spaces { left: 50px; top: 0; right: auto; width: 230px }
+.is-space > button, .is-new, .is-find, .if-side :is(h2, .is-status, .is-me) { white-space: nowrap } .if-side :is(h2, .is-status, .is-me) { overflow: hidden } .if-side .is-new, .is-find { overflow: hidden } .is-find { padding-left: 10px }
+.if-sheet { transition: left .3s var(--if-motion) }
+@media (prefers-reduced-motion: reduce) { .if-side, .if-side *, .if-sheet { transition: none !important; animation: none !important } }
+
+.if-side[data-drawer] { --row: 42px; position: fixed; z-index: 140; inset: 0 auto 0 0; width: min(310px, 86vw); padding-bottom: max(12px, env(safe-area-inset-bottom)); box-shadow: 0 0 60px #1a1b1e3d; font-size: 15px; animation: is-slide .22s var(--if-motion) }
+.if-side[data-drawer] .is-tree > .is-row { --row: 40px } .if-side[data-drawer] input { font-size: 16px } .if-side[data-drawer] .is-new { min-height: 44px }
+@keyframes is-slide { from { transform: translateX(-24px); opacity: 0 } }
+.is-shade { position: fixed; z-index: 139; inset: 0; background: #1a1b1e4d }
+
+/* What a row opens sits against the sidebar and leaves the work in view. */
+.if-sheet { position: fixed; z-index: 121; top: 8px; bottom: 8px; left: calc(var(--side) + 8px); display: flex; flex-direction: column; width: 380px; border: 1px solid #1a1b1e14; border-radius: 16px; overflow: hidden; background: var(--if-paper); box-shadow: 0 1px 3px #1a1b1e0a, 0 12px 44px #1a1b1e1f; animation: is-sheet .2s var(--if-motion) }
+@keyframes is-sheet { from { opacity: .4; transform: translateX(-8px) } }
+.if-sheet .if-content { flex: 1 }
+@media (max-width: 759px) { .if-sheet { inset: auto 0 0; width: 100%; max-height: 82dvh; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); animation-name: is-rise } }
+@keyframes is-rise { from { transform: translateY(24px); opacity: .4 } }
+
+/* A page brings no bar of its own, so its name and the people in it stand above it. */
+.if-top { flex: none; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 14px 0 16px; border-bottom: 1px solid var(--if-line); background: var(--if-paper) }
+.if-top > strong { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; font-weight: 550; color: var(--if-sub) } .if-top > strong span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.if-top > small { white-space: nowrap }
+.if-main { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column } .if-main > .if-surface { min-height: 0; width: 100% }
+.if-stage .if-open { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-left: -6px; padding: 0; border: 0; border-radius: 10px; background: none; color: inherit; cursor: pointer; position: relative } .if-stage .if-open svg { display: block } .if-open i { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border: 2px solid #fff; border-radius: 50%; background: #c23b22 }
+.if-stage .is-share { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 9px; font: 550 13px 'Hanken Grotesk Variable', -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif; white-space: nowrap; cursor: pointer }
+.if-stage .is-share.is-line { background: none; color: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent) } .if-stage .is-share.is-line:is(:hover,[aria-expanded="true"]) { background: color-mix(in srgb, currentColor 7%, transparent) }
+.if-stage .is-share.is-solid { background: var(--solid, #1a1b1e); color: var(--on-solid, #fff) } .if-stage .is-share.is-solid:is(:hover,[aria-expanded="true"]) { background: var(--solid-hover, #3a3c41) } .if-stage .is-share:disabled { opacity: .5; cursor: default }
+.if-stage .is-talk { display: grid; place-items: center; position: relative; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px; background: none; color: inherit; cursor: pointer } .if-stage .is-talk:is(:hover,[aria-expanded="true"]) { background: color-mix(in srgb, currentColor 8%, transparent) } .if-stage .is-talk i { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #c23b22 }
+@media (max-width: 599px) { .if-stage .is-share.is-line span { display: none } .if-stage .is-share.is-line { width: 34px; padding: 0 } .if-top > small { display: none } .if-top { padding-inline: 12px 10px; gap: 7px } }
+
+.is-notices { display: grid; gap: 4px; margin: -6px } .is-notices a { display: grid; gap: 3px; padding: 10px 12px; border-radius: 11px; color: var(--if-body) } .is-notices a:hover { background: var(--if-wash) }
+.is-notices strong { font-weight: 560; color: var(--if-ink) } .is-notices span { font-size: 13px; line-height: 1.6 } .is-notices a[data-fresh] strong::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--if-seal); vertical-align: 2px }
+
+/* A dark page gets a dark list beside it. */
+.if-stage:has(.ink-page[data-theme="night"]) .if-side { --if-ink: #f1ede4; --if-body: #c9c3b7; --if-sub: #968f82; --if-line: #ffffff14; --if-border: #ffffff26; --if-press: #ffffff1a; --if-solid: #ece6da; --if-solid-hover: #fff; --if-on-solid: #191816; background: #131210 }
+.if-stage:has(.ink-page[data-theme="night"]) .if-side :is(.is-row[data-active], .is-current, .is-space > button, .is-find, .is-spaces, .is-spaces input) { background: #23211e; box-shadow: 0 0 0 1px #ffffff14 }
+.if-stage:has(.ink-page[data-theme="night"]) .if-side :is(.is-row, .is-more, .is-me, .is-spaces button):not(:disabled, .is-current):hover { background: #ffffff12 }
+.if-stage:has(.ink-page[data-theme="night"]) .is-tree > .is-row:is(::before,::after) { border-color: #ffffff26 } .if-stage:has(.ink-page[data-theme="night"]) .is-tree > .is-row::before, .if-stage:has(.ink-page[data-theme="night"]) .is-tree > .is-row::after { border-color: #ffffff26 }
+.if-stage:has(.ink-page[data-theme="paper"]) .if-side { background: #f4efe4 }
+@media print { .if-side, .if-top, .if-sheet { display: none !important } }
