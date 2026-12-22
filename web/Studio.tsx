@@ -45,7 +45,7 @@ export default function Studio(session: StudioProps) {
   const [selection, setSelection] = useState<{anchor: string; quote: string}>()
   const [editing, edit] = useState(false)
   // Changing a web page by pointing at it. What was tried stays while the work is open, in or out of the mode.
-  const [link] = useState(createLink)
+  const [page] = useState(createLink)
   const [directing, direct] = useState(false)
   const [directed, setDirected] = useState(false)
   const [trying, count] = useState(0)
@@ -268,7 +268,7 @@ export default function Studio(session: StudioProps) {
       {collaboration}
     </header>}
     <main className={'if-surface' + (phone && !native && !presenting ? ' is-phone' : '')}>
-      <InspectContext.Provider value={directable ? link : undefined}><Surface key={refresh} draftRef={nativeDraft}
+      <InspectContext.Provider value={directable ? page : undefined}><Surface key={refresh} draftRef={nativeDraft}
         project={native || draft.kind !== preview.kind ? draft : preview} room={room} readOnly={readOnly} localPreview={!editable}
         margin={beside && <Suspense fallback={null}>
           {/* The space stays when the cards hide, so the text never moves sideways under the pointer. */}
@@ -276,7 +276,7 @@ export default function Studio(session: StudioProps) {
         actions={native && collaboration} menu={menu} presenting={presenting}
         threads={threads} onThread={picking ? undefined : id => { setFocus({ id }); open('comments') }} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
         onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} /></InspectContext.Provider>
-      {directed && directable && <Suspense fallback={null}><DirectEdit link={link} active={directing && !presenting} slot={bar} count={count}
+      {directed && directable && <Suspense fallback={null}><DirectEdit link={page} active={directing && !presenting} slot={bar} count={count}
         done={() => direct(false)} source={() => { direct(false); edit(true) }} /></Suspense>}
     </main></div>
     <div className="if-ui">
