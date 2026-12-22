@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { Extension, type ChainedCommands, type Editor, type Range } from '@tiptap/core'
 import { PluginKey } from '@tiptap/pm/state'
 import Suggestion, { exitSuggestion, type SuggestionProps } from '@tiptap/suggestion'
-import { action, placeMenu } from './action'
+import { action, fitMenu } from './action'
 import { dayCommands, findCommands, type BlockCommand, type Insert } from './commands'
 import { findPeople, usePeople, useWorks } from './people'
 import { tint } from '../mark'
@@ -11,7 +11,7 @@ import { useConnections } from './live/connections'
 import { kindIcons } from '../../shell/kinds'
 import type { Workspace } from '../toolbar'
 
-type Session = { char: string; range: Range; query: string; rect: DOMRect | null; key: PluginKey }
+type Session = { char: string; range: Range; query: string; rect: DOMRect | null; key: PluginKey; atEdge: boolean }
 export type SlashBridge = {
   show: (session?: Session) => void
   press: (event: KeyboardEvent) => boolean
@@ -25,19 +25,20 @@ export const slashCommands = (bridge: RefObject<SlashBridge | null>) => Extensio
     return ['/', '、', '@'].map(char => {
       const pluginKey = new PluginKey('slash' + char)
       const show = ({ range, query, clientRect }: SuggestionProps<never>) =>
-        bridge.current?.show({ char, range, query, rect: clientRect?.() ?? null, key: pluginKey })
+        bridge.current?.show({ char, range, query, rect: clientRect?.() ?? null, key: pluginKey, atEdge: startsAfresh(this.editor, range.from) })
       return Suggestion<never>({
         editor: this.editor,
         char,
         pluginKey,
         startOfLine: char === '、',
-        // Chinese has no spaces between words, so a name may follow any of them.
-        allowedPrefixes: char === '@' ? null : [' '],
+        // Chinese has no spaces between words, so both keys may follow any of them.
+        allowedPrefixes: null,
         // A peer can type a slash as well. Only the person at this keyboard opens a menu.
         shouldShow: ({ editor }) => editor.isFocused && editor.isEditable,
         allow: ({ state, range }) => {
           const at = state.doc.resolve(range.from)
-          return !at.parent.type.spec.code && !(char === '@' && /[\w.+-]$/.test(at.parent.textBetween(0, at.parentOffset, undefined, '\ufffc')))
+          // After a Latin letter these are part of an address or a path, not a request.
+          return !at.parent.type.spec.code && !(char === '@' ? /[\w.+-]$/ : /[\w.:/<-]$/).test(at.parent.textBetween(0, at.parentOffset, undefined, '\ufffc'))
         },
         items: () => [],
         render: () => ({
@@ -51,6 +52,12 @@ export const slashCommands = (bridge: RefObject<SlashBridge | null>) => Extensio
   },
 })
 
+/** Whether the key opens a line or follows a space. Only then is an empty answer worth showing. */
+function startsAfresh(editor: Editor, from: number) {
+  const at = editor.state.doc.resolve(from)
+  return /(^|\s)$/.test(at.parent.textBetween(0, at.parentOffset, undefined, '\ufffc'))
+}
+
 type Entry = { id: string; title: string; hint: string; group: string; mark?: string; sign: ReactNode; run?: (chain: ChainedCommands) => ChainedCommands; open?: Insert; preset?: string }
 const entry = ({ icon: Icon, ...item }: BlockCommand): Entry => ({ ...item, sign: <Icon size={16} strokeWidth={1.75} /> })
 export function SlashMenu({ editor, bridge, open, workspace }: {
@@ -61,7 +68,7 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
 }) {
   const [session, show] = useState<Session>()
   const [index, move] = useState(0)
-  const [place, setPlace] = useState<{ left: number; top: number }>()
+  const [place, setPlace] = useState<{ left: number; top: number; height?: number }>()
   const menu = useRef<HTMLDivElement>(null), name = useId()
   const naming = session?.char === '@', query = session?.query ?? ''
   const operations = useConnections(session && !naming ? workspace.room : undefined)
@@ -80,6 +87,8 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
   // People arrive after the menu opens. Their list is new on every render, so its length and names stand in for it.
   ], [session, naming, query, connectors, works, people.map(person => person.name).join('\n')])
   const count = items.length, current = Math.min(index, Math.max(0, count - 1)), chosen = items[current]
+  // A few letters that match nothing get an answer. A long run of them is ordinary writing.
+  const nothing = !count && !!session?.atEdge && query.length > 0 && query.length <= 8
   useEffect(() => move(0), [query])
 
   function run(item?: Entry) {
@@ -123,17 +132,23 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
   useLayoutEffect(() => {
     const node = menu.current, frame = node?.closest('.ink-native')?.getBoundingClientRect()
     if (!session?.rect || !node || !frame) return
-    setPlace(placeMenu(session.rect, frame, { width: node.offsetWidth, height: node.offsetHeight }))
-  }, [session, count])
+    const list = node.querySelector<HTMLElement>('[role="listbox"]')
+    if (list) list.style.maxHeight = ''
+    setPlace(fitMenu(session.rect, frame, { width: node.offsetWidth, height: node.offsetHeight }))
+  }, [session, count, nothing])
   useLayoutEffect(() => {
     const option = menu.current?.querySelector('[aria-selected="true"]')
     // The first item brings its group name along.
     if (current) option?.scrollIntoView({ block: 'nearest' }); else option?.closest('[role="listbox"]')?.scrollTo({ top: 0 })
   }, [current, session])
 
-  if (!session || !count) return null
-  return <div ref={menu} className="ink-menu ink-slash" style={place ?? { visibility: 'hidden' }} onMouseDown={event => event.preventDefault()}>
-    <div role="listbox" id={name + 'list'} aria-label={naming ? '提到' : '插入内容'} aria-describedby={name}>
+  if (!session || !count && !nothing) return null
+  const style = place ? { left: place.left, top: place.top } : { visibility: 'hidden' as const }
+  if (nothing) return <div ref={menu} className="ink-menu ink-slash" style={style} role="status"><p>没有匹配的内容</p></div>
+  // Where neither side of the line has room for the whole list, the list gives way, never the line being typed.
+  const room = place?.height === undefined ? undefined : { maxHeight: Math.max(96, place.height - 44) }
+  return <div ref={menu} className="ink-menu ink-slash" style={style} onMouseDown={event => event.preventDefault()}>
+    <div role="listbox" id={name + 'list'} style={room} aria-label={naming ? '提到' : '插入内容'} aria-describedby={name}>
       {items.map((item, i) => <div key={item.id}>
         {(naming || !query) && item.group !== items[i - 1]?.group && <small>{item.group}</small>}
         <div role="option" id={name + i} aria-selected={i === current} className="ink-item" onPointerMove={() => move(i)} onClick={() => run(item)}>

@@ -72,7 +72,7 @@ function insertIntoOption(editor: Editor, id: string, data: string) {
 }
 
 /** fetch cannot report how much has been sent, so this uses the older interface. */
-function send(room: NonNullable<Workspace['room']>, file: File, progress: (part: number) => void) {
+export function send(room: NonNullable<Workspace['room']>, file: File, progress: (part: number) => void) {
   return new Promise<string>((resolve, reject) => {
     const request = new XMLHttpRequest()
     request.open('POST', '/api/rooms/' + encodeURIComponent(room.id) + '/assets')
@@ -87,12 +87,16 @@ function send(room: NonNullable<Workspace['room']>, file: File, progress: (part:
   })
 }
 
+/** Screenshots are all called image. That says nothing to someone who cannot see them. */
+export function pictureName(file: string) {
+  const name = file.trim().replace(/\.\w+$/, '').slice(0, 300)
+  return name && name !== 'image' ? name : '图片'
+}
+
 function blockFor(src: string, file: File) {
   const name = file.name.trim().slice(0, 200) || '文件'
   if (!/\.(?:png|jpg|webp|gif)$/.test(src)) return { type: 'file', data: JSON.stringify({ src, name, size: file.size }) }
-  // Screenshots are all called image. That says nothing to someone who cannot see them.
-  const alt = name.replace(/\.\w+$/, '').slice(0, 300)
-  return { type: 'image', data: JSON.stringify({ src, alt: alt && alt !== 'image' ? alt : '图片' }) }
+  return { type: 'image', data: JSON.stringify({ src, alt: pictureName(name) }) }
 }
 
 type Sending = { id: string; name: string; part: number }

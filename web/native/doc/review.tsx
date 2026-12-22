@@ -4,47 +4,23 @@ import { Plugin } from '@tiptap/pm/state'
 import { Check as Tick, CircleAlert, CircleHelp, GripVertical, Maximize2, MicVocal, Pencil, RotateCcw, Trash2, X } from 'lucide-react'
 import {
   cellProblem, fingerprint, isReviewType, readReviewBlock,
-  type Cell, type Chart as ChartData, type Check, type Column, type Gallery, type Attachment, type Image, type Live, type Notes, type Option, type Picture, type Records, type ReviewBlock, type ReviewType,
+  type Cell, type Chart as ChartData, type Check, type Column, type Gallery, type Live, type Notes, type Option, type Picture, type Records, type ReviewBlock, type ReviewType,
 } from '../../../src/review'
 import type { FeedbackEntry } from '../../../src/feedback'
 import { decidedCell, outdatedCell } from '../../../src/decisions'
-import { client } from '../../session'
 import { ReviewContext } from '../../review'
 import { reviewNodes } from '../model'
 import { Tool } from '../toolbar'
 import { action } from './action'
 import { Dialog, DocumentContext, EmbedPreview } from './blocks'
-import { FileView } from './FileView'
+import { FileNode, ImageNode } from './files/Blocks'
+import { Photo } from './Photo'
 import { LiveView } from './LiveView'
 import { Chart } from './Chart'
 import { findGallery, matching, renameCopies, show, tableText } from './reviewIndex'
 import { DataDialog } from './forms'
 
-const cache = new Map<string, Promise<string>>()
-/** Pictures need the same permission as the work, so they are fetched rather than linked. */
-function usePicture(src?: string) {
-  const { room, publishedId } = useContext(DocumentContext)
-  const [state, show] = useState<{ url?: string; failed?: boolean }>({})
-  const inside = src?.startsWith('asset:')
-  useEffect(() => {
-    if (!src || !inside) return
-    let current = true
-    const target = publishedId ? { id: publishedId, key: '' } : room
-    if (!target) { show({ failed: true }); return }
-    const key = [publishedId ? 'p' : 'room', target.id, src].join('/')
-    const load = cache.get(key) ?? client.image(target, src, !!publishedId).then(blob => URL.createObjectURL(blob))
-    cache.set(key, load)
-    load.then(url => { if (current) show({ url }) }, () => { cache.delete(key); if (current) show({ failed: true }) })
-    return () => { current = false }
-  }, [src, inside, room, publishedId])
-  return inside ? state : { url: src }
-}
-
-export function Photo({ src, alt, width }: { src: string; alt: string; width?: number }) {
-  const { url, failed } = usePicture(src)
-  return failed ? <p role="status" className="ink-missing">图片读取失败：{alt}</p>
-    : url ? <img src={url} alt={alt} draggable={false} style={width ? { width } : undefined} /> : <p role="status" className="ink-missing">正在读取图片…</p>
-}
+export { Photo }
 
 function Sight({ picture, height, name }: { picture: Picture; height: number; name: string }) {
   if (picture.image) return <Photo src={picture.image} alt={picture.label ?? name} />
@@ -288,10 +264,6 @@ function ChartNode(view: ReactNodeViewProps) {
   const chart = useMemo(() => read<ChartData>('chart', view.node.attrs.data), [view.node.attrs.data])
   return <Shell type="chart" view={view} label={chart?.title ?? '图表'}>{chart ? <Chart chart={chart} /> : <Broken />}</Shell>
 }
-function ImageNode(view: ReactNodeViewProps) {
-  const image = useMemo(() => read<Image>('image', view.node.attrs.data), [view.node.attrs.data])
-  return <Shell type="image" view={view} label={image?.alt ?? '图片'}>{image ? <figure><Photo src={image.src} alt={image.alt} width={image.width} />{image.caption && <figcaption>{image.caption}</figcaption>}</figure> : <Broken />}</Shell>
-}
 function NotesNode(view: ReactNodeViewProps) {
   const { editing } = useContext(DocumentContext)
   // The words are for whoever is speaking. Readers and the big screen never show them.
@@ -316,10 +288,6 @@ function NotesEditor(view: ReactNodeViewProps) {
         }} /> : <Broken />}</Shell>
 }
 
-function FileNode(view: ReactNodeViewProps) {
-  const file = useMemo(() => read<Attachment>('file', view.node.attrs.data), [view.node.attrs.data])
-  return <Shell type="file" view={view} label={file?.name ?? '文件'}>{file ? <FileView file={file} /> : <Broken />}</Shell>
-}
 function LiveNode(view: ReactNodeViewProps) {
   const live = useMemo(() => read<Live>('live', view.node.attrs.data), [view.node.attrs.data])
   return <Shell type="live" view={view} label={live?.title ?? '实时数据'}>{live ? <LiveView live={live} /> : <Broken />}</Shell>

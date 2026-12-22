@@ -7,15 +7,17 @@ import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import { Placeholder } from '@tiptap/extensions'
 import {
-  Blocks, Bold, ChevronDown, Code, Italic, Link, List, ListChecks, ListOrdered, PencilLine, Plus, Quote, Strikethrough, Table2, Underline,
+  Bold, ChevronDown, Code, Italic, Link, List, ListChecks, ListOrdered, PencilLine, Plus, Quote, Strikethrough, Table2, Underline,
 } from 'lucide-react'
 import * as Y from 'yjs'
 import type { DocumentTheme } from '../../src/native'
 import { documentSettings, documentTheme, nativeData, writingExtensions } from './model'
 import { documentAnchors } from './anchors'
 import { action, format } from './doc/action'
-import { Dialog, DocumentContext, EmbedDialog, richNodes } from './doc/blocks'
-import { BlockHandle } from './doc/BlockHandle'
+import { Dialog, DocumentContext, richNodes } from './doc/blocks'
+import { Clipboard } from './doc/clipboard'
+import { BlockHandle, BlockKeys } from './doc/BlockHandle'
+import { pasteLines } from './doc/paste'
 import type { BlockCommand, Insert } from './doc/commands'
 import { pasteOptions, pollNodes } from './doc/Poll'
 import { inlineNodes } from './doc/inline'
@@ -76,7 +78,7 @@ function LinkDialog({ editor, close }: { editor: Editor; close: () => void }) {
   </Dialog>
 }
 
-function Formatting({ editor, open }: { editor: Editor; open: (name: 'link' | Insert) => void }) {
+function Formatting({ editor, open }: { editor: Editor; open: (name: 'link') => void }) {
   const heading = editor.getAttributes('heading').level ?? 0
   return <>
     <label className="ink-format">
@@ -98,14 +100,13 @@ function Formatting({ editor, open }: { editor: Editor; open: (name: 'link' | In
     <Tool label="删除线" icon={Strikethrough} active={editor.isActive('strike')} onClick={() => format(editor, c => c.toggleStrike())} />
     <Tool label="链接" icon={Link} shortcut="⌘ / Ctrl K" active={editor.isActive('link')} onClick={() => open('link')} />
     <i />
-    <Tool label="待办列表" icon={ListChecks} active={editor.isActive('taskList')} onClick={() => format(editor, c => c.toggleTaskList())} />
+    <Tool label="待办" icon={ListChecks} active={editor.isActive('taskList')} onClick={() => format(editor, c => c.toggleTaskList())} />
     <Tool label="无序列表" icon={List} active={editor.isActive('bulletList')} onClick={() => format(editor, c => c.toggleBulletList())} />
     <Tool label="有序列表" icon={ListOrdered} active={editor.isActive('orderedList')} onClick={() => format(editor, c => c.toggleOrderedList())} />
     <Tool label="引用" icon={Quote} active={editor.isActive('blockquote')} onClick={() => format(editor, c => c.toggleBlockquote())} />
-    <Tool label="代码块" icon={Code} active={editor.isActive('codeBlock')} onClick={() => format(editor, c => c.toggleCodeBlock())} />
+    <Tool label="代码" icon={Code} active={editor.isActive('codeBlock')} onClick={() => format(editor, c => c.toggleCodeBlock())} />
     <Tool label="表格" icon={Table2} active={editor.isActive('table')} onClick={() => format(editor, c => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }))} />
-    <Tool label="网页片段" icon={Blocks} onClick={() => open('embed')} />
-    <Tool label="插入更多内容" icon={Plus} shortcut="行首输入 /" onClick={() => action(editor, () => {
+    <Tool label="插入内容" icon={Plus} shortcut="行首输入 /" onClick={() => action(editor, () => {
       const { $from, empty } = editor.state.selection
       const chain = editor.chain().focus()
       // The menu needs a line of its own. Never split the sentence at the caret.
@@ -157,12 +158,6 @@ function caret({ name, color, id, agent }: Record<string, unknown>) {
   return node
 }
 
-/** What an empty line is for. Inside a table or beside a bullet, the shape already says it. */
-function hintFor(editor: Editor, pos: number) {
-  const parent = editor.state.doc.resolve(pos).parent.type.name
-  return parent === 'doc' ? '输入 / 插入内容' : parent === 'taskItem' ? '待办' : parent === 'callout' ? '写点提示' : parent === 'blockquote' ? '引用' : ''
-}
-
 export default function Document(workspace: Workspace) {
   const { doc, readOnly, awareness, project, publishedId, onAnnotate } = workspace
   const [dialog, setDialog] = useState<'link' | Insert>()
@@ -185,14 +180,15 @@ export default function Document(workspace: Workspace) {
     extensions: [
       ...writingExtensions(readOnly, [...richNodes, ...pollNodes, ...inlineNodes, ...richReviewNodes]), Slides,
       ...(readOnly ? [] : [
-        slashCommands(slash), Folding,
+        slashCommands(slash), Folding, BlockKeys,
         Placeholder.configure({
           includeChildren: true,
-          placeholder: ({ node, editor, pos }) => node.type.name === 'heading' ? '标题 ' + node.attrs.level : node.type.name === 'pollTitle' ? '想问什么？'
-            : node.type.name !== 'paragraph' ? '' : editor.isEmpty ? '写点什么，输入 / 插入内容，输入 @ 提到某人' : hintFor(editor, pos),
+          placeholder: ({ node, editor }) => node.type.name === 'heading' ? '标题 ' + node.attrs.level : node.type.name === 'pollTitle' ? '想问什么？'
+            : node.type.name !== 'paragraph' ? '' : editor.isEmpty ? '写点什么，输入 / 插入内容，输入 @ 提到某人' : '输入 / 插入内容',
         }),
       ]),
       Collaboration.configure({ document: doc }),
+      Clipboard.configure({ room: workspace.room }),
       ...(awareness ? [CollaborationCaret.configure({
         provider: { awareness }, user: identity(awareness.clientID), render: caret,
         selectionRender: ({ color }) => ({ class: 'collaboration-carets__selection', style: `--peer: ${color}` }),
@@ -220,7 +216,9 @@ export default function Document(workspace: Workspace) {
         const text = data?.getData('text/plain') ?? ''
         if (writer.current && pasteOptions(writer.current, text)) return true
         // Rich content already carries its structure. Code stays exactly as copied.
-        if (!text || data?.getData('text/html') || view.state.selection.$from.parent.type.spec.code || !looksLikeMarkdown(text)) return false
+        if (!text || data?.getData('text/html') || view.state.selection.$from.parent.type.spec.code) return false
+        if (pasteLines(view, text)) return true
+        if (!looksLikeMarkdown(text)) return false
         const body = new DOMParser().parseFromString(markdownToHtml(text), 'text/html').body
         const slice = BlockParser.fromSchema(view.state.schema).parseSlice(body)
         view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView())
@@ -368,8 +366,5 @@ export default function Document(workspace: Workspace) {
     {dialog === 'live' && <LiveDialog room={workspace.room} preset={preset} close={close} apply={data => action(editor, () => insertBlock(editor, { type: 'live', attrs: { data } }))} />}
     {dialog && dialog !== 'image' && dialog !== 'file' && dialog !== 'live' && isReviewType(dialog) && <DataDialog type={dialog} initial={samples[dialog]()} inserting close={close}
       apply={data => action(editor, () => insertBlock(editor, { type: dialog, attrs: { data } }))} />}
-    {dialog === 'embed' && <EmbedDialog close={close} apply={attrs => {
-      action(editor, () => editor.chain().focus().insertContent([{ type: 'embed', attrs }, { type: 'paragraph' }]).run())
-    }} />}
   </DocumentContext.Provider>
 }

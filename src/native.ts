@@ -476,7 +476,8 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
       blocks.push(poll(block, depth))
     } else if (type === 'embed') {
       only(block, 'type', 'html', 'height')
-      blocks.push(element('embed', [], { html: string(block.html, true), height: integer(block.height, 80, 1600, 220) }))
+      // Empty is a block someone has just put in and not filled yet.
+      blocks.push(element('embed', [], { html: string(block.html), height: integer(block.height, 80, 1600, 220) }))
     } else if (type === 'quote') {
       only(block, 'type', 'blocks')
       const quote = writeBlocks(block.blocks, depth + 1)

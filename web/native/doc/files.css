@@ -91,3 +91,21 @@
   .ink-native .ink-attach-bar button, .ink-native .ink-attach-tools button, .ink-native .ink-uploads button { min-width: 40px; height: 40px }
   .ink-attach-tools input { height: 36px; font-size: 16px }
 }
+
+/* A picture is sized and captioned where it stands. */
+.ink-image figure { margin: 0 }
+.ink-frame { position: relative; display: block; max-width: 100%; line-height: 0 }
+.ink-frame > img { max-width: 100%; height: auto; margin: 0 }
+.ink-frame[data-resizing] > img { user-select: none }
+.ink-native .ink-resize { position: absolute; top: 50%; width: 22px; height: 56px; margin-top: -28px; padding: 0; cursor: ew-resize; touch-action: none; opacity: 0; transition: opacity .15s }
+.ink-resize::after { content: ''; display: block; width: 6px; height: 40px; margin: 8px auto; border-radius: 6px; background: #1a1b1ecc; box-shadow: 0 0 0 1.5px #fff }
+.ink-resize[data-side="left"] { left: 0 } .ink-resize[data-side="right"] { right: 0 }
+.ink-image:is(:hover, :focus-within) .ink-resize, .ProseMirror-selectednode .ink-resize, .ink-frame[data-resizing] .ink-resize { opacity: 1 }
+@media (hover: none) { .ink-native .ink-resize { opacity: 1 } }
+.ink-image figcaption { width: 100% ; text-align: center }
+.ink-native .ink-words-field { width: 100%; margin: 0; padding: 3px 0; border: 0; border-bottom: 1px solid transparent; outline: 0; background: none; color: var(--muted); font: 13px/1.5 var(--ui); text-align: center }
+.ink-native .ink-words-field:focus { border-bottom-color: var(--edge); color: var(--ink) }
+.ink-words-field::placeholder { color: var(--faint) }
+.ink-native .ink-attach-caption .ink-words-field { text-align: left }
+.ink-native .ink-attach-bar > span button { display: block; min-width: 0; max-width: 100%; height: auto; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; font-weight: inherit; cursor: text; background: none }
+.ink-attach-bar > span input { width: min(340px, 40cqw); padding: 1px 4px; border: 1px solid var(--accent); border-radius: 6px; outline: 0; background: var(--paper); color: var(--ink); font: inherit }
