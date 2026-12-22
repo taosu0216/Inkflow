@@ -329,7 +329,8 @@ export default function Document(workspace: Workspace) {
     <div className="ink-page" data-theme={theme} data-margin={!!workspace.margin || undefined} data-presenting={workspace.presenting || undefined}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}
       onDrop={event => {
-        if (event.defaultPrevented || !event.dataTransfer.files.length) return
+        // Drops on the text belong to the editor. This runs before it for a drop on a custom block, so it has to look.
+        if (event.defaultPrevented || (event.target as Element).closest('.tiptap') || !event.dataTransfer.files.length) return
         event.preventDefault()
         place.current?.([...event.dataTransfer.files], editor.state.doc.content.size)
       }}>

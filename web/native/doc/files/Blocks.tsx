@@ -73,6 +73,9 @@ export function ImageNode(view: ReactNodeViewProps) {
   const [sending, progress] = useState<string>()
   const figure = useRef<HTMLElement>(null), picker = useRef<HTMLInputElement>(null), from = useRef({ x: 0, width: 0 })
   if (!image) return <Block view={view} type="image" name="图片" label="图片"><p role="alert" className="ink-missing">这一块的内容无法读取。</p></Block>
+  // A card of a comparison or a shot of a check keeps only the picture itself, and has its own button to change it.
+  const pos = view.getPos(), card = pos !== undefined && ['compareOption', 'verifyShot'].includes(view.editor.state.doc.resolve(pos).parent.type.name)
+  if (card) return <Block view={view} type="image" name="图片" label={image.alt}><figure><Photo src={image.src} alt={image.alt} /></figure></Block>
 
   const shown = () => figure.current!.querySelector('img')?.getBoundingClientRect().width ?? image.width ?? 0
   const fit = (width: number) => Math.round(Math.max(80, Math.min(figure.current!.clientWidth, 2400, width)))
