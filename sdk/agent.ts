@@ -216,8 +216,8 @@ function readLocal(composition: any, root: string, tables?: Tables) {
   }
   const picture = (value: unknown) => {
     if (typeof value !== 'string' || /^(?:asset|data):/.test(value)) return value
-    const data = localFile(value, root, 4 * 1024 * 1024), type = pictureType(data)
-    if (!type) stop('图片 ' + value + ' 需要是 PNG、JPEG、WebP 或 GIF，最大 4 MiB。')
+    const data = localFile(value, root, 25 * 1024 * 1024), type = pictureType(data)
+    if (!type) stop('图片 ' + value + ' 需要是 PNG、JPEG、WebP 或 GIF，最大 25 MiB。其他文件请用 file 块。')
     return address(data, type, true)
   }
   const shown = (item: any) => item?.image === undefined ? item : { ...item, image: picture(item.image) }

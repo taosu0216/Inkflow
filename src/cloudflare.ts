@@ -17,6 +17,7 @@ export function cloudflare(env: Env) {
         const result=await env.BUNDLES.get(key)
         return result?new Uint8Array(await result.arrayBuffer()):null
       },
+      async open(key,range) {return (await env.BUNDLES.get(key,range?{range}:undefined))?.body??null},
       async put(key,data) {await env.BUNDLES.put(key,data)},
       async delete(key) {await env.BUNDLES.delete(key)},
     } satisfies BlobStore,

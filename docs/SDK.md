@@ -89,6 +89,7 @@ const versions = await client.history(target)
 | 提交和撤回一轮 | `client.submitFeedback(target, {note})`、`client.withdrawFeedback(target, n)` | 助手读取后不能撤回 |
 | 标记收到 | `client.receiveFeedback(target, n)` | 需要编辑权限。第 n 轮和更早的轮次一起算收到 |
 | 传图和取图 | `client.uploadImage(target, bytes)`、`client.image(target, src)` | 上传返回 `asset:` 地址。取公开版的图片时第三个参数传 `true` |
+| 传文件 | `client.uploadAsset(target, bytes)`、`client.assetLink(target, src)` | 任何类型，单个 25 MiB。`assetLink` 给出不带请求头也能打开的地址 |
 | 搜索作品 | `client.search(query, projectId)` | 搜标题和正文，`excerpt` 是匹配的那一段 |
 | 发布 | `client.publish(target, revision)` | 确认发布后，读者打开 `client.publicUrl(id)` |
 | 撤下 | `client.unpublish(target, revision)` | 原链接停止提供作品。再发布时恢复同一地址 |

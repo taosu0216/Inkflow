@@ -41,6 +41,7 @@ title 显示在页面顶栏和作品列表，不会出现在正文里。正文�
 | code | text，可选 language。mermaid 会画成图 |
 | embed | html，可选 height（80 至 1600）。适合小的可交互内容 |
 | divider | 无 |
+| file | src、name、size，可选 caption、folded。任何类型的附件，见 [file 文件](#file-文件) |
 | gallery、check、records、chart、image、notes | 请人评审用的内容块，见[评审内容块](#评审内容块) |
 | live | 从外部服务取数据，打开文档时显示最新结果，见[实时数据](#实时数据) |
 
@@ -110,7 +111,7 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 | html | 能操作的网页片段，最多 60000 个字。和 embed 一样在隔离框架里运行，不能联网 |
 | text | 纯文字，最多 2000 个字 |
 
-图片支持 PNG、JPEG、WebP、GIF，每张最大 4 MiB。每件作品最多 300 张，合计 100 MiB。图片存进作品后，删掉内容块不会马上清除文件，也不归还额度。
+图片支持 PNG、JPEG、WebP、GIF，每张最大 25 MiB（命令行的本地路径目前限 4 MiB）。图片和[其他文件](#file-文件)一起算额度：每件作品最多 300 个，合计 100 MiB，每个空间合计 1 GiB。删掉内容块不会马上清除文件，也不归还额度。
 
 命令行只在这几处读本机路径：图片块的 src、方案和验收的 image、文件块的 src、数据表的 csv。文件要在 JSON 文件所在目录里，链接按实际指向算。目录外的文件要加 --allow-outside，只在用户同意后加。隐藏文件、.env 和密钥一类的文件一律不上传。文件块只写 src 时，name 和 size 自动填好，单个文件最大 25 MiB。
 
@@ -214,6 +215,33 @@ search,搜索,低
 home.png 和 JSON 文件放在同一目录。
 
 MCP 不能读本地文件。先建好文档，用 upload_image 传图片的 base64（最大约 700 KiB），再用 patch_composition 把返回的 src 填进内容块。
+
+### file 文件
+
+人可以把任何文件粘贴、拖进文档，或在插入菜单里选。图片会变成 image 块，其他文件变成 file 块。页面按内容判断类型，不信文件名。
+
+| 内容 | 页面里怎么显示 |
+| --- | --- |
+| MP4、WebM、MOV、MP3、M4A、WAV、OGG | 播放器，边下边放 |
+| PDF | 逐页显示，可翻页、缩放、选字复制 |
+| 纯文本 | 按文件名决定：.md 排版，.csv 和 .tsv 画成表格（前 500 行），.json 排版，代码和日志带行号。很大的文件只显示开头 |
+| 其他（docx、xlsx、zip 等） | 文件名、大小和下载按钮 |
+
+| 字段 | 写法 |
+| --- | --- |
+| src | 必填。上传后得到的 asset: 地址 |
+| name | 必填，文件名，最多 200 个字。下载时用这个名字 |
+| size | 必填，字节数 |
+| caption | 文件下面的说明，最多 300 个字 |
+| folded | true 表示打开文档时先收起 |
+
+```json
+{"type": "file", "src": "asset:<sha256>.pdf", "name": "方案.pdf", "size": 182044, "caption": "第二版"}
+```
+
+上传用 POST /api/rooms/{id}/assets，请求内容就是文件本身，返回 src 和 bytes，bytes 填进 size。纯文本包括 HTML 和 SVG，都只当文字显示，不会当网页打开。
+
+src 只在上传它的作品里能打开。把地址抄进别的作品读不到文件。复制作品、导入草稿时，你本来能看的文件会一起带过去。
 
 ### notes 演讲者备注
 

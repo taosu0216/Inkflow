@@ -1521,8 +1521,8 @@
     }
    ],
    "post": {
-    "operationId": "uploadImage",
-    "summary": "上传图片。PNG、JPEG、WebP 或 GIF，最大 4 MiB。每件作品 300 张、合计 100 MiB。需要编辑权限",
+    "operationId": "uploadAsset",
+    "summary": "上传任何文件，按内容识别类型。单个最大 25 MiB，每件作品 300 个、合计 100 MiB，每个空间合计 1 GiB。需要编辑权限",
     "requestBody": {
      "required": true,
      "content": {
@@ -1536,7 +1536,7 @@
     },
     "responses": {
      "201": {
-      "description": "已保存。把 src 填进内容块",
+      "description": "已保存。图片的 src 填进 image 块，其他文件填进 file 块，size 用返回的 bytes",
       "content": {
        "application/json": {
         "schema": {
@@ -1548,7 +1548,7 @@
          "properties": {
           "src": {
            "type": "string",
-           "pattern": "^asset:[a-f0-9]{64}\\.(png|jpg|webp|gif)$"
+           "pattern": "^asset:[a-f0-9]{64}\\.(png|jpg|webp|gif|mp4|webm|mov|mp3|m4a|wav|ogg|pdf|txt|bin)$"
           },
           "bytes": {
            "type": "integer",
@@ -1574,6 +1574,58 @@
     }
    }
   },
+  "/api/rooms/{id}/assets/adopt": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号，即 /room/ 或 /p/ 后面那一段"
+    }
+   ],
+   "post": {
+    "operationId": "copyAssets",
+    "summary": "从公开作品复制出的新作品，用它把公开版用到的文件带过来。需要编辑权限",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "from"
+        ],
+        "properties": {
+         "from": {
+          "type": "string",
+          "format": "uuid",
+          "description": "公开作品的编号"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "完成"
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     }
+    }
+   }
+  },
   "/api/rooms/{id}/assets/{asset}": {
    "parameters": [
     {
@@ -1592,40 +1644,84 @@
      "required": true,
      "schema": {
       "type": "string",
-      "pattern": "^[a-f0-9]{64}-(png|jpg|webp|gif)$"
+      "pattern": "^[a-f0-9]{64}-(png|jpg|webp|gif|mp4|webm|mov|mp3|m4a|wav|ogg|pdf|txt|bin)$"
      },
      "description": "src 去掉 asset: 前缀，把后缀前的点换成 -"
     }
    ],
    "get": {
-    "operationId": "readImage",
-    "summary": "读取草稿里的图片",
+    "operationId": "readAsset",
+    "summary": "读取草稿里的文件。只能读这件作品名下的文件，知道地址不够",
+    "parameters": [
+     {
+      "name": "Range",
+      "in": "header",
+      "schema": {
+       "type": "string"
+      },
+      "description": "只读一段，例如 bytes=0-1023"
+     },
+     {
+      "name": "t",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "限时地址里带的凭据，可以代替请求头"
+     }
+    ],
     "responses": {
      "200": {
-      "description": "图片",
+      "description": "整个文件。纯文本一律按 text/plain 返回",
       "content": {
-       "image/png": {
+       "*/*": {
         "schema": {
          "type": "string",
          "format": "binary"
         }
-       },
-       "image/jpeg": {
+       }
+      }
+     },
+     "206": {
+      "description": "请求的那一段",
+      "content": {
+       "*/*": {
         "schema": {
          "type": "string",
          "format": "binary"
         }
-       },
-       "image/webp": {
+       }
+      }
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "416": {
+      "description": "请求的范围超出了文件"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    }
+   },
+   "post": {
+    "operationId": "linkAsset",
+    "summary": "要一个不带请求头也能打开的地址，给播放器和下载链接用。用邀请链接时，地址只对这一个文件有效一小时，撤销邀请立即失效",
+    "responses": {
+     "200": {
+      "description": "地址",
+      "content": {
+       "application/json": {
         "schema": {
-         "type": "string",
-         "format": "binary"
-        }
-       },
-       "image/gif": {
-        "schema": {
-         "type": "string",
-         "format": "binary"
+         "type": "object",
+         "required": [
+          "url"
+         ],
+         "properties": {
+          "url": {
+           "type": "string"
+          }
+         }
         }
        }
       }
@@ -1981,37 +2077,40 @@
      "required": true,
      "schema": {
       "type": "string",
-      "pattern": "^[a-f0-9]{64}-(png|jpg|webp|gif)$"
+      "pattern": "^[a-f0-9]{64}-(png|jpg|webp|gif|mp4|webm|mov|mp3|m4a|wav|ogg|pdf|txt|bin)$"
      },
      "description": "src 去掉 asset: 前缀，把后缀前的点换成 -"
     }
    ],
    "get": {
-    "operationId": "readPublishedImage",
-    "summary": "读取公开版用到的图片",
+    "operationId": "readPublishedAsset",
+    "summary": "读取公开版用到的文件",
+    "parameters": [
+     {
+      "name": "Range",
+      "in": "header",
+      "schema": {
+       "type": "string"
+      },
+      "description": "只读一段，例如 bytes=0-1023"
+     }
+    ],
     "responses": {
      "200": {
-      "description": "图片",
+      "description": "整个文件。纯文本一律按 text/plain 返回",
       "content": {
-       "image/png": {
+       "*/*": {
         "schema": {
          "type": "string",
          "format": "binary"
         }
-       },
-       "image/jpeg": {
-        "schema": {
-         "type": "string",
-         "format": "binary"
-        }
-       },
-       "image/webp": {
-        "schema": {
-         "type": "string",
-         "format": "binary"
-        }
-       },
-       "image/gif": {
+       }
+      }
+     },
+     "206": {
+      "description": "请求的那一段",
+      "content": {
+       "*/*": {
         "schema": {
          "type": "string",
          "format": "binary"
@@ -2021,6 +2120,9 @@
      },
      "404": {
       "$ref": "#/components/responses/NotFound"
+     },
+     "416": {
+      "description": "请求的范围超出了文件"
      }
     },
     "security": []
