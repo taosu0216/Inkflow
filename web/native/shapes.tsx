@@ -134,7 +134,7 @@ function ShapeBody({ shape, editing }: { shape: BoardShape; editing: boolean }) 
   const width = size ? lineWidth[size] : 2.5
   const fill = shape.fill ?? 'semi'
   return <>
-    {type === 'note' && <rect className="ink-note" width={w} height={h} rx={4} fill={paper} />}
+    {type === 'note' && <rect className="ink-sticky" width={w} height={h} rx={4} fill={paper} />}
     {type === 'text' && <rect width={w} height={h} fill="transparent" />}
     {type !== 'note' && type !== 'text' && <path d={outline(shape)} strokeLinejoin="round" strokeLinecap="round"
       fill={fill === 'none' ? 'transparent' : fill === 'solid' ? paperOf(color) ?? `color-mix(in srgb, ${color} 26%, #ffffff)` : color} fillOpacity={fill === 'semi' ? 0.08 : undefined}
