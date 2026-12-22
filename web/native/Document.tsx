@@ -172,6 +172,7 @@ const noConnectors: BlockCommand[] = []
 export default function Document(workspace: Workspace) {
   const { doc, readOnly, awareness, project, publishedId, onAnnotate } = workspace
   const [dialog, setDialog] = useState<'link' | Insert>()
+  const [following, follow] = useState<number>()
   const [, choose] = useState<string>()
   const [previewing, preview] = useState(false)
   const [theme, setTheme] = useTheme(doc)
@@ -287,7 +288,37 @@ export default function Document(workspace: Workspace) {
   if (!editor) return null
   const close = () => setDialog(undefined)
 
+  // The page keeps up with one person until the reader scrolls, types or presses the picture again.
+  const latest = useRef(reveal)
+  latest.current = reveal
+  useEffect(() => {
+    if (!awareness || following === undefined) return
+    let timer: ReturnType<typeof setTimeout> | undefined, seen = ''
+    const track = () => {
+      const state = awareness.getStates().get(following)
+      if (!state) return follow(undefined)
+      const at = JSON.stringify(state.cursor?.head ?? null)
+      if (at === seen) return
+      seen = at
+      clearTimeout(timer)
+      timer = setTimeout(() => latest.current(following), 160)
+    }
+    const stop = (event: Event) => { if (!(event.target as Element).closest?.('.ink-crew')) follow(undefined) }
+    const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const
+    awareness.on('change', track)
+    events.forEach(name => window.addEventListener(name, stop, { capture: true, passive: true }))
+    return () => {
+      clearTimeout(timer)
+      awareness.off('change', track)
+      events.forEach(name => window.removeEventListener(name, stop, true))
+    }
+  }, [awareness, following])
+
   function visit(id: number) {
+    follow(following === id ? undefined : id)
+    reveal(id)
+  }
+  function reveal(id: number) {
     const binding = editor && ySyncPluginKey.getState(editor.state)?.binding
     const head = awareness?.getStates().get(id)?.cursor?.head
     if (!binding || !head || !editor) return
@@ -300,7 +331,7 @@ export default function Document(workspace: Workspace) {
   }
 
   return <DocumentContext.Provider value={{ manifest: project.files['inkflow.json'], room: workspace.room, publishedId, editing, dark: theme === 'night' }}>
-    <TopBar workspace={workspace} onPeer={visit}
+    <TopBar workspace={workspace} onPeer={visit} following={following}
       menu={!readOnly && <ModeMenu reading={previewing} theme={theme} setTheme={setTheme}
         read={value => {
           slash.current?.show(undefined)

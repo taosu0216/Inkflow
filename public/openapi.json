@@ -980,7 +980,8 @@
             "type": "object",
             "required": [
              "id",
-             "name"
+             "name",
+             "role"
             ],
             "properties": {
              "id": {
@@ -988,6 +989,15 @@
              },
              "name": {
               "type": "string"
+             },
+             "role": {
+              "type": "string",
+              "enum": [
+               "owner",
+               "edit",
+               "comment",
+               "read"
+              ]
              }
             }
            }

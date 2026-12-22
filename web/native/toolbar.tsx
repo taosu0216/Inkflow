@@ -4,7 +4,8 @@ import type { Doc } from 'yjs'
 import { BookOpen as Book, CloudCheck, CloudOff, FileText as File, PenTool as Board, Redo2 as Redo, RefreshCw as CloudSync, Undo2 as Undo } from 'lucide-react'
 import { agentLogo } from './logos'
 import type { Project } from '../../src/domain'
-import { Presence, type Doing, type Seat } from './presence'
+import { Presence } from './presence'
+import { publishSeats, type Doing, type Seat } from './seats'
 import type { Connection } from './session'
 import type { Point } from './geometry'
 
@@ -64,12 +65,6 @@ export function identity(id: number, nickname?: string) {
   return { id, name: name?.trim().slice(0, 32) || names[id % names.length] + ' ' + (id % 90 + 10), color: colors[id % colors.length] }
 }
 
-/** An agent without a known logo gets two letters, because several share an initial. */
-export function AgentMark({ name }: { name: string }) {
-  const logo = agentLogo(name)
-  return logo ? <img src={logo} alt="" draggable={false} /> : <>{[...name.replace(/\s/g, '')].slice(0, 2).join('')}</>
-}
-
 type Peer = Seat & { pointer?: Point }
 const activities: Doing[] = ['type', 'drag', 'edit', 'read', 'comment']
 
@@ -99,15 +94,18 @@ export function usePeers(awareness?: Awareness, includePointer = false) {
   return peers
 }
 
-export function TopBar({ workspace, children, menu, onPeer }: {
+export function TopBar({ workspace, children, menu, onPeer, following }: {
   workspace: Workspace
   children?: ReactNode
   menu?: ReactNode
   /** Show where a peer is working. */
   onPeer?: (id: number) => void
+  following?: number
 }) {
   const { project, awareness, connection, pending, readOnly, actions } = workspace
   const seats = usePeers(awareness)
+  useEffect(() => { publishSeats(seats) }, [seats])
+  useEffect(() => () => publishSeats([]), [])
   if (readOnly && workspace.publishedId) return <header className="ink-top ink-public">
     <details className="ink-read-status"
       onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}
@@ -126,7 +124,7 @@ export function TopBar({ workspace, children, menu, onPeer }: {
     <div className="ink-name">{workspace.menu}<Icon size={17} strokeWidth={1.75} /><span>{project.title}</span></div>
     {!readOnly && children && <div className="ink-tools" role="toolbar" aria-label={project.kind === 'board' ? '白板工具' : '文档工具'}>{children}</div>}
     <div className="ink-presence">
-      <Presence seats={seats} onPick={onPeer} />
+      <Presence seats={seats} onPick={onPeer} following={following} />
       {connection && !readOnly && <span className="ink-connection" title={status}>
         <Status size={15} strokeWidth={1.75} />
         <span>{status}</span>

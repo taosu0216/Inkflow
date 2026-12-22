@@ -10,7 +10,9 @@
 }
 .ink-crew .is-agent { border-radius: 9px; background: #fff; color: #14171c; font-size: 10.5px; letter-spacing: -.02em; box-shadow: 0 0 0 2px var(--ring), 0 0 0 3px #14171c1c }
 .ink-crew .is-agent img { display: block; width: 17px; height: 17px }
-.ink-crew button.ink-face { cursor: pointer } .ink-crew button.ink-face:hover { z-index: 3; translate: 0 -2px }
+.ink-crew button.ink-face { cursor: pointer }
+.ink-crew .ink-face[aria-pressed="true"] { z-index: 3; scale: 1.12; box-shadow: 0 0 0 2px var(--ring), 0 0 0 4.5px var(--ink, #1a1b1e) }
+ .ink-crew button.ink-face:hover { z-index: 3; translate: 0 -2px }
 .ink-crew button.ink-face:focus-visible { z-index: 3; outline: 2px solid var(--accent, #2f5d8a); outline-offset: 3px }
 .ink-crew .ink-face:is([data-doing="type"],[data-doing="drag"]) { z-index: 2; box-shadow: 0 0 0 2px var(--ring), 0 0 0 4px var(--c) }
 .ink-face > i { position: absolute; right: 50%; bottom: -7px; display: flex; align-items: center; justify-content: center; gap: 2px; width: 22px; height: 13px; translate: 50% 0; border-radius: 8px; background: var(--c); box-shadow: 0 0 0 1.5px var(--ring) }

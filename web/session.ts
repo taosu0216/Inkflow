@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Project } from '../src/domain'
 import type { LiveEvent } from '../src/room/types'
 import { InkflowClient, RequestError, type Room } from '../sdk/client'
+import { workspaceApi } from './workspace-api'
 import { templates } from './templates'
 import { createRoom, messageFor, readPreference, writePreference } from './shell/api'
 import { reconcile, type Revision } from './shell/reconcile'
@@ -9,6 +10,8 @@ import { reconcile, type Revision } from './shell/reconcile'
 export const client = new InkflowClient(location.origin)
 export { messageFor }
 export const loadPublished = (id: string) => client.loadPublished(id)
+const aliases = ['松鼠', '海燕', '白鲸', '山雀', '水獭', '白鹭']
+const madeUp = /^(松鼠|海燕|白鲸|山雀|水獭|白鹭|知更鸟|梅花鹿|蜂鸟|雨燕) ?\d{2}$/
 const fragment = (name: string) => new URLSearchParams(location.hash.slice(1)).get(name) ?? ''
 
 function savedKey(id: string) {
@@ -83,6 +86,7 @@ export type StudioProps = State & {
   restore: (revision: number) => Promise<boolean>
   unpublish: () => Promise<boolean>
   author: string
+  known: (account: string) => void
   setAuthor: (name: string) => void
   pending: boolean
   onPending: (pending: boolean) => void
@@ -99,7 +103,7 @@ export function useSession(id?: string): StudioProps {
   const [author, identify] = useState(() => {
     const saved = readPreference('author').slice(0, 60)
     if (saved) return saved
-    const alias = ['松鼠', '海燕', '白鲸', '山雀', '水獭', '白鹭'][Math.floor(Math.random() * 6)] + (10 + Math.floor(Math.random() * 90))
+    const alias = aliases[Math.floor(Math.random() * 6)] + (10 + Math.floor(Math.random() * 90))
     writePreference('author', alias)
     return alias
   })
@@ -393,13 +397,24 @@ export function useSession(id?: string): StudioProps {
     }, [sync]),
     save: () => persist(false),
     publish: () => persist(true),
+    /** One person keeps one name: in the space's member list, on the page and in comments. */
+    known: (account) => {
+      if (account === name.current) return
+      if (account === '创作者') void workspaceApi('session', 'PATCH', { name: name.current }).then(() => window.dispatchEvent(new Event('inkflow:space')), () => {})
+      else if (madeUp.test(name.current)) called(account)
+    },
     setAuthor: (value) => {
+      called(value)
+      // Someone here by link has no account to rename.
+      void workspaceApi('session', 'PATCH', { name: name.current }).then(() => window.dispatchEvent(new Event('inkflow:space')), () => {})
+    },
+  }
+  function called(value: string) {
       name.current = value.trim().slice(0, 60) || '协作者'
       identify(name.current)
       writePreference('author', name.current)
       window.dispatchEvent(new CustomEvent('inkflow:author', { detail: name.current }))
       if (socket.current?.readyState === WebSocket.OPEN)
         socket.current.send(JSON.stringify({ type: 'identity', name: name.current }))
-    },
   }
 }

@@ -41,7 +41,7 @@ export async function people(scope: RequestScope) {
   const state = await scope.meta()
   if (!state?.canRead) return forbidden()
   if (!db || !user || !await authorization(db, user, 'room', id)) return json({ people: [] })
-  return json({ people: await db.all('SELECT p.id,p.name FROM people p JOIN members m ON m.person=p.id JOIN projects j ON j.workspace=m.workspace JOIN artifacts a ON a.project=j.id WHERE a.id=? ORDER BY m.rowid LIMIT 500', id) })
+  return json({ people: await db.all('SELECT p.id,p.name,m.role FROM people p JOIN members m ON m.person=p.id JOIN projects j ON j.workspace=m.workspace JOIN artifacts a ON a.project=j.id WHERE a.id=? ORDER BY m.rowid LIMIT 500', id) })
 }
 
 /** The notices of one person. Leaving a workspace hides its notices. */
