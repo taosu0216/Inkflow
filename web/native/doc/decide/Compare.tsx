@@ -12,7 +12,7 @@ import { action } from '../action'
 import { Dialog, DocumentContext, EmbedPreview } from '../blocks'
 import { Photo } from '../review'
 import { blockOf } from './convert'
-import { around, fieldsOf, fresh, insertBlockNode, leave, moveCaret, pastedLines, place, removeBlock, step } from './edit'
+import { around, fieldsOf, fresh, insertBlockNode, leave, moveCaret, pastedLines, place, removeBlock, step, takesFiles } from './edit'
 import { Compare, CompareBody, CompareName, CompareOption, CompareTitle } from './model'
 
 const limit = 8
@@ -238,7 +238,7 @@ function CardView({ node, editor, getPos }: ReactNodeViewProps) {
     $pos.parent.forEach((option, offset) => { if (option.type.name === 'compareOption') tr.setNodeAttribute($pos.start() + offset, 'recommend', $pos.start() + offset === pos && !node.attrs.recommend) })
     change(() => editor.view.dispatch(tr))
   }
-  return <NodeViewWrapper className="ink-cmp-card" data-picked={picked || undefined}
+  return <NodeViewWrapper {...takesFiles(upload, () => getPos()! + 2)} className="ink-cmp-card" data-picked={picked || undefined}
     // Someone who only chooses may press anywhere on the card. A writer presses the words to change them.
     onClick={(event: MouseEvent) => { if (!editing && review.canDecide && !(event.target as Element).closest('a, button, .ink-embed-preview') && !getSelection()?.toString()) pick() }}>
     {review.canDecide ? <Radio checked={picked} label={label} tabbable={chosen ? picked : $at?.index() === 1} pick={pick}
