@@ -15,14 +15,15 @@ async function studio(page: Page) {
   }
   return { activeProject, send }
 }
-const seat = (page: Page, name: string) => page.locator('.ink-agents').getByRole('button', { name: new RegExp('^' + name) })
+const agents = (page: Page) => page.locator('.ink-face.is-agent')
+const seat = (page: Page, label: string) => page.locator('.ink-face.is-agent[title^="' + label + '"]')
 
 test('两个 agent 同时改一份文档，打开的人看到名字、位置和正在做什么，版本记录写明是谁的 agent', async ({ page }) => {
   const { send } = await studio(page)
   const { id, revision } = await send('/api/compose', 'POST', { title: '活动方案', kind: 'document', blocks: ['集合时间待定。', '路线待定。', '雨天改期。'].map(text => ({ type: 'paragraph', text })) })
   await page.goto('/room/' + id)
   await expect(page.getByTitle('已保存', { exact: true })).toBeVisible()
-  await expect(page.locator('.ink-agents')).toHaveCount(0)
+  await expect(agents(page)).toHaveCount(0)
   const first = await send(`/api/rooms/${id}/composition`, 'PATCH', { revision, changes: [{ op: 'splice', index: 0, deleteCount: 1, blocks: [{ type: 'paragraph', text: '早上六点四十集合。' }] }] })
   await send(`/api/rooms/${id}/composition`, 'PATCH', { revision: first.revision, changes: [{ op: 'splice', index: 1, deleteCount: 1, blocks: [{ type: 'paragraph', text: '先去芦苇荡，再去鱼鳞亭。' }] }] }, 'Codex')
   const carets = page.locator('.collaboration-carets__caret.is-agent')
@@ -32,7 +33,9 @@ test('两个 agent 同时改一份文档，打开的人看到名字、位置和�
   await expect(page.getByRole('textbox', { name: '文档正文' }).locator('p', { hasText: '鱼鳞亭' }).locator('.is-agent')).toHaveText('Codex')
   await expect(seat(page, 'Claude Code正在改')).toBeVisible()
   await expect(seat(page, 'Codex正在改')).toBeVisible()
-  await expect(page.getByLabel(/人编辑/)).toHaveCount(0)
+  // Agents have their own shape of picture and are not counted among the people.
+  await expect(page.locator('.ink-face:not(.is-agent)')).toHaveCount(0)
+  await expect(page.getByRole('group', { name: /^在线：/ })).toHaveAccessibleName(/Codex正在改/)
   const history = await (await page.request.get(`/api/rooms/${id}/history`)).json()
   expect(JSON.stringify(history)).toContain('Codex（小林）')
 })
@@ -51,7 +54,7 @@ test('agent 在白板上改了哪些图形，光标就走到哪些图形，30 �
   await expect(page.locator('[data-selected-by="Codex"]')).toHaveCount(1)
   await page.clock.fastForward(40_000)
   await expect(page.locator('.ink-pointer.is-agent')).toHaveCount(0)
-  await expect(page.locator('.ink-agents')).toHaveCount(0)
+  await expect(agents(page)).toHaveCount(0)
 })
 
 test('agent 更新网页、回复评论时，页面和讨论都写明是 agent', async ({ page }) => {
@@ -60,7 +63,7 @@ test('agent 更新网页、回复评论时，页面和讨论都写明是 agent',
   const { id, revision } = await send('/api/rooms', 'POST', html('陶艺课'))
   await page.goto('/room/' + id)
   await expect(page.frameLocator('iframe').first().getByRole('heading')).toHaveText('陶艺课')
-  await expect(page.getByRole('button', { name: '展开 inkFlow 菜单' })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'inkFlow' })).toBeVisible()
   await expect.poll(async () => {
     const { revision: now } = await (await page.request.get('/api/rooms/' + id)).json()
     return now

@@ -275,7 +275,11 @@ export default function Document(workspace: Workspace) {
       clearTimeout(timer)
       timer = setTimeout(() => latest.current(following), 160)
     }
-    const stop = (event: Event) => { if (!(event.target as Element).closest?.('.ink-crew')) follow(undefined) }
+    // Pressing the picture again is for the picture to handle. Any other key stops, though the picture still has the keyboard.
+    const stop = (event: Event) => {
+      const press = event.type === 'pointerdown' || ['Enter', ' '].includes((event as KeyboardEvent).key)
+      if (!press || !(event.target as Element).closest?.('.ink-crew')) follow(undefined)
+    }
     const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const
     awareness.on('change', track)
     events.forEach(name => window.addEventListener(name, stop, { capture: true, passive: true }))

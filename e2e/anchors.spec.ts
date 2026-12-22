@@ -28,8 +28,7 @@ async function open(page: Page, reader: Page, draft: object) {
 }
 
 async function comments(page: Page) {
-  await button(page, '展开 inkFlow 菜单').click()
-  await button(page, '评论').click()
+  await button(page, '查看评论').click()
   await expect(page.getByLabel('评论内容')).toBeVisible()
 }
 
@@ -216,9 +215,10 @@ test('两人平移白板后，空白处的评论仍在便签左侧，手机能�
   const note = (p: Page) => p.locator('[data-shape="note"]')
   await expect(note(reader)).toBeVisible()
   const start = await center(note(reader))
-  await reader.mouse.move(200, 330)
+  const area = (await reader.locator('main.if-surface').boundingBox())!
+  await reader.mouse.move(area.x + 200, area.y + 330)
   await reader.mouse.down()
-  await reader.mouse.move(350, 410, { steps: 4 })
+  await reader.mouse.move(area.x + 350, area.y + 410, { steps: 4 })
   await reader.mouse.up()
   await expect.poll(async () => (await center(note(reader))).x).toBeCloseTo(start.x + 150, 0)
   const position = await center(note(reader))

@@ -4,8 +4,7 @@ import {
   List, ListChecks, ListOrdered, MicVocal, Minus, Paperclip, Pilcrow, Plug, Quote, Sheet, Table2, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { ReviewType } from '../../../src/review'
-import { dayText, findDays, showDay } from './days'
-import { openNext } from './inline'
+import { dayText, findDays, guessed, showDay } from './days'
 
 export type Insert = 'choice' | 'embed' | ReviewType
 export type Group = '日期' | '基础' | '插入' | '外部数据' | '评审'
@@ -77,7 +76,7 @@ export const blockCommands: BlockCommand[] = [
 
 /** The caret ends after a space, so the sentence goes on. A guessed day opens its calendar instead. */
 export function insertDay(chain: ChainedCommands, value: string, ask = false) {
-  if (ask) openNext(value)
+  if (ask) guessed.value = value
   return chain.insertContent([{ type: 'date', attrs: { value } }, { type: 'text', text: ' ' }])
 }
 export const dayCommands = (query: string): BlockCommand[] => findDays(query).map(({ label, value }) => ({

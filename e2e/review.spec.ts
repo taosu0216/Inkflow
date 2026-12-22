@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
+import { side } from './side'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
@@ -172,8 +173,7 @@ test('网页评论跟着元素移动，元素被换掉后不会指向别处', as
   await page.goto('/room/' + id)
   const frame = page.frameLocator('iframe[title="作品预览"]')
   const target = await frame.getByRole('button', { name: '取消' }).boundingBox()
-  await button(page, '展开 inkFlow 菜单').click()
-  await button(page, '评论').click()
+  await button(page, '查看评论').click()
   await button(page, '标记位置').click()
   await page.mouse.click(target!.x + target!.width / 2, target!.y + target!.height / 2)
   await page.getByLabel('评论内容').fill('这个按钮不明显')
@@ -218,8 +218,7 @@ test('文档按标题放映，备注只出现在演讲者窗口', async ({ page,
     { type: 'heading', level: 2, text: '数据' }, { type: 'chart', id: 'c', title: '访问', form: 'bar', x: ['一', '二'], series: [{ name: '次数', values: [2, 5] }] }, { type: 'divider' }, { type: 'paragraph', text: '最后一页' }])
   await page.goto('/room/' + id)
   await expect(page.getByText('先问候大家')).toBeVisible()
-  await button(page, '展开 inkFlow 菜单').click()
-  await button(page, '演示').click()
+  await side(page, '演示')
   const deck = page.getByRole('toolbar', { name: '放映' })
   await expect(deck.getByRole('status')).toHaveText('1 / 3')
   await expect(page.getByText('先问候大家')).toBeHidden()
@@ -291,12 +290,11 @@ test('按正文找到作品，别人的作品搜不到', async ({ page, browser 
   const word = '一只刚从河对岸飞过来的成年白尾海雕100%_' + Date.now()
   const id = await setup(page, [{ type: 'paragraph', text: '上午在河口看到' + word + '，停了十分钟。' }], '观鸟记录')
   await page.goto('/room/' + id)
-  await button(page, '展开 inkFlow 菜单').click()
-  await page.getByRole('button', { name: /空间与项目/ }).click()
+  const search = page.getByRole('searchbox', { name: '搜索作品' })
   await expect(async () => {
-    await page.getByLabel('搜索作品').fill('')
-    await page.getByLabel('搜索作品').fill(word)
-    await expect(page.getByRole('link', { name: /观鸟记录/ })).toContainText(word, { timeout: 1500 })
+    await search.fill('')
+    await search.fill(word)
+    await expect(page.getByRole('region', { name: '搜索结果' }).getByRole('link', { name: /观鸟记录/ })).toContainText(word, { timeout: 1500 })
   }).toPass()
   const other = await browser.newPage()
   try {
