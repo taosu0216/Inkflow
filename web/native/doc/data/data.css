@@ -111,3 +111,6 @@
 @media print {
   .ink-add-row, .ink-add-column, .ink-row-button, .ink-column-button, .ink-forms, .ink-data-toggle, .ink-table-tools { display: none !important }
 }
+
+/* While someone types inside a block, the text's own selection is not what they are working on. */
+.ink-paper .tiptap:not(.ProseMirror-focused):focus-within .ProseMirror-selectednode .ink-review { outline: none }
