@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type MouseEvent as ReactMouse, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type MouseEvent as ReactMouse, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Code2, Eye, Redo2, Undo2 } from 'lucide-react'
 import { allowedStyle } from '../../src/edit'
@@ -14,6 +14,8 @@ type State = Extract<Report, { type: 'state' }>
 type Answer = Extract<Report, { type: 'ref' }>
 type Typing = { ref: Ref; index: number; start: string | null; base: string; draft: string }
 const narrow = () => innerWidth < 600
+// How long a second click of a double click can take.
+const twice = 500
 
 /** The same element a change already stands under, or a new record of it. */
 function upsert(items: Item[], ref: Ref, detail: Detail, width: number, edit: (item: Item) => void) {
@@ -49,6 +51,11 @@ export default function Editor({ link, active, slot, done, source, count }: {
   const [before, compare] = useState(false)
   const [page, reload] = useState(0)
   const [left, flip] = useState<number>()
+  // While it lets clicks through, the second click of a double click reaches the page under a panel that has just come up.
+  const [passing, pass] = useState(false)
+  const [hidden, hide] = useState(false)
+  const panel = useRef<HTMLElement>(null), later = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const pressed = useRef<{ x: number; y: number }>(undefined)
   const root = useRef<HTMLDivElement>(null), canvas = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null)
   // Levels gone into, so Escape can step back out one at a time.
   const trail = useRef<Ref[][]>([])
@@ -110,19 +117,43 @@ export default function Editor({ link, active, slot, done, source, count }: {
   const width = () => Math.round(link.frame?.clientWidth ?? innerWidth)
 
   // Which side the panel takes is settled once for each pick, so it never jumps while values change.
+  // It stays off the spot just pressed where it can.
   useEffect(() => {
     const key = picked.map(ref => ref.selector).join()
     const box = chosen[last]?.box, area = root.current?.getBoundingClientRect()
+    if (!key) { placed.current = ''; clearTimeout(later.current); pass(false) }
     if (!key || !box || !area || placed.current === key) return
     placed.current = key
+    const point = pressed.current
+    let covered = false, scroll = 0
     if (narrow()) {
       const room = area.height * 0.48
-      if (box.y + Math.min(box.h, room / 2) > room || box.y < 0) link.send({ type: 'scroll', x: 1, y: 1, dx: 0, dy: box.y - room * 0.2 })
-      return flip(undefined)
+      covered = !!point && point.y > area.top + room
+      if (box.y + Math.min(box.h, room / 2) > room || box.y < 0) scroll = box.y - room * 0.2
+      flip(undefined)
+    } else {
+      // The panel stands at the right of the window, or else at the left of the page.
+      const beside = area.right > innerWidth - 290
+      const onRight = !!point && beside && point.x > innerWidth - 290, onLeft = !!point && point.x < area.left + 290
+      const taken = beside && box.x + box.w > area.width - 280 && box.x > 280
+      const other = onRight ? !onLeft : !onLeft && taken
+      flip(other ? area.left + 10 : undefined)
+      covered = other ? onLeft : onRight
     }
-    const taken = area.right > innerWidth - 290 && box.x + box.w > area.width - 280 && box.x > 280
-    flip(taken ? area.left + 10 : undefined)
-  }, [picked, details])
+    pass(covered)
+    clearTimeout(later.current)
+    // The words must not move from under the pointer before the second click either.
+    later.current = setTimeout(() => { pass(false); if (scroll) link.send({ type: 'scroll', x: 1, y: 1, dx: 0, dy: scroll }) }, covered ? twice : 0)
+  }, [picked, details.has(picked[last]?.selector ?? '')])
+  useEffect(() => () => clearTimeout(later.current), [])
+
+  // The panel makes way for the typing box when the two would meet.
+  const written = typing && typing.start !== null && !before ? state?.writing : undefined
+  useLayoutEffect(() => {
+    const at = panel.current?.getBoundingClientRect(), area = root.current?.getBoundingClientRect()
+    hide(!!written && !!at && !!area && area.left + written.x < at.right && area.left + written.x + written.w > at.left
+      && area.top + written.y < at.bottom && area.top + written.y + written.h > at.top)
+  }, [written?.x, written?.y, written?.w, written?.h, left])
 
   function set(tag: string, styles: Styles) {
     trials.change(tag + picked.map(ref => ref.selector).join(), items => picked.reduce((list, ref) => {
@@ -147,6 +178,7 @@ export default function Editor({ link, active, slot, done, source, count }: {
   }
 
   async function walk(to: 'parent' | 'child' | 'next' | 'prev' | 'text') {
+    pressed.current = undefined
     const mine = ++turn.current, from = picked[last] ?? null
     const answer = await ask({ type: 'walk', from, to })
     if (mine !== turn.current || !answer?.ref) return
@@ -278,12 +310,14 @@ export default function Editor({ link, active, slot, done, source, count }: {
   }, [active])
 
   const down = useRef<{ x: number; y: number; lastX: number; lastY: number; moved: boolean }>(null)
+  const tapped = useRef({ x: 0, y: 0, at: 0, finger: false })
   const dragged = useRef(false), hovering = useRef(false)
   function pointerDown(event: PointerEvent) {
     if (event.button) return
     event.currentTarget.setPointerCapture(event.pointerId)
     down.current = { x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, moved: false }
     dragged.current = false
+    tapped.current.finger = event.pointerType === 'touch'
   }
   async function pointerMove(event: PointerEvent) {
     const press = down.current
@@ -306,7 +340,11 @@ export default function Editor({ link, active, slot, done, source, count }: {
   function click(event: ReactMouse) {
     if (dragged.current) return
     const { x, y } = at(event)
-    if (event.detail > 1 && !event.shiftKey) void retype(x, y)
+    pressed.current = { x: event.clientX, y: event.clientY }
+    // Phones count every tap as a first one, so two quick taps in one place are told apart here.
+    const last = tapped.current, again = last.finger && event.timeStamp - last.at < twice && Math.hypot(event.clientX - last.x, event.clientY - last.y) < 24
+    tapped.current = { x: event.clientX, y: event.clientY, at: event.timeStamp, finger: last.finger }
+    if ((event.detail > 1 || again) && !event.shiftKey) void retype(x, y)
     else void press(x, y, event.shiftKey)
   }
 
@@ -318,7 +356,6 @@ export default function Editor({ link, active, slot, done, source, count }: {
   }
 
   if (!active) return null
-  const written = typing && typing.start !== null && !before ? state?.writing : undefined
   return <div className="if-ui if-edit" ref={root}>
     <div ref={canvas} className="if-edit-canvas" role="application" tabIndex={0} aria-label="编辑页面。回车选中第一块，再按回车进入里面，方向键挪动，Esc 退出"
       onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={() => { down.current = null }} onPointerCancel={() => { down.current = null }}
@@ -331,13 +368,13 @@ export default function Editor({ link, active, slot, done, source, count }: {
     {typing && written && <textarea ref={field} className="if-edit-text" aria-label="改这段文字" rows={1} value={typing.draft} spellCheck={false}
       onChange={event => words(typing, event.target.value.replace(/\n/g, ' '))} onKeyDown={typingKey} onBlur={() => { type(null); trials.settle() }}
       style={{
-        left: written.x, top: written.y, width: Math.max(written.w + 2, 80), height: Math.max(written.h, 18),
+        left: written.x, top: written.y, width: Math.max(written.w + 2, 40), height: Math.max(written.h, 18),
         fontFamily: written.family, fontSize: written.size, fontWeight: written.weight, fontStyle: written.slant, lineHeight: written.line,
         letterSpacing: written.spacing, textAlign: written.align as CSSProperties['textAlign'], textTransform: written.transform as CSSProperties['textTransform'],
         color: written.color, background: rgba(written.back).a < 1 ? 'white' : written.back,
       }} />}
-    {ready && <aside className={'if-edit-panel' + (left !== undefined ? ' is-left' : '') + (before ? ' is-before' : '')} aria-label="元素样式"
-      style={left !== undefined ? { left } : undefined} inert={before}>
+    {ready && <aside ref={panel} className={'if-edit-panel' + (left !== undefined ? ' is-left' : '') + (before ? ' is-before' : '')} aria-label="元素样式"
+      style={{ left, visibility: hidden ? 'hidden' : undefined, pointerEvents: passing ? 'none' : undefined }} inert={before}>
       <Panel details={order.map(i => chosen[i]!)} items={order.map(i => itemFor(trials.items, picked[i]!))} tokens={tokens} set={set} reset={reset}
         settle={trials.settle} all={all} parent={() => void walk('parent')} close={() => { clear(); canvas.current?.focus() }} />
     </aside>}
