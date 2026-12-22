@@ -1,5 +1,5 @@
 import { legacyVersions, modernVersion, serverInfo } from './guide'
-import { homeMarkup, homeStyle } from './home'
+import { homeFonts, homeMarkup, homeStyle } from './home'
 import { escape } from './readable'
 
 /** Files that tell agents what this deployment offers. They carry the origin they were requested from. */
@@ -58,7 +58,7 @@ export function homePage(origin: string): Page {
   }
   return {
     title: 'inkFlow · 人和 AI 助手一起做网页、文档和白板', description: summary,
-    head: `<link rel="canonical" href="${origin}/"><link rel="preload" href="/home/fonts/display.woff2" as="font" type="font/woff2" crossorigin><style>${homeStyle}</style><script>if(/^#(?:agent|join|transfer)=/.test(location.hash))document.documentElement.classList.add('ink-app')</script><script type="application/ld+json">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>`,
+    head: `<link rel="canonical" href="${origin}/">${homeFonts.map(url => `<link rel="preload" href="${url}" as="font" type="font/woff2" crossorigin>`).join('')}<style>${homeStyle}</style><script>if(/^#(?:agent|join|transfer)=/.test(location.hash))document.documentElement.classList.add('ink-app')</script><script type="application/ld+json">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>`,
     html: homeMarkup(origin), complete: true,
   }
 }
@@ -85,5 +85,9 @@ export function fill(shell: string, { title, description, html, head = '', compl
     `<meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">` + head +
     '<style>.ink-plain{max-width:44rem;margin:0 auto;padding:12vh 24px 60px;font:16px/1.75 system-ui,sans-serif;color:#1a1b1e;animation:ink-plain .25s 1.2s both}.ink-plain :is(td,th){border:1px solid #ddd;padding:4px 10px;text-align:left}.ink-plain pre{overflow:auto}.ink-plain blockquote{margin:1em 0;padding-left:1em;white-space:pre-wrap}@keyframes ink-plain{from{opacity:0}}</style>' +
     '<noscript><style>.ink-plain{animation:none}</style></noscript>'
+  // web/shell/home/vite.config.ts lists here what the front page needs, so that it is asked for at once.
+  const front = /<!--front([\s\S]*?)-->/.exec(shell)?.[1] ?? ''
+  shell = shell.replace(/<!--front[\s\S]*?-->/, '')
+  if (complete && front) shell = shell.replace(/<link rel="stylesheet"[^>]*>/, () => front)
   return shell.replace(/<title>[\s\S]*?<\/title>/, () => meta).replace('<!--content-->', () => complete ? html : '<main class="ink-plain">' + html + '</main>')
 }
