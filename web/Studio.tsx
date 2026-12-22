@@ -166,8 +166,8 @@ export default function Studio(session: StudioProps) {
         return <WorkspacePanel key={panel} tab={spacePanels[panel]} room={editable ? room : undefined} project={draft} change={session.change} close={close} />
       case 'mentions': return <Mentions room={room?.id} />
       case 'members': return <Members session={session} manage={() => open('people')} />
-      case 'share': return <Share session={session} publish={() => open('publish')} members={() => open('members')} />
-      case 'publish': return editable && <Publish session={session} done={() => open('share')} />
+      case 'share': return <Share session={session} />
+      case 'publish': return editable && <Publish session={session} />
       case 'comments': return <Comments session={session} picking={picking} pick={pick} selection={selection} />
       case 'versions': return editable && <Versions session={session} close={close} />
       case 'settings': return <div className="if-stack">
@@ -197,7 +197,7 @@ export default function Studio(session: StudioProps) {
   const permissions = session.canInvite ? '邀请协作' : editable ? '可编辑' : access === 'comment' ? '可评论' : '仅查看'
   const press = (name: Panel) => () => panel === name ? close() : open(name)
   const collaboration = room && !presenting && <>
-    <button className="is-talk" type="button" title="查看评论" aria-label="查看评论" disabled={picking} aria-expanded={panel === 'comments'} onClick={press('comments')}>
+    <button className="is-talk" type="button" title="查看评论" aria-label="查看评论" aria-description={unread ? '有新评论' : undefined} disabled={picking} aria-expanded={panel === 'comments'} onClick={press('comments')}>
       <MessageSquare size={17} strokeWidth={1.75} />{unread && <i />}</button>
     <button className="is-share is-line" type="button" title={permissions} aria-label={permissions} disabled={picking} aria-expanded={panel === 'members'} onClick={press('members')}>
       <UserPlus size={15} strokeWidth={2} /><span>{permissions}</span></button>
@@ -207,7 +207,8 @@ export default function Studio(session: StudioProps) {
     <Menu size={19} strokeWidth={1.75} />{(error || conflict || dirty) && <i />}</button>
   // Talking, inviting and publishing stay in the top right corner. This list holds the rest.
   const rows: Row[] = [
-    { id: 'share', label: '分享', icon: Share2, note: session.publishedUrl ? '已公开' : undefined, run: press('share') },
+    // Until there is a public link, publishing in the corner is the only thing to do about it.
+    ...session.publishedUrl ? [{ id: 'share', label: '分享', icon: Share2, run: press('share') }] : [],
     ...editable ? [{ id: 'versions', label: '版本', icon: History, note: room ? '第 ' + revision + ' 版' : undefined, run: press('versions') }] : [],
     { id: 'present', label: '演示', icon: Presentation, disabled: pending, run: startPresentation },
     ...sourceAvailable ? [{ id: 'source', label: editing ? '关闭源码' : '编辑源码', icon: Code2, run: () => { edit(!editing); close() } }] : [],
@@ -221,7 +222,8 @@ export default function Studio(session: StudioProps) {
     {editing && sourceAvailable && <div className="if-ui if-source-slot">
       <Suspense fallback={<p role="status">正在打开源码…</p>}><Source session={session} close={() => edit(false)} /></Suspense>
     </div>}
-    <div className="if-main">
+    {/* The drawer covers the work, so the keyboard stays in the drawer. */}
+    <div className="if-main" inert={side.narrow && side.open}>
     {!native && !presenting && <header className="if-ui if-top">
       {menu}<strong><Kind size={17} strokeWidth={1.75} /><span>{draft.title}</span></strong>
       <Presence seats={seats} />

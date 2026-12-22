@@ -230,3 +230,6 @@
 @media (prefers-reduced-motion: reduce) {
   .ink-native *, .ink-native *::before, .ink-native *::after { transition: none !important; animation: none !important }
 }
+/* The icon says saved. Words are for when there is something to wait for or worry about. */
+.ink-connection[data-saved] span { display: none }
+@media (max-width: 599px), (pointer: coarse) { .ink-native .ink-dialog footer button { min-height: 40px } }

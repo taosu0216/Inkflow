@@ -271,8 +271,8 @@
   position: absolute; z-index: 10; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%);
   gap: 1px; max-width: calc(100% - 24px); padding: 5px; border-radius: 15px; box-shadow: var(--lift);
 }
-.ink-native .ink-plain { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; font-size: 13px; font-weight: 550; color: var(--body) }
-.ink-native .ink-plain:is(:hover,[aria-expanded="true"]) { background: var(--hover); color: var(--ink) }
+.ink-native .ink-switch { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; font-size: 13px; font-weight: 550; color: var(--body) }
+.ink-native .ink-switch:is(:hover,[aria-expanded="true"]) { background: var(--hover); color: var(--ink) }
 .ink-mode { position: relative }
 .ink-mode .ink-menu { top: calc(100% + 6px); right: 0; width: 264px }
 .ink-themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 2px 4px 5px }
@@ -318,17 +318,40 @@
   .ink-handle { display: none }
 }
 @container (max-width: 1180px) and (min-width: 600px) { .ink-native .ink-float { overflow-x: auto; scrollbar-width: none } }
+/* Beside an open sidebar the tools tighten up, so that none of them hides off the end. */
+@container (max-width: 699px) and (min-width: 600px) { .ink-native .ink-float .ink-tool { min-width: 31px; padding: 0 3px } .ink-native .ink-float > i { margin: 0 2px } }
+/* Beside a long title, who is typing already shows on their picture. */
+@container (max-width: 900px) { .ink-document .ink-crew > em { display: none } }
 @container (max-width: 900px) { .ink-outline { display: none } .ink-page { grid-template-columns: 0 minmax(0,1fr) 0 } .ink-paper .tiptap { max-width: var(--column); margin-inline: auto } }
 @container (max-width: 599px) {
-  .ink-native .ink-float { flex-wrap: wrap; justify-content: center; width: calc(100% - 16px); max-width: none; bottom: max(8px, env(safe-area-inset-bottom)) }
+  /* Even columns a finger can hit, instead of a second row that trails off in the middle. */
+  .ink-native .ink-float { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); width: calc(100% - 16px); max-width: none; bottom: max(8px, env(safe-area-inset-bottom)) }
+  .ink-native .ink-float .ink-tool { min-width: 0; height: 40px }
+  /* The block style shows its name in one column, so sixteen tools make two full rows. */
+  .ink-native .ink-float .ink-format { height: 40px }
+  .ink-native .ink-float .ink-format select { width: 100%; padding: 0; text-align: center; text-align-last: center; font-size: 12px }
+  .ink-native .ink-float .ink-format svg { display: none }
   .ink-float > i { display: none }
-  .ink-document > .ink-warning { bottom: 112px }
+  .ink-document > .ink-warning { bottom: 120px }
   .ink-paper .tiptap { padding: 24px 20px 40dvh; --size: 16px }
-  .ink-document .ink-top { padding: max(8px, env(safe-area-inset-top)) 10px 8px; gap: 6px }
+  .ink-document .ink-top { padding: max(8px, env(safe-area-inset-top)) 8px; gap: 4px }
+  .ink-document .ink-presence, .ink-document .ink-crew { gap: 3px }
   .ink-mode { position: static }
   .ink-mode .ink-menu { top: calc(100% - 4px); right: 10px }
-  .ink-mode .ink-plain span, .ink-mode .ink-plain svg:last-child { display: none }
+  .ink-mode .ink-switch span, .ink-mode .ink-switch svg:last-child { display: none }
 }
+@media (max-width: 599px), (pointer: coarse) {
+  .ink-native .ink-switch { min-width: 40px; height: 40px; justify-content: center }
+  .ink-native .ink-item, .ink-native .ink-slash .ink-item { min-height: 40px }
+  .ink-calendar { width: min(300px, calc(100vw - 24px)) }
+  .ink-native .ink-day > button { position: relative } .ink-native .ink-day > button::after { content: ''; position: absolute; inset: -8px 0 }
+  .ink-native :is(.ink-quick button, .ink-days button, .ink-month button) { height: 40px }
+  .ink-native .ink-month button { width: 40px }
+  .ink-paper ul[data-type="taskList"] > li > label { position: relative }
+  .ink-paper ul[data-type="taskList"] > li > label::after { content: ''; position: absolute; inset: -7px -12px }
+}
+@container (max-width: 359px) { .ink-native .ink-float { grid-template-columns: repeat(7, minmax(0, 1fr)) } }
+@media (max-width: 359px) { :root:has(.ink-float) .if-review { bottom: calc(164px + env(safe-area-inset-bottom)) } }
 @media print {
   .ink-top, .ink-float, .ink-outline, .if-margin, .ink-return { display: none !important }
   .ink-page, .ink-native, .if-stage, .if-surface { display: block !important; height: auto !important; overflow: visible !important }

@@ -239,3 +239,10 @@
 
 /* The tools own the bottom edge at every size. */
 .ink-board > .ink-warning { top: 66px; bottom: auto; z-index: 12 }
+
+/* Forty pixels for a finger, without moving anything the drawing makes room for. */
+.ink-board:has(> .ink-canvas[data-layout="tall"]) {
+  .ink-zoom .ink-tool { min-width: 40px }
+  :is(.ink-zoom, .ink-top .ink-tools) .ink-tool { position: relative }
+  :is(.ink-zoom, .ink-top .ink-tools) .ink-tool::after { content: ''; position: absolute; inset: -2px 0 }
+}

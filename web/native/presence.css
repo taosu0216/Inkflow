@@ -33,3 +33,5 @@
 @media (prefers-reduced-motion: reduce) { .ink-face, .ink-face::before, .ink-face u { animation: none !important } }
 @container (max-width: 760px) { .ink-crew > em { display: none } }
 @container (max-width: 599px) { .ink-crew .ink-face:not(:nth-last-child(-n+2)) { display: none } .ink-crew > small { display: none } .ink-crew > small.ink-hidden { display: inline } }
+/* Faces overlap sideways, so a finger's extra room is above and below. */
+@media (max-width: 599px), (pointer: coarse) { .ink-crew button.ink-face::after { content: ''; position: absolute; inset: -6px 0 } }

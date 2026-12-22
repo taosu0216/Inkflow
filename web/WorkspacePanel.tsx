@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import Folder from 'kubai-icons-react/icons/folder-open'
 import Plus from 'kubai-icons-react/line/icons/plus'
 import Chevron from 'kubai-icons-react/line/icons/chevron-right'
 import type { Room } from '../sdk/client'
@@ -65,7 +64,6 @@ export default function WorkspacePanel(props:Props){
   const canEdit=space.role==='owner'||space.role==='edit'
   return <div className="ink-space" aria-busy={busy}>
     <div className="ink-line">
-      <Folder size={23} trigger="auto" color="currentColor"/>
       <select aria-label="当前空间与项目" disabled={busy} value={current} onChange={e=>{
         const activeProject=e.target.value
         setSwitching(true)
