@@ -1,11 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import Document from 'kubai-icons-react/icons/file-text'
-import Shapes from 'kubai-icons-react/icons/shapes'
-import Web from 'kubai-icons-react/icons/globe'
-import Coder from 'kubai-icons-react/icons/file-code'
-import Book from 'kubai-icons-react/icons/book-open'
-import MapIcon from 'kubai-icons-react/icons/map'
-import Coffee from 'kubai-icons-react/icons/coffee'
 import Upload from 'kubai-icons-react/line/icons/upload'
 import Arrow from 'kubai-icons-react/line/icons/arrow-right'
 import Check from 'kubai-icons-react/line/icons/check'
@@ -14,6 +7,7 @@ import { templates } from '../templates'
 import { client, messageFor, type StudioProps } from '../session'
 import { workspaceApi, type WorkspaceInfo } from '../workspace-api'
 import { createRoom, destinationFor } from './api'
+import { kindIcons } from './kinds'
 
 const blank: Project[] = [
   templates.find(item => item.title === '空白网页')!,
@@ -88,21 +82,20 @@ export default function NewWork({ session }: { session: StudioProps }) {
 
   return <div className="if-stack">
     <div className="if-kinds">
-      <button onClick={() => void native('document')}><Document color="currentColor" trigger="auto" size={29} />文档</button>
-      <button onClick={() => void native('board')}><Shapes color="currentColor" trigger="auto" size={29} />白板</button>
+      {(['document', 'board'] as const).map(kind => {
+        const Icon = kindIcons[kind]
+        return <button key={kind} onClick={() => void native(kind)}><Icon size={24} strokeWidth={1.5} />{labels[kind]}</button>
+      })}
       {blank.map(item => {
-        const Icon = item.kind === 'html' ? Web : item.kind === 'react' ? Coder : Book
-        return <button key={item.kind} onClick={() => select(item)}>
-          <Icon trigger="auto" color="currentColor" size={29} />
-          {labels[item.kind]}
-        </button>
+        const Icon = kindIcons[item.kind]
+        return <button key={item.kind} onClick={() => select(item)}><Icon size={24} strokeWidth={1.5} />{labels[item.kind]}</button>
       })}
     </div>
     <div><h3>使用模板</h3>
       {templates.filter(t => t !== blank[0]).map(item => {
-        const Icon = item.kind === 'react' ? Coffee : item.kind === 'html' ? MapIcon : Book
+        const Icon = kindIcons[item.kind]
         return <button key={item.title} className="if-row" onClick={() => select(item)}>
-          <Icon color="currentColor" trigger="auto" size={22} /><span>{item.title}</span><small>{labels[item.kind]}</small>
+          <Icon size={18} strokeWidth={1.75} /><span>{item.title}</span><small>{labels[item.kind]}</small>
         </button>
       })}
     </div>

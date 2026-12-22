@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import Download from 'kubai-icons-react/line/icons/download'
-import FileZip from 'kubai-icons-react/icons/file-archive'
+import { FileArchive } from 'lucide-react'
 import { downloadBundle, packageLimits, readArchive, uploadBundle, versionOf } from '../../sdk/archive'
 import { InkflowClient, RequestError, type Room } from '../../sdk/client'
 import type { Project } from '../../src/domain'
@@ -65,7 +65,7 @@ export default function Upload({ room, project, close, projectId, revision }: Pr
 
   return <div className="if-stack">
     <label className="if-secondary if-upload" data-kubai-trigger>
-      <FileZip size={21} trigger="auto" color="#94632e" />{file ? '更换 ZIP' : '上传 ZIP 作品包'}
+      <FileArchive size={17} strokeWidth={1.75} />{file ? '更换 ZIP' : '上传 ZIP 作品包'}
       <input type="file" accept=".zip,application/zip" aria-label="上传 ZIP 作品包" disabled={busy}
         onChange={event => {
           const selected = event.target.files?.[0]

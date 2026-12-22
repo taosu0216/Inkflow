@@ -23,14 +23,14 @@ export function ModeMenu({ reading, read, theme, setTheme }: {
     return () => document.removeEventListener('pointerdown', outside)
   }, [open])
   const Icon = reading ? BookOpen : PencilLine
-  const choose = (value: boolean) => { read(value); toggle(false) }
+  const choose = (value: boolean) => { read(value); toggle(false); trigger.current?.focus() }
   return <div className="ink-mode" ref={root} onKeyDown={event => {
     if (event.key !== 'Escape' || !open) return
     event.stopPropagation()
     toggle(false)
     trigger.current?.focus()
   }}>
-    <button type="button" ref={trigger} className="ink-plain" aria-label="模式和主题" title="模式和主题" aria-expanded={open} onClick={() => toggle(!open)}>
+    <button type="button" ref={trigger} className="ink-switch" aria-label="模式和主题" title="模式和主题" aria-expanded={open} onClick={() => toggle(!open)}>
       <Icon size={16} strokeWidth={1.75} /><span>{reading ? '阅读' : '编辑'}</span><ChevronDown size={14} />
     </button>
     {open && <div className="ink-menu" role="group" aria-label="模式和主题">

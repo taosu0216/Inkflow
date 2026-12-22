@@ -73,7 +73,7 @@ export default function Versions({ session, close }: { session: StudioProps; clo
         event.preventDefault()
         void nameVersion(naming,String(new FormData(event.currentTarget).get('label')??''))
       }}>
-        <input autoFocus name="label" aria-label="版本名称" placeholder="例如，展前定稿" maxLength={60}
+        <input autoFocus className="if-input" name="label" aria-label="版本名称" placeholder="例如，展前定稿" maxLength={60}
           defaultValue={naming.label} required={!naming.label}/>
         {naming.label&&<small>清空名称可以移除标记。</small>}
         <div className="if-actions">

@@ -193,6 +193,8 @@
 .if-online i { border-radius: 50%; height: 7px; width: 7px; background: #d9a441 }
 .if-online i[data-online="true"] { background: #3b8a62 }
 .if-shortcuts, .if-kinds { display: flex; gap: 2px; align-items: stretch; border-radius: 13px; background: var(--if-wash); padding: 4px }
+/* One row, so the last kind never sits alone under the others. */
+.if-kinds { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)) }
 .if-shortcuts button, .if-kinds button {
   position: relative;
   flex: 1;
@@ -202,9 +204,7 @@
   padding: 10px 0 9px;
   border-radius: 10px;
 }
-.if-kinds { flex-wrap: wrap }
-.if-kinds button { flex: 1 0 64px; padding-inline: 4px }
-.if-kinds button:last-child { flex-basis: 84px }
+.if-kinds button { font-size: 12px; padding-inline: 0 }
 .if-group { display: flex; flex-direction: column }
 .if-row {
   width: 100%;
@@ -361,11 +361,21 @@
   .if-ui :is(.if-input:not(:read-only), textarea) { font-size: 16px }
   .if-panel { border-radius: 18px }
   .if-content { padding: 14px }
-  .if-kinds button { flex: 1 0 70px }
   .if-alert { align-items: flex-start; flex-direction: column }
 }
 @media (prefers-reduced-motion: reduce) {
   .if-ui *, .if-ui *::before, .if-ui *::after { transition: none !important; animation: none !important }
+}
+
+:root:has(.ink-page[data-theme="night"]) .if-ui.if-alert, :root:has(.ink-page[data-theme="night"]) .if-ui .if-alert { background: #3a241d; color: #f2c3b0; border-color: #5c3628 }
+/* A finger needs a larger target than a pointer does. */
+@media (max-width: 599px), (pointer: coarse) {
+  .if-ui :is(.if-quiet, .if-icon, .if-tabs button, .if-composer .if-primary, .if-review button, .ink-space button) { min-height: 40px }
+  .if-ui .if-icon { width: 40px; height: 40px }
+  .if-ui .if-quiet { min-width: 40px }
+  .ink-space summary { padding-block: 10px }
+  .if-ui .if-review > label { min-height: 40px }
+  .if-ui .if-review > details > summary { padding-block: 10px }
 }
 
 .ink-space .if-primary { background: var(--if-solid) }
