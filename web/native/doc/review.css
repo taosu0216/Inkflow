@@ -98,7 +98,7 @@
   /* Every page carries the theme to its edge. The padding repeats where a long slide continues on the next page. */
   @page slides { size: 13.333in 7.5in; margin: 0 }
   body:has(.ink-page[data-presenting] .is-on) { page: slides }
-  .ink-deck, .ink-embed-actions, .ink-upload, .if-review, .if-exit, .ink-chart header button { display: none !important }
+  .ink-deck, .ink-embed-actions, .ink-upload, .if-exit, .ink-chart header button { display: none !important }
   .ink-scroll { max-height: none; overflow: visible }
   .ink-page[data-presenting]:has(.is-on) { --size: 20px }
   .ink-page[data-presenting] .is-off { display: revert }

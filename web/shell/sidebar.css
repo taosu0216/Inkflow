@@ -114,3 +114,4 @@
 .if-stage:has(.ink-page[data-theme="night"]) :is(.is-find:not(:focus-within), .is-menu :is(button, a):hover, .is-space > button:hover) { background: #ffffff12 } .if-stage:has(.ink-page[data-theme="night"]) .is-row > i { border-color: #131210 } .if-stage:has(.ink-page[data-theme="night"]) .if-open i { border-color: #191816 }
 .if-stage:has(.ink-page[data-theme="paper"]) .if-side { background: #f4efe4 }
 @media print { .if-side, .if-top, .if-sheet { display: none !important } }
+@media (max-width: 599px) { .if-stage .is-share.is-hand:has(b) { width: auto; padding: 0 9px } }

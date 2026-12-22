@@ -365,7 +365,6 @@
   .ink-paper ul[data-type="taskList"] > li > label::after { content: ''; position: absolute; inset: -7px -12px }
 }
 @container (max-width: 359px) { .ink-native .ink-float { grid-template-columns: repeat(7, minmax(0, 1fr)) } }
-@media (max-width: 359px) { :root:has(.ink-float) .if-review { bottom: calc(164px + env(safe-area-inset-bottom)) } }
 @media print {
   .ink-top, .ink-float, .ink-outline, .if-margin, .ink-return { display: none !important }
   .ink-page, .ink-native, .if-stage, .if-surface { display: block !important; height: auto !important; overflow: visible !important }
