@@ -3,7 +3,7 @@ import { looks } from './globe.js'
 import { canvasMode, phone } from './world.js'
 const BG = { photo: '#050607', print: '#f7f2e7', poster: '#ec4a26' },
   IDS = ['photo', 'print', 'poster']
-/** Three live drafts of the same request. People vote, one grows, a comment changes it, it ships. The steps follow the scroll. */
+/** Three live drafts of the same request. People vote, one grows, a comment changes it, it ships. The steps play by themselves. */
 export function pickStory(G) {
   const f = F.pick,
     { el, clock } = f,
@@ -25,7 +25,10 @@ export function pickStory(G) {
   let tick = 0,
     step = -2,
     run = 0,
-    track = null
+    shown = 0, // how long this step has been on screen
+    posed = false, // it shows its end until the first visit
+    led = false // somebody chose a step: it stays
+  const LAST = [400, 2200, 4400, 4600]
   function place() {
     if (!canvasMode) {
       cards.forEach(c => {
@@ -80,7 +83,7 @@ export function pickStory(G) {
       cursor.place(1400, 500)
       xiaolin.place(1420, 200)
       ayuan.place(-60, 100)
-      await typeInto(clock, said, full, 46)
+      await typeInto(clock, said, full, 12)
       return
     }
     said.textContent = full
@@ -95,10 +98,12 @@ export function pickStory(G) {
         [cursor, 2],
       ].forEach(([c, i]) => {
         const b = cards[i]
-        clock.wait(i * 190).then(async () => {
+        clock.wait(i * 90).then(async () => {
           if (!live()) return
-          await c.move([b.offsetLeft + i * 446 + 300, 520])
+          // the picture comes down with the cursor
           on(b, true, 'ready')
+          await c.move([b.offsetLeft + i * 446 + 300, 520], 520)
+          if (!live()) return
           c.move([i * 446 + 366, 640], 1100)
         })
       })
@@ -165,15 +170,15 @@ export function pickStory(G) {
   const go = n => {
     if (n === step) return
     step = n
+    shown = 0
     const my = ++run
     clock.jobs.clear()
     play(Math.max(0, n), my)
   }
   steps.forEach((b, i) =>
     b.addEventListener('click', () => {
-      const s = G.shotY && canvasMode ? G.shotY('pick', (i + 0.5) / 5) : 0
-      if (s) scrollTo({ top: s, behavior: 'smooth' })
-      else go(i)
+      led = true
+      go(i)
     }),
   )
   return {
@@ -204,15 +209,19 @@ export function pickStory(G) {
       tween('lights', 1.9, 1300, EASE.both)
       tween('track', 1, 1500, EASE.both)
     },
-    at(p) {
-      if (p < 0) {
-        if (step !== 0) go(0)
-        return
+    at(here, dt) {
+      if (!here) return (led = false)
+      if (step < 0 || posed) {
+        posed = false
+        state.grow = 0
+        place()
+        return go(0)
       }
-      go(p > 1 ? 4 : Math.min(4, Math.floor(p * 5)))
+      if (!led && step < 4 && (shown += dt) > LAST[step]) go(step + 1)
     },
     pose() {
       step = 4
+      posed = true
       state.grow = canvasMode ? 1 : 0
       state.track = 1
       state.lights = 1.9

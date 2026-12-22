@@ -2,13 +2,11 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type P
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight'
 import { common, createLowlight } from 'lowlight'
-import { Check, ChevronDown, CircleHelp, Copy, GripVertical, Info, Lightbulb, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, ChevronDown, Copy, GripVertical, Info, Lightbulb, Pencil, Trash2, TriangleAlert } from 'lucide-react'
 import type { Project } from '../../../src/domain'
 import { Preview } from '../../Preview'
-import { Callout, Choice, Embed, type Tone } from '../model'
+import { Callout, Embed, type Tone } from '../model'
 import { Tool, type Workspace } from '../toolbar'
-import { ReviewContext } from '../../review'
-import { stands } from '../../../src/feedback'
 import { action } from './action'
 
 type Surroundings = { manifest?: string; publishedId?: string; room?: Workspace['room']; editing: boolean; dark: boolean
@@ -142,98 +140,6 @@ function CalloutNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
   </NodeViewWrapper>
 }
 
-type Question = { options: string; recommend: string | null }
-
-function ChoiceDialog({ initial, apply, close }: { initial: Question; apply: (question: Question) => void; close: () => void }) {
-  const [rows, write] = useState(() => initial.options.split('\n').map((text, key) => ({ text, key })))
-  const [recommend, prefer] = useState(() => rows.find(row => row.text === initial.recommend)?.key)
-  const next = useRef(rows.length), list = useRef<HTMLOListElement>(null)
-  const focus = (index: number) => requestAnimationFrame(() => list.current?.querySelectorAll('input')[index]?.focus())
-  const options = rows.map(row => row.text.trim()).filter(Boolean), problem = new Set(options).size !== options.length ? '有两个选项一样。' : ''
-  const add = (index: number, texts = ['']) => { write(old => [...old.slice(0, index), ...texts.map(text => ({ text, key: next.current++ })), ...old.slice(index)].slice(0, 12)); focus(index + texts.length - 1) }
-  return <Dialog label="编辑选项" close={close}>
-    <form onSubmit={event => {
-      event.preventDefault()
-      apply({ options: options.join('\n'), recommend: rows.find(row => row.key === recommend)?.text.trim() || null })
-      close()
-    }}>
-      <ol ref={list} className="ink-rows">{rows.map((row, index) => <li key={row.key}>
-        <input aria-label={'第 ' + (index + 1) + ' 个选项'} autoFocus={!index} maxLength={80} value={row.text} placeholder="选项" onChange={event => write(old => old.map(item => item.key === row.key ? { ...item, text: event.target.value } : item))}
-          onPaste={event => {
-            const lines = event.clipboardData.getData('text').split(/\r?\n/).map(line => line.trim().slice(0, 80)).filter(Boolean)
-            if (lines.length < 2) return
-            event.preventDefault()
-            write(old => old.map(item => item.key === row.key ? { ...item, text: item.text || lines.shift()! } : item))
-            add(index + 1, lines)
-          }}
-          onKeyDown={event => {
-            if (event.nativeEvent.isComposing) return
-            if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey) { event.preventDefault(); if (row.text.trim() && rows.length < 12) add(index + 1) }
-            if (event.key === 'Backspace' && !row.text && rows.length > 2) { event.preventDefault(); write(old => old.filter(item => item.key !== row.key)); focus(Math.max(0, index - 1)) }
-          }} />
-        <button type="button" aria-pressed={recommend === row.key} onClick={() => prefer(recommend === row.key ? undefined : row.key)}>推荐</button>
-        <button type="button" aria-label={'删除第 ' + (index + 1) + ' 个选项'} disabled={rows.length <= 2} onClick={() => write(old => old.filter(item => item.key !== row.key))}><Trash2 size={15} /></button>
-      </li>)}</ol>
-      {rows.length < 12 && <button type="button" className="ink-add" onClick={() => add(rows.length)}><Plus size={15} />添加选项</button>}
-      {problem && <p role="alert">{problem}</p>}
-      <footer><button type="button" onClick={close}>取消</button><button type="submit" disabled={options.length < 2 || !!problem}>应用</button></footer>
-    </form>
-  </Dialog>
-}
-
-function ChoiceNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
-  const { editing } = useContext(DocumentContext)
-  const [open, toggle] = useState(false)
-  const [rewriting, rewrite] = useState(false)
-  const [other, write] = useState('')
-  const root = useRef<HTMLElement>(null)
-  const { answer: written, recommend, id } = node.attrs as { answer: string | null; recommend: string | null; id: string | null }
-  const review = useContext(ReviewContext)
-  const said = id ? review.entry(id) : undefined
-  const answer = typeof said?.value === 'string' && stands(said, written) ? said.value : written
-  const canPick = editing || !!id && review.canDecide
-  const { track } = review, unanswered = review.loaded && !answer
-  useEffect(() => id && review.canDecide ? track(id, unanswered) : undefined, [id, unanswered, track, review.canDecide])
-  const options = String(node.attrs.options).split('\n').filter(Boolean)
-  useEffect(() => {
-    if (!open) return
-    const outside = (event: Event) => { if (!root.current?.contains(event.target as globalThis.Node)) toggle(false) }
-    document.addEventListener('pointerdown', outside)
-    return () => document.removeEventListener('pointerdown', outside)
-  }, [open])
-  function pick(value: string | null) {
-    // An editor writes into the text, where it can be undone. Anyone else's answer stays beside it.
-    if (editing) action(editor, () => updateAttributes({ answer: value }))
-    if (id && review.canDecide) void review.decide(id, 'answer', value, undefined, editing ? value : written)
-    toggle(false)
-    write('')
-  }
-  return <NodeViewWrapper as="span" ref={root} className="ink-choice" contentEditable={false} data-answered={!!answer || undefined}
-    onKeyDown={(event: React.KeyboardEvent) => {
-      event.stopPropagation()
-      if (event.key === 'Escape') toggle(false)
-    }}>
-    {canPick ? <button type="button" aria-haspopup="true" aria-expanded={open} aria-label={answer ? '已选：' + answer : '待选择'}
-      onClick={() => toggle(!open)}>
-      {answer ? <Check size={13} strokeWidth={2.4} /> : <CircleHelp size={13} strokeWidth={2} />}{answer || '待选择'}<ChevronDown size={13} />
-    </button> : <b>{answer || '待选择'}</b>}
-    {open && canPick && <span className="ink-menu ink-options" role="group" aria-label="选项">
-      {options.map(option => <button type="button" key={option} className="ink-item" aria-pressed={option === answer} onClick={() => pick(option)}>
-        <span>{option}</span>{option === recommend && <em>推荐</em>}{option === answer && <Check size={15} />}
-      </button>)}
-      <form onSubmit={event => { event.preventDefault(); if (other.trim()) pick(other.trim().slice(0, 200)) }}>
-        <input aria-label="其他答案" placeholder="其他答案，按回车确认" value={other} maxLength={200} onChange={event => write(event.target.value)} />
-      </form>
-      <span className="ink-options-more">
-        {answer && (editing || answer !== written) && <button type="button" onClick={() => pick(null)}>清除选择</button>}
-        {editing && <button type="button" onClick={() => { toggle(false); rewrite(true) }}>编辑选项</button>}
-      </span>
-    </span>}
-    {rewriting && <ChoiceDialog initial={{ options: options.join('\n'), recommend }} close={() => rewrite(false)}
-      apply={question => action(editor, () => updateAttributes(question))} />}
-  </NodeViewWrapper>
-}
-
 const languages: [string, string][] = [
   ['', '纯文本'], ['mermaid', '流程图'], ['bash', 'Shell'], ['c', 'C'], ['cpp', 'C++'], ['csharp', 'C#'], ['css', 'CSS'], ['diff', 'Diff'],
   ['go', 'Go'], ['graphql', 'GraphQL'], ['ini', 'INI / TOML'], ['java', 'Java'], ['javascript', 'JavaScript'], ['json', 'JSON'],
@@ -329,7 +235,6 @@ export const richNodes = [
   Embed.extend({ addNodeView: () => ReactNodeViewRenderer(EmbedNode) }),
 
   Callout.extend({ addNodeView: () => ReactNodeViewRenderer(CalloutNode) }),
-  Choice.extend({ addNodeView: () => ReactNodeViewRenderer(ChoiceNode) }),
   CodeBlockLowlight.extend({ addNodeView: () => ReactNodeViewRenderer(CodeNode) })
     .configure({ lowlight, enableTabIndentation: true, tabSize: 2 }),
 ]

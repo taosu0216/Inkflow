@@ -77,10 +77,11 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 ```
 
 - 每个能评论的人各投一票，大家当场看到票数和投票人。票不写进正文，也不用提交。
+- "anonymous": true 是匿名投票，默认实名。匿名时谁都读不到投票人和时间，只有票数，包括作者和你。匿名时投的票以后改回实名也不会显示名字。改这个投票时保留 anonymous。
 - 1 至 20 个选项。question 和 text 的写法同段落的 text，blocks 只能放 paragraph 和 image。
 - 默认单选。"multiple": true 可以选多项，"closed": true 结束投票。
 - 票按 id 记录，改内容时保留 poll 和选项的 id。删掉的选项不再计票。
-- 用 inkflow review、read_feedback 或 wait_feedback 读，polls 里有每项的票数和投票人。只有 closed 才算定下来，没结束时先问用户。
+- 用 inkflow review、read_feedback 或 wait_feedback 读，polls 里有每项的票数和投票人（by）。匿名投票没有 by。只有 closed 才算定下来，没结束时先问用户。
 
 ## 日历
 
@@ -134,10 +135,11 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 - gallery、check、records、chart 要有 id，格式和 choice 的 id 相同。整份文档里不要重复。用户的选择按 id 记录，改内容时不要换。
 - 写了表里没有的字段会报错。
 - 修改时，一个内容块算一段。
+- gallery、check、notes 在页面上逐字编辑，多人可以同时改。用户还没填完时，读到的 question、label、claim、text 可能是空字符串，原样写回即可。
 
 ### 图和预览
 
-方案、before、after 里放下面三种之一，只能填一种。
+方案里放下面三种之一，只能填一种。before、after 里 image 和 html 选一种，text 可以和它们一起写。
 
 | 字段 | 内容 |
 | --- | --- |
@@ -155,7 +157,7 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 | --- | --- |
 | id | 必填 |
 | question | 必填，最多 200 个字 |
-| options | 2 至 8 个方案。每个有 id、label（最多 80 个字）、可选的 note（最多 400 个字），再加 image、html、text 里的一种 |
+| options | 2 至 8 个方案。每个有 id、label（最多 200 个字）、可选的 note（最多 2000 个字），再加 image、html、text 里的一种。页面上只有文字的方案用 text，有图或网页片段时文字在 note |
 | recommend | 你建议的方案 id |
 | height | html 预览的高度，80 至 1600，默认 260 |
 
@@ -279,7 +281,7 @@ src 只在上传它的作品里能打开。把地址抄进别的作品读不到�
 
 ### notes 演讲者备注
 
-字段只有 text，最多 4000 个字。放在它说明的那一页里，不要嵌在提示框或列表里。
+字段只有 text，最多 20000 个字。放在它说明的那一页里，不要嵌在提示框或列表里。
 
 正文里只有能编辑的人看得到备注，公开页不显示。公开作品的源文件里也没有备注。能打开草稿的人用演讲者视图能看到。不要写密码、报价底线这类秘密。
 
