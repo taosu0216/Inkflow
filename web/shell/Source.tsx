@@ -9,6 +9,7 @@ import Pencil from 'kubai-icons-react/line/icons/pencil'
 import Close from 'kubai-icons-react/line/icons/x'
 import Check from 'kubai-icons-react/line/icons/check'
 import Trash from 'kubai-icons-react/line/icons/trash'
+import { Pick } from './Pick'
 import Save from 'kubai-icons-react/line/icons/save'
 import { entry as entryFiles, sourcePathIssue } from '../../src/domain'
 import type { StudioProps } from '../session'
@@ -72,9 +73,8 @@ export default function Source({ session, close }: { session: StudioProps; close
       </button>
     </header>
     <div className="if-filebar">
-      <select aria-label="项目文件" value={file} onChange={e => { select(e.target.value); open() }}>
-        {files.map(path => <option key={path} value={path}>{path}{path === entry ? ' · 入口' : ''}</option>)}
-      </select>
+      <Pick label="项目文件" value={file} change={path => { select(path); open() }}
+        choices={files.map(path => ({ value: path, label: path + (path === entry ? ' · 入口' : '') }))} />
       <button className="if-icon" aria-label="新建文件" title="新建文件" disabled={files.length >= 32} onClick={() => open('add')}>
         <Add trigger="auto" size={18} />
       </button>

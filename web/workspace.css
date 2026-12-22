@@ -5,6 +5,9 @@
 .ink-space button:hover { background: var(--if-press) }
 .ink-space button.ink-accent { color: var(--if-on-solid); background: var(--if-solid) }
 .ink-space button:disabled { opacity: .55; cursor: wait }
+.ink-space .if-choose-value { background: var(--if-paper) }
+.ink-space .if-choose-list button { background: none; min-height: 34px }
+.ink-space .if-choose-list button:is(:hover, :focus-visible):not(:disabled) { background: var(--if-wash) }
 .ink-space small, .ink-space p { margin: 0; color: var(--if-sub); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere }
 .ink-space small { display: block; flex-shrink: 0 }
 .ink-space p[role=alert] { color: var(--if-seal) }
