@@ -180,7 +180,7 @@ function CodeNode({ node, editor, updateAttributes, getPos, deleteNode }: ReactN
         {!languages.some(([id]) => id === language) && <option value={language}>{language}</option>}
         {languages.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select><ChevronDown size={12} /></label> : <span>{languages.find(([id]) => id === language)?.[1] ?? language}</span>}
-      {diagram && <button type="button" onClick={() => reveal(!source)} aria-pressed={source}>代码</button>}
+      {diagram && editing && <button type="button" onClick={() => reveal(!source)} aria-pressed={source}>代码</button>}
       <button type="button" aria-label="复制代码" title="复制代码" onClick={() => {
         void navigator.clipboard?.writeText(node.textContent).then(() => { mark(true); setTimeout(() => mark(false), 1400) }, () => {})
       }}>{copied ? <Check size={14} /> : <Copy size={14} />}</button>

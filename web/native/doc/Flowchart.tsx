@@ -7,7 +7,7 @@ import { mergeText } from './merge'
 
 /** Places are fractions of the drawing, so they hold at any width. */
 type Spot = { left: number; top: number; width: number; height: number }
-type Drawing = { url: string; nodes: Map<string, Spot>; arrows: Map<string, Spot> }
+type Drawing = { url: string; wide: number; nodes: Map<string, Spot>; arrows: Map<string, Spot> }
 
 /** Where the drawing put each step and each word on an arrow. */
 function spots(image: Element) {
@@ -27,7 +27,7 @@ function spots(image: Element) {
     const rect = label.querySelector('rect')
     if (rect) arrows.set(label.getAttribute('data-id')!, spot(Number(rect.getAttribute('x')), Number(rect.getAttribute('y')), Number(rect.getAttribute('width')), Number(rect.getAttribute('height'))))
   }
-  return { nodes, arrows }
+  return { wide: Math.ceil(width), nodes, arrows }
 }
 
 let drawing: Promise<unknown> = Promise.resolve()
@@ -167,9 +167,14 @@ function FlowEditor({ flow, picture, edit, children }: { flow: Flow; picture?: D
 
   // Whatever was just opened takes the keyboard, with its words selected.
   useEffect(() => {
+    if (!at) return
     field.current?.focus({ preventScroll: true })
     field.current?.select()
+    // The actions for this step are under the drawing, clear of the tools at the foot of the page.
+    root.current?.scrollIntoView({ block: 'nearest' })
   }, [at])
+  // On a narrow page the drawing scrolls sideways, and follows the step being written.
+  useEffect(() => { if (at) field.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [at, picture])
   // Just put in from the menu, so the first step waits for its words.
   useEffect(() => {
     if (!fresh.flow) return
@@ -209,7 +214,7 @@ function FlowEditor({ flow, picture, edit, children }: { flow: Flow; picture?: D
     <button type="button" aria-pressed={pressed} onMouseDown={event => event.preventDefault()} onClick={run}><Icon size={14} />{label}</button>
 
   return <div ref={root} className="ink-flow" onBlur={event => { if (!root.current?.contains(event.relatedTarget as Node)) { settle(); open.current = { base: '', draft: '' }; select(undefined); link(false) } }}>
-    <div className="ink-flow-picture">
+    <div className="ink-flow-view"><div className="ink-flow-picture" style={{ '--wide': (picture?.wide ?? 0) + 'px' } as CSSProperties}>
       {children}
       {picture && flow.nodes.map(node => { const spot = picture.nodes.get(node.id); return spot && <button type="button" key={node.id} className="ink-flow-spot" style={pin(spot)}
         aria-label={node.label || '空白步骤'} aria-pressed={!!at && 'step' in at && at.step === node.id} data-linking={linking || undefined}
@@ -219,7 +224,7 @@ function FlowEditor({ flow, picture, edit, children }: { flow: Flow; picture?: D
       {at && <input ref={field} className="ink-flow-field" aria-label={'step' in at ? '步骤' : '条件'} placeholder={'step' in at ? '写这一步' : '什么情况下走这条'} maxLength={80} value={draft}
         style={where ? { left: (where.left + where.width / 2) * 100 + '%', top: (where.top + where.height / 2) * 100 + '%', width: `max(150px, ${where.width * 100}%)` } : { left: '50%', top: '50%', width: 150 }}
         onChange={event => { type(event.target.value); open.current.draft = event.target.value }} onKeyDown={key} onBlur={commit} />}
-    </div>
+    </div></div>
     <div className="ink-flow-bar" role="toolbar" aria-label="流程图">
       {linking ? <span role="status">点要连到的步骤，按 Esc 取消</span>
         : node ? <>
