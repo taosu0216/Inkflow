@@ -265,12 +265,6 @@ export default function Document(workspace: Workspace) {
 
   if (!editor) return null
   const close = () => setDialog(undefined)
-  const pick = (kind: 'image' | 'file') => {
-    const input = picker.current!
-    input.accept = kind === 'image' ? 'image/png,image/jpeg,image/webp,image/gif' : ''
-    input.click()
-  }
-
   // The page keeps up with one person until the reader scrolls, types or presses the picture again.
   const latest = useRef(reveal)
   latest.current = reveal
@@ -350,7 +344,7 @@ export default function Document(workspace: Workspace) {
       <TableBar editor={editor} />
       <SlashMenu editor={editor} bridge={slash} workspace={workspace} open={(name, preset) => {
         // A file is chosen in the system's own window. Another window before it would only be in the way.
-        if (name === 'image' || name === 'file') return pick(name)
+        if (name === 'file') return picker.current!.click()
         choose(preset)
         setDialog(name)
       }} />

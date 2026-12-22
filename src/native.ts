@@ -186,10 +186,35 @@ function element(name: string, children: Inline[] = [], attrs: Record<string, st
 
 /** The format version that first had each kind of node. Released pages are version 1 and need no entry.
  * An editor deletes a node it does not know, for everyone, so the room turns that page away instead. */
-export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, ...Object.fromEntries(reviewTypes.map(name => [name, 2])) }
+export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, ...Object.fromEntries(reviewTypes.map(name => [name, 2])), image: 4, file: 4, words: 4 }
 export const documentFormat = Math.max(1, ...Object.values(nodeFormats))
 
 const elements = (doc: Y.Doc) => doc.getXmlFragment('default').createTreeWalker(node => node instanceof Y.XmlElement) as Iterable<Y.XmlElement>
+
+/** Settings of a picture or a file that change one at a time are stored apart, so changing one never undoes another. */
+export const blockFields: Record<string, string[]> = { image: ['alt', 'width'], file: ['name', 'folded'] }
+
+/** What a block holds. Words that people type in it are kept as text, so two people can type at once. */
+export function stored(type: string, attrs: Record<string, unknown>, words?: string): Fields {
+  const data: Fields = fields(JSON.parse(String(attrs.data)))
+  for (const key of blockFields[type] ?? []) if (attrs[key] !== undefined && attrs[key] !== null) data[key] = attrs[key]
+  if (words !== undefined) data.caption = words
+  for (const key of ['caption', 'folded']) if (data[key] === '' || data[key] === false) delete data[key]
+  return data
+}
+
+/** The typed text of a block, or nothing where it was never typed here. */
+function typed(node: Y.XmlElement) {
+  if (!node.length) return
+  return node.toArray().map(child => {
+    check(child instanceof Y.XmlElement && child.nodeName === 'words')
+    return child.toArray().map(text => {
+      check(text instanceof Y.XmlText)
+      return text.toDelta().map((part: { insert?: unknown }) => string(part.insert)).join('')
+    }).join('')
+  }).join('')
+}
+const words = (text: string) => element('words', text ? [new Y.XmlText(text)] : [])
 
 /** The version a page needs before it may edit this document. */
 export function formatNeeded(doc: Y.Doc) {
@@ -477,7 +502,7 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
     } else if (type === 'embed') {
       only(block, 'type', 'html', 'height')
       // Empty is a block someone has just put in and not filled yet.
-      blocks.push(element('embed', [], { html: string(block.html), height: integer(block.height, 80, 1600, 220) }))
+      blocks.push(element('embed', [words(string(block.html))], { html: '', height: integer(block.height, 80, 1600, 220) }))
     } else if (type === 'quote') {
       only(block, 'type', 'blocks')
       const quote = writeBlocks(block.blocks, depth + 1)
@@ -488,8 +513,9 @@ function writeBlocks(input: unknown, depth = 0): Y.XmlElement[] {
       const attrs: Record<string, string> = block.language === undefined ? {} : { language: string(block.language) }
       blocks.push(element('codeBlock', inline(string(block.text)), attrs))
     } else if (isReviewType(type)) {
-      const { type: _, ...data } = readReviewBlock(block)
-      blocks.push(element(type, [], { data: JSON.stringify(data) }))
+      const { type: _, ...data } = readReviewBlock(block) as unknown as Fields
+      const { caption = '', ...rest } = data
+      blocks.push(blockFields[type] ? element(type, [words(string(caption))], { data: JSON.stringify(rest) }) : element(type, [], { data: JSON.stringify(data) }))
     } else {
       check(type === 'divider', 'type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、poll、embed、divider、' + reviewTypes.join('、') + '，' + received(type) + '。')
       only(block, 'type')
@@ -613,14 +639,18 @@ function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 0): Fie
           check(first instanceof Y.XmlElement && first.nodeName === 'paragraph')
           return { id: string(option.getAttribute('id') ?? ''), text: readInline(first), ...more.length && { blocks: readBlocks(more, depth + 1) } }
         }) })
-    } else if (type === 'embed' || type === 'horizontalRule') {
+    } else if (type === 'embed') {
+      only(attrs, 'html', 'height')
+      const html = typed(node)
+      blocks.push({ type, ...attrs, ...html !== undefined && { html } })
+    } else if (type === 'horizontalRule') {
       check(!node.length)
-      only(attrs, ...(type === 'embed' ? ['html', 'height'] : []))
-      blocks.push({ type: type === 'embed' ? type : 'divider', ...attrs })
+      only(attrs)
+      blocks.push({ type: 'divider' })
     } else if (isReviewType(type)) {
-      check(!node.length)
-      only(attrs, 'data')
-      blocks.push(readReviewBlock({ type, ...fields(JSON.parse(string(attrs.data))) }) as unknown as Fields)
+      check(blockFields[type] || !node.length)
+      only(attrs, 'data', ...blockFields[type] ?? [])
+      blocks.push(readReviewBlock({ type, ...stored(type, attrs, typed(node)) }) as unknown as Fields)
     } else if (type === 'blockquote') {
       only(attrs)
       blocks.push({ type: 'quote', blocks: readBlocks(node.toArray(), depth + 1) })
@@ -1003,7 +1033,7 @@ export function commentPlace(project: Project, anchor?: string): Fields | undefi
     const size = (item: typeof nodes[number]) => isList(item) ? (item as Y.XmlElement).length : 1
     const element = nodes[top] as Y.XmlElement
     if (isReviewType(element.nodeName)) {
-      const { id, question, claim, title, alt, name } = JSON.parse(String(element.getAttribute('data'))) as Fields
+      const { id, question, claim, title, alt, name } = stored(element.nodeName, element.getAttributes())
       return { block: nodes.slice(0, top).reduce((sum, item) => sum + size(item), 0), type: element.nodeName, id, text: question ?? claim ?? title ?? alt ?? name }
     }
     const row = isList(element) ? Math.max(0, element.toArray().findIndex(item => item === child)) : 0

@@ -46,7 +46,7 @@ function insert(editor: Editor, place: Y.RelativePosition, block: { type: string
   const index = Math.min(found?.index ?? doc.childCount, doc.childCount)
   let pos = 0
   for (let before = 0; before < index; before++) pos += doc.child(before).nodeSize
-  const node = schema.nodes[block.type].create({ data: block.data })
+  const node = schema.nodes[block.type].create({ data: block.data }, schema.nodes.words.create())
   const tr = state.tr.insert(pos, index === doc.childCount ? [node, schema.nodes.paragraph.create()] : node)
   // A caret still at the end of the line it pasted on moves past the file, so the next one lands below.
   const { $from } = selection
@@ -67,7 +67,7 @@ function insertIntoOption(editor: Editor, id: string, data: string) {
   let end: number | undefined
   editor.state.doc.descendants((node, pos) => { if (node.type.name === 'pollOption' && node.attrs.id === id) end = pos + node.nodeSize - 1; return end === undefined })
   if (end === undefined) return false
-  action(editor, () => editor.view.dispatch(editor.state.tr.insert(end!, editor.schema.nodes.image.create({ data }))))
+  action(editor, () => editor.view.dispatch(editor.state.tr.insert(end!, editor.schema.nodes.image.create({ data }, editor.schema.nodes.words.create()))))
   return true
 }
 

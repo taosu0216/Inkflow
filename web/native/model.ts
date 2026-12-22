@@ -10,14 +10,22 @@ import * as Y from 'yjs'
 import type { Project } from '../../src/domain.ts'
 
 import { reviewTypes } from '../../src/review.ts'
-import { boardIcons, boardItems, boardShapeTypes, boardStyles, encodeNative, openNative } from '../../src/native.ts'
+import { blockFields, boardIcons, boardItems, boardShapeTypes, boardStyles, encodeNative, openNative } from '../../src/native.ts'
 import type { BoardShape } from '../../src/native.ts'
 export { addShape, boardItems, createBoard, documentSettings, documentTheme, editLabel, nativeData, openNative, saveNative, type BoardShape } from '../../src/native.ts'
+
+/** Text typed inside a block that is otherwise one piece: a caption, a snippet's source. It merges like any other text. */
+export const Words = Node.create({
+  name: 'words', content: 'text*', marks: '', selectable: false, code: true,
+  renderHTML: () => ['span', { 'data-type': 'words' }, 0],
+})
 
 export const Embed = Node.create({
   name: 'embed',
   group: 'block',
+  content: 'words*',
   atom: true,
+  isolating: true,
   draggable: true,
   addAttributes: () => ({ html: { default: '' }, height: { default: 220 } }),
   // Stripping the source on rich-text copy avoids turning a paste into executable content.
@@ -96,7 +104,8 @@ export const Day = Node.create({
 /** One value per block keeps two editors from merging halves of a list. The words stay out of a rich-text copy, like an embed. */
 export const reviewNodes = reviewTypes.map(name => Node.create({
   name, group: 'block', atom: true, draggable: true,
-  addAttributes: () => ({ data: { default: '{}', rendered: false } }),
+  ...blockFields[name] && { content: 'words*', isolating: true },
+  addAttributes: () => Object.fromEntries([['data', { default: '{}', rendered: false }], ...(blockFields[name] ?? []).map(key => [key, { default: null, rendered: false }])]),
   renderHTML: () => ['div', { 'data-type': name }, '评审内容'],
 }))
 
@@ -129,6 +138,7 @@ const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Embed, PollT
 
 export const writingExtensions = (readOnly = false, nodes: AnyExtension[] = plainNodes) => [
   ...nodes,
+  Words,
   Highlight,
   TextAlign.configure({ types: ['heading', 'paragraph'] }),
   Table.configure({ resizable: !readOnly, renderWrapper: true, cellMinWidth: 72 }),

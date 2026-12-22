@@ -6,7 +6,7 @@ import { agentLogo } from '../logos'
 import { Day, Mention, Work } from '../model'
 import { action } from './action'
 import { DocumentContext } from './blocks'
-import { dayOf, dayText, guessed, shift, showDay } from './days'
+import { dayOf, dayText, shift, showDay } from './days'
 
 export function Calendar({ value, pick, close }: { value: string; pick: (value: string) => void; close: () => void }) {
   const [at, move] = useState(() => dayOf(value))
@@ -59,8 +59,7 @@ export function Calendar({ value, pick, close }: { value: string; pick: (value: 
 
 function DayNode({ node, editor, updateAttributes }: ReactNodeViewProps) {
   const { editing } = useContext(DocumentContext), value = String(node.attrs.value)
-  const [open, toggle] = useState(() => editing && guessed.value === value)
-  useEffect(() => { guessed.value = '' }, [])
+  const [open, toggle] = useState(false)
   const name = /^\d{4}-\d{2}-\d{2}$/.test(value) ? showDay(value) : value
   const close = () => { toggle(false); editor.commands.focus() }
   // Only an open to-do shows a date as late. In a sentence it is just a day.

@@ -24,10 +24,11 @@ export function placeMenu(anchor: Box, frame: DOMRect, size: { width: number; he
 }
 
 /** Below the line, or above it, never across it. On a phone the keyboard takes the lower part of the window. */
-export function fitMenu(anchor: Box, frame: DOMRect, size: { width: number; height: number }) {
+export function fitMenu(anchor: Box, frame: DOMRect, size: { width: number; height: number }, ceiling = frame.top) {
   const bottom = Math.min(frame.bottom, window.visualViewport ? window.visualViewport.offsetTop + window.visualViewport.height : frame.bottom)
   const left = Math.max(8, Math.min(anchor.left - frame.left, frame.width - size.width - 8))
-  const below = bottom - anchor.bottom - 14, above = anchor.top - frame.top - 14
+  // The bar at the top covers whatever reaches under it.
+  const below = bottom - anchor.bottom - 14, above = anchor.top - ceiling - 14
   const down = size.height <= below || size.height > above && below >= above
   const height = Math.min(size.height, down ? below : above)
   const top = down ? anchor.bottom - frame.top + 6 : anchor.top - frame.top - height - 6

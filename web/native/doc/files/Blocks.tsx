@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
 import { Accessibility, Captions, ChevronsDownUp, GripVertical, ImageUp, Trash2 } from 'lucide-react'
+import { stored } from '../../../../src/native'
 import { readReviewBlock, type Attachment, type Image } from '../../../../src/review'
 import { Tool } from '../../toolbar'
 import { action } from '../action'
@@ -8,6 +9,7 @@ import { DocumentContext } from '../blocks'
 import { FileView } from '../FileView'
 import { useDraft } from '../merge'
 import { Photo } from '../Photo'
+import { useLiveText, writeWords } from '../words'
 import { kindOf } from './kinds'
 import { pictureName, send } from './upload'
 
@@ -24,19 +26,16 @@ function Block({ view, type, name, label, tools, children }: { view: ReactNodeVi
   </NodeViewWrapper>
 }
 
-/** Changes one part of the block, on top of whatever it holds at this moment. */
+/** What the block holds, and a way to change one setting of it at a time. */
 function useStored<T>(view: ReactNodeViewProps, type: 'image' | 'file') {
-  const value = useMemo(() => { try { return readReviewBlock({ type, ...JSON.parse(String(view.node.attrs.data)) }) as T } catch { return undefined } }, [view.node.attrs.data, type])
-  function write(change: Partial<T>) {
-    const pos = view.editor.isDestroyed ? undefined : view.getPos()
-    const node = pos === undefined ? null : view.editor.state.doc.nodeAt(pos)
-    if (node?.type.name !== type) return
-    const next: Record<string, unknown> = { ...JSON.parse(String(node.attrs.data)), ...change }
-    for (const key of Object.keys(next)) if (next[key] === '' || next[key] === undefined || next[key] === false) delete next[key]
-    delete next.type
-    action(view.editor, () => view.updateAttributes({ data: JSON.stringify(next) }))
-  }
+  const words = view.node.childCount ? view.node.textContent : undefined
+  const value = useMemo(() => { try { return readReviewBlock({ type, ...stored(type, view.node.attrs, words) }) as T } catch { return undefined } }, [view.node.attrs, words, type])
+  const write = (attrs: Record<string, unknown>) => action(view.editor, () => view.updateAttributes(attrs))
   return [value, write] as const
+}
+/** The picture or file itself, which changes as a whole. */
+function source(view: ReactNodeViewProps, src: string) {
+  return JSON.stringify({ ...JSON.parse(String(view.node.attrs.data)), src })
 }
 
 /** Enter and Esc finish a line of words under a block and hand the keyboard back to the text below. */
@@ -48,15 +47,22 @@ function finish(view: ReactNodeViewProps) {
   }
 }
 
-function Words({ view, label, value, hint, limit, save, focus, leave }: {
-  view: ReactNodeViewProps; label: string; value: string; hint: string; limit: number
-  save: (text: string) => void; focus?: boolean; leave: (empty: boolean) => void
+/** The words under a block. They are text of their own, so two people can write them at once. */
+function Caption({ view, label, value, hint, focus, enter, leave }: {
+  view: ReactNodeViewProps; label: string; value: string; hint: string; focus?: boolean
+  /** Keeps the field while it is in use, even with every word taken out of it. */
+  enter: () => void; leave: () => void
 }) {
-  const [draft, change, commit] = useDraft(value, save)
-  const field = useRef<HTMLInputElement>(null)
+  const [draft, change, field] = useLiveText<HTMLInputElement>(value, next => writeWords(view.editor, view.getPos(), next))
   useEffect(() => { if (focus) field.current?.focus() }, [focus])
-  return <input ref={field} className="ink-words-field" aria-label={label} placeholder={hint} maxLength={limit} value={draft}
-    onChange={event => change(event.target.value)} onKeyDown={finish(view)} onBlur={() => { commit(); leave(!draft.trim()) }} />
+  return <input ref={field} className="ink-words-field" aria-label={label} placeholder={hint} maxLength={300} value={draft}
+    onChange={event => change(event.target.value)} onKeyDown={finish(view)} onFocus={enter} onBlur={leave} />
+}
+/** A short label that is written on leaving, joined with what someone else wrote meanwhile. */
+function Label({ view, label, value, hint, save, leave }: { view: ReactNodeViewProps; label: string; value: string; hint: string; save: (text: string) => void; leave: () => void }) {
+  const [draft, change, commit] = useDraft(value, save)
+  return <input autoFocus className="ink-words-field" aria-label={label} placeholder={hint} maxLength={300} value={draft}
+    onChange={event => change(event.target.value)} onKeyDown={finish(view)} onBlur={() => { commit(); leave() }} />
 }
 
 export function ImageNode(view: ReactNodeViewProps) {
@@ -88,7 +94,7 @@ export function ImageNode(view: ReactNodeViewProps) {
     try {
       const src = await send(room!, file, part => progress('正在换图 ' + Math.round(part * 100) + '%'))
       if (!/\.(?:png|jpg|webp|gif)$/.test(src)) throw Error('请选一张图片。')
-      write({ src, alt: pictureName(file.name) })
+      write({ data: source(view, src), alt: pictureName(file.name) })
       progress(undefined)
     } catch (error) { progress((error as Error).message) }
   }
@@ -113,9 +119,9 @@ export function ImageNode(view: ReactNodeViewProps) {
         {editing && <>{handle(-1)}{handle(1)}</>}
       </span>
       {sending && <p role="status" className="ink-missing">{sending}</p>}
-      {editing && asked === 'alt' && <Words view={view} label="替代文字" value={image.alt} hint="给看不见图的人描述这张图" limit={300} focus save={alt => write({ alt: alt.trim() || '图片' })} leave={() => ask(undefined)} />}
-      {editing && (image.caption || asked === 'caption') ? <figcaption><Words view={view} label="图注" value={image.caption ?? ''} hint="写图注" limit={300} focus={asked === 'caption'}
-        save={caption => write({ caption: caption.trim() })} leave={() => ask(undefined)} /></figcaption> : image.caption && <figcaption>{image.caption}</figcaption>}
+      {editing && asked === 'alt' && <Label view={view} label="替代文字" value={image.alt} hint="给看不见图的人描述这张图" save={alt => write({ alt: alt.trim() || '图片' })} leave={() => ask(undefined)} />}
+      {editing && (image.caption || asked === 'caption') ? <figcaption><Caption view={view} label="图注" value={image.caption ?? ''} hint="写图注" focus={asked === 'caption'} enter={() => ask('caption')} leave={() => ask(undefined)} /></figcaption>
+        : image.caption && <figcaption>{image.caption}</figcaption>}
     </figure>
     <input ref={picker} hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={event => {
       const [file] = event.target.files ?? []
@@ -135,7 +141,6 @@ export function FileNode(view: ReactNodeViewProps) {
     {kindOf(file) !== 'other' && <Tool icon={ChevronsDownUp} label="默认收起" active={!!file.folded} onClick={() => write({ folded: !file.folded })} />}
   </>}>
     <FileView file={file} rename={editing ? name => write({ name }) : undefined}
-      caption={editing && (file.caption || asked) ? <p className="ink-attach-caption"><Words view={view} label="说明" value={file.caption ?? ''} hint="写一句说明" limit={300} focus={asked}
-        save={caption => write({ caption: caption.trim() })} leave={() => ask(false)} /></p> : undefined} />
+      caption={editing && (file.caption || asked) ? <p className="ink-attach-caption"><Caption view={view} label="说明" value={file.caption ?? ''} hint="写一句说明" focus={asked} enter={() => ask(true)} leave={() => ask(false)} /></p> : undefined} />
   </Block>
 }

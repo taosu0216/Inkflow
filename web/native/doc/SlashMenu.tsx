@@ -58,7 +58,18 @@ function startsAfresh(editor: Editor, from: number) {
   return /(^|\s)$/.test(at.parent.textBetween(0, at.parentOffset, undefined, '\ufffc'))
 }
 
-type Entry = { id: string; title: string; hint: string; group: string; mark?: string; sign: ReactNode; run?: (chain: ChainedCommands) => ChainedCommands; open?: Insert; preset?: string }
+// The list's own padding.
+const edge = 5
+const rowsOf = (list: HTMLElement) => [...list.children] as HTMLElement[]
+/** A scrolled list starts with a whole row, at the end of it too. */
+function wholeRows(list: HTMLElement) {
+  const over = list.scrollHeight - list.clientHeight
+  if (over <= 0) return
+  const top = rowsOf(list).find(row => row.offsetTop - edge >= over)
+  if (top) list.style.maxHeight = list.scrollHeight - top.offsetTop + edge + 'px'
+}
+
+type Entry = { id: string; title: string; hint: string; group: string; mark?: string; strip?: boolean; sign: ReactNode; run?: (chain: ChainedCommands) => ChainedCommands; open?: Insert; preset?: string }
 const entry = ({ icon: Icon, ...item }: BlockCommand): Entry => ({ ...item, sign: <Icon size={16} strokeWidth={1.75} /> })
 export function SlashMenu({ editor, bridge, open, workspace }: {
   editor: Editor
@@ -68,7 +79,8 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
 }) {
   const [session, show] = useState<Session>()
   const [index, move] = useState(0)
-  const [place, setPlace] = useState<{ left: number; top: number; height?: number }>()
+  const [place, setPlace] = useState<{ left: number; top: number }>()
+  const pointer = useRef('')
   const menu = useRef<HTMLDivElement>(null), name = useId()
   const naming = session?.char === '@', query = session?.query ?? ''
   const operations = useConnections(session && !naming ? workspace.room : undefined)
@@ -90,6 +102,8 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
   // A few letters that match nothing get an answer. A long run of them is ordinary writing.
   const nothing = !count && !!session?.atEdge && query.length > 0 && query.length <= 8
   useEffect(() => move(0), [query])
+  // The writing styles share one row, until something is typed.
+  const strip = naming || query ? 0 : items.filter(item => item.strip).length
 
   function run(item?: Entry) {
     if (!session || !item) return false
@@ -113,8 +127,12 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
         return true
       }
       if (!count) return false
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        move((current + (event.key === 'ArrowDown' ? 1 : count - 1)) % count)
+      const next = event.key === 'ArrowDown' ? current < strip ? strip % count : (current + 1) % count
+        : event.key === 'ArrowUp' ? current < strip ? count - 1 : current === strip && strip ? 0 : (current + count - 1) % count
+        : current < strip && event.key === 'ArrowRight' ? (current + 1) % strip
+        : current < strip && event.key === 'ArrowLeft' ? (current + strip - 1) % strip : undefined
+      if (next !== undefined) {
+        move(next)
         return true
       }
       return (event.key === 'Enter' || event.key === 'Tab') && !event.isComposing && run(chosen)
@@ -133,29 +151,52 @@ export function SlashMenu({ editor, bridge, open, workspace }: {
     const node = menu.current, frame = node?.closest('.ink-native')?.getBoundingClientRect()
     if (!session?.rect || !node || !frame) return
     const list = node.querySelector<HTMLElement>('[role="listbox"]')
-    if (list) list.style.maxHeight = ''
-    setPlace(fitMenu(session.rect, frame, { width: node.offsetWidth, height: node.offsetHeight }))
+    const size = () => ({ width: node.offsetWidth, height: node.offsetHeight })
+    const ceiling = node.closest('.ink-native')!.querySelector('.ink-page')?.getBoundingClientRect().top
+    const fit = () => fitMenu(session.rect!, frame, size(), ceiling)
+    if (list) {
+      list.style.maxHeight = ''
+      // Where neither side of the line has room for the whole list, the list gives way, never the line being typed.
+      const { height } = fit()
+      if (height !== undefined) list.style.maxHeight = Math.max(96, height - (node.offsetHeight - list.offsetHeight)) + 'px'
+      wholeRows(list)
+    }
+    setPlace(fit())
   }, [session, count, nothing])
   useLayoutEffect(() => {
-    const option = menu.current?.querySelector('[aria-selected="true"]')
-    // The first item brings its group name along.
-    if (current) option?.scrollIntoView({ block: 'nearest' }); else option?.closest('[role="listbox"]')?.scrollTo({ top: 0 })
+    const list = menu.current?.querySelector<HTMLElement>('[role="listbox"]')
+    const row = list?.querySelector<HTMLElement>('[aria-selected="true"]')?.parentElement
+    if (!list || !row) return
+    if (current <= strip) list.scrollTop = 0
+    else if (row.offsetTop - edge < list.scrollTop) list.scrollTop = row.offsetTop - edge
+    else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) {
+      const top = rowsOf(list).find(other => other.offsetTop + list.clientHeight >= row.offsetTop + row.offsetHeight)
+      list.scrollTop = (top ?? row).offsetTop - edge
+    }
   }, [current, session])
 
   if (!session || !count && !nothing) return null
-  const style = place ? { left: place.left, top: place.top } : { visibility: 'hidden' as const }
+  const style = place ?? { visibility: 'hidden' as const }
   if (nothing) return <div ref={menu} className="ink-menu ink-slash" style={style} role="status"><p>没有匹配的内容</p></div>
-  // Where neither side of the line has room for the whole list, the list gives way, never the line being typed.
-  const room = place?.height === undefined ? undefined : { maxHeight: Math.max(96, place.height - 44) }
+  // A menu that opens under a resting pointer keeps the first choice. Only a pointer that moves chooses.
+  const point = (index: number) => (event: React.PointerEvent) => {
+    const at = event.clientX + ',' + event.clientY
+    if (pointer.current && pointer.current !== at) move(index)
+    pointer.current = at
+  }
+  const option = (item: Entry, i: number) => ({ role: 'option', id: name + i, 'aria-selected': i === current, onPointerMove: point(i), onClick: () => run(item) })
   return <div ref={menu} className="ink-menu ink-slash" style={style} onMouseDown={event => event.preventDefault()}>
-    <div role="listbox" id={name + 'list'} style={room} aria-label={naming ? '提到' : '插入内容'} aria-describedby={name}>
-      {items.map((item, i) => <div key={item.id}>
+    <div role="listbox" id={name + 'list'} aria-label={naming ? '提到' : '插入内容'} aria-describedby={name}>
+      {strip > 0 && <div role="group" aria-label="基础" className="ink-strip">
+        {items.slice(0, strip).map((item, i) => <div key={item.id} {...option(item, i)} aria-label={item.title} title={item.title}>{item.sign}</div>)}
+      </div>}
+      {items.slice(strip).map((item, after) => { const i = strip + after; return <div key={item.id}>
         {(naming || !query) && item.group !== items[i - 1]?.group && <small>{item.group}</small>}
-        <div role="option" id={name + i} aria-selected={i === current} className="ink-item" onPointerMove={() => move(i)} onClick={() => run(item)}>
+        <div {...option(item, i)} className="ink-item">
           <i>{item.sign}</i><span>{item.title}</span>{item.mark && <kbd>{item.mark}</kbd>}
         </div>
-      </div>)}
+      </div> })}
     </div>
-    <p id={name}>{chosen?.hint}</p>
+    <p id={name}>{current < strip ? <>{chosen.title}<kbd>{chosen.mark}</kbd></> : chosen?.hint}</p>
   </div>
 }

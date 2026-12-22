@@ -12,7 +12,8 @@ import { stands } from '../../../src/feedback'
 import { action } from './action'
 import { Diagram, type FlowEdit } from './Flowchart'
 import { fresh } from './fresh'
-import { changed, useDraft } from './merge'
+import { changed } from './merge'
+import { useLiveText, writeWords } from './words'
 
 type Surroundings = { manifest?: string; publishedId?: string; room?: Workspace['room']; editing: boolean; dark: boolean
   /** Uploads files and puts them where the caret is, or at a position. */
@@ -48,11 +49,9 @@ export function Dialog({ label, close, children }: { label: string; close: () =>
 const clampHeight = (value: number) => Math.max(80, Math.min(1600, Math.round(value) || 220))
 
 /** The snippet's source, typed or pasted in place. */
-function Source({ html, save, finish, remove, preview }: { html: string; save: (html: string) => void; finish: () => void; remove: () => void; preview: (html: string) => void }) {
-  const [draft, change, commit] = useDraft(html, save)
-  const box = useRef<HTMLTextAreaElement>(null)
+function Source({ html, save, finish, remove }: { html: string; save: (html: string) => void; finish: () => void; remove: () => void }) {
+  const [draft, change, box] = useLiveText<HTMLTextAreaElement>(html, save)
   useLayoutEffect(() => { const area = box.current!; area.style.height = '0'; area.style.height = Math.min(area.scrollHeight + 2, 320) + 'px' }, [draft])
-  useEffect(() => { const timer = setTimeout(() => preview(draft), 300); return () => clearTimeout(timer) }, [draft, preview])
   useEffect(() => {
     // Freshly put in, so the next thing is to paste.
     if (!fresh.embed) return
@@ -60,21 +59,22 @@ function Source({ html, save, finish, remove, preview }: { html: string; save: (
     box.current!.focus({ preventScroll: true })
   }, [])
   return <textarea ref={box} className="ink-embed-source" aria-label="HTML" placeholder="粘贴一段 HTML" spellCheck={false} maxLength={60_000} value={draft}
-    onChange={event => change(event.target.value)} onBlur={commit} onKeyDown={event => {
+    onChange={event => change(event.target.value)} onKeyDown={event => {
       event.stopPropagation()
       if (event.nativeEvent.isComposing) return
-      if (event.key === 'Escape' || event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); commit(); finish() }
+      if (event.key === 'Escape' || event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); finish() }
       if (event.key === 'Backspace' && !draft) { event.preventDefault(); remove() }
     }} />
 }
 
 function EmbedNode({ node, editor, updateAttributes, deleteNode, getPos }: ReactNodeViewProps) {
   const { editing } = useContext(DocumentContext)
-  const html = typeof node.attrs.html === 'string' ? node.attrs.html : ''
+  const html = node.childCount ? node.textContent : String(node.attrs.html ?? '')
   const height = clampHeight(Number(node.attrs.height))
   const [coding, code] = useState(() => !html)
+  // The frame starts again for each version, so it waits for a pause in the typing.
   const [preview, show] = useState(html)
-  useEffect(() => show(html), [html])
+  useEffect(() => { const timer = setTimeout(() => show(html), 300); return () => clearTimeout(timer) }, [html])
   const [dragged, drag] = useState<number>()
   const start = useRef(0)
   function resize(event: PointerEvent<HTMLDivElement>) {
@@ -91,10 +91,6 @@ function EmbedNode({ node, editor, updateAttributes, deleteNode, getPos }: React
       drag(undefined)
     }
   }
-  function save(next: string) {
-    const pos = editor.isDestroyed ? undefined : getPos()
-    if (pos !== undefined && editor.state.doc.nodeAt(pos)?.type.name === 'embed') action(editor, () => updateAttributes({ html: next }))
-  }
   // An empty block means nothing to someone reading.
   if (!editing && !html) return <NodeViewWrapper hidden />
   const source = editing && (coding || !html)
@@ -104,7 +100,7 @@ function EmbedNode({ node, editor, updateAttributes, deleteNode, getPos }: React
       <Tool icon={CodeXml} label="网页片段的代码" active={source} onClick={() => code(!source)} />
       <Tool icon={Trash2} label="删除网页片段" onClick={() => action(editor, deleteNode)} />
     </div>}
-    {source && <Source html={html} save={save} preview={show} finish={() => { code(false); editor.commands.focus(getPos()! + node.nodeSize + 1) }}
+    {source && <Source html={html} save={next => writeWords(editor, getPos(), next)} finish={() => { code(false); editor.commands.focus(getPos()! + node.nodeSize + 1) }}
       remove={() => { action(editor, deleteNode); editor.commands.focus() }} />}
     {!!preview.trim() && <>
       <EmbedPreview html={preview} height={dragged ?? height} />
