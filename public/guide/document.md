@@ -76,10 +76,11 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 ```
 
 - 每个能评论的人各投一票，大家当场看到票数和投票人。票不写进正文，也不用提交。
+- "anonymous": true 是匿名投票，默认实名。匿名时谁都读不到投票人和时间，只有票数，包括作者和你。匿名时投的票以后改回实名也不会显示名字。改这个投票时保留 anonymous。
 - 1 至 20 个选项。question 和 text 的写法同段落的 text，blocks 只能放 paragraph 和 image。
 - 默认单选。"multiple": true 可以选多项，"closed": true 结束投票。
 - 票按 id 记录，改内容时保留 poll 和选项的 id。删掉的选项不再计票。
-- 用 inkflow review、read_feedback 或 wait_feedback 读，polls 里有每项的票数和投票人。只有 closed 才算定下来，没结束时先问用户。
+- 用 inkflow review、read_feedback 或 wait_feedback 读，polls 里有每项的票数和投票人（by）。匿名投票没有 by。只有 closed 才算定下来，没结束时先问用户。
 
 ## 修改
 

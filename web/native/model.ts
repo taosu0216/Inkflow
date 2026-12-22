@@ -124,6 +124,7 @@ export const Poll = Node.create({
     id: { default: null, rendered: false },
     multiple: { default: false, parseHTML: node => node.hasAttribute('data-multiple'), renderHTML: a => a.multiple ? { 'data-multiple': '' } : {} },
     closed: { default: false, rendered: false },
+    anonymous: { default: false, parseHTML: node => node.hasAttribute('data-anonymous'), renderHTML: a => a.anonymous ? { 'data-anonymous': '' } : {} },
   }),
   parseHTML: () => [{ tag: 'section[data-type="poll"]' }],
   renderHTML: ({ HTMLAttributes }) => ['section', { ...HTMLAttributes, 'data-type': 'poll' }, 0],

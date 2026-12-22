@@ -195,7 +195,8 @@ const elements = (doc: Y.Doc) => doc.getXmlFragment('default').createTreeWalker(
 /** The version a page needs before it may edit this document. */
 export function formatNeeded(doc: Y.Doc) {
   let needed = 1
-  for (const node of elements(doc)) needed = Math.max(needed, nodeFormats[node.nodeName] ?? 1)
+  // A page that does not know a poll is anonymous would drop that as it edits, and later votes would carry names.
+  for (const node of elements(doc)) needed = Math.max(needed, node.nodeName === 'poll' && node.getAttribute('anonymous') ? 4 : nodeFormats[node.nodeName] ?? 1)
   return needed
 }
 
@@ -414,8 +415,8 @@ function listItem(block: Fields, type: ListKind, depth: number) {
 
 /** A question with options under it. Each option is ordinary text that people write together, with pictures if they help. */
 function poll(block: Fields, depth: number) {
-  only(block, 'type', 'id', 'question', 'options', 'multiple', 'closed')
-  for (const name of ['multiple', 'closed']) check(block[name] === undefined || typeof block[name] === 'boolean', name + ' 请填写 true 或 false。')
+  only(block, 'type', 'id', 'question', 'options', 'multiple', 'closed', 'anonymous')
+  for (const name of ['multiple', 'closed', 'anonymous']) check(block[name] === undefined || typeof block[name] === 'boolean', name + ' 请填写 true 或 false。')
   const options = list(block.options)
   check(options.length > 0 && options.length <= voteLimits.options, '投票需要 1 至 ' + voteLimits.options + ' 个选项。')
   const id = (value: unknown, field: string) => {
@@ -434,7 +435,8 @@ function poll(block: Fields, depth: number) {
     check(more.every(node => node.nodeName === 'paragraph' || node.nodeName === 'image'), '选项里只能放 paragraph 和 image。')
     return element('pollOption', [element('paragraph', inline(option.text ?? '')), ...more], { id: key })
   }))
-  return element('poll', [element('pollTitle', inline(block.question ?? '')), ...nodes], { id: id(block.id, 'id'), multiple: block.multiple === true, closed: block.closed === true })
+  return element('poll', [element('pollTitle', inline(block.question ?? '')), ...nodes], { id: id(block.id, 'id'), multiple: block.multiple === true, closed: block.closed === true,
+    anonymous: block.anonymous === true })
 }
 
 /* A comparison, a check and speaker notes are written on the page, each field its own text, so that
@@ -675,10 +677,10 @@ export function readBlocks(nodes: ReturnType<Y.XmlFragment['toArray']>, depth = 
       only(attrs, 'tone')
       blocks.push({ type, tone: attrs.tone ?? 'note', blocks: readBlocks(node.toArray(), depth + 1) })
     } else if (type === 'poll') {
-      only(attrs, 'id', 'multiple', 'closed')
+      only(attrs, 'id', 'multiple', 'closed', 'anonymous')
       const [title, ...options] = node.toArray()
       check(title instanceof Y.XmlElement && title.nodeName === 'pollTitle')
-      blocks.push({ type, id: string(attrs.id ?? ''), question: readInline(title), ...(attrs.multiple ? { multiple: true } : {}), ...(attrs.closed ? { closed: true } : {}),
+      blocks.push({ type, id: string(attrs.id ?? ''), question: readInline(title), ...(attrs.multiple ? { multiple: true } : {}), ...(attrs.closed ? { closed: true } : {}), ...(attrs.anonymous ? { anonymous: true } : {}),
         options: options.map(option => {
           check(option instanceof Y.XmlElement && option.nodeName === 'pollOption')
           const [first, ...more] = option.toArray()
