@@ -30,6 +30,8 @@ export async function erase(services: Services, request: Request, user: Identity
   const first = await erasurePlan(db, person)
   if (first.blocked.length) return first.blocked
   const closing = JSON.stringify(first.remove.map(space => space.id))
+  // Accounts held outside this database go first: what is left of them could still be used.
+  await services.gateway?.forget(person)
   // Nobody may join a space while it is being removed.
   await db.batch([
     ["DELETE FROM passes WHERE purpose='join' AND workspace " + inList, closing],
@@ -58,13 +60,16 @@ export async function erase(services: Services, request: Request, user: Identity
     ofRooms('DELETE FROM work_text WHERE id '), ofRooms('DELETE FROM work_files WHERE room '), ofRooms('DELETE FROM mentions WHERE room '),
     ofRooms('DELETE FROM links WHERE room '), ofRooms('DELETE FROM personal_links WHERE room '), ofRooms('DELETE FROM activity WHERE room '),
     ofRooms('DELETE FROM browser_previews WHERE room '), ofRooms('DELETE FROM artifacts WHERE id '),
+    ofSpaces('DELETE FROM service_spaces WHERE workspace '),
     ofSpaces('DELETE FROM connections WHERE workspace '), ofSpaces('DELETE FROM agent_logins WHERE workspace '),
     ofSpaces('DELETE FROM passes WHERE workspace '), ofSpaces('DELETE FROM invitations WHERE workspace '),
     ofSpaces('DELETE FROM projects WHERE workspace '), ofSpaces('DELETE FROM members WHERE workspace '),
     ofSpaces('DELETE FROM workspaces WHERE id '),
     // What is left belongs to the person, not to a space: keys, grants, connections they added anywhere.
     ofPerson('DELETE FROM personal_links WHERE person=?'), ofPerson('DELETE FROM mentions WHERE person=?'),
-    ofPerson('DELETE FROM connections WHERE owner=?'), ofPerson('DELETE FROM oauth_grants WHERE owner=?'),
+    ofPerson('DELETE FROM connections WHERE owner=?'), ofPerson('DELETE FROM services WHERE owner=?'),
+    ofPerson('DELETE FROM service_requests WHERE owner=?'), ofPerson('DELETE FROM direct_accounts WHERE owner=?'),
+    ofPerson('DELETE FROM oauth_grants WHERE owner=?'),
     ofPerson('DELETE FROM agent_logins WHERE person=?'), ofPerson('DELETE FROM invitations WHERE inviter=?'),
     ofPerson('DELETE FROM members WHERE person=?'), ofPerson('DELETE FROM passes WHERE person=?'),
     ofPerson('DELETE FROM sessions WHERE userId=?'), ofPerson('DELETE FROM accounts WHERE userId=?'),

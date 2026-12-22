@@ -6,6 +6,9 @@ export type Env = {
   LOADER?: WorkerLoader
   ROOM_CREATE_KEY?: string
   CONNECTOR_CIPHER?: string
+  /** The connector gateway, when the deployment runs one, and the password it was set up with. */
+  CONNECTORS?: Fetcher
+  CONNECTORS_TOKEN?: string
   INKFLOW_OAUTH?: string
   /** Signs session cookies and codes. */
   BETTER_AUTH_SECRET?: string

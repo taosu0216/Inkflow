@@ -1,0 +1,84 @@
+import { useEffect, useRef, useState } from 'react'
+import { workspaceApi as api } from '../workspace-api'
+
+export type Offer = {
+  service: string; label: string; icon?: string; source: string; sign: 'approve' | 'paste' | 'none'
+  fields?: { name: string; label: string; secret: boolean; help?: string; link?: string }[]; connected?: string
+}
+export type Ability = { id: string; name: string; title: string; description: string; reads: boolean; agent: boolean; inputs: Record<string, unknown> }
+export type Service = {
+  id: string; service: string; name: string; slug: string; account?: string; host?: string
+  sign: Offer['sign']; expired: boolean; shared: boolean; actions: Ability[]
+}
+export type Listing = { canShare: boolean; services: Service[]; offers: Offer[] }
+export type Step =
+  | { state: 'connected'; id: string }
+  | { state: 'approve'; url: string; request: string }
+  | { state: 'key'; message: string }
+  | { state: 'preview'; preview: string; name: string }
+
+export const loadServices = (workspace?: string) => api<Listing>('services' + (workspace ? '?workspace=' + workspace : ''))
+export const said = (problem: unknown) => problem instanceof Error ? problem.message : '没有成功，请重试。'
+
+type Waiting = { request: string; url: string; blocked: boolean }
+
+/** An approval on another site's page: opens it, then watches until the account arrives. */
+export function useApproval(done: (id?: string) => void, fail: (message: string) => void) {
+  const [waiting, wait] = useState<Waiting>()
+  const latest = useRef({ done, fail })
+  latest.current = { done, fail }
+
+  useEffect(() => {
+    if (!waiting) return
+    let current = true, asking = false
+    const check = async () => {
+      if (asking) return
+      asking = true
+      try {
+        const found = await api<{ state: 'waiting' | 'connected' | 'failed'; id?: string; reason?: string }>('services/requests/' + waiting.request)
+        if (!current || found.state === 'waiting') return
+        wait(undefined)
+        if (found.state === 'connected') latest.current.done(found.id)
+        else latest.current.fail(found.reason ?? '没有完成授权。')
+      } catch (problem) {
+        // Another view already took the finished request.
+        if (current && (problem as { status?: number }).status === 404) { wait(undefined); latest.current.done() }
+      } finally { asking = false }
+    }
+    const timer = setInterval(check, 2000), patience = setTimeout(() => wait(undefined), 600_000)
+    const channel = window.BroadcastChannel ? new BroadcastChannel('inkflow:service') : undefined
+    if (channel) channel.onmessage = () => void check()
+    addEventListener('focus', check)
+    return () => {
+      current = false
+      clearInterval(timer)
+      clearTimeout(patience)
+      channel?.close()
+      removeEventListener('focus', check)
+    }
+  }, [waiting?.request])
+
+  /** `popup` is a window opened inside the click. One opened after waiting for an answer may be blocked. */
+  function follow(step: { url: string; request: string }, popup?: Window | null) {
+    if (new URL(step.url).protocol !== 'https:') throw Error('授权地址需要使用 HTTPS。')
+    let opened = popup && !popup.closed ? popup : null
+    if (opened) opened.location.replace(step.url)
+    else {
+      opened = window.open(step.url, '_blank')
+      if (opened) opened.opener = null
+    }
+    wait({ ...step, blocked: !opened })
+  }
+  return { waiting, follow, cancel: () => wait(undefined) }
+}
+
+export function blank() {
+  const popup = window.open('about:blank', '_blank')
+  if (popup) {
+    // The other site never gets a handle on this page.
+    popup.opener = null
+    popup.document.title = '等待授权'
+    popup.document.body.textContent = '正在打开授权页…'
+  }
+  return popup
+}

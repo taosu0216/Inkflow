@@ -21,12 +21,15 @@ function start(operation: Operation, initial?: Live): Values {
     const old = initial?.connection === operation.id ? initial.input[name] : undefined
     if (rule === 'boolean') return [name, old === true]
     if (old !== undefined) return [name, rule === 'json' ? JSON.stringify(old, null, 2) : String(old)]
-    return [name, Array.isArray(rule) ? rule[0] : '']
+    return [name, Array.isArray(rule) && !operation.optional?.includes(name) ? rule[0] : '']
   }))
 }
 
 function typed(operation: Operation, values: Values) {
-  return Object.fromEntries(Object.entries(operation.inputs).map(([name, rule]) => {
+  // What may be left out and was left empty is not sent, so the service uses its own default.
+  const sent = Object.entries(operation.inputs).filter(([name, rule]) => !operation.optional?.includes(name) ||
+    (rule === 'boolean' ? values[name] === true : !!String(values[name]).trim()))
+  return Object.fromEntries(sent.map(([name, rule]) => {
     const value = values[name]
     if (rule === 'boolean') return [name, value === true]
     if (!String(value).trim()) throw Error('请填写「' + name + '」。')
@@ -137,7 +140,8 @@ function Who({ operation, catalog, value, change }: { operation: Operation; cata
     {options.map(([audience, name, allowed]) => <label key={audience}>
       <input type="radio" name="audience" checked={value === audience} disabled={!allowed} onChange={() => change(audience)} />{name}
     </label>)}
-    <p>{!shared ? '这是你的个人连接器，只有你能看到数据。要让别人看到，请添加一个空间成员可用的操作。'
+    <p>{!shared ? operation.account ? '这是你自己连的账号，只有你能看到数据。要让别人看到，请在「连接器」里打开「给空间成员也用」。'
+        : '这是你的个人连接器，只有你能看到数据。要让别人看到，请添加一个空间成员可用的操作。'
       : value === 'public' ? '发布后，打开公开链接的任何人不用登录就能看到这份数据，数据用的是这个连接器的账户。'
       : operation.linked === 'public' ? '会收回读者的访问。这件作品里用这个操作的内容都一起改。'
       : '空间成员打开文档时能看到数据。公开页的读者看不到。'}</p>
@@ -165,9 +169,10 @@ async function allow(room: Room, operation: string, audience: Audience) {
 function Inputs({ operation, values, fill }: { operation: Operation; values: Values; fill: (values: Values) => void }) {
   return <>{Object.entries(operation.inputs).map(([key, rule]) => rule === 'boolean'
     ? <label key={key} className="ink-live-switch"><input type="checkbox" checked={values[key] === true} onChange={event => fill({ ...values, [key]: event.target.checked })} />{key}</label>
-    : Array.isArray(rule) ? <div key={key} className="ink-live-field"><span>{key}</span>
-      <Pick label={key} value={String(values[key])} choices={worded(rule)} change={value => fill({ ...values, [key]: value })} /></div>
-    : <label key={key}><span>{key}{rule !== 'string' && <em>{hints[rule]}</em>}</span>
+    : Array.isArray(rule) ? <div key={key} className="ink-live-field"><span>{key}{operation.optional?.includes(key) && <em>可不填</em>}</span>
+      <Pick label={key} value={String(values[key])} change={value => fill({ ...values, [key]: value })}
+        choices={operation.optional?.includes(key) ? [{ value: '', label: '不限' }, ...worded(rule)] : worded(rule)} /></div>
+    : <label key={key}><span>{key}{rule !== 'string' && <em>{hints[rule]}</em>}{operation.optional?.includes(key) && <em>可不填</em>}</span>
       {rule === 'json' ? <textarea spellCheck={false} value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })} />
         : <input inputMode={rule === 'number' ? 'decimal' : undefined} value={String(values[key])} onChange={event => fill({ ...values, [key]: event.target.value })} />}
     </label>)}</>
@@ -199,7 +204,7 @@ export function Connect({ room, catalog, operation, initial, reload, done, close
       const look = suggest(await ask(operation, input))
       const block = readReviewBlock({
         type: 'live', id: initial?.id ?? 'live-' + Math.random().toString(36).slice(2, 8), connection: operation.id, input,
-        ...look, title: initial?.title ?? (operation.description || operation.name).slice(0, 120), ...initial?.every && { every: initial.every },
+        ...look, title: initial?.title ?? (operation.title || operation.description || operation.name).slice(0, 120), ...initial?.every && { every: initial.every },
       }) as Live
       await allow(room, operation.id, operation.linked ?? (operation.workspace ? 'team' : 'personal'))
       done(block)
@@ -212,7 +217,8 @@ export function Connect({ room, catalog, operation, initial, reload, done, close
   useEffect(() => { if (plain) void place() }, [])
 
   return <form className="ink-live-inputs" noValidate onSubmit={(event: FormEvent) => { event.preventDefault(); void place() }}>
-    <p className="ink-live-chosen"><strong>{operation.description || operation.name}</strong></p>
+    <p className="ink-live-chosen"><strong>{operation.title || operation.description || operation.name}</strong>
+      {operation.account && <small>{operation.service} · {operation.description}</small>}</p>
     {operation.live === 'confirm' && <div className="ink-live-warning">
       <p>这个操作是{operation.method === 'MCP' ? '一个远程工具' : '用 POST 发送的'}，可能会改动数据。放进文档后，打开文档就会自动调用它。</p>
       {manager ? <label><input type="checkbox" checked={accepted} onChange={event => accept(event.target.checked)} />我确认这个操作只查询数据，不会改动任何东西。</label>

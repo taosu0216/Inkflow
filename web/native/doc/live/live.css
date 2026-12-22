@@ -65,8 +65,10 @@
 .ink-native .ink-live-dialog :is(.ink-live-back,.ink-live-add) { justify-self: start; display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px 0 8px; border-radius: 8px; color: var(--ink); background: var(--hover) }
 .ink-native .ink-live-dialog .ink-live-back { background: none; color: var(--muted); padding-left: 0 }
 
-.ink-live-none-yet { display: grid; gap: 4px; padding: 18px; border-radius: 12px; background: var(--canvas); text-align: center }
-.ink-live-none-yet strong { color: var(--ink); font-size: 14px }
+.ink-live-more-ways { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px }
+.ink-native .ink-live-dialog .ink-space .ink-live-more-ways button.ink-quiet { margin-left: auto; background: none; color: var(--muted) }
+.ink-native .ink-live-dialog .ink-space .ink-tiles button { background: none; color: var(--ink) }
+.ink-native .ink-live-dialog .ink-space .ink-tiles button:hover { background: var(--hover) }
 .ink-live-operations { display: grid; gap: 12px; max-height: 44dvh; overflow-y: auto }
 .ink-live-operations section { display: grid; gap: 4px }
 .ink-native .ink-live-operations h3 { margin: 0; font: 600 12px/1.6 var(--ui); color: var(--muted); letter-spacing: 0 }

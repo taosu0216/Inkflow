@@ -1,4 +1,5 @@
 import type { AuthSettings } from './auth'
+import type { Gateway } from './connect/openconnector'
 import type { Registry } from './connectors'
 import type { RunFunction } from './functions-host'
 import type { Identity } from './identity'
@@ -14,6 +15,8 @@ export interface Services {
   registry: Registry
   cipher?: string
   oauth?: string
+  /** The connector gateway of this deployment, when it runs one. */
+  gateway?: Gateway
   runtime?: RunFunction
   assets: (req:Request)=>Promise<Response>
   mcp?: (req:Request,call:(req:Request)=>Promise<Response>)=>Promise<Response>
