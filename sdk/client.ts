@@ -203,6 +203,8 @@ export class InkflowClient {
     if(!response.ok||!result.src) throw result.message?new RequestError(response.status,result.message):apiError(response.status,false)
     return {src:result.src,bytes:Number(result.bytes)}
   }
+  /** Temporary until the files branch: the server decides the type from the bytes. */
+  uploadAsset(room:Room,bytes:Uint8Array):Promise<{src:string;bytes:number}>{return this.uploadImage(room,bytes)}
   /** The picture behind an asset address. Published pictures are fetched without credentials. */
   async image(room:Room,src:string,published=false){
     const [,hash,type]=/^asset:([a-f0-9]{64})\.(png|jpg|webp|gif)$/.exec(src)??[]
