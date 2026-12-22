@@ -22,18 +22,23 @@ if(!/^[a-z0-9.-]+\.[a-z]+$/i.test(domain)||!name||!/^[\da-f-]{36}$/i.test(databa
 if(!/^[\w-]{32,128}$/.test(secrets.ROOM_CREATE_KEY||'')||
   Buffer.from(secrets.CONNECTOR_CIPHER||'','base64').length!==32)fail('请准备创建密钥和 32 字节的连接器加密密钥。')
 if(!/^\S{32,128}$/.test(secrets.BETTER_AUTH_SECRET||''))fail('请在密钥文件里准备 BETTER_AUTH_SECRET（至少 32 个字符），登录要用它。')
-const known=['ROOM_CREATE_KEY','CONNECTOR_CIPHER','INKFLOW_OAUTH','CONNECTORS_TOKEN','BETTER_AUTH_SECRET','RESEND_API_KEY','MAIL_FROM','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET']
+const known=['ROOM_CREATE_KEY','CONNECTOR_CIPHER','INKFLOW_OAUTH','CONNECTORS_TOKEN','BETTER_AUTH_SECRET','RESEND_API_KEY','MAIL_FROM','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','CONNECTORS_GOOGLE_CLIENT_ID','CONNECTORS_GOOGLE_CLIENT_SECRET']
 if(Object.keys(secrets).some(key=>!known.includes(key))) {
   fail('请为该站点单独准备一份密钥文件，移除其他配置。')
 }
 // The gateway is bound and its password given together, or the site runs without one.
 if(!env.INKFLOW_CONNECTORS!==!secrets.CONNECTORS_TOKEN) fail('INKFLOW_CONNECTORS 和密钥文件里的 CONNECTORS_TOKEN 要一起填写。')
 // Each way of signing in needs both of its values. Without them the site simply does not offer it.
-for(const [first,second] of [['RESEND_API_KEY','MAIL_FROM'],['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET']]) {
+for(const [first,second] of [['RESEND_API_KEY','MAIL_FROM'],['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET'],['CONNECTORS_GOOGLE_CLIENT_ID','CONNECTORS_GOOGLE_CLIENT_SECRET']]) {
   if(!secrets[first]!==!secrets[second]) fail(first+' 和 '+second+' 要一起填写。')
 }
 if(!secrets.RESEND_API_KEY) console.log('没有配置发信：正式站不会显示邮箱登录。')
 if(!secrets.GOOGLE_CLIENT_ID) console.log('没有配置 Google 登录：页面不会显示 Google 按钮。')
+// Google's client numbers begin with the number of the Cloud project they belong to. Mail and calendar
+// permissions on the sign-in project would send it back to review.
+if(secrets.CONNECTORS_GOOGLE_CLIENT_ID&&secrets.CONNECTORS_GOOGLE_CLIENT_ID.split('-')[0]===secrets.GOOGLE_CLIENT_ID?.split('-')[0]) {
+  fail('CONNECTORS_GOOGLE_CLIENT_ID 要用单独的 Google Cloud 项目，不能和登录用的是同一个。')
+}
 
 run('npm',['run','check'])
 run('npm',['run','build'])

@@ -56,7 +56,7 @@ export default function Connections({run,busy,space,room,project,change}:Props) 
       {(data.services.length>0||data.custom.length>0)&&<div className="ink-connected" role="group" aria-label="已连接">
         <h3>已连接</h3>
         <ul className="ink-tiles">
-          {data.services.map(item=><Tile key={item.id} page={item.id} name={item.name} account={accountLine(item,data.services)} expired={item.expired}
+          {data.services.map(item=><Tile key={item.id} page={item.id} name={item.name} account={item.closing?'正在断开':accountLine(item,data.services)} expired={item.expired}
             mark={<ServiceIcon service={item.service} name={item.name}/>} press={()=>enter(item.id)}/>)}
           {data.custom.map(item=><Tile key={item.id} page={item.id} name={item.name} mark={<Plug className="ink-mark" strokeWidth={1.75}/>} press={()=>enter(item.id)}/>)}
         </ul>
@@ -76,8 +76,8 @@ export default function Connections({run,busy,space,room,project,change}:Props) 
     {name&&<div className="ink-second" key={open} style={{minHeight:height}}>
       {/* Beside a work the panel's own title is the way back. */}
       {!heading&&<button type="button" className="ink-quiet ink-return" autoFocus onClick={back}><ChevronLeft size={16} strokeWidth={1.75}/>{name}</button>}
-      {service&&<ServicePage service={service} canShare={data.canShare} alone={data.alone} workspace={space.id} reload={load} enter={enter} allow={allow}/>}
-      {mine&&<CustomPage item={mine} {...{run,busy,space,room,project,change,notify}} providers={data.providers} links={data.links} reload={load}/>}
+      {service&&<ServicePage key={service.id} service={service} canShare={data.canShare} alone={data.alone} workspace={space.id} reload={load} enter={enter} allow={allow}/>}
+      {mine&&<CustomPage key={mine.id} item={mine} {...{run,busy,space,room,project,change,notify}} providers={data.providers} links={data.links} reload={load}/>}
     </div>}
   </>
 }

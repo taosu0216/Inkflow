@@ -1,12 +1,14 @@
 import { createRegistry, credentials, providerError, providerResult, validateAction, type Action } from './connectors'
 import { parseProject, type Project } from './domain'
-import { conflict, forbidden, gone, identifier, invalid, json, missing, object, payload, unavailable } from './http'
+import { conflict, digest, forbidden, gone, identifier, invalid, json, missing, object, payload, unavailable } from './http'
 import { authorization, editable, type Identity } from './identity'
+import { apps } from './connect/catalog'
 import { direct } from './connect/direct'
 import { lent, placed, reachedThrough, sharedWith, spaceOfWork, use, type Contract } from './connect/panel'
 import { readiness, shape, signature, unwrap } from './live'
 import { describeNative } from './native'
 import { oauth, renew } from './oauth'
+import { providers } from './oauth-provider'
 import type { Database, Metadata } from './platform'
 import { remoteMcp, sendRequest, type Sender } from './remote'
 import { reviewBlocks, type Live } from './review'
@@ -70,8 +72,12 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
   const authorizations=()=>oauth({db,cipher,config:services.oauth,origin:url.origin,send})
   // A callback of a discovered service carries its authorization server's key in place of a provider id.
   const [,,,,provider,end]=url.pathname.split('/')
-  if(id==='oauth'&&end==='callback'&&/^x[a-f0-9]{32}$/.test(provider)) {
-    return method==='GET'&&!user.scope&&!user.preview?direct(services,url.origin,send).callback(req,user,provider):forbidden()
+  // An application's callback has the plain name of the application. A provider which the deployment
+  // registered under that name keeps working, since the state says which of the two asked.
+  const app=id==='oauth'&&end==='callback'&&Object.hasOwn(apps,provider)&&(!providers(services.oauth,url.origin).some(item=>item.id===provider)||
+    !!await db.one('SELECT 1 AS found FROM oauth_pending WHERE digest=? AND provider=?',await digest(url.searchParams.get('state')??''),'app:'+provider))
+  if(app||id==='oauth'&&end==='callback'&&/^x[a-f0-9]{32}$/.test(provider)) {
+    return method==='GET'&&!user.scope&&!user.preview?direct(services,url.origin,send).callback(req,user,app?'app:'+provider:provider):forbidden()
   }
   if(id==='oauth') return authorizations().route(req,user)
   const body=await payload(req)
@@ -109,8 +115,12 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
       .map(item=>item.service?{...item,workspace:shared.has(item.service)?workspace:null}:item)
     // Another person's account which its owner can no longer offer here is not listed. A program lists only what it was lent.
     const usable=items.filter(item=>!item.service||(user.scope?lent(item.owner,JSON.parse(item.contract) as Contract,user):item.workspace||item.owner===user.id))
-    // A service's tools read in the order it gave them, the ones which only look first.
-    const rank=(item:Connection)=>item.service?(JSON.parse(item.contract) as Contract).reads?1:2:0
+    // A service's tools read in the order it gave them: the most used first, then the ones which only look.
+    const rank=(item:Connection)=>{
+      if(!item.service) return 0
+      const {featured,reads}=JSON.parse(item.contract) as Contract
+      return (featured?0:2)+(reads?1:2)
+    }
     const connections=[...usable.filter(item=>!item.service),...usable.filter(item=>item.service).reverse().sort((a,b)=>rank(a)-rank(b))].map(item=>summary(item,user))
     const providers=!user.scope&&(services.oauth||connections.some(item=>item.oauth))?await authorizations().list(user.id):undefined
     return json({connections,providers})

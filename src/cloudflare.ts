@@ -20,8 +20,14 @@ function gateway(env: Env) {
   if(binding&&token&&cipher) return openConnector({db:cloudDatabase(env.DB),cipher,token,send:request=>binding.fetch(request)})
 }
 
+function apps(env: Env) {
+  const {CONNECTORS_GOOGLE_CLIENT_ID:id,CONNECTORS_GOOGLE_CLIENT_SECRET:secret}=env
+  return id&&secret?{google:{id,secret}}:{}
+}
+
 export function cloudflare(env: Env) {
   return {
+    apps:apps(env),
     gateway:gateway(env),
     runtime:env.LOADER?createRuntime(env.LOADER):undefined,
     creationKey:env.ROOM_CREATE_KEY,

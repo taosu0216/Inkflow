@@ -10,6 +10,9 @@ export type Env = {
   CONNECTORS?: Fetcher
   CONNECTORS_TOKEN?: string
   INKFLOW_OAUTH?: string
+  /** The Google application of the connectors, never the one which signs people in to the site. */
+  CONNECTORS_GOOGLE_CLIENT_ID?: string
+  CONNECTORS_GOOGLE_CLIENT_SECRET?: string
   /** Signs session cookies and codes. */
   BETTER_AUTH_SECRET?: string
   GOOGLE_CLIENT_ID?: string

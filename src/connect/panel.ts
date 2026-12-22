@@ -16,7 +16,7 @@ import { SourceProblem, type Account, type Offer, type ServiceSource } from './s
 export type Linked = { id: string; owner: string; workspace: string | null; service: string | null }
 type Row = {
   id: string; owner: string; source: string; service: string; external: string; slug: string; name: string
-  account: string | null; host: string | null; sign: Offer['sign']; expired: number
+  account: string | null; host: string | null; sign: Offer['sign']; expired: number; closing: number
 }
 export type Contract = Shape & {
   name: string; method: 'MCP'; tool: string; title: string; reads?: boolean
@@ -24,6 +24,7 @@ export type Contract = Shape & {
   confirmed?: boolean; agent?: boolean
   /** The service says it changes data. */
   writes?: boolean
+  featured?: boolean
   /** No longer offered by the service. Kept so that what already uses it says why it fails. */
   gone?: boolean; host?: string
 }
@@ -73,7 +74,7 @@ export const lent = (owner: string, contract: Pick<Contract, 'agent'>, user: Ide
 export async function use(services: Services, entry: { service: string | null; contract: string }, user: Identity | null, input: unknown, origin: string, send?: Sender) {
   const db = services.db!
   const row = await db.one<Row>('SELECT * FROM services WHERE id=?', entry.service)
-  if (!row) return missing()
+  if (!row || row.closing) return missing()
   const contract = JSON.parse(entry.contract) as Contract
   // A program's key acts for the person who issued it. It does only what that person, as the account's
   // owner, ticked for their assistants. Sharing an account with members gives their assistants nothing.
@@ -119,7 +120,7 @@ async function sync(services: Services, row: Row, source: ServiceSource) {
     const contract: Contract = {
       name, method: 'MCP', tool: ability.name, title: clean(ability.title, 80) || ability.name, ...shape,
       reads: !ability.writes && (ability.reads || before?.confirmed) || undefined, writes: ability.writes || undefined,
-      confirmed: !ability.writes && before?.confirmed || undefined, agent: before?.agent, host: row.host ?? undefined,
+      confirmed: !ability.writes && before?.confirmed || undefined, agent: before?.agent, host: row.host ?? undefined, featured: ability.featured || undefined,
     }
     // Sealed anew each time, so answers cached for the earlier sign-in are not served again.
     const config = await box.lock(id, {})
@@ -133,6 +134,20 @@ async function sync(services: Services, row: Row, source: ServiceSource) {
   for (let start = 0; start < writes.length; start += 50) await db.batch(writes.slice(start, start + 50))
 }
 
+/** Operation names start with this, so it may not meet a name this person already uses. */
+async function freeSlug(services: Services, owner: string, service: string) {
+  const db = services.db!
+  const base = identifier(service) && !service.includes('.') ? service.slice(0, 30) : 'service'
+  const taken = new Set([
+    ...(await db.all<{ slug: string }>('SELECT slug FROM services WHERE owner=?', owner)).map(item => item.slug),
+    ...(await db.all<{ name: string }>('SELECT name FROM connections WHERE owner=?', owner)).map(item => item.name.split('.')[0]),
+    ...services.registry.describe().map(item => item.name.split('.')[0]),
+  ])
+  let slug = base
+  for (let n = 2; taken.has(slug); n++) slug = base + n
+  return slug
+}
+
 /** Records an account a source just handed over. A failure to list what it can do leaves it connected. */
 async function record(services: Services, user: Identity, from: string, source: ServiceSource, account: Account) {
   const db = services.db!
@@ -141,19 +156,14 @@ async function record(services: Services, user: Identity, from: string, source: 
   const listed = row ? undefined : (await source.catalog()).find(offer => offer.service === account.service)
   const name = row?.name ?? label(listed?.label ?? account.name, 40) ?? account.service
   const sign = account.sign ?? listed?.sign ?? row?.sign ?? 'approve'
-  if (row) await db.run('UPDATE services SET account=?,sign=?,expired=0 WHERE id=?', account.label ?? row.account, sign, row.id)
-  else {
-    // Operation names start with this, so it may not meet a name this person already uses.
-    const base = identifier(account.service) && !account.service.includes('.') ? account.service.slice(0, 30) : 'service'
-    const taken = new Set([
-      ...(await db.all<{ slug: string }>('SELECT slug FROM services WHERE owner=?', user.id)).map(item => item.slug),
-      ...(await db.all<{ name: string }>('SELECT name FROM connections WHERE owner=?', user.id)).map(item => item.name.split('.')[0]),
-      ...services.registry.describe().map(item => item.name.split('.')[0]),
-    ])
-    let slug = base
-    for (let n = 2; taken.has(slug); n++) slug = base + n
+  if (row) {
+    // Connected again while it was still waiting to be removed: it is wanted after all.
+    const slug = row.closing ? await freeSlug(services, user.id, account.service) : row.slug
+    await db.run('UPDATE services SET account=?,sign=?,slug=?,expired=0,closing=0 WHERE id=?', account.label ?? row.account, sign, slug, row.id)
+  } else {
     await db.run('INSERT OR IGNORE INTO services(id,owner,source,service,external,slug,name,account,host,sign) VALUES(?,?,?,?,?,?,?,?,?,?)',
-      crypto.randomUUID(), user.id, from, account.service, account.id, slug, name, account.label ?? null, account.host ?? null, sign)
+      crypto.randomUUID(), user.id, from, account.service, account.id, await freeSlug(services, user.id, account.service),
+      name, account.label ?? null, account.host ?? null, sign)
   }
   row = await db.one<Row>('SELECT * FROM services WHERE source=? AND external=?', from, account.id)
   if (!row) throw new SourceProblem('没有保存成功，请再试一次。', 409)
@@ -163,6 +173,68 @@ async function record(services: Services, user: Identity, from: string, source: 
     if (!(error instanceof SourceProblem)) throw error
   }
   return row.id
+}
+
+/** Removes an account which is already stopped. False while its source cannot be reached. */
+async function remove(services: Services, source: ServiceSource | undefined, row: Row) {
+  if (!source) return false
+  try { await source.disconnect(toAccount(row)) } catch { return false }
+  await services.db!.run('DELETE FROM services WHERE id=? AND closing>0', row.id)
+  return true
+}
+
+/** Stops an account at once, whatever its source can do right now, then removes it there. */
+async function close(services: Services, source: ServiceSource | undefined, row: Row) {
+  await services.db!.batch([
+    ['DELETE FROM connections WHERE service=?', row.id],
+    ['DELETE FROM service_spaces WHERE service=?', row.id],
+    // Its names are free for a new account.
+    ['UPDATE services SET closing=unixepoch(),slug=? WHERE id=?', '~' + row.id, row.id],
+  ])
+  return remove(services, source, row)
+}
+
+/** Asks again for accounts whose source could not be reached when they were disconnected. */
+export async function retryClosing(services: Services, origin: string, send?: Sender, owner?: string) {
+  const db = services.db
+  if (!db || !services.cipher) return
+  const all = sources(services, origin, send)
+  // Someone opening the panel does not wait again for a service which has only just failed to answer.
+  const rows = await db.all<Row>("SELECT * FROM services WHERE closing>0 AND (?1 IS NULL OR owner=?1 AND (source<>'direct' OR closing<unixepoch()-60)) ORDER BY closing LIMIT 20", owner ?? null)
+  for (const row of rows) {
+    // To the back of the line, so one which keeps failing does not hold up the rest.
+    if (!await remove(services, all.of(row.source), row)) await db.run('UPDATE services SET closing=unixepoch() WHERE id=? AND closing>0', row.id)
+  }
+}
+
+/** What moves with a temporary account to the one its owner proved is theirs too. Both keep their accounts. */
+export async function handOver(db: Database, from: string, to: string): Promise<Statement[]> {
+  const moving = await db.all<{ id: string; slug: string }>('SELECT id,slug FROM services WHERE owner=?', from)
+  const taken = new Set([
+    ...(await db.all<{ slug: string }>('SELECT slug FROM services WHERE owner=?', to)).map(item => item.slug),
+    ...(await db.all<{ name: string }>('SELECT name FROM connections WHERE owner=?', to)).map(item => item.name.split('.')[0]),
+  ])
+  const renamed: Statement[] = []
+  for (const { id, slug } of moving) {
+    let next = slug
+    for (let n = 2; taken.has(next) || next !== slug && moving.some(item => item.slug === next); n++) next = slug + n
+    taken.add(next)
+    // Works go on calling an operation by the name they used: their links carry it.
+    if (next !== slug) renamed.push(['UPDATE services SET slug=? WHERE id=?', next, id],
+      ['UPDATE connections SET name=substr(?||substr(name,?),1,64) WHERE service=?', next, slug.length + 1, id])
+  }
+  return [
+    ...renamed,
+    ['UPDATE services SET owner=? WHERE owner=?', to, from],
+    // The same address connected by both: both stay, and pasting it again renews the one already there.
+    ["UPDATE direct_accounts SET address=address||'#'||id WHERE owner=? AND address IN (SELECT address FROM direct_accounts WHERE owner=?)", from, to],
+    ['UPDATE direct_accounts SET owner=? WHERE owner=?', to, from],
+    ['DELETE FROM service_requests WHERE owner=?', from],
+    // The gateway knows these accounts by the token which made them, so that token goes on using them.
+    ['UPDATE gateway_accounts SET holder=COALESCE(holder,person),person=? WHERE person=?', to, from],
+    ['UPDATE gateway_people SET heir=? WHERE person=? OR heir=?', to, from, from],
+    ['DELETE FROM gateway_signins WHERE person=?', from],
+  ]
 }
 
 async function pendingRequest(services: Services, user: Identity, from: string, request: string) {
@@ -185,7 +257,7 @@ async function progress(services: Services, user: Identity, all: ReturnType<type
   return { state: found.state, id, reason: found.reason }
 }
 
-async function list(services: Services, user: Identity, all: ReturnType<typeof sources>, workspace: string | null) {
+async function list(services: Services, user: Identity, all: ReturnType<typeof sources>, workspace: string | null, origin: string, send?: Sender) {
   const db = services.db!
   // An approval finished while nobody was watching still shows up here.
   for (const waiting of await db.all<Waiting>('SELECT id,source,request FROM service_requests WHERE owner=? AND expires>unixepoch() LIMIT 5', user.id)) {
@@ -193,21 +265,23 @@ async function list(services: Services, user: Identity, all: ReturnType<typeof s
   }
   const member = workspace ? await authorization(db, user, 'workspace', workspace) : null
   if (workspace && !member) return forbidden()
+  const offers: (Offer & { source: string })[] = [], reached: string[] = []
+  for (const [name, source] of all.all) {
+    // A gateway which is down must not take the rest of the panel with it.
+    const catalog = await source.catalog().catch(() => [])
+    if (catalog.length) reached.push(name)
+    for (const offer of catalog) {
+      if (!offers.some(item => item.service === offer.service)) offers.push({ ...offer, source: name })
+    }
+  }
+  // Its source answers again, so what waited to be removed there can go now.
+  if (await db.one('SELECT 1 AS found FROM services WHERE owner=? AND closing>0 AND source IN (SELECT value FROM json_each(?))',
+    user.id, JSON.stringify(reached))) await retryClosing(services, origin, send, user.id)
   const rows = await db.all<Row>('SELECT * FROM services WHERE owner=? ORDER BY created,rowid', user.id)
   const ids = rows.map(row => row.id)
   const actions = ids.length ? await db.all<{ id: string; service: string; description: string; contract: string }>(
     'SELECT id,service,description,contract FROM connections WHERE service IN (' + marks(ids) + ') ORDER BY rowid', ...ids) : []
   const shared = new Set(workspace ? (await db.all<{ service: string }>('SELECT service FROM service_spaces WHERE workspace=?', workspace)).map(item => item.service) : [])
-  const offers: (Offer & { source: string; connected?: string })[] = []
-  for (const [name, source] of all.all) {
-    // A gateway which is down must not take the rest of the panel with it.
-    const catalog = await source.catalog().catch(() => [])
-    for (const offer of catalog) {
-      if (offers.some(item => item.service === offer.service)) continue
-      // A service stands in one place only: once connected, here or through another source, it is not offered.
-      offers.push({ ...offer, source: name, connected: rows.find(row => row.service === offer.service)?.id })
-    }
-  }
   // In a space with nobody else there is nobody to share with.
   const others = workspace && await db.one('SELECT 1 AS found FROM members WHERE workspace=? AND person<>? LIMIT 1', workspace, user.id)
   /** What to ask for when a secret is pasted anew, or for a further account. */
@@ -217,14 +291,15 @@ async function list(services: Services, user: Identity, all: ReturnType<typeof s
     canShare: editable(member?.role), alone: !others,
     services: rows.map(row => ({
       id: row.id, service: row.service, name: row.name, account: row.account ?? undefined, host: row.host ?? undefined,
-      sign: row.sign, expired: !!row.expired, shared: shared.has(row.id), slug: row.slug, fields: asked(row),
+      sign: row.sign, expired: !!row.expired, closing: !!row.closing, shared: shared.has(row.id), fields: asked(row),
       actions: actions.filter(item => item.service === row.id).flatMap(item => {
         const contract = JSON.parse(item.contract) as Contract
         return contract.gone ? [] : [{ id: item.id, name: contract.name, title: contract.title, description: item.description,
-          reads: !!contract.reads, agent: !!contract.agent, inputs: contract.inputs, optional: contract.optional }]
-      }),
+          reads: !!contract.reads, agent: !!contract.agent, featured: !!contract.featured }]
+      }).sort((a, b) => Number(b.featured) - Number(a.featured)),
     })),
-    offers,
+    // A service stands in one place only: once connected, here or through another source, it is not offered.
+    offers: offers.map(offer => ({ ...offer, connected: rows.find(row => !row.closing && row.service === offer.service)?.id })),
   })
 }
 
@@ -273,14 +348,14 @@ export async function panel(req: Request, services: Services, user: Identity | n
       const slow = await throttle(services, req, 'connect', [[user.id, 30, 600]])
       if (slow) return slow
     }
-    if (!id && method === 'GET') return await list(services, user, all, url.searchParams.get('workspace'))
+    if (!id && method === 'GET') return await list(services, user, all, url.searchParams.get('workspace'), url.origin, send)
     if (!id && method === 'POST') {
       const from = String(body.source), source = all.of(from), service = String(body.service)
       if (!source) return missing()
       const offer = (await source.catalog()).find(item => item.service === service)
       if (!offer) return missing()
       if (offer.sign !== 'approve') return await connected(from, source, await source.paste(owner, service, values()))
-      const row = await db.one<Row>('SELECT * FROM services WHERE owner=? AND source=? AND service=?', user.id, from, service)
+      const row = await db.one<Row>('SELECT * FROM services WHERE owner=? AND source=? AND service=? AND closing=0', user.id, from, service)
       return await waitFor(from, await source.start(owner, service, url.origin, row ? toAccount(row) : undefined))
     }
     if (id === 'address' && method === 'POST') {
@@ -298,6 +373,11 @@ export async function panel(req: Request, services: Services, user: Identity | n
     const row = await db.one<Row>('SELECT * FROM services WHERE id=? AND owner=?', id, user.id)
     if (!row) return missing()
     const source = all.of(row.source)
+    if (!op && method === 'DELETE') {
+      const gone = row.closing ? await remove(services, source, row) : await close(services, source, row)
+      return json({ disconnected: true, pending: !gone })
+    }
+    if (row.closing) return missing()
     if (!op && method === 'PATCH') {
       if (!Array.isArray(body.actions)) return await share(services, user, row, body)
       // Ticks of this account's operations, many at once. One statement, so quick clicks cannot undo each other.
@@ -305,12 +385,6 @@ export async function panel(req: Request, services: Services, user: Identity | n
       await db.run("UPDATE connections SET contract=json_set(contract,'$.agent',json(?)) WHERE service=? AND id IN (SELECT value FROM json_each(?))",
         String(body.agent), row.id, JSON.stringify(body.actions))
       return json({ updated: true })
-    }
-    if (!op && method === 'DELETE') {
-      // What this site holds is removed even when the source cannot be reached.
-      await source?.disconnect(toAccount(row)).catch(() => {})
-      await db.run('DELETE FROM services WHERE id=?', row.id)
-      return json({ disconnected: true })
     }
     if (!source) return unavailable()
     if (op === 'signin' && method === 'POST') {

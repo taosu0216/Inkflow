@@ -12,36 +12,51 @@
       "service": "github", "label": "GitHub", "group": "开发", "sign": "approve", "app": "github", "publicReads": true,
       "scopes": ["read:user", "user:email"],
       "write": ["repo"],
-      "hidden": ["download_workflow_artifact"]
-    },
-    {
-      "service": "googlecalendar", "label": "Google 日历", "group": "Google", "sign": "approve", "app": "google",
-      "scopes": ["openid", "email", "profile", "https://www.googleapis.com/auth/calendar.readonly"],
-      "write": ["https://www.googleapis.com/auth/calendar.events"]
-    },
-    {
-      "service": "gmail", "label": "Gmail", "group": "Google", "sign": "approve", "app": "google",
-      "scopes": ["openid", "email", "https://www.googleapis.com/auth/gmail.readonly"],
-      "write": ["https://www.googleapis.com/auth/gmail.modify"],
-      "hidden": ["download_attachment"]
+      "hidden": ["download_workflow_artifact"],
+      "featured": [
+        ["list_my_repositories", "我的仓库", "列出你能访问的代码仓库"],
+        ["list_repository_issues", "仓库的问题单", "列出一个仓库的 Issue，不含合并请求"],
+        ["list_pull_requests", "仓库的合并请求", "列出一个仓库的 Pull Request"],
+        ["search_issues_and_pull_requests", "搜索问题单和合并请求", "按 GitHub 的搜索语法查找"],
+        ["list_commits", "提交记录", "列出一个仓库最近的提交"],
+        ["create_issue", "新建问题单", "在一个仓库里提一个 Issue"]
+      ]
     },
     {
       "service": "googledrive", "label": "Google 云盘", "group": "Google", "sign": "approve", "app": "google",
       "scopes": ["openid", "email", "profile", "https://www.googleapis.com/auth/drive.readonly"],
       "write": ["https://www.googleapis.com/auth/drive"],
-      "hidden": ["files.export"]
+      "hidden": ["files.export"],
+      "featured": [
+        ["files.list", "文件列表", "列出云盘里的文件，可以按条件搜索"],
+        ["files.get", "文件信息", "看一个文件的名称、类型和修改时间"],
+        ["drives.list", "共享云端硬盘", "列出你能访问的共享云端硬盘"],
+        ["comments.list", "文件评论", "列出一个文件下的评论"],
+        ["revisions.list", "版本记录", "列出一个文件的历史版本"]
+      ]
     },
     {
       "service": "googledocs", "label": "Google 文档", "group": "Google", "sign": "approve", "app": "google",
       "scopes": ["openid", "email", "profile", "https://www.googleapis.com/auth/documents.readonly"],
       "write": ["https://www.googleapis.com/auth/documents", "https://www.googleapis.com/auth/drive.file"],
-      "hidden": ["export_document_as_pdf", "search_documents"]
+      "hidden": ["export_document_as_pdf", "search_documents"],
+      "featured": [
+        ["get_document_plaintext", "读文档文字", "取出一篇文档的纯文字"],
+        ["get_document_by_id", "读文档结构", "取出一篇文档的完整内容和样式"]
+      ]
     },
     {
       "service": "googlesheets", "label": "Google 表格", "group": "Google", "sign": "approve", "app": "google",
       "scopes": ["openid", "email", "profile", "https://www.googleapis.com/auth/spreadsheets.readonly"],
       "write": ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"],
-      "hidden": ["search_spreadsheets"]
+      "hidden": ["search_spreadsheets"],
+      "featured": [
+        ["values_get", "读单元格", "读一个范围里的内容，例如 Sheet1!A1:D20"],
+        ["batch_get", "读多个范围", "一次读几个范围的内容"],
+        ["get_sheet_names", "工作表名称", "列出表格里有哪些工作表"],
+        ["get_spreadsheet_info", "表格信息", "看表格的标题和各工作表的大小"],
+        ["lookup_spreadsheet_row", "查找一行", "按关键词找到匹配的行"]
+      ]
     },
     {
       "service": "feishu", "label": "飞书", "group": "办公", "sign": "approve", "app": "feishu",
@@ -60,19 +75,34 @@
         "download_base_attachments", "download_docs_media", "download_document_cover", "download_drive_cover", "download_drive_export",
         "download_drive_file", "download_drive_preview", "download_message_resource", "download_minutes_media",
         "download_vc_note_transcript", "get_drive_version", "get_slides_screenshots", "preview_docs_media", "render_slide_screenshot"
+      ],
+      "featured": [
+        ["search_documents", "搜索云文档", "按关键词找文档、表格和知识库页面"],
+        ["list_drive_files", "云盘文件", "列出云盘文件夹里的文件"],
+        ["get_document_content", "读文档内容", "取出一篇飞书文档的文字"],
+        ["list_base_records", "多维表格记录", "列出一张多维表格里的记录"],
+        ["list_calendar_agenda", "日程安排", "列出一段时间内的日程"],
+        ["list_tasks", "我的任务", "列出分给你的任务"]
       ]
     },
     {
       "service": "slack", "label": "Slack", "group": "办公", "sign": "approve", "app": "slack",
       "scopes": ["channels:read", "channels:history", "groups:read", "groups:history", "users:read"],
       "write": ["chat:write", "reactions:write"],
-      "hidden": ["download_file"]
+      "hidden": ["download_file"],
+      "featured": [
+        ["list_channels", "频道列表", "列出能看到的公开频道"],
+        ["get_channel_messages", "频道消息", "读一个频道最近的消息"],
+        ["get_thread", "消息回复串", "读一条消息下面的回复"],
+        ["list_users", "成员列表", "列出工作区里的成员"],
+        ["get_current_user", "当前账号", "连接的是哪个工作区和账号"]
+      ]
     },
     {
       "service": "dingtalk_bot", "label": "钉钉群机器人", "group": "办公", "sign": "paste", "auth": "api_key",
       "fields": [
-        {"name": "apiKey", "label": "Webhook 地址", "secret": true, "help": "群设置里添加自定义机器人，安全设置选“加签”，复制整条地址。", "link": "https://open.dingtalk.com/document/robots/custom-robot-access"},
-        {"name": "signingSecret", "label": "加签密钥", "secret": true, "help": "安全设置选“加签”时给出的密钥。"}
+        {"name": "apiKey", "label": "Webhook 地址", "secret": true, "help": "群设置里添加自定义机器人，复制整条地址。", "link": "https://open.dingtalk.com/document/robots/custom-robot-access"},
+        {"name": "signingSecret", "label": "加签密钥", "secret": true, "optional": true, "help": "安全设置选了“加签”才需要填。"}
       ]
     },
     {
