@@ -1,6 +1,6 @@
 import { indexRoom } from './account'
 import { adoptOwn, filesOf } from './assets'
-import { forbidden, json, label, missing } from './http'
+import { forbidden, invalid, json, label, missing, payload } from './http'
 import { accessFor, authorization, bearer, currentProject, editable, type Identity } from './identity'
 import type { Metadata } from './platform'
 import type { Services, RequestScope } from './services'
@@ -106,6 +106,23 @@ export async function forward(scope:RequestScope,op:string,body?:Uint8Array|null
     if(state&&state.projectId!==id) await indexRoom(services.db,state)
   }
   return response
+}
+
+/**
+ * A work moves to another project of the same space. Access follows the space, so nobody gains or loses it.
+ * The catalog decides what everyone reads. The room keeps its own copy, written first so that a failure changes nothing seen.
+ */
+export async function move(scope:RequestScope) {
+  const {req,services,user,id}=scope, {project}=await payload(req)
+  if(!services.db||typeof project!=='string') return invalid()
+  const [from,to]=await Promise.all([authorization(services.db,user,'room',id),authorization(services.db,user,'project',project)])
+  if(!editable(from?.role)||!to) return forbidden()
+  if(from!.workspace!==to.workspace) return invalid('作品只能移到同一个空间里的项目。')
+  const kept=await services.rooms.dispatch(id,'move',new Request(new URL('/api/rooms/'+id+'/move',req.url),
+    {method:'POST',headers:{'x-inkflow-internal':'1'},body:JSON.stringify({project:to.projectId})}))
+  if(!kept.ok) return kept
+  await services.db.run('UPDATE artifacts SET project=? WHERE id=?',to.projectId,id)
+  return json({id,projectId:to.projectId})
 }
 
 export async function clone(scope:RequestScope,copyBundle:(scope:RequestScope,draft:Project)=>Promise<Response>) {

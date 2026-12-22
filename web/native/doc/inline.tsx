@@ -83,7 +83,7 @@ function MentionNode({ node }: ReactNodeViewProps) {
 
 function WorkNode({ node }: ReactNodeViewProps) {
   const { id, title, kind } = node.attrs as { id: string; title: string; kind: keyof typeof kindIcons | null }, Icon = kindIcons[kind ?? 'document'] ?? kindIcons.document
-  return <NodeViewWrapper as="span" className="ink-work" contentEditable={false}><a href={'/room/' + id} target="_blank" rel="noopener"><Icon size={15} strokeWidth={1.75} />{title}</a></NodeViewWrapper>
+  return <NodeViewWrapper as="span" className="ink-work" contentEditable={false}><a href={'/room/' + id} target="_blank" rel="noopener" data-here><Icon size={15} strokeWidth={1.75} />{title}</a></NodeViewWrapper>
 }
 
 export const inlineNodes = [

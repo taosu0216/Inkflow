@@ -1,4 +1,4 @@
-import { bindings, defineConfig, exports } from 'cf/config'
+import { bindings, defineConfig, exports, triggers } from 'cf/config'
 
 const name = process.env.INKFLOW_WORKER || 'inkflow-test'
 const domain = process.env.INKFLOW_DOMAIN
@@ -12,6 +12,8 @@ export default defineConfig({
     entrypoint: './src/index.ts',
     assets: { runWorkerFirst: true, htmlHandling: 'none' },
     domains,
+    // Finishes disconnecting accounts which could not be removed at the time.
+    triggers: [triggers.scheduled({ schedule: '*/10 * * * *' })],
     workersDev: !domain, previewUrls: false,
     exports: { ArtifactRoom: exports.durableObject({ storage: 'sqlite' }) },
     env: {

@@ -7,6 +7,8 @@ import { workspaceApi } from './workspace-api'
 import { templates } from './templates'
 import { createRoom, messageFor, readPreference, writePreference } from './shell/api'
 import { reconcile, type Revision } from './shell/reconcile'
+import { commitDrafts, safeToLeave, type Left } from './shell/leaving'
+import { go, readdress } from './shell/router'
 
 export const client = new InkflowClient(location.origin)
 // The server hands a newer kind of block only to a page that says it can show it.
@@ -34,6 +36,21 @@ function remember(room: Room) {
 }
 
 type Access = { access: 'edit' | 'comment' | 'read'; canInvite: boolean }
+export type Opened = { room: Room; snapshot: Awaited<ReturnType<InkflowClient['readWithAccess']>> }
+const refused = (error: unknown) => error instanceof RequestError && [401, 403, 404].includes(error.status)
+
+/** Reads a work ahead of showing it. Nothing when it cannot be read, and the session then says why. */
+export async function openRoom(room: Room): Promise<Opened | undefined> {
+  if (room.key && !/^[a-zA-Z0-9_-]+$/.test(room.key)) return
+  try {
+    const snapshot = await client.readWithAccess(room)
+    remember(room)
+    return { room, snapshot }
+  } catch (error) {
+    const key = !room.key && savedKey(room.id)
+    if (key && refused(error)) return openRoom({ id: room.id, key })
+  }
+}
 
 // The collaboration stream owns the native body. A form may change its
 // title or its permissions, but must not restore an older body or epoch.
@@ -84,6 +101,18 @@ type State = Revision & Access & {
 
 const visits: Record<string, string> = { save: ' 更新了作品', publish: ' 更新了公开版', restore: ' 恢复了旧版本' }
 
+/** What a fresh read of the room changes. */
+function arrived(now: State, room: Room, snapshot: Opened['snapshot'], discard?: Project) {
+  const next = reconcile(now, snapshot, discard)
+  return {
+    ...next,
+    access: snapshot.access, canInvite: snapshot.canInvite,
+    publishedUrl: snapshot.published ? client.publicUrl(room.id) : null,
+    publishedRevision: snapshot.publishedRevision ?? null,
+    error: next === now && now.dirty ? now.error : '',
+  }
+}
+
 export type StudioProps = State & {
   change: (project: Project) => void
   reload: () => void
@@ -105,13 +134,18 @@ export type StudioProps = State & {
   onSnapshot: (revision: number, content: string) => void
 }
 
-export function useSession(id?: string): StudioProps {
-  const [state, render] = useState<State>(() => ({
-    room: id ? { id, key: fragment('edit') } : undefined,
-    draft: templates[0], dirty: false, busy: false, connected: false,
-    peers: 0, names: [], conflict: false, publishedUrl: null, publishedRevision: null, latest: 0, error: '', revision: 0,
-    reviewTick: 0, commentsTick: 0, feedbackTick: 0, access: 'edit', canInvite: !id,
-  }))
+/** `from` names the invitation this work was opened with, and may bring the work already read. */
+export function useSession(id?: string, from?: { key: string; opened?: Opened }): StudioProps & { leave: () => Promise<Left>; clean: () => boolean } {
+  const [state, render] = useState<State>(() => {
+    const blank: State = {
+      room: id ? { id, key: from?.key ?? fragment('edit') } : undefined,
+      draft: templates[0], dirty: false, busy: false, connected: false,
+      peers: 0, names: [], conflict: false, publishedUrl: null, publishedRevision: null, latest: 0, error: '', revision: 0,
+      reviewTick: 0, commentsTick: 0, feedbackTick: 0, access: 'edit', canInvite: !id,
+    }
+    const opened = from?.opened
+    return opened ? { ...blank, ...arrived(blank, opened.room, opened.snapshot), room: opened.room } : blank
+  })
   const [author, identify] = useState(() => {
     const saved = readPreference('author').slice(0, 60)
     if (saved) return saved
@@ -120,6 +154,8 @@ export function useSession(id?: string): StudioProps {
     return alias
   })
   const [pending, hold] = useState(false)
+  // Asked while leaving, before the next drawing.
+  const unsent = useRef(false)
   const current = useRef(state)
   const editBase = useRef(state.draft)
   const deferredSync = useRef(false)
@@ -133,6 +169,7 @@ export function useSession(id?: string): StudioProps {
   }, [])
 
   const onPending = useCallback((next: boolean) => {
+    unsent.current = next
     hold(next)
     // Words on their way count as newer than anything published, before their revision is known.
     if (next) update({ latest: Math.max(current.current.latest, current.current.revision + 1) })
@@ -156,18 +193,11 @@ export function useSession(id?: string): StudioProps {
         return
       }
       remember(target)
-      const next = reconcile(now, snapshot, discard)
-      update({
-        ...next,
-        access: snapshot.access, canInvite: snapshot.canInvite,
-        publishedUrl: snapshot.published ? client.publicUrl(target.id) : null,
-        publishedRevision: snapshot.publishedRevision ?? null,
-        error: next === now && now.dirty ? now.error : '',
-      })
+      update(arrived(now, target, snapshot, discard))
     } catch (error) {
       if (target !== current.current.room) return
       const key = !current.current.revision && !target.key && savedKey(target.id)
-      if (key && error instanceof RequestError && [401, 403, 404].includes(error.status)) {
+      if (key && refused(error)) {
         update({ room: { id: target.id, key } })
       } else update({ error: messageFor(error) })
     }
@@ -292,13 +322,13 @@ export function useSession(id?: string): StudioProps {
 
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
-      if (!current.current.dirty && !pending) return
+      if (!current.current.dirty && !unsent.current) return
       event.preventDefault()
       event.returnValue = true
     }
     window.addEventListener('beforeunload', guard)
     return () => window.removeEventListener('beforeunload', guard)
-  }, [pending])
+  }, [])
 
   function finish() {
     update({ busy: false })
@@ -328,7 +358,7 @@ export function useSession(id?: string): StudioProps {
         target = { id: created.id, key: created.key }
         revision = created.revision
         remember(target)
-        history.replaceState(null, '', client.inviteUrl(target))
+        readdress(client.inviteUrl(target))
       } else if (before.dirty) {
         if (draft.kind === 'document' || draft.kind === 'board') {
           const saved = await saveMetadata(target, before, editBase.current, publishing)
@@ -365,11 +395,41 @@ export function useSession(id?: string): StudioProps {
     try {
       const result = await createRoom(client, project, fragment('start'), projectId)
       remember(result)
-      location.assign(client.inviteUrl(result))
+      finish()
+      go(client.inviteUrl(result))
     } catch (error) {
       failed(error)
       finish()
     }
+  }
+
+  const saveNow = useRef(persist)
+  saveNow.current = persist
+  const clean = () => !current.current.busy && safeToLeave()
+
+  /** Writes what is still only here, before another work takes this one's place. */
+  async function leave(): Promise<Left> {
+    commitDrafts()
+    let quiet = 0
+    for (const until = Date.now() + 8000; Date.now() < until;) {
+      // A moment for work that was waiting on the last save to start.
+      await new Promise(done => setTimeout(done, 30))
+      const now = current.current
+      // A draft that was never saved has nowhere to go.
+      if (!now.room && now.dirty) return 'page'
+      if (clean()) {
+        if (++quiet > 1) return 'written'
+        continue
+      }
+      quiet = 0
+      if (now.busy) continue
+      if (!navigator.onLine) return 'stuck'
+      if (!now.dirty) continue
+      if (now.conflict || now.access !== 'edit') return 'stuck'
+      // Words still travelling to the room go first. The title is written after them.
+      if (!unsent.current && !await saveNow.current(false) && current.current.error) return 'stuck'
+    }
+    return 'stuck'
   }
 
   async function restore(from: number) {
@@ -407,7 +467,7 @@ export function useSession(id?: string): StudioProps {
   }
 
   return {
-    ...state, author, pending, onPending,
+    ...state, author, pending, onPending, leave, clean,
     unpublished: state.publishedRevision !== Math.max(state.revision, state.latest) || state.dirty || pending, create, restore, unpublish, fail: (message: string) => update({ error: message }), usingCreationGrant: !!fragment('start'),
     onSnapshot: (revision, content) => receiveSnapshot.current?.(revision, content),
     change: (draft) => {

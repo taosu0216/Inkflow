@@ -1,5 +1,5 @@
-/** Marks of the services in the catalog, so a row of them can be read at a glance. The paths are from
- * Simple Icons (CC0). The marks belong to their owners and only name the service. A dark mark takes the
+/** Marks of the services in the catalog, so a row of them can be read at a glance. The one-path marks are
+ * from Simple Icons (CC0). The marks belong to their owners and only name the service. A dark mark takes the
  * color of the text, to stay visible at night. */
 const marks: Record<string, { d: string; color?: string }> = {
   linear: { color: '#5E6AD2', d: 'M2.886 4.18A11.982 11.982 0 0 1 11.99 0C18.624 0 24 5.376 24 12.009c0 3.64-1.62 6.903-4.18 9.105L2.887 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z' },
@@ -17,9 +17,16 @@ const marks: Record<string, { d: string; color?: string }> = {
   supabase: { color: '#2FB57A', d: 'M11.9 1.036c-.015-.986-1.26-1.41-1.874-.637L.764 12.05C-.33 13.427.65 15.455 2.409 15.455h9.579l.113 7.51c.014.985 1.259 1.408 1.873.636l9.262-11.653c1.093-1.375.113-3.403-1.645-3.403h-9.642z' },
 }
 
+/** Marks which are only themselves in their own colours: the colour and the path of each part. */
+const painted: Record<string, { box: string; move?: string; parts: [string, string][] }> = {
+  gmail: { box: '52 42 88 66', parts: [['#4285f4', 'M58 108h14V74L52 59v43c0 3.32 2.69 6 6 6'], ['#34a853', 'M120 108h14c3.32 0 6-2.69 6-6V59l-20 15'], ['#fbbc04', 'M120 48v26l20-15v-8c0-7.42-8.47-11.65-14.4-7.2'], ['#ea4335', 'M72 74V48l24 18 24-18v26L96 92'], ['#c5221f', 'M52 51v8l20 15V48l-5.6-4.2c-5.94-4.45-14.4-.22-14.4 7.2']] },
+  googlecalendar: { box: '0 0 200 200', move: 'translate(3.75 3.75)', parts: [['#ffffff', 'M148.882,43.618l-47.368-5.263l-57.895,5.263L38.355,96.25l5.263,52.632l52.632,6.579l52.632-6.579 l5.263-53.947L148.882,43.618z'], ['#1a73e8', 'M65.211,125.276c-3.934-2.658-6.658-6.539-8.145-11.671l9.132-3.763c0.829,3.158,2.276,5.605,4.342,7.342 c2.053,1.737,4.553,2.592,7.474,2.592c2.987,0,5.553-0.908,7.697-2.724s3.224-4.132,3.224-6.934c0-2.868-1.132-5.211-3.395-7.026 s-5.105-2.724-8.5-2.724h-5.276v-9.039H76.5c2.921,0,5.382-0.789,7.382-2.368c2-1.579,3-3.737,3-6.487 c0-2.447-0.895-4.395-2.684-5.855s-4.053-2.197-6.803-2.197c-2.684,0-4.816,0.711-6.395,2.145s-2.724,3.197-3.447,5.276 l-9.039-3.763c1.197-3.395,3.395-6.395,6.618-8.987c3.224-2.592,7.342-3.895,12.342-3.895c3.697,0,7.026,0.711,9.974,2.145 c2.947,1.434,5.263,3.421,6.934,5.947c1.671,2.539,2.5,5.382,2.5,8.539c0,3.224-0.776,5.947-2.329,8.184 c-1.553,2.237-3.461,3.947-5.724,5.145v0.539c2.987,1.25,5.421,3.158,7.342,5.724c1.908,2.566,2.868,5.632,2.868,9.211 s-0.908,6.776-2.724,9.579c-1.816,2.803-4.329,5.013-7.513,6.618c-3.197,1.605-6.789,2.421-10.776,2.421 C73.408,129.263,69.145,127.934,65.211,125.276z'], ['#1a73e8', 'M121.25,79.961l-9.974,7.25l-5.013-7.605l17.987-12.974h6.895v61.197h-9.895L121.25,79.961z'], ['#ea4335', 'M148.882,196.25l47.368-47.368l-23.684-10.526l-23.684,10.526l-10.526,23.684L148.882,196.25z'], ['#34a853', 'M33.092,172.566l10.526,23.684h105.263v-47.368H43.618L33.092,172.566z'], ['#4285f4', 'M12.039-3.75C3.316-3.75-3.75,3.316-3.75,12.039v136.842l23.684,10.526l23.684-10.526V43.618h105.263 l10.526-23.684L148.882-3.75H12.039z'], ['#188038', 'M-3.75,148.882v31.579c0,8.724,7.066,15.789,15.789,15.789h31.579v-47.368H-3.75z'], ['#fbbc04', 'M148.882,43.618v105.263h47.368V43.618l-23.684-10.526L148.882,43.618z'], ['#1967d2', 'M196.25,43.618V12.039c0-8.724-7.066-15.789-15.789-15.789h-31.579v47.368H196.25z']] },
+}
+
 /** A service without a mark here shows its first letter. */
 export function ServiceIcon({ service, name, icon }: { service: string; name: string; icon?: string }) {
-  const mark = marks[service]
+  const mark = marks[service], colours = painted[service]
+  if (colours) return <svg className="ink-mark" viewBox={colours.box} aria-hidden="true"><g transform={colours.move}>{colours.parts.map(([fill, d]) => <path key={d} fill={fill} d={d} />)}</g></svg>
   if (!mark && icon) return <img className="ink-mark" src={icon} alt="" />
   if (!mark) return <b className="ink-mark" aria-hidden="true">{Array.from(name)[0]?.toUpperCase()}</b>
   return <svg className="ink-mark" viewBox="0 0 24 24" aria-hidden="true" style={{ color: mark.color }}><path fill="currentColor" d={mark.d} /></svg>

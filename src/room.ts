@@ -120,6 +120,12 @@ export class ArtifactRoom extends DurableObject<Env> {
       this.sockets.disconnect(body.userId, typeof body.except === 'string' ? body.except : undefined)
       return json({ disconnected: true })
     }
+    // The gateway has checked the person and the target project.
+    if (!reader && route === 'move' && !child && method === 'POST' && headers.get('x-inkflow-internal') === '1') {
+      if (typeof body.project !== 'string' || !body.project) return invalid()
+      this.store.move(body.project)
+      return json({ moved: true })
+    }
     // The owner of the only account in this work's space deleted it. Nothing of the work stays.
     if (!reader && route === 'destroy' && !child && method === 'POST' && headers.get('x-inkflow-internal') === '1') {
       this.sockets.withdraw()

@@ -15,7 +15,7 @@ const WorkspacePanel = lazy(() => import('../WorkspacePanel'))
 
 const kinds = [
   ['document', '文档', Document, '#eb5a36'], ['board', '白板', Board, '#e59a08'], ['html', '网页', Page, '#109a74'],
-  ['react', '应用', App, '#e8476a'], ['bundle', '项目', Folder, '#4a525c'],
+  ['react', '应用', App, '#e8476a'], ['bundle', '上传 ZIP', Folder, '#4a525c'],
 ] as const
 const tabs = [['works', '作品'], ['people', '成员'], ['connections', '连接器'], ['agents', '连接 AI 助手']] as const
 const none: Project = { title: '', kind: 'html', files: {} }
@@ -47,7 +47,7 @@ export default function Start() {
       <h1>开一张新的</h1>
       <div className="quick">
         {kinds.map(([kind, name, Icon, color]) => <button key={kind} type="button" disabled={!!note && !note.failed}
-          title={kind === 'bundle' ? '选一个 ZIP，整个前端项目直接打开' : undefined}
+          title={kind === 'bundle' ? '整个前端应用打成一个 ZIP，直接打开' : undefined}
           onClick={() => void create(kind, (text, failed) => tell({ text, failed }))}>
           <Icon className="g" size={42} color={color} trigger="auto" />{name}
         </button>)}

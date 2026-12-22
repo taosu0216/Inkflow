@@ -6,6 +6,7 @@ import * as Y from 'yjs'
 import type { Workspace } from '../../toolbar'
 import { action } from '../action'
 import { pictureHome } from '../decide/pictures'
+import { hold } from '../../../shell/leaving'
 
 const largest = 25 * 1024 * 1024
 
@@ -59,7 +60,7 @@ function insert(editor: Editor, place: Y.RelativePosition, block: { type: string
 
 /** fetch cannot report how much has been sent, so this uses the older interface. */
 export function send(room: NonNullable<Workspace['room']>, file: File, progress: (part: number) => void) {
-  return new Promise<string>((resolve, reject) => {
+  return hold(new Promise<string>((resolve, reject) => {
     const request = new XMLHttpRequest()
     request.open('POST', '/api/rooms/' + encodeURIComponent(room.id) + '/assets')
     if (room.key) request.setRequestHeader('Authorization', 'Bearer ' + room.key)
@@ -70,7 +71,7 @@ export function send(room: NonNullable<Workspace['room']>, file: File, progress:
       : reject(Error(request.response?.message ?? (request.status === 403 || request.status === 401 ? '你现在没有编辑权限。' : '服务器没有收下，请稍后再试。')))
     request.onerror = () => reject(Error('读不到这个文件，或网络中断了。文件夹需要先压缩。'))
     request.send(file)
-  })
+  }))
 }
 
 /** Screenshots are all called image. That says nothing to someone who cannot see them. */

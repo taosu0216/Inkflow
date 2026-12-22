@@ -84,6 +84,14 @@ function FormDialog({ type, initial, apply, close, inserting, changed, reload }:
     close()
   }
   const quit = () => { if (leaving) leave(false); else if (dirty()) leave(true); else close() }
+  // What is not applied yet is only here. Closing the page, or going to another work, asks first.
+  const unapplied = useRef(dirty)
+  unapplied.current = dirty
+  useEffect(() => {
+    const stay = (event: BeforeUnloadEvent) => { if (unapplied.current()) event.preventDefault() }
+    addEventListener('beforeunload', stay)
+    return () => removeEventListener('beforeunload', stay)
+  }, [])
 
   useLayoutEffect(() => {
     const node = dialog.current!

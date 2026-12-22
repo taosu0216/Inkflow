@@ -3,14 +3,15 @@ import { workspaceApi as api } from '../workspace-api'
 
 export type Offer = {
   service: string; label: string; icon?: string; source: string; sign: 'approve' | 'paste' | 'none'
-  fields?: { name: string; label: string; secret: boolean; help?: string; link?: string }[]; connected?: string
+  fields?: Field[]; connected?: string
 }
+export type Field = { name: string; label: string; secret: boolean; optional?: boolean; help?: string; link?: string }
 export type Ability = { id: string; name: string; title: string; description: string; reads: boolean; agent: boolean; inputs: Record<string, unknown> }
 export type Service = {
-  id: string; service: string; name: string; slug: string; account?: string; host?: string
-  sign: Offer['sign']; expired: boolean; shared: boolean; actions: Ability[]
+  id: string; service: string; name: string; account?: string; host?: string
+  sign: Offer['sign']; expired: boolean; closing: boolean; shared: boolean; fields?: Field[]; actions: Ability[]
 }
-export type Listing = { canShare: boolean; services: Service[]; offers: Offer[] }
+export type Listing = { canShare: boolean; alone: boolean; services: Service[]; offers: Offer[] }
 export type Step =
   | { state: 'connected'; id: string }
   | { state: 'approve'; url: string; request: string }
@@ -81,4 +82,10 @@ export function blank() {
     popup.document.body.textContent = '正在打开授权页…'
   }
   return popup
+}
+
+/** A second line under a tile, only where one service has two accounts. */
+export function accountLine(service: Service, all: Service[]) {
+  const same = all.filter(item => item.service === service.service)
+  return same.length > 1 ? service.account ?? '账号 ' + (same.indexOf(service) + 1) : undefined
 }
