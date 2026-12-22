@@ -153,13 +153,14 @@ function FormDialog({ type, initial, apply, close, inserting, changed, reload, h
             <button type="button" className="ink-link" onClick={() => setState(old => ({ ...old, raw: null, problem: '' }))}>放弃那边的改动</button></p>}
           <fieldset className="ink-form-fields" disabled={!!problem}><Fields type={type} draft={draft} update={update} host={host} /></fieldset>
         </FormContext.Provider>
-        <details className="ink-advanced" open={advanced} onToggle={event => show(event.currentTarget.open)}>
+        {/* Only what the form cannot show is edited as written. */}
+        {(bare || !!problem) && <details className="ink-advanced" open={advanced} onToggle={event => show(event.currentTarget.open)}>
           <summary>高级</summary>
           <label>{bare ? '原始内容（JSON）' : '原始内容（JSON）。和上面的表单是同一份内容，改哪边都可以。'}
             {problem && <span role="alert" className="ink-form-error">{problem}</span>}
             <textarea className="ink-code-input" spellCheck={false} value={text} aria-label="原始内容（JSON）" aria-invalid={!!problem || undefined} onChange={event => write(event.target.value)} />
           </label>
-        </details>
+        </details>}
       </div>
       {leaving ? <footer className="ink-form-foot" role="alertdialog" aria-label="放弃改动">
         <p>还有没应用的改动，要放弃吗？</p>

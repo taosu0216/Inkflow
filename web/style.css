@@ -79,7 +79,7 @@
   border: 0; border-radius: 18px; padding: 22px;
   box-shadow: 0 18px 60px #1a1b1e30;
 }
-.if-copy::backdrop { background: #1a1b1e52 }
+.if-copy::backdrop { background: #1a1b1e29 }
 .if-copy h2 { margin-bottom: 12px }
 .if-launch, .if-panel, .if-alert, .if-exit {
   position: fixed;
@@ -124,7 +124,7 @@
 .if-launch.is-edge .if-trigger { width:100%; min-width:0; height:100%; border-radius:inherit }
 .if-launch.is-edge svg { width:18px; height:18px }
 .if-external { width:min(410px,calc(100vw - 32px)); padding:22px; border:1px solid var(--if-line); border-radius:18px; margin:auto; box-sizing:border-box }
-.if-external::backdrop { background:#1a1b1e5c }
+.if-external::backdrop { background:#1a1b1e29 }
 .if-external p { overflow:auto; max-height:36vh; font-size:13px }
 .if-external a { text-decoration:none; display:inline-flex; align-items:center }
 .if-trigger:not(:only-child)::after {

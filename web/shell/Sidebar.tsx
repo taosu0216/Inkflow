@@ -8,6 +8,7 @@ import { destinationFor, readPreference, rememberDestination, writePreference } 
 import { when } from './discussion'
 import { kindIcons } from './kinds'
 import { tint } from '../native/mark'
+import { useWays } from '../login/open'
 import './sidebar.css'
 
 export type Row = { id: string; label: string; icon: LucideIcon; note?: string; alert?: boolean; disabled?: boolean; run: () => void }
@@ -162,6 +163,8 @@ type SidebarProps = {
 
 function List({ side, room, title, kind, status, rows, actions, rename, active, open, settings, create, known }: SidebarProps) {
   const { info, project, rooms, notices, pick, load } = useSpace(room?.id, known)
+  const ways = useWays()
+  const unbound = !!info?.user.temporary && !!ways?.any
   const [query, search] = useState('')
   const [found, show] = useState<Found[]>()
   const panel = useRef<HTMLElement>(null)
@@ -237,8 +240,8 @@ function List({ side, room, title, kind, status, rows, actions, rename, active, 
       {info && <footer>
         {row({ id: 'connections', label: '连接器', icon: Plug, run: () => open('connections') })}
         {row({ id: 'agents', label: '连接 AI 助手', icon: Bot, run: () => open('agents') })}
-        <button type="button" className="is-me" aria-label={'设置，你是 ' + info.user.name} title={side.open ? undefined : '设置'} aria-haspopup="dialog" onClick={run(settings)}>
-          <b aria-hidden="true" style={{ background: tint(info.user.name) }}>{Array.from(info.user.name)[0]}</b><span>{info.user.name}</span><Settings2 size={16} strokeWidth={1.75} /></button>
+        <button type="button" className="is-me" aria-label={'设置，你是 ' + info.user.name + (unbound ? '，未绑定邮箱' : '')} title={unbound ? '未绑定邮箱' : side.open ? undefined : '设置'} aria-haspopup="dialog" onClick={run(settings)}>
+          <b aria-hidden="true" style={{ background: tint(info.user.name) }}>{Array.from(info.user.name)[0]}</b><span>{info.user.name}</span>{unbound && <small>未绑定</small>}<Settings2 size={16} strokeWidth={1.75} /></button>
       </footer>}
     </aside>
   </>

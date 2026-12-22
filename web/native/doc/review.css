@@ -105,7 +105,7 @@
 .ink-image figure { display: grid; justify-items: center }
 .ink-image figcaption { margin-top: 8px; font-size: 13px; color: var(--muted) }
 .ink-notes { display: flex; gap: 10px; padding: 10px 14px; border-radius: 9px; background: var(--canvas); color: var(--muted) }
-.ink-notes svg { flex: none; margin-top: 4px } .ink-paper .tiptap .ink-notes p { white-space: pre-wrap }
+.ink-notes svg { flex: none; margin-top: 4px } .ink-native .ink-notes textarea { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; resize: none; overflow: hidden; color: var(--body); font: inherit; line-height: 1.6 } .ink-notes textarea::placeholder { color: var(--faint) }
 
 .ink-upload { position: absolute; z-index: 20; left: 50%; bottom: 84px; transform: translateX(-50%); margin: 0; padding: 9px 16px; border-radius: 10px; background: var(--raised); box-shadow: var(--lift) }
 .ink-native .ink-upload button { margin-left: 12px; color: var(--accent) }

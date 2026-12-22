@@ -2353,6 +2353,782 @@
     },
     "security": []
    }
+  },
+  "/api/login": {
+   "get": {
+    "operationId": "getSignInWays",
+    "summary": "这个站点提供哪些登录方式",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "成功"
+     }
+    }
+   }
+  },
+  "/api/login/code": {
+   "post": {
+    "operationId": "sendSignInCode",
+    "summary": "给邮箱发 6 位验证码，10 分钟有效。邮箱注册过与否回应相同",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "format": "email"
+         }
+        },
+        "required": [
+         "email"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/login/verify": {
+   "post": {
+    "operationId": "verifySignInCode",
+    "summary": "用验证码登录。临时账户会绑定这个邮箱；邮箱已属于别的账户时返回 taken，带 choice 再发一次",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "format": "email"
+         },
+         "code": {
+          "type": "string",
+          "pattern": "^[0-9]{6}$"
+         },
+         "choice": {
+          "type": "string",
+          "enum": [
+           "switch",
+           "move"
+          ]
+         }
+        },
+        "required": [
+         "email",
+         "code"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/login/google": {
+   "post": {
+    "operationId": "startGoogleSignIn",
+    "summary": "返回要跳转的 Google 地址",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "intent": {
+          "type": "string",
+          "enum": [
+           "signin",
+           "link",
+           "switch"
+          ]
+         },
+         "move": {
+          "type": "boolean"
+         },
+         "next": {
+          "type": "string",
+          "description": "回到本站的哪个页面"
+         }
+        },
+        "required": []
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "unlinkGoogle",
+    "summary": "解绑 Google。没有别的登录方式时拒绝",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    }
+   }
+  },
+  "/api/auth/callback/google": {
+   "get": {
+    "operationId": "googleCallback",
+    "summary": "Google 授权后回到这里，再跳回本站页面",
+    "security": [],
+    "responses": {
+     "302": {
+      "description": "跳回本站"
+     }
+    }
+   }
+  },
+  "/api/login/account": {
+   "get": {
+    "operationId": "getAccount",
+    "summary": "邮箱、是否绑定 Google、助手凭证数量",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    }
+   }
+  },
+  "/api/login/devices": {
+   "get": {
+    "operationId": "listDevices",
+    "summary": "登录中的设备",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "signOutOtherDevices",
+    "summary": "退出其他全部设备",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    }
+   }
+  },
+  "/api/login/devices/{id}": {
+   "delete": {
+    "operationId": "signOutDevice",
+    "summary": "让一台设备退出，它打开的协作连接立即断开",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/login/change/start": {
+   "post": {
+    "operationId": "startEmailChange",
+    "summary": "给现在的邮箱发验证码",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/login/change/new": {
+   "post": {
+    "operationId": "sendNewEmailCode",
+    "summary": "核对现在邮箱的验证码，再给新邮箱发一个",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "format": "email"
+         },
+         "code": {
+          "type": "string",
+          "pattern": "^[0-9]{6}$"
+         }
+        },
+        "required": [
+         "email",
+         "code"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/login/change/confirm": {
+   "post": {
+    "operationId": "confirmEmailChange",
+    "summary": "核对新邮箱的验证码并更换。其他设备退出，两个邮箱都收到通知",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "format": "email"
+         },
+         "code": {
+          "type": "string",
+          "pattern": "^[0-9]{6}$"
+         }
+        },
+        "required": [
+         "email",
+         "code"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/login/erase": {
+   "get": {
+    "operationId": "previewAccountDeletion",
+    "summary": "注销会删除什么、什么挡着、怎样确认",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    }
+   },
+   "post": {
+    "operationId": "deleteAccount",
+    "summary": "注销账户",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "code": {
+          "type": "string",
+          "pattern": "^[0-9]{6}$"
+         },
+         "confirm": {
+          "type": "boolean"
+         }
+        },
+        "required": []
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/login/erase/code": {
+   "post": {
+    "operationId": "sendDeletionCode",
+    "summary": "给本人邮箱发注销验证码",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/invitations": {
+   "get": {
+    "operationId": "listMyInvitations",
+    "summary": "发给我这个邮箱的邀请",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     }
+    }
+   }
+  },
+  "/api/invitations/{id}": {
+   "get": {
+    "operationId": "getInvitation",
+    "summary": "邮件里那份邀请。邮箱不对时只回 mine:false",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "operationId": "acceptInvitation",
+    "summary": "接受邀请加入空间",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/workspaces/{id}/emails": {
+   "get": {
+    "operationId": "listEmailInvitations",
+    "summary": "还没接受的邮件邀请（所有者）",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "operationId": "inviteByEmail",
+    "summary": "发邮件邀请，7 天有效。同一邮箱再发一次即重发",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "format": "email"
+         },
+         "role": {
+          "type": "string",
+          "enum": [
+           "edit",
+           "comment",
+           "read"
+          ]
+         }
+        },
+        "required": [
+         "email",
+         "role"
+        ]
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/workspaces/{id}/emails/{invitation}": {
+   "delete": {
+    "operationId": "revokeEmailInvitation",
+    "summary": "撤销邮件邀请",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "invitation",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/workspaces/{id}/owner": {
+   "post": {
+    "operationId": "transferOwnership",
+    "summary": "把空间转让给一位成员，自己变为可编辑",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "person": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "person"
+        ]
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/workspaces/{id}/members/{person}": {
+   "delete": {
+    "operationId": "leaveOrRemoveMember",
+    "summary": "移除成员；person 是自己时为离开空间。唯一的所有者不能离开",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "成功"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "person",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -2361,6 +3137,12 @@
     "type": "http",
     "scheme": "bearer",
     "description": "ink_ 开头的空间凭证，30 天内有效"
+   },
+   "browserSession": {
+    "type": "apiKey",
+    "in": "cookie",
+    "name": "__Host-inkflow_session",
+    "description": "浏览器登录后的会话，90 天内没有使用就失效。本机 http 上名为 inkflow_session。写操作只接受本站页面发来的请求。"
    }
   },
   "schemas": {
@@ -2440,6 +3222,7 @@
           "code",
           "table",
           "callout",
+          "poll",
           "embed",
           "divider",
           "gallery",
@@ -2748,6 +3531,14 @@
        },
        "name": {
         "type": "string"
+       },
+       "email": {
+        "type": "string",
+        "description": "已验证的登录邮箱。空间凭证读不到。"
+       },
+       "temporary": {
+        "type": "boolean",
+        "description": "还没绑定邮箱的临时账户。"
        }
       }
      },
@@ -3083,6 +3874,9 @@
       }
      }
     }
+   },
+   "TooMany": {
+    "description": "操作太频繁。Retry-After 是还要等的秒数。"
    }
   }
  }

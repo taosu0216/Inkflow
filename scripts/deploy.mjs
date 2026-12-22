@@ -21,9 +21,17 @@ const secrets=parseEnv(readFileSync(secretFile,'utf8'))
 if(!/^[a-z0-9.-]+\.[a-z]+$/i.test(domain)||!name||!/^[\da-f-]{36}$/i.test(database))fail('请核对域名和数据库编号。')
 if(!/^[\w-]{32,128}$/.test(secrets.ROOM_CREATE_KEY||'')||
   Buffer.from(secrets.CONNECTOR_CIPHER||'','base64').length!==32)fail('请准备创建密钥和 32 字节的连接器加密密钥。')
-if(Object.keys(secrets).some(key=>!['ROOM_CREATE_KEY','CONNECTOR_CIPHER','INKFLOW_OAUTH'].includes(key))) {
+if(!/^\S{32,128}$/.test(secrets.BETTER_AUTH_SECRET||''))fail('请在密钥文件里准备 BETTER_AUTH_SECRET（至少 32 个字符），登录要用它。')
+const known=['ROOM_CREATE_KEY','CONNECTOR_CIPHER','INKFLOW_OAUTH','BETTER_AUTH_SECRET','RESEND_API_KEY','MAIL_FROM','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET']
+if(Object.keys(secrets).some(key=>!known.includes(key))) {
   fail('请为该站点单独准备一份密钥文件，移除其他配置。')
 }
+// Each way of signing in needs both of its values. Without them the site simply does not offer it.
+for(const [first,second] of [['RESEND_API_KEY','MAIL_FROM'],['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET']]) {
+  if(!secrets[first]!==!secrets[second]) fail(first+' 和 '+second+' 要一起填写。')
+}
+if(!secrets.RESEND_API_KEY) console.log('没有配置发信：正式站不会显示邮箱登录。')
+if(!secrets.GOOGLE_CLIENT_ID) console.log('没有配置 Google 登录：页面不会显示 Google 按钮。')
 
 run('npm',['run','check'])
 run('npm',['run','build'])
@@ -34,7 +42,8 @@ const domains=env.INKFLOW_WWW==='on' ? [domain,'www.'+domain] : [domain]
 if(config.name!==name||config.domains.length!==domains.length||!domains.every(d=>config.domains.includes(d))||
   config.env.DB.id!==database||config.env.BUNDLES.name!==bucket)fail('构建结果和目标站点不一致。')
 
-const publicDir=join(root,'assets'),privateValues=[database,...Object.values(secrets)].filter(Boolean)
+// The sending address is printed on every letter. Everything else in the file stays private.
+const publicDir=join(root,'assets'),privateValues=[database,...Object.entries(secrets).filter(([key])=>key!=='MAIL_FROM').map(([,value])=>value)].filter(Boolean)
 for(const asset of readdirSync(publicDir,{recursive:true})) {
   const file=join(publicDir,asset)
   if(!statSync(file).isFile())continue

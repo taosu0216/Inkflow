@@ -118,7 +118,7 @@ const command = (name, color, label, code, aria) =>
   `<li><p>${glass(name, 24, color)}${label}</p><code>${code}</code><button type="button" class="copy mini" data-copy="${code}" aria-label="${aria}">${line('copy', 15)}<span class="btn-label">复制</span></button></li>`
 
 export const home = () => {
-  const body = `<header class="nav"><a class="brand" href="/">${mark}inkFlow</a><a class="btn plain small" href="https://github.com/taosu0216/Inkflow">${github}GitHub</a></header>
+  const body = `<header class="nav"><a class="brand" href="/">${mark}inkFlow</a><a class="btn plain small signin" href="/#account=login">登录</a><a class="btn plain small" href="https://github.com/taosu0216/Inkflow">${github}GitHub</a></header>
 <main class="stage"><canvas class="ground" aria-hidden="true"></canvas><div class="world">
 <section class="frame f-hero" data-frame="hero" data-box="0,0,1320,780" aria-labelledby="h-hero">
   <div class="hero-copy"><h1 id="h-hero"><span>多人多&nbsp;agent</span><span>协同工作区域</span></h1>

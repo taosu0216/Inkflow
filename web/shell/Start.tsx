@@ -5,6 +5,7 @@ import Page from 'kubai-icons-react/icons/app-window'
 import App from 'kubai-icons-react/icons/atom'
 import Folder from 'kubai-icons-react/icons/folder'
 import type { Project } from '../../src/domain'
+import { StartAccount } from '../login/Entry'
 import { create } from './create'
 import { MARK } from './home/mark.js'
 import './home/entries.css'
@@ -41,6 +42,7 @@ export default function Start() {
   }, [])
   return <div className="ink-start if-ui">
     <a className="ink-brand" href="/"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path fill="currentColor" d={MARK} /></svg>inkFlow</a>
+    <StartAccount />
     <main>
       <h1>开一张新的</h1>
       <div className="quick">

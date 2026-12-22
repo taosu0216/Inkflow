@@ -1,4 +1,4 @@
-import { Component, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Component, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { Plugin } from '@tiptap/pm/state'
 import { Check as Tick, CircleAlert, CircleHelp, GripVertical, Maximize2, MicVocal, Pencil, RotateCcw, Trash2, X } from 'lucide-react'
@@ -60,9 +60,11 @@ const signed = (entry: FeedbackEntry) => entry.author + (entry.round === undefin
 
 export { DataDialog }
 
-export const titles: Record<ReviewType, string> = { gallery: '方案组', check: '验收项', records: '数据表', chart: '图表', image: '图片', notes: '演讲者备注', file: '文件', live: '实时数据' }
+export const titles: Record<ReviewType, string> = { gallery: '方案对比', check: '验收项', records: '数据表', chart: '图表', image: '图片', notes: '演讲者备注', file: '文件', live: '实时数据' }
 
-function Shell({ type, view, label, children }: { type: ReviewType; view: ReactNodeViewProps; label: string; children: ReactNode }) {
+function Shell({ type, view, label, plain, children }: { type: ReviewType; view: ReactNodeViewProps; label: string; children: ReactNode
+  /** Edited where it stands, so there is no form to open. */
+  plain?: boolean }) {
   const { editing } = useContext(DocumentContext)
   // What the block held when its form opened. Someone else may change it meanwhile.
   const [base, open] = useState<string>()
@@ -72,7 +74,7 @@ function Shell({ type, view, label, children }: { type: ReviewType; view: ReactN
     {editing && <div className="ink-embed-actions">
       <span data-drag-handle="" title={'拖动' + titles[type]}><GripVertical size={15} />{titles[type]}</span>
       {/* Live data edits itself: its settings sit beside its numbers. */}
-      {type !== 'live' && <Tool icon={Pencil} label={'编辑' + titles[type]} onClick={() => open(node.attrs.data)} />}
+      {type !== 'live' && !plain && <Tool icon={Pencil} label={'编辑' + titles[type]} onClick={() => open(node.attrs.data)} />}
       <Tool icon={Trash2} label={'删除' + titles[type]} onClick={() => action(editor, deleteNode)} />
     </div>}
     {children}
@@ -87,7 +89,7 @@ function GalleryNode(view: ReactNodeViewProps) {
   const [large, enlarge] = useState<Option>()
   const chosen = block && entry(block.id), id = block?.id, waiting = loaded && !chosen
   useEffect(() => id ? track(id, waiting) : undefined, [id, waiting, track])
-  if (!block) return <Shell type="gallery" view={view} label="方案组"><Broken /></Shell>
+  if (!block) return <Shell type="gallery" view={view} label="方案对比"><Broken /></Shell>
   const at = Math.max(0, block.options.findIndex(option => option.id === chosen?.value))
   // A radio group is one stop for the Tab key. The arrows move inside it and choose.
   function arrow(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -149,7 +151,7 @@ function CheckNode(view: ReactNodeViewProps) {
     {block.reason && <p className="ink-reason">{block.reason}</p>}
     {(before || block.after || block.design) && <div className="ink-compare">
       {(before || block.design) && <figure><figcaption>{before?.label ? '选定的设计 · ' + before.label : '选定的设计'}</figcaption>
-        {before ? <Sight picture={before} height={height} name="选定的设计" /> : <p className="ink-missing">{gallery ? '「' + gallery.question + '」还没有选。' : '找不到对应的方案组。'}</p>}</figure>}
+        {before ? <Sight picture={before} height={height} name="选定的设计" /> : <p className="ink-missing">{gallery ? '「' + gallery.question + '」还没有选。' : '找不到对应的方案对比。'}</p>}</figure>}
       {block.after && <figure><figcaption>{block.after.label ?? '实际结果'}</figcaption><Sight picture={block.after} height={height} name="实际结果" /></figure>}
     </div>}
     {block.evidence && <details className="ink-evidence" open={!block.after || undefined}><summary>原始输出</summary><pre>{block.evidence}</pre></details>}
@@ -292,9 +294,26 @@ function ImageNode(view: ReactNodeViewProps) {
 }
 function NotesNode(view: ReactNodeViewProps) {
   const { editing } = useContext(DocumentContext)
-  const notes = useMemo(() => read<Notes>('notes', view.node.attrs.data), [view.node.attrs.data])
   // The words are for whoever is speaking. Readers and the big screen never show them.
-  return editing ? <Shell type="notes" view={view} label="演讲者备注"><MicVocal size={15} /><p>{notes?.text}</p></Shell> : <NodeViewWrapper hidden />
+  return editing ? <NotesEditor {...view} /> : <NodeViewWrapper hidden />
+}
+function NotesEditor(view: ReactNodeViewProps) {
+  const { node, editor, getPos, updateAttributes, deleteNode } = view
+  const notes = useMemo(() => read<Notes>('notes', node.attrs.data), [node.attrs.data])
+  const box = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => { const area = box.current; if (area) { area.style.height = '0'; area.style.height = area.scrollHeight + 'px' } }, [notes])
+  // Freshly put in, so the next thing is to write it.
+  useEffect(() => { if (view.selected && notes && !notes.text) box.current?.focus() }, [])
+  const leave = () => editor.commands.focus(getPos()! + node.nodeSize + 1)
+  return <Shell type="notes" view={view} label="演讲者备注" plain><MicVocal size={15} />{notes
+    ? <textarea ref={box} rows={1} maxLength={4000} aria-label="演讲者备注" placeholder="讲到这里要说的话，只有你看得到" value={notes.text} onChange={event => updateAttributes({ data: JSON.stringify({ text: event.target.value }) })}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Escape') leave()
+          // The page's undo covers these words too. The box alone would forget what others wrote.
+          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) editor.commands.redo(); else editor.commands.undo() }
+          if (event.key === 'Backspace' && !notes.text) { event.preventDefault(); action(editor, deleteNode); editor.commands.focus() }
+        }} /> : <Broken />}</Shell>
 }
 
 function FileNode(view: ReactNodeViewProps) {

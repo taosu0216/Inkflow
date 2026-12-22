@@ -1,4 +1,5 @@
 import { isReference } from './review.ts'
+import type { Vote } from './votes.ts'
 
 /** What people decided about one place in a work. The latest value for a target wins. */
 export type FeedbackKind = 'pick' | 'answer' | 'verdict' | 'cell' | 'values'
@@ -24,7 +25,7 @@ export type FeedbackRound = {
   receivedAt?: string; receivedBy?: string; withdrawnAt?: string
   who?: string; mine?: boolean
 }
-export type Feedback = { entries: FeedbackEntry[]; rounds: FeedbackRound[] }
+export type Feedback = { entries: FeedbackEntry[]; rounds: FeedbackRound[]; votes?: Vote[] }
 
 /** Whether an answer still stands beside what the text says now. A later change in the text, undo included, replaces it.
  * Someone who may only comment never writes into the text, so their answer also outlasts an emptied one. */
