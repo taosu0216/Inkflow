@@ -96,7 +96,7 @@ const kinds = [
   ['board', '白板', 'shapes', '#e59a08'],
   ['html', '网页', 'app-window', '#109a74'],
   ['react', '应用', 'atom', '#e8476a'],
-  ['bundle', '项目', 'folder', '#4a525c'],
+  ['bundle', '上传 ZIP', 'folder', '#4a525c'],
 ]
 const status = '<p class="hint"><span class="status" role="status" aria-live="polite"></span></p>'
 const quick = () =>
