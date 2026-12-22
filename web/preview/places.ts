@@ -35,7 +35,7 @@ export function pageAnchors(frame: HTMLIFrameElement) {
       if (place.x >= 0 && place.x <= box.width && place.y >= 0 && place.y <= box.height) {
         const { top, bottom } = place
         // A marker can clear something the height of a heading or a button. Taller areas are marked at the point itself.
-        const clear = top !== undefined && bottom !== undefined && bottom - top <= 96 ? { above: box.top + top, below: box.top + bottom } : {}
+        const clear = top !== undefined && bottom !== undefined && top <= place.y && place.y <= bottom && bottom - top <= 96 ? { above: box.top + top, below: box.top + bottom } : {}
         return { x: box.left + place.x, y: box.top + place.y, ...clear }
       }
       if (!reveal) return
@@ -46,7 +46,17 @@ export function pageAnchors(frame: HTMLIFrameElement) {
   const { changed, dispose } = registerAnchors(frame, host)
   return {
     connect(next: typeof bridge) { bridge = next; found.clear(); if (watched.size) watch() },
-    update(places: [string, Found][]) { places.forEach(([id, place]) => found.set(id, place)); changed() },
+    update(places: [string, Found][]) {
+      for (const entry of places) {
+        if (!Array.isArray(entry) || !watched.has(entry[0])) continue
+        const [id, place] = entry
+        // The page can send anything. A place that is not all numbers is one that was not found.
+        const { x, y, top, bottom } = place ?? {}
+        const sound = place && [x, y, top ?? 0, bottom ?? 0].every(Number.isFinite)
+        found.set(id, sound ? place : null)
+      }
+      changed()
+    },
     dispose,
   }
 }
