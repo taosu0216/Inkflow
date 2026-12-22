@@ -5,6 +5,8 @@
 .ink-tiles li { display: grid; min-width: 0 }
 .ink-space .ink-tiles button.ink-tile { position: relative; display: flex; flex-direction: column; justify-content: flex-start; align-items: center; gap: 6px; min-width: 0; padding: 10px 2px 8px; background: none; border: 0; border-radius: 12px; color: var(--if-ink); font-size: 12px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; cursor: pointer }
 .ink-space .ink-tiles button.ink-tile:hover { background: var(--if-wash) }
+/* The panel cuts off what sticks out of it, so the ring is drawn inside. */
+.ink-tiles button.ink-tile:focus-visible, .if-back:focus-visible { outline-offset: -2px !important }
 .ink-tile-mark { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--if-line); border-radius: 12px; background: var(--if-paper) }
 .ink-tile-mark > i { position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border: 2px solid var(--if-paper); border-radius: 50%; background: var(--if-seal) }
 .ink-tile-mark > svg.lucide { width: 22px; height: 22px; color: var(--if-sub) }
@@ -57,11 +59,16 @@
 .ink-ops-top label { flex: none; font-size: 13px; color: var(--if-ink) }
 .ink-ops-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin }
 .ink-space .ink-ops-list p { padding: 14px 12px; margin: 0 }
-.ink-ops-head { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 6px 12px; background: var(--if-paper); border-bottom: 1px solid var(--if-line); color: var(--if-sub); font-size: 12px; font-weight: 600 }
-.ink-ops-head small { font-weight: 400 }
-.ink-ops-head em { flex: 1 1 150px; font-style: normal; font-weight: 400; font-size: 11.5px }
+.ink-ops-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; padding-left: 12px; background: var(--if-paper); border-bottom: 1px solid var(--if-line) }
+.ink-space .ink-ops-head > button { flex: 1; min-width: 0; min-height: 38px; display: flex; align-items: center; justify-content: flex-start; gap: 2px 12px; padding: 6px 12px 6px 9px; border: 0; border-radius: 0; background: none; color: var(--if-ink); font-size: 13px; font-weight: 600; text-align: left }
+.ink-space .ink-ops-head > button:not(:disabled):hover { background: var(--if-wash) } .ink-ops-head > button:disabled { opacity: 1; cursor: default } .ink-ops-head > button:disabled svg { visibility: hidden }
+.ink-ops-head > button:focus-visible { outline-offset: -2px !important }
+.ink-ops-head > button > span { flex: none; display: flex; align-items: baseline; gap: 7px } .ink-space .ink-ops-head small { display: inline; color: var(--if-sub); font-weight: 400; font-size: 12px; font-variant-numeric: tabular-nums }
+.ink-ops-head em { flex: 1; min-width: 0; overflow: hidden; color: var(--if-sub); font-style: normal; font-weight: 400; font-size: 12px; text-overflow: ellipsis; white-space: nowrap }
+.ink-ops-head svg { flex: none; margin-left: auto; color: var(--if-sub); transform: rotate(-90deg); transition: transform .18s } .ink-ops-head [aria-expanded="true"] svg { transform: none }
+@media (prefers-reduced-motion: reduce) { .ink-ops-head svg { transition: none } }
 .ink-ops ul { margin: 0; padding: 2px 0; list-style: none }
-.ink-ops li label { min-height: 32px; padding: 5px 12px; font-size: 13px; line-height: 1.45; color: var(--if-ink) }
+.ink-ops li label { min-height: 32px; padding: 5px 12px 5px 28px; font-size: 13px; line-height: 1.45; color: var(--if-ink) }
 .ink-ops li label:hover { background: var(--if-wash) }
 .ink-ops li span { min-width: 0; overflow-wrap: anywhere }
 
@@ -86,7 +93,7 @@
 .ink-space button.ink-sure, .ink-space button.ink-sure:hover { min-height: 30px; padding: 4px 10px; background: var(--if-seal); color: var(--if-paper); font-size: 12.5px; cursor: pointer }
 .ink-adding > button.ink-quiet { margin-top: 4px }
 
-@media (hover: none) { .ink-space button.ink-quiet, .ink-space button.ink-sure { min-height: 40px } .ink-ops li label, .ink-ops-head { min-height: 42px } }
+@media (hover: none) { .ink-space button.ink-quiet, .ink-space button.ink-sure { min-height: 40px } .ink-ops li label, .ink-space .ink-ops-head > button { min-height: 42px } }
 @media (prefers-reduced-motion: reduce) { .ink-tile[aria-busy="true"] .ink-tile-mark, .ink-home[data-back], .ink-second { animation: none } .ink-share input[role="switch"], .ink-share input[role="switch"]::after { transition: none } }
 .ink-space .ink-service-page.ink-connector { border: 0 }
 .ink-space .ink-service-page .ink-stack { padding: 0; border: 0 }
