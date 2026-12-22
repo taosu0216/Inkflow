@@ -40,7 +40,8 @@ function summarize(blocks: unknown, unsent: FeedbackEntry[], all: FeedbackEntry[
     const [place, change] = entry.kind === 'pick' ? [item.question, item.picked === null ? '取消选择' : item.label ?? item.picked]
       : entry.kind === 'answer' ? [item.question, item.answer ?? '取消选择']
       : entry.kind === 'verdict' ? [item.claim, item.verdict]
-      : entry.kind === 'cell' ? [[item.table, item.name ?? item.row, item.column].join(' · '),
+      // A table without a title is known only by its id, which means nothing to a person.
+      : entry.kind === 'cell' ? [[item.table === entry.target.split('/')[0] ? '数据表' : item.table, item.name ?? item.row, item.column].join(' · '),
         item.reverted ? '改回原值 ' + text(item.after) : text(item.before) + ' 改为 ' + text(item.after)]
       : [item.name, entry.value === null ? '清除' : JSON.stringify(entry.value)]
     return { key: entry.target, place: String(place ?? entry.target), change: String(change), note: entry.note, author: entry.author }
