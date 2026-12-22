@@ -9,6 +9,9 @@ export function createLink() {
   const receive = (data: unknown) => listeners.forEach(listen => listen(data))
   return {
     frame: undefined as HTMLIFrameElement | undefined,
+    /** The page of a package on show, and the script its pages are given. */
+    page: '',
+    code: undefined as string | undefined,
     receive,
     send(message: object) { post?.(message) },
     listen(listen: (data: unknown) => void) { listeners.add(listen); return () => { listeners.delete(listen) } },
@@ -24,6 +27,3 @@ export function createLink() {
 
 /** Given only around a draft that may be edited. */
 export const InspectContext = createContext<PageLink | undefined>(undefined)
-
-/** Whether something tried on a page has not been saved, which leaving the work would drop. */
-export const holding = { unsaved: false }

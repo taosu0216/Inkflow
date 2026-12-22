@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowRight, CornerLeftUp, SquareDashed, X } from 'lucide-react'
+import { tint } from '../native/mark'
 import { ColorField, Matrix, Num, Segmented } from './fields'
 import { nameOf } from './names'
 import type { Detail, Tokens } from './reports'
@@ -51,10 +52,13 @@ export default function Panel({ details, items, tokens, set, reset, settle, all,
   const every = (test: (detail: Detail) => boolean) => details.every(test)
 
   const row = (label: string, properties: string[], children: ReactNode, className?: string) => {
-    const touched = items.some(item => item && properties.some(property => item.css[property]))
+    const touched = items.flatMap(item => properties.flatMap(property => item?.css[property] ?? []))
+    // Someone else's change shows whose it is, in their color.
+    const other = touched.find(change => !change.mine)?.by
+    const hint = other ? other + ' 改过' + label + '，点一下还原' : '还原' + label
     return <div className={'if-edit-row' + (className ? ' ' + className : '')}>
-      <span>{label}{touched && <button type="button" className="if-edit-dot" aria-label={'还原' + label} title={'还原' + label}
-        onClick={() => { settle(); reset(properties) }} />}</span>
+      <span>{label}{touched.length > 0 && <button type="button" className={'if-edit-dot' + (other ? ' is-other' : '')} aria-label={hint} title={hint}
+        style={other ? { background: tint(other) } : undefined} onClick={() => { settle(); reset(properties) }}>{other && Array.from(other)[0]}</button>}</span>
       {children}
     </div>
   }

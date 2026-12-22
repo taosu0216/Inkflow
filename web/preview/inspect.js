@@ -34,6 +34,17 @@ function inspectInkflow(say, describe) {
     return steps
   }
 
+  // React keeps the component that drew an element beside it. Names shortened by a build are left out.
+  function components(el) {
+    const key = Object.keys(el).find(name => name.startsWith('__reactFiber$'))
+    const found = []
+    for (let at = key && el[key], steps = 0; at && found.length < 3 && steps < 60; at = at.return, steps++) {
+      const name = typeof at.type === 'function' ? at.type.displayName || at.type.name : ''
+      if (/^[A-Z][A-Za-z0-9_$]{2,30}$/.test(name) && !found.includes(name)) found.push(name)
+    }
+    return found.join(' < ')
+  }
+
   const found = new Map(), names = new WeakMap()
   function ref(el) {
     if (!el) return null
@@ -112,7 +123,7 @@ function inspectInkflow(say, describe) {
     const own = pieces(el).length > 0
     return {
       tag: el.localName, words, box: box(el.getBoundingClientRect()),
-      trail: trail(el), link: (el.getAttribute('src') ?? el.getAttribute('href') ?? '').slice(0, 300),
+      trail: trail(el), link: (el.getAttribute('src') ?? el.getAttribute('href') ?? '').slice(0, 300), component: components(el),
       svg: el instanceof SVGElement,
       text: writable(el) && (own || el.matches('h1,h2,h3,h4,h5,h6,p,button,label,summary,a,li,span') && !!said(el) && !el.querySelector('div,p,ul,ol,section,article,table')),
       // Its words can be typed over at once: all of them sit directly in it.
@@ -147,7 +158,7 @@ function inspectInkflow(say, describe) {
   }
 
   const sheet = document.createElement('style')
-  let items = [], before = false, on = false, marked = [], written = [], missing = []
+  let items = [], before = false, on = false, marked = [], written = [], missing = [], told = '[]'
   function clear() {
     marked.forEach(([el, name]) => el.removeAttribute(name))
     // Words the page itself has changed since are left as they are.
@@ -182,6 +193,11 @@ function inspectInkflow(say, describe) {
         written.push(node)
       }
     })
+    // A trial whose element has gone is kept, and said to be gone.
+    if (!before && JSON.stringify(missing) !== told) {
+      told = JSON.stringify(missing)
+      say({ type: 'missing', selectors: missing })
+    }
     if (!sheet.isConnected) document.documentElement.append(sheet)
     if (sheet.textContent !== rules) sheet.textContent = rules
   }
@@ -250,6 +266,8 @@ function inspectInkflow(say, describe) {
       last = ''
       apply()
       run()
+      // Whoever asks may not have heard what is missing.
+      say({ type: 'missing', selectors: missing })
       if (on) say({ type: 'tokens', ...tokens() })
     } else if (data.type === 'trial') {
       items = data.items

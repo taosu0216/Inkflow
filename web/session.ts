@@ -8,7 +8,6 @@ import { templates } from './templates'
 import { createRoom, messageFor, readPreference, writePreference } from './shell/api'
 import { reconcile, type Revision } from './shell/reconcile'
 import { commitDrafts, safeToLeave, type Left } from './shell/leaving'
-import { holding } from './edit/link'
 import { go, readdress } from './shell/router'
 
 export const client = new InkflowClient(location.origin)
@@ -466,8 +465,6 @@ export function useSession(id?: string, from?: { key: string; opened?: Opened })
       }
       quiet = 0
       if (now.busy) continue
-      // Changes on trial in a web page are only here. The browser asks before they are dropped.
-      if (holding.unsaved && !now.dirty && !unsent.current) return 'page'
       if (!navigator.onLine) return 'stuck'
       if (!now.dirty) continue
       if (now.conflict || now.access !== 'edit') return 'stuck'

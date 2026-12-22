@@ -6,6 +6,8 @@ export type Step = [string, number, number, string, string]
 export type Detail = {
   tag: string; words: string; box: Box; svg: boolean; text: boolean; plain: boolean
   trail: Step[]; link: string
+  /** The React components around it, from the inside out. */
+  component: string
   kids: number; alike: number; parent: { display: string; direction: string }
   style: Record<string, string>
 }
@@ -19,6 +21,7 @@ export type Report =
   | { type: 'ref'; id: number; ref: Ref | null; deeper: boolean; index?: number }
   | ({ type: 'tokens' } & Tokens)
   | { type: 'where'; id: number; x: number; y: number }
+  | { type: 'missing'; selectors: string[] }
 
 type Raw = Record<string, unknown>
 const record = (value: unknown): Raw => value && typeof value === 'object' ? value as Raw : {}
@@ -65,7 +68,7 @@ function detail(value: unknown): Detail | null {
   const item = record(value), parent = record(item.parent)
   return {
     tag: matching(item.tag, /^[a-z][a-z\d-]{0,30}$/i, 'div').toLowerCase(), words: text(item.words, 60), box: box(item.box),
-    trail: list(item.trail, 64).map(step), link: exact(item.link, 300),
+    trail: list(item.trail, 64).map(step), link: exact(item.link, 300), component: matching(item.component, /^[\w <$.]{0,120}$/),
     svg: item.svg === true, text: item.text === true, plain: item.plain === true,
     kids: number(item.kids, 0, 10000), alike: Math.round(number(item.alike, 1, 200)),
     parent: { display: word(parent.display), direction: word(parent.direction) }, style: computed(item.style),
@@ -93,6 +96,7 @@ export function readReport(data: unknown): Report | undefined {
     index: Number.isInteger(item.index) ? number(item.index, 0, 1000) : undefined,
   }
   if (item.type === 'where') return { type: 'where', id: number(item.id), x: number(item.x, 0), y: number(item.y, 0) }
+  if (item.type === 'missing') return { type: 'missing', selectors: list(item.selectors, 300).map(value => exact(value, 600)) }
   if (item.type === 'tokens') {
     const numbers = (value: unknown) => list(value, 8).map(n => Math.round(number(n, 0, 999)))
     return { type: 'tokens', sizes: numbers(item.sizes), spaces: numbers(item.spaces), radii: numbers(item.radii),

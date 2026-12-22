@@ -2,7 +2,7 @@ import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useStat
 import Download from 'kubai-icons-react/line/icons/download'
 import Close from 'kubai-icons-react/line/icons/x'
 import { Send, Code2, Copy, Download as Save, Globe, History, Link, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Smartphone, UserPlus, PencilLine } from 'lucide-react'
-import type { StudioProps } from './session'
+import { client, type StudioProps } from './session'
 import type { Project } from '../src/domain'
 import { ReviewContext, useReview } from './review'
 import { ReviewPanel, sentIn, unsentIn } from './shell/ReviewPanel'
@@ -21,6 +21,7 @@ import type { SettingsPart } from './shell/Settings'
 import { Members, Publish } from './shell/Publication'
 import { useThreads } from './shell/discussion'
 import { createLink, InspectContext } from './edit/link'
+import { useShared } from './edit/shared'
 
 const NewWork = lazy(() => import('./shell/NewWork'))
 const Margin = lazy(() => import('./shell/Margin'))
@@ -69,7 +70,20 @@ export default function Studio(session: StudioProps) {
   const download = () => downloadProject(nativeDraft.current?.() ?? draft)
   const sourceAvailable = editable && !native && draft.kind !== 'bundle'
   const blocked = busy || conflict || pending
-  const directable = editable && draft.kind === 'html'
+  const directable = editable && (draft.kind === 'html' || draft.kind === 'react' || draft.kind === 'bundle')
+  const shared = useShared(room, directable, session.feedbackTick, session.author)
+  // Once here the editor stays: it is what takes a trial off the page when the last one goes.
+  if (!directed && directable && shared.entries.size) setDirected(true)
+  // Changing a page hands the named trials over as a round of their own.
+  const hand = room && (async (edits: string[], all: boolean) => {
+    try {
+      await client.submitFeedback(room, { edits, author: session.author, ...all && { all } })
+      return true
+    } catch (error) {
+      session.fail(messageFor(error))
+      return false
+    }
+  })
   const unread = commentsTick > seen
   // Beside the text there is room for a discussion. Elsewhere it opens in the panel.
   const beside = draft.kind === 'document' && !!room && wide && !presenting
@@ -78,7 +92,7 @@ export default function Studio(session: StudioProps) {
   // The list says what lasts. Saving comes and goes with every key.
   const standing = conflict ? '有新版本' : !room ? '本地草稿' : side.narrow ? limited : undefined
   const status = conflict ? '有新版本' : busy || pending ? '保存中…' : dirty ? '有未保存的更改'
-    : trying ? '试改 ' + trying + ' 处，未保存'
+    : trying ? '试改 ' + trying + ' 处' + (draft.kind === 'html' ? '，未保存' : '')
     : !room ? '本地草稿' : limited ? (side.narrow ? limited : '') : '已保存'
 
   // What has to wait for the text to be saved starts by itself a moment later.
@@ -219,9 +233,8 @@ export default function Studio(session: StudioProps) {
     ...editable ? [{ id: 'versions', label: '版本', icon: History, run: press('versions') }] : [],
     { id: 'present', label: '演示', icon: Presentation, run: () => settled(startPresentation) },
     // For a web page, editing means changing it where it stands. Its source is one button further in.
-    ...sourceAvailable ? [directable && !editing
-      ? { id: 'source', label: directing ? '结束编辑' : '编辑', icon: PencilLine, run: () => { direct(!directing); setDirected(true); close() } }
-      : { id: 'source', label: editing ? '关闭源码' : '编辑源码', icon: Code2, run: () => { edit(!editing); close() } }] : [],
+    ...directable && !editing ? [{ id: 'source', label: directing ? '结束编辑' : '编辑', icon: PencilLine, run: () => { direct(!directing); setDirected(true); close() } }]
+      : sourceAvailable ? [{ id: 'source', label: editing ? '关闭源码' : '编辑源码', icon: Code2, run: () => { edit(!editing); close() } }] : [],
   ]
   const copyLink = (url: string) => navigator.clipboard.writeText(url).catch(() => {
     session.fail('没能复制，请手动复制：' + url)
@@ -276,8 +289,9 @@ export default function Studio(session: StudioProps) {
         actions={native && collaboration} menu={menu} presenting={presenting}
         threads={threads} onThread={picking ? undefined : id => { setFocus({ id }); open('comments') }} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
         onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} /></InspectContext.Provider>
-      {directed && directable && <Suspense fallback={null}><DirectEdit link={page} active={directing && !presenting} slot={bar} count={count}
-        done={() => direct(false)} source={() => { direct(false); edit(true) }} text={draft.files['index.html'] ?? ''} rewrite={session.rewrite} /></Suspense>}
+      {directable && directed && <Suspense fallback={null}><DirectEdit link={page} kind={draft.kind as 'html' | 'react' | 'bundle'}
+        shared={shared} active={directing && !presenting} presenting={presenting} slot={bar} count={count} done={() => direct(false)}
+        source={sourceAvailable ? () => { direct(false); edit(true) } : undefined} text={draft.files['index.html'] ?? ''} rewrite={session.rewrite} hand={hand} /></Suspense>}
     </main></div>
     <div className="if-ui">
       {presenting ? <button className="if-exit" title="退出演示" aria-label="退出演示" onClick={exitPresentation}>

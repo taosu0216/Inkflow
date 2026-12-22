@@ -1,15 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type MouseEvent as ReactMouse, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Code2, Eye, Redo2, Undo2, X } from 'lucide-react'
+import { Check, Code2, Eye, Redo2, Undo2, X } from 'lucide-react'
 import type { Project } from '../../src/domain'
 import { Popover } from '../shell/Popover'
 import { allowedStyle } from '../../src/edit'
 import { rgba } from './color'
-import { holding, type PageLink } from './link'
+import { hash } from './hash'
+import type { PageLink } from './link'
 import { nameOf } from './names'
 import Panel, { type Styles } from './Panel'
 import { readReport, type Box, type Detail, type Ref, type Report, type Tokens } from './reports'
-import { changed, current, forPage, useTrials, type Item } from './trials'
+import type { SharedEdits } from './shared'
+import { changed, changes, current, forPage, keyFor, narrowed, onPage, targets, useTrials, type Change, type Item } from './trials'
 import './edit.css'
 
 type State = Extract<Report, { type: 'state' }>
@@ -21,10 +23,11 @@ const narrow = () => innerWidth < 600
 const twice = 500
 
 /** The same element a change already stands under, or a new record of it. */
-function upsert(items: Item[], ref: Ref, detail: Detail, width: number, edit: (item: Item) => void) {
-  const at = items.findIndex(item => item.selector === ref.selector)
-  const item: Item = at >= 0 ? structuredClone(items[at]!)
-    : { ...ref, name: nameOf(detail), words: detail.words, trail: detail.trail, link: detail.link, all: false, count: detail.alike, width, css: {}, runs: {} }
+function upsert(items: Item[], ref: Ref, detail: Detail, width: number, page: string, edit: (item: Item) => void) {
+  const at = items.findIndex(item => item.selector === ref.selector && onPage(item, page))
+  const item: Item = at >= 0 ? structuredClone(items[at]!) : { ...ref, key: keyFor(ref.selector, page), name: nameOf(detail), tag: detail.tag,
+    classes: (detail.trail.at(-1)?.[4] ?? '').slice(0, 160), trail: detail.trail.map(([tag, index, count, id, classes]) => [tag, index, count, hash(id), hash(classes)]),
+    link: hash(detail.link), ...detail.component && { component: detail.component }, ...page && { page }, all: false, count: detail.alike, width, css: {}, runs: {} }
   const before = JSON.stringify(item)
   edit(item)
   if (JSON.stringify(item) === before) return items
@@ -45,20 +48,28 @@ const words: Record<string, string> = {
 const plain = (value: string) => words[value] ?? value.replace(/px/g, '')
 const place = ({ x, y, w, h }: Box): CSSProperties => ({ left: x, top: y, width: w, height: h })
 const itemFor = (list: Item[], ref: Ref) => list.find(item => item.selector === ref.selector)
+const pageName = (item: Item) => item.page?.split('/').at(-1)?.replace(/\.html$/, '')
 
-export default function Editor({ link, active, slot, done, source, count, text, rewrite }: {
+export default function Editor({ link, kind, shared, active, presenting, slot, done, source, count, text, rewrite, hand }: {
   link: PageLink
+  kind: 'html' | 'react' | 'bundle'
+  /** What everyone is trying on the work. */
+  shared: SharedEdits
   active: boolean
+  presenting: boolean
   /** Where the buttons of this mode go, in the bar above the page. */
   slot: HTMLElement | null
   done: () => void
-  source: () => void
+  /** Opens the source, where the work has one to open. */
+  source?: () => void
   count: (changes: number) => void
   /** The page's source, to tell beforehand what cannot be written into it. */
   text: string
   rewrite: (make: (project: Project) => Project | undefined) => Promise<boolean>
+  /** Gives the named trials to the assistant as one round of review. */
+  hand?: (targets: string[], all: boolean) => Promise<boolean>
 }) {
-  const trials = useTrials()
+  const trials = useTrials(shared, link.page)
   const [picked, pick] = useState<Ref[]>([])
   const [hover, point] = useState<Ref | null>(null)
   const [typing, type] = useState<Typing | null>(null)
@@ -66,7 +77,10 @@ export default function Editor({ link, active, slot, done, source, count, text, 
   const [details, know] = useState(new Map<string, Detail>())
   const [tokens, learn] = useState<Tokens>()
   const [before, compare] = useState(false)
-  const [page, reload] = useState(0)
+  const [loads, reload] = useState(0)
+  // Selectors of trials whose element the page no longer has.
+  const [gone, lose] = useState<string[]>([])
+  const [mineOnly, keepToMine] = useState(false)
   const [left, flip] = useState<number>()
   // While it lets clicks through, the second click of a double click reaches the page under a panel that has just come up.
   const [passing, pass] = useState(false)
@@ -91,10 +105,12 @@ export default function Editor({ link, active, slot, done, source, count, text, 
       const back = leaving.current?.back
       leaving.current = null
       if (back) link.send({ type: 'return', x: back.x, y: back.y })
+      lose([])
       return reload(n => n + 1)
     }
     const report = readReport(data)
     if (report?.type === 'tokens') learn(report)
+    else if (report?.type === 'missing') lose(report.selectors)
     else if (report?.type === 'ref' || report?.type === 'where') { waiting.current.get(report.id)?.(report); waiting.current.delete(report.id) }
     else if (report?.type === 'state' && report.seq === seq.current) {
       show(report)
@@ -112,41 +128,42 @@ export default function Editor({ link, active, slot, done, source, count, text, 
     })
   }
 
-  useEffect(() => { link.send({ type: 'mode', on: active }) }, [active, page])
-  useEffect(() => { if (!leaving.current) link.send({ type: 'trial', items: forPage(trials.items), before }) }, [trials.items, before, page])
+  useEffect(() => { link.send({ type: 'mode', on: active }) }, [active, loads])
+  // An audience sees the page as it is, not what is being tried on it.
+  const applied = JSON.stringify(forPage(trials.here))
+  useEffect(() => { if (!leaving.current) link.send({ type: 'trial', items: JSON.parse(applied), before: before || presenting }) }, [applied, before, presenting, loads])
   useEffect(() => {
     watching.current = picked
     link.send({ type: 'watch', seq: ++seq.current, hover, picked, writing: typing && { ...typing.ref, index: typing.index } })
-  }, [picked, hover, typing?.ref, typing?.index, page, active])
+  }, [picked, hover, typing?.ref, typing?.index, loads, active])
 
   const tried = trials.items.filter(changed), total = tried.length
   useEffect(() => { count(total) }, [total])
-  // Closing the page or moving to another work would drop what was tried.
-  useEffect(() => {
-    holding.unsaved = total > 0
-    if (!total) return
-    const ask = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true }
-    addEventListener('beforeunload', ask)
-    return () => { holding.unsaved = false; removeEventListener('beforeunload', ask) }
-  }, [total > 0])
+  // What still waits to be written or handed over: not yet with the assistant, and someone else's only if wanted.
+  const waits = (change: Change) => !change.sent && (!mineOnly || !!change.mine)
+  const pending = tried.map(item => narrowed(item, waits)).filter(changed)
+  const others = tried.flatMap(item => changes(item).filter(([, change]) => !change.mine && !change.sent).map(([, change]) => change.by!))
   // Say what cannot be written before anyone presses save. The code for it is fetched when there is something to write.
+  const stamp = JSON.stringify(pending.map(item => [item.selector, item.css, item.runs, item.all]))
   useEffect(() => {
-    if (!total) return refuse({})
+    if (kind !== 'html' || !pending.length) return refuse({})
     let late = false
-    const wait = setTimeout(() => void import('./write').then(({ writeInto }) => { if (!late) refuse(writeInto(text, trials.items).refused) }), 200)
+    const wait = setTimeout(() => void import('./write').then(({ writeInto }) => { if (!late) refuse(writeInto(text, pending).refused) }), 200)
     return () => { late = true; clearTimeout(wait) }
-  }, [trials.items, text])
-  const savable = tried.filter(item => !refused[item.selector]).length
+  }, [stamp, text])
+  const savable = kind === 'html' ? pending.filter(item => !refused[item.selector]) : []
+  // An assistant reads the room, so what the room does not hold cannot be handed over.
+  const handable = hand ? pending.map(item => narrowed(item, change => !change.local)).filter(item => changed(item) && (kind !== 'html' || refused[item.selector])) : []
 
   async function save() {
-    if (saving || !total) return
+    if (saving || !savable.length) return
     hold(true)
     try {
       const { writeInto } = await import('./write')
       const where = await ask<Extract<Reply, { type: 'where' }>>({ type: 'where' })
       let written: ReturnType<typeof writeInto> | undefined
       const done = await rewrite(project => {
-        written = writeInto(project.files['index.html']!, trials.items)
+        written = writeInto(project.files['index.html']!, pending)
         if (!written.saved.length) return
         leaving.current = { back: where ?? undefined }
         return { ...project, files: { ...project.files, 'index.html': written.html } }
@@ -155,11 +172,23 @@ export default function Editor({ link, active, slot, done, source, count, text, 
       if (done && written) {
         clear()
         show(undefined)
-        trials.saved(written.saved)
+        const saved = written.saved
+        trials.drop(pending.filter(item => saved.includes(item.selector)).flatMap(item => targets(item)), true)
         if (Object.keys(written.refused).length) list(true)
       } else leaving.current = null
       // Should the new page never arrive, the old one goes on taking changes.
       setTimeout(() => { if (leaving.current) { leaving.current = null; reload(n => n + 1) } }, 5000)
+    } finally {
+      hold(false)
+    }
+  }
+  async function give() {
+    if (saving || !hand || !handable.length) return
+    hold(true)
+    try {
+      // The assistant reads what the room holds, so what is on its way goes first.
+      await shared.flush()
+      if (await hand(handable.flatMap(item => targets(item)), !mineOnly && others.length > 0)) await shared.read()
     } finally {
       hold(false)
     }
@@ -229,23 +258,24 @@ export default function Editor({ link, active, slot, done, source, count, text, 
   function set(tag: string, styles: Styles) {
     trials.change(tag + picked.map(ref => ref.selector).join(), items => picked.reduce((list, ref) => {
       const detail = details.get(ref.selector)
-      return detail ? upsert(list, ref, detail, width(), item => {
+      return detail ? upsert(list, ref, detail, width(), link.page, item => {
         for (const [property, value] of Object.entries(styles(detail, item))) {
           if (!allowedStyle(property, value)) continue
-          const before = item.css[property]?.before ?? current(property, detail)
+          const old = item.css[property], before = old?.before ?? current(property, detail)
           if (value === before) delete item.css[property]
-          else item.css[property] = { before, after: value }
+          // The same value again stays as it was, and whose it was.
+          else if (value !== old?.after) item.css[property] = { before, after: value }
         }
       }) : list
     }, items))
   }
   function reset(properties: string[]) {
-    trials.change('reset', items => items.map(item => picked.some(ref => ref.selector === item.selector)
+    trials.change('reset', items => items.map(item => onPage(item, link.page) && picked.some(ref => ref.selector === item.selector)
       ? { ...item, css: Object.fromEntries(Object.entries(item.css).filter(([name]) => !properties.includes(name))) } : item))
   }
   function all(value: boolean) {
     const ref = picked[last]!, detail = details.get(ref.selector)
-    if (detail) trials.change('all', items => upsert(items, ref, detail, width(), item => { item.all = value }))
+    if (detail) trials.change('all', items => upsert(items, ref, detail, width(), link.page, item => { item.all = value }))
   }
 
   async function walk(to: 'parent' | 'child' | 'next' | 'prev' | 'text') {
@@ -290,8 +320,8 @@ export default function Editor({ link, active, slot, done, source, count, text, 
   useEffect(() => {
     const written = state?.writing
     if (!typing || typing.start !== null || !written || !details.has(typing.ref.selector)) return
-    const run = trials.items.find(item => item.selector === typing.ref.selector)?.runs[typing.index]
-    type({ ...typing, start: written.value, base: run?.before ?? written.value, draft: written.value })
+    const run = itemFor(trials.here, typing.ref)?.runs[typing.index]
+    type({ ...typing, start: written.value, base: run?.before ?? hash(written.value), draft: written.value })
   }, [state, details, typing])
   const open = !!typing && typing.start !== null
   useEffect(() => { if (open) { field.current?.focus({ preventScroll: true }); field.current?.select() } }, [open])
@@ -299,9 +329,10 @@ export default function Editor({ link, active, slot, done, source, count, text, 
   function words(typed: Typing, draft: string) {
     const detail = details.get(typed.ref.selector)
     type({ ...typed, draft })
-    if (detail) trials.change('words' + typed.ref.selector + typed.index, items => upsert(items, typed.ref, detail, width(), item => {
-      if (draft === typed.base) delete item.runs[typed.index]
-      else item.runs[typed.index] = { before: typed.base, after: draft }
+    if (detail) trials.change('words' + typed.ref.selector + typed.index, items => upsert(items, typed.ref, detail, width(), link.page, item => {
+      const shown = item.runs[typed.index]?.shown ?? typed.start!.slice(0, 100)
+      if (hash(draft) === typed.base) delete item.runs[typed.index]
+      else item.runs[typed.index] = { before: typed.base, shown, after: draft }
     }))
   }
   function finish() {
@@ -334,7 +365,8 @@ export default function Editor({ link, active, slot, done, source, count, text, 
       ;(document.activeElement as HTMLElement | null)?.blur()
       return void setTimeout(() => void saveNow.current())
     }
-    if (!active || target.closest?.('input, textarea, dialog, [contenteditable="true"]')) return
+    // A field, a dialog or an open list takes its own keys.
+    if (!active || target.closest?.('input, textarea, dialog, [contenteditable="true"], .is-menu')) return
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { took(); return event.shiftKey ? trials.redo() : trials.undo() }
     if (event.metaKey || event.ctrlKey || document.querySelector('.if-edit-float')) return
     if (event.key === 'Escape') {
@@ -435,16 +467,18 @@ export default function Editor({ link, active, slot, done, source, count, text, 
     onKeyUp: () => compare(false),
   }
 
-  // What one change says in the list.
+  // What one change says in the list, and whose it is when it is someone else's.
   const lines = (item: Item) => [
-    ...Object.entries(item.css).filter(([name]) => labels[name]).map(([name, { before, after }]) => labels[name] + ' ' + plain(before) + ' → ' + plain(after)),
-    ...Object.values(item.runs).map(({ after }) => '文字改为「' + after + '」'),
-  ]
+    ...Object.entries(item.css).filter(([name]) => labels[name]).map(([name, { before, after, by, mine }]) => [labels[name] + ' ' + plain(before) + ' → ' + plain(after), mine ? '' : by]),
+    ...Object.values(item.runs).map(({ after, by, mine }) => ['文字改为「' + after + '」', mine ? '' : by]),
+  ] as [string, string | undefined][]
   async function visit(item: Item) {
+    if (!onPage(item, link.page)) return
     list(false)
     if (!active) return
     const ref = { selector: item.selector, said: item.said }
     link.send({ type: 'reveal', ref, block: 'center' })
+    pressed.current = undefined
     choose([ref])
   }
   // One row, in this order whether or not the mode is on.
@@ -453,24 +487,36 @@ export default function Editor({ link, active, slot, done, source, count, text, 
       <button type="button" className="is-talk" aria-label="撤销" title="撤销 ⌘Z" disabled={!trials.canUndo} onClick={trials.undo}><Undo2 size={16} /></button>
       <button type="button" className="is-talk" aria-label="重做" title="重做 ⇧⌘Z" disabled={!trials.canRedo} onClick={trials.redo}><Redo2 size={16} /></button>
       <button type="button" className="is-talk" aria-label="按住看修改前" title="按住看修改前" aria-pressed={before} disabled={!total} {...peek}><Eye size={17} /></button>
-      <button type="button" className="is-talk" aria-label="源码" title="源码" onClick={source}><Code2 size={17} /></button>
+      {source && <button type="button" className="is-talk" aria-label="源码" title="源码" onClick={source}><Code2 size={17} /></button>}
     </>}
     {total > 0 && <>
       <button type="button" ref={counter} className="is-share is-line" aria-haspopup="dialog" aria-expanded={listing} aria-label={'看试改的 ' + total + ' 处'} title="看改了什么" onClick={() => list(!listing)}>{total} 处</button>
-      <button type="button" className="is-share is-solid" disabled={saving || !savable} title={savable ? '写进源码 ⌘S' : '这些改动写不进源码'} onClick={() => void save()}>保存</button>
+      {/* One thing to do next: write what can be written, then hand over the rest. */}
+      {savable.length > 0 ? <button type="button" className="is-share is-solid" disabled={saving} title="写进源码 ⌘S" onClick={() => void save()}>保存</button>
+        : handable.length > 0 && <button type="button" className="is-share is-solid" disabled={saving} title={kind === 'html' ? '这些写不进源码，让 AI 助手改' : '让 AI 助手写进代码'} onClick={() => void give()}>交给 AI 助手</button>}
     </>}
     {active && <button type="button" className="is-share is-line" onClick={done}>完成</button>}
     {listing && total > 0 && <Popover anchor={counter} close={() => list(false)} label="试改的地方" role="group">
-      <div className="if-edit-changes">{tried.map(item => <div key={item.selector}>
-        <button type="button" className="if-edit-what" onClick={() => void visit(item)}>
-          <strong>{item.name}{item.all && ' · ' + item.count + ' 个一起'}</strong><span>{item.words}</span>
-          {lines(item).map(line => <small key={line}>{line}</small>)}
-          {refused[item.selector] && <em>保存不了：{refused[item.selector]}</em>}
-        </button>
-        <button type="button" className="if-edit-drop" aria-label={'撤掉' + item.name + item.words} title="撤掉这一处"
-          onClick={() => trials.change('drop', items => items.filter(other => other.selector !== item.selector))}><X size={14} /></button>
-      </div>)}
-      {total > 1 && <button type="button" className="if-edit-all" onClick={() => { trials.change('drop', () => []); list(false) }}>全部撤掉</button>}</div>
+      <div className="if-edit-changes">{shared.problem && <p role="alert">{shared.problem}</p>}
+        {tried.map(item => {
+          const handed = changes(item).every(([, change]) => change.sent), name = item.name + item.said
+          return <div key={item.key}>
+            <button type="button" className="if-edit-what" onClick={() => void visit(item)}>
+              <strong>{item.name}{item.all && ' · ' + item.count + ' 个一起'}</strong><span>{item.said}</span>
+              {item.page && <small>在 {pageName(item)} 页</small>}
+              {lines(item).map(([line, by]) => <small key={line}>{line}{by && <b>{by}</b>}</small>)}
+              {onPage(item, link.page) && gone.includes(item.selector) ? <em>页面里找不到了</em>
+                : handed ? <small className="is-handed">已交给 AI 助手</small>
+                  : refused[item.selector] && <em>写不进源码：{refused[item.selector]}</em>}
+              {changes(item).some(([, change]) => change.local) && <em>太长或没传上去：别人看不到，也交不了给助手</em>}
+            </button>
+            <button type="button" className="if-edit-drop" aria-label={'撤掉' + name} title="撤掉这一处"
+              onClick={() => trials.change('drop', items => items.filter(other => other.key !== item.key))}><X size={14} /></button>
+          </div>
+        })}
+        {others.length > 0 && <button type="button" className="if-edit-all is-check" aria-pressed={!mineOnly} onClick={() => keepToMine(!mineOnly)}>
+          <i aria-hidden="true">{!mineOnly && <Check size={12} />}</i>包括 {[...new Set(others)].join('、')} 改的 {others.length} 项</button>}
+        {total > 1 && <button type="button" className="if-edit-all" onClick={() => { trials.change('drop', () => []); list(false) }}>全部撤掉</button>}</div>
     </Popover>}
   </>, slot)
   return <>{active && <div className="if-ui if-edit" ref={root}>
@@ -479,7 +525,7 @@ export default function Editor({ link, active, slot, done, source, count, text, 
       onPointerLeave={() => point(null)} onClick={click} />
     <div className="if-edit-marks" aria-hidden="true">
       {state?.hover && hover && !picked.some(ref => ref.selector === hover.selector) && <i className="is-hover" style={place(state.hover)} />}
-      {picked.length === 1 && itemFor(trials.items, picked[0]!)?.all && state?.group.map((box, i) => <i key={i} className="is-same" style={place(box)} />)}
+      {picked.length === 1 && itemFor(trials.here, picked[0]!)?.all && state?.group.map((box, i) => <i key={i} className="is-same" style={place(box)} />)}
       {chosen.map((detail, i) => detail && <i key={picked[i]!.selector} className="is-picked" style={place(detail.box)} />)}
     </div>
     {typing && written && <textarea ref={field} className="if-edit-text" aria-label="改这段文字" rows={1} value={typing.draft} spellCheck={false}
@@ -492,7 +538,7 @@ export default function Editor({ link, active, slot, done, source, count, text, 
       }} />}
     {ready && <aside ref={panel} className={'if-edit-panel' + (left !== undefined ? ' is-left' : '') + (before ? ' is-before' : '')} aria-label="元素样式"
       style={{ left, visibility: hidden ? 'hidden' : undefined, pointerEvents: passing ? 'none' : undefined }} inert={before}>
-      <Panel details={order.map(i => chosen[i]!)} items={order.map(i => itemFor(trials.items, picked[i]!))} tokens={tokens} set={set} reset={reset}
+      <Panel details={order.map(i => chosen[i]!)} items={order.map(i => itemFor(trials.here, picked[i]!))} tokens={tokens} set={set} reset={reset}
         settle={trials.settle} all={all} parent={() => void walk('parent')} close={() => { clear(); canvas.current?.focus() }} />
     </aside>}
   </div>}

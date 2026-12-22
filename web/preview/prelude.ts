@@ -51,3 +51,8 @@ export function compileHtml({files}:Project,_runtime='',demo=true) {
 export function compileEditable({files}:Project,inspector='') {
   return {html:prelude(true,true,false,inspector)+requireEntry(files,'index.html'),scripts:true}
 }
+
+/** The same for a page compiled elsewhere: only what opens it changes. */
+export function inspectable({html,scripts}:{html:string;scripts:boolean},inspector:string) {
+  return {html:prelude(scripts,true,false,inspector)+html.slice(prelude(scripts,true).length),scripts}
+}

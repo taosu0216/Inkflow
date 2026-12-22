@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {createPortal} from 'react-dom'
 import { manifest, type Project, type Room } from '../src/domain'
-import { compileEditable, compileHtml, prelude } from './preview/prelude'
+import { compileEditable, compileHtml, inspectable, prelude } from './preview/prelude'
 import { InspectContext } from './edit/link'
 import { attachBridge, type Settled } from './preview/bridge'
 import { pageAnchors } from './preview/places'
@@ -26,17 +26,19 @@ function saveFile(file:File) {
 export function Frame({html,scripts=true,project,publishedId,room,onPage}:FrameProps) {
   const [destination,show]=useState<URL|File>()
   const ask=useCallback((next:URL|File)=>show(current=>current??next),[])
+  const inspect=useContext(InspectContext)
+  // A page of a package is not compiled here, so the script that answers about elements is added on the way in.
+  const inspector=publishedId?undefined:inspect?.code
   // A data URL has no editor base URI. srcdoc can inherit the editor's location.
   const url=useMemo(()=>{
-    const doc=(project.kind==='bundle'?prelude(scripts,!publishedId,true)+html:html).toWellFormed()
+    const doc=(project.kind==='bundle'?prelude(scripts,!publishedId,true,inspector)+html:html).toWellFormed()
     const data=doc.length<longest?'data:text/html;charset=utf-8,'+encodeURIComponent(doc):''
     return data&&data.length<longest?data:URL.createObjectURL(new Blob([doc],{type:'text/html;charset=utf-8'}))
-  },[html,project.kind,publishedId,scripts])
+  },[html,project.kind,publishedId,scripts,inspector])
   useEffect(()=>()=>{if(url.startsWith('blob:'))URL.revokeObjectURL(url)},[url])
   const access=manifest(project)
   const connection=useRef<ReturnType<typeof attachBridge>|undefined>(undefined)
   const anchors=useRef<ReturnType<typeof pageAnchors>|undefined>(undefined)
-  const inspect=useContext(InspectContext)
   const mount=useCallback((frame:HTMLIFrameElement|null)=>{
     if(!frame) {
       inspect?.detach()
@@ -105,11 +107,16 @@ function renderer(compile:(project:Project,runtime:string,demo:boolean)=>{html:s
 
 const Html=renderer(compileHtml)
 // Fetched only for someone who may edit, so the script never reaches a public page.
-const EditableHtml=preloadable(async()=>({default:renderer(compileEditable,(await import('./preview/inspect.js?raw')).default)}))
+export const loadInspector=async()=>(await import('./preview/inspect.js?raw')).default
+const EditableHtml=preloadable(async()=>({default:renderer(compileEditable,await loadInspector())}))
 const Markdown=preloadable(async()=>({default:renderer((await import('./preview/markdown')).compileMarkdown)}))
 const ReactApp=preloadable(async()=>{
   const [compiler,runtime]=await Promise.all([import('./compiler'),import('./preview/runtime.generated.js?raw')])
   return {default:renderer(compiler.compileProject,runtime.default)}
+})
+const EditableReactApp=preloadable(async()=>{
+  const [compiler,runtime,inspector]=await Promise.all([import('./compiler'),import('./preview/runtime.generated.js?raw'),loadInspector()])
+  return {default:renderer((project,code,demo)=>inspectable(compiler.compileProject(project,code,demo),inspector),runtime.default)}
 })
 export const preparePreview=async(kind:Project['kind'])=>{
   if(kind==='react') await ReactApp.fetch()
@@ -118,6 +125,6 @@ export const preparePreview=async(kind:Project['kind'])=>{
 
 export function Preview(props:PreviewProps) {
   const editable=useContext(InspectContext)
-  const App=props.project.kind==='react'?ReactApp:props.project.kind==='markdown'?Markdown:editable?EditableHtml:Html
+  const App=props.project.kind==='react'?editable?EditableReactApp:ReactApp:props.project.kind==='markdown'?Markdown:editable?EditableHtml:Html
   return <Suspense fallback={<p role="status">正在打开作品…</p>}><App {...props}/></Suspense>
 }

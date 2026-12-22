@@ -1,4 +1,5 @@
 import { allowedStyle } from '../../src/edit'
+import { hash } from './hash'
 import { scan, type Scan, type Tag } from './scan'
 import { changed, type Item } from './trials'
 
@@ -26,21 +27,22 @@ const pieces = (el: Element) => [...el.childNodes].filter(node => node.nodeType 
 /** Follows the path the page reported, and gives up wherever the source could mean more than one element. */
 function locate(doc: Document, item: Item): Element | string {
   let at: Element = doc.body, exact = true
+  // Ids, classes, addresses and old words are compared by their fingerprints.
   for (const [tag, index, count, id, classes] of item.trail) {
     const same: Element[] = [...at.children].filter(child => child.localName === tag)
     // Scripts may add or remove siblings. Then only an id or the classes can still say which one it was.
     exact = same.length === count
-    const fitting = exact ? same.slice(index, index + 1) : same.filter(child => id ? child.id === id : (child.getAttribute('class') ?? '') === classes)
+    const fitting = exact ? same.slice(index, index + 1) : same.filter(child => id ? hash(child.id) === id : hash(child.getAttribute('class') ?? '') === classes)
     if (fitting.length !== 1) return fitting.length ? reasons.unclear : reasons.missing
-    if (fitting[0]!.id && fitting[0]!.id !== id) return reasons.unclear
+    if (fitting[0]!.id && hash(fitting[0]!.id) !== id) return reasons.unclear
     at = fitting[0]!
   }
   if (!item.trail.length) return reasons.missing
   if (said(at) !== item.said) return reasons.words
   const link = (at.getAttribute('src') ?? at.getAttribute('href') ?? '').slice(0, 300)
-  if (link !== item.link) return reasons.unclear
+  if (hash(link) !== item.link) return reasons.unclear
   // With neither words nor an address to check, the classes have to agree too.
-  if (!item.said && !item.link && (at.getAttribute('class') ?? '') !== item.trail.at(-1)![4]) return reasons.unclear
+  if (!item.said && !item.link && hash(at.getAttribute('class') ?? '') !== item.trail.at(-1)![4]) return reasons.unclear
   return at
 }
 
@@ -149,7 +151,7 @@ export function writeInto(source: string, items: Item[]): Written {
       const place = note[0] === mark ? found.words[Number(note[1])] : undefined
       const written = place && source.slice(place.start, place.end)
       decoder.innerHTML = written ?? ''
-      if (!node || !place || tidy(node.nodeValue!) !== before || decoder.value !== node.nodeValue) { fault = reasons.words; break }
+      if (!node || !place || hash(tidy(node.nodeValue!)) !== before || decoder.value !== node.nodeValue) { fault = reasons.words; break }
       const lead = /^(\s|&nbsp;|&#160;)*/.exec(written!)![0], trail = /(\s|&nbsp;|&#160;)*$/.exec(written!)![0]
       mine.push({ start: place.start, end: place.end, text: lead + escaped(after) + trail })
     }
