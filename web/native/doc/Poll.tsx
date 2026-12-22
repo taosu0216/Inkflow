@@ -1,6 +1,6 @@
-import { useContext, useRef, type MouseEvent } from 'react'
+import { useContext, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
-import type { ChainedCommands, Editor } from '@tiptap/core'
+import type { Editor } from '@tiptap/core'
 import { Fragment, type Node as Block } from '@tiptap/pm/model'
 import { Plugin, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
@@ -11,21 +11,13 @@ import { tint } from '../mark'
 import { Poll, PollOption, PollTitle } from '../model'
 import { action } from './action'
 import { DocumentContext } from './blocks'
+import { around, insertBlockNode, leave as leaveBlock, step } from './decide/edit'
 
 const name = () => crypto.randomUUID().slice(0, 8)
 
-/** Puts an empty poll in place of an empty line, or after the block in use, and starts at the question. */
-export const insertPoll = (chain: ChainedCommands) => chain.command(({ tr, state, dispatch }) => {
-  const { poll, pollTitle, pollOption, paragraph } = state.schema.nodes
-  const node = poll.create({ id: name() }, [pollTitle.create(), ...[0, 1].map(() => pollOption.create({ id: name() }, paragraph.create()))])
-  const { $from } = tr.selection, blank = $from.parent.type.name === 'paragraph' && !$from.parent.content.size && $from.node(-1).canReplaceWith($from.index(-1), $from.index(-1) + 1, poll)
-  const start = blank ? $from.before() : $from.after(1), end = blank ? $from.after() : start
-  if (!dispatch) return true
-  const last = tr.doc.resolve(end).nodeAfter === null
-  tr.replaceWith(start, end, last ? [node, paragraph.create()] : node)
-  tr.setSelection(TextSelection.create(tr.doc, start + 2)).scrollIntoView()
-  return true
-})
+/** An empty poll, with the caret at the question. */
+export const insertPoll = insertBlockNode(({ nodes: { poll, pollTitle, pollOption, paragraph } }) =>
+  poll.create({ id: name() }, [pollTitle.create(), ...[0, 1].map(() => pollOption.create({ id: name() }, paragraph.create()))]))
 
 /** The option the caret is in, with its place in the document. */
 export function optionAt(state: EditorState) {
@@ -110,6 +102,10 @@ const RichPoll = Poll.extend({
         return editor.commands.splitListItem('pollOption')
       },
       'Mod-Enter': () => leave(),
+      // Esc goes back to the words below, without adding or removing anything in the poll.
+      Escape: () => { const block = around(editor.state, 'poll'); return !!block && leaveBlock(editor, block.at) },
+      Tab: () => { const block = around(editor.state, 'poll'); return !!block && (step(editor, block.node, block.at, 1) || leaveBlock(editor, block.at)) },
+      'Shift-Tab': () => { const block = around(editor.state, 'poll'); if (!block) return false; step(editor, block.node, block.at, -1); return true },
       Backspace: () => {
         const { state } = editor, { $from, empty: caret } = state.selection
         if (!caret || $from.parentOffset) return false
@@ -140,6 +136,9 @@ function PollView({ node, editor, getPos, updateAttributes, deleteNode }: ReactN
     tr.setSelection(TextSelection.create(tr.doc, end + 2))
     return true
   }).run())
+  // Two people can each remove one of the last two options. An empty line takes their place.
+  const bare = node.childCount === 1
+  useEffect(() => { if (bare && editing) add() }, [bare, editing])
   return <NodeViewWrapper as="section" className="ink-poll" data-multiple={multiple || undefined} data-closed={closed || undefined} data-votable={!editing && review.canDecide && !closed || undefined}>
     <NodeViewContent className="ink-poll-body" />
     <footer contentEditable={false}>
@@ -159,6 +158,8 @@ const RichOption = PollOption.extend({ addNodeView: () => ReactNodeViewRenderer(
 function OptionView({ node, editor, getPos }: ReactNodeViewProps) {
   const { editing, place } = useContext(DocumentContext), review = useContext(ReviewContext)
   const picker = useRef<HTMLInputElement>(null)
+  // A touch screen has no pointer to rest on the faces, so pressing them names the people.
+  const [listed, list] = useState(false)
   const at = getPos(), poll = at === undefined ? undefined : editor.state.doc.resolve(at).parent
   const id = String(node.attrs.id), votes = poll ? review.votes(poll.attrs.id) : undefined
   const chosen = votes?.filter(vote => vote.options.includes(id)) ?? [], mine = votes?.find(vote => vote.mine), on = !!mine?.options.includes(id)
@@ -183,8 +184,10 @@ function OptionView({ node, editor, getPos }: ReactNodeViewProps) {
         event.target.value = ''
         if (files.length) place?.(files, getPos()! + 2)
       }} /></span>}
-    {chosen.length > 0 && <span contentEditable={false} className="ink-voters" title={chosen.map(vote => vote.name).join('、')} aria-label={chosen.length + ' 票：' + chosen.map(vote => vote.name).join('、')}>
-      {chosen.slice(0, 4).map((vote, index) => <b key={index} aria-hidden="true" style={{ background: tint(vote.name) }}>{Array.from(vote.name)[0]}</b>)}<em>{chosen.length}</em></span>}
+    {chosen.length > 0 && <button type="button" contentEditable={false} className="ink-voters" aria-expanded={listed} title={chosen.map(vote => vote.name).join('、')}
+      aria-label={chosen.length + ' 票：' + chosen.map(vote => vote.name).join('、')} onMouseDown={event => event.preventDefault()} onClick={() => list(!listed)}>
+      {chosen.slice(0, 4).map((vote, index) => <b key={index} aria-hidden="true" style={{ background: tint(vote.name) }}>{Array.from(vote.name)[0]}</b>)}<em>{chosen.length}</em></button>}
+    {listed && chosen.length > 0 && <span contentEditable={false} className="ink-voter-names">{chosen.map(vote => vote.name).join('、')}</span>}
   </NodeViewWrapper>
 }
 

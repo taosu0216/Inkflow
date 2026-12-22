@@ -178,6 +178,14 @@
 .ink-options { top: calc(100% + 6px); left: 0; display: block; width: max-content; min-width: 210px; max-width: min(320px, 80cqw); font-size: 14px }
 .ink-options em { color: var(--accent) !important }
 .ink-options form { display: block; margin: 4px 0 }
+.ink-choice-list { display: grid; gap: 4px; min-width: 230px }
+.ink-choice-list > span { display: flex; align-items: center; gap: 2px }
+.ink-native .ink-choice-list > span > button { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 7px; color: var(--muted) }
+.ink-native .ink-choice-list > span > button:hover:not(:disabled) { background: var(--hover); color: var(--ink) }
+.ink-native .ink-choice-list > span > button:disabled { opacity: .35 }
+.ink-native .ink-choice-list > span > button[aria-pressed="true"] { color: var(--accent) } .ink-choice-list button[aria-pressed="true"] svg { fill: currentColor }
+.ink-choice-list small { padding: 0 6px; color: var(--seal) }
+.ink-options-more small { margin-right: auto; align-self: center; padding-left: 8px }
 .ink-options input { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); outline-color: var(--accent) }
 .ink-options-more { display: flex; justify-content: flex-end; gap: 2px; font-size: 12px; color: var(--muted) }
 .ink-options-more button { padding: 5px 8px }
@@ -377,8 +385,10 @@
 .ink-native .ink-vote { display: grid; place-items: center; flex: none; width: 18px; height: 18px; margin-top: .22em; padding: 0; border: 1.5px solid var(--faint); border-radius: 50%; background: var(--paper); color: var(--paper); transition: border-color .15s, background .15s } .ink-poll[data-multiple] .ink-vote { border-radius: 6px }
 .ink-native .ink-vote:not(:disabled):hover { border-color: var(--accent) } .ink-native .ink-vote[aria-checked="true"] { border-color: var(--accent); background: var(--accent) }
 .ink-option-text { flex: 1; min-width: 0 } .ink-option-text p { margin: 0 !important; line-height: 1.6 } .ink-option-text .ink-review { margin: 8px 0 2px } .ink-option-text img { max-height: 220px; width: auto; margin: 0; border-radius: 8px }
+/* A picture inside an option or a card keeps its buttons on the picture, without the name and the grip. */
+.ink-paper .tiptap :is(.ink-option-text,.ink-cmp-card,.ink-vf-shot) .ink-review > .ink-embed-actions { top: 6px; right: 6px } .ink-paper .tiptap :is(.ink-option-text,.ink-cmp-card,.ink-vf-shot) .ink-embed-actions > span { display: none }
 .ink-option-text p:first-child:has(> br:only-child)::before { content: '选项'; float: left; height: 0; color: var(--faint); pointer-events: none }
-.ink-voters { display: flex; align-items: center; flex: none; height: 1.6em } .ink-voters b { display: grid; place-items: center; width: 22px; height: 22px; margin-left: -6px; border: 2px solid var(--paper); border-radius: 50%; color: #fff; font-size: 10.5px; font-weight: 650 } .ink-voters em { margin-left: 6px; font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted) }
+.ink-native .ink-voters { display: flex; align-items: center; flex: none; height: 1.6em; padding: 0 } .ink-voter-names { position: absolute; right: 44px; max-width: 60%; padding: 2px 9px; border-radius: 7px; background: var(--raised); box-shadow: var(--lift); font-size: 12.5px; line-height: 1.6; color: var(--body) } .ink-voters b { display: grid; place-items: center; width: 22px; height: 22px; margin-left: -6px; border: 2px solid var(--paper); border-radius: 50%; color: #fff; font-size: 10.5px; font-weight: 650 } .ink-voters em { margin-left: 6px; font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted) }
 .ink-option-tools { flex: none; display: flex; height: 1.6em; align-items: center; opacity: 0; transition: opacity .15s } .ink-option:is(:hover, :focus-within) .ink-option-tools { opacity: 1 } .ink-native .ink-option-tools button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 7px; color: var(--muted) } .ink-native .ink-option-tools button:hover { background: var(--press); color: var(--ink) }
 .ink-poll > footer { display: flex; align-items: center; gap: 2px; min-height: 28px; font-size: 13px; color: var(--muted); user-select: none } .ink-poll > footer > span { flex: 1 }
 .ink-native .ink-poll > footer button { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: 7px; color: var(--muted); opacity: 0; transition: opacity .15s } .ink-native .ink-poll:is(:hover, :focus-within, :has(.ProseMirror-focused)) > footer button { opacity: 1 } .ink-native .ink-poll > footer button:hover { background: var(--hover); color: var(--ink) }
