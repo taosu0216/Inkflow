@@ -4,6 +4,13 @@
   src: url(/home/fonts/display.woff2) format('woff2');
   font-display: swap;
 }
+/* made by heading-font.mjs, with only the characters of the headings */
+@font-face {
+  font-family: 'Ink Heading';
+  src: url(/home/fonts/heading.woff2) format('woff2');
+  font-weight: 900;
+  font-display: swap;
+}
 @font-face {
   font-family: 'Ink Hand';
   src: url(/home/fonts/hand.woff2) format('woff2');
@@ -90,9 +97,10 @@
 }
 .ink-home h1,
 .ink-home h2 {
-  font-family: var(--disp);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-family: 'Ink Heading', 'Songti SC', 'Noto Serif SC', SimSun, serif;
+  font-weight: 900;
+  letter-spacing: -0.015em;
+  word-spacing: -0.03em;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
@@ -120,30 +128,6 @@
   width: 26px;
   height: 26px;
   fill: var(--ink);
-}
-.ink-home .nav nav {
-  display: flex;
-  gap: 4px;
-  margin-left: 10px;
-}
-.ink-home .nav nav a,
-.ink-home .mine {
-  padding: 7px 12px;
-  border-radius: 10px;
-  color: #3a414a;
-  transition:
-    background 0.18s,
-    color 0.18s;
-}
-.ink-home .mine {
-  margin-left: auto;
-}
-@media (hover: hover) {
-  .ink-home .nav nav a:hover,
-  .ink-home .mine:hover {
-    background: rgb(18 21 26 / 0.06);
-    color: var(--ink);
-  }
 }
 /* buttons: a lit top edge, a darker bottom edge, one contact shadow and one soft one; pressing pushes it in */
 .ink-home .btn {
@@ -182,6 +166,9 @@
   --lit: rgb(255 255 255 / 0.24);
   --low: rgb(0 0 0 / 0.5);
   color: #fff;
+}
+.ink-home .nav .btn {
+  margin-left: auto;
 }
 .ink-home .btn.small {
   height: 38px;
@@ -252,11 +239,32 @@
   height: 100%;
   pointer-events: none;
   fill: none;
-  stroke-width: 1.7;
+  stroke: rgb(18 21 26 / 0.15);
+  stroke-width: 1;
+  stroke-linecap: round;
   z-index: 0;
+}
+.ink-home .links-flow .way {
+  stroke-dasharray: 1.002;
+  stroke-dashoffset: 1;
+}
+.ink-home .links-flow [stroke] {
+  stroke-width: 1.9;
 }
 .ink-home.is-canvas .links-flow {
   display: none;
+}
+/* Before the scripts arrive the first scene already stands where the camera will find it. */
+.ink-home.is-canvas .f-hero:not([style]) {
+  width: 1320px;
+  height: 780px;
+  transform: translate3d(var(--x), var(--y), 0) scale(var(--z));
+}
+.ink-home.is-canvas .frame:not(.f-hero):not([style]) {
+  visibility: hidden;
+}
+.ink-home.is-canvas .spacer:not([style]) {
+  height: 1265vh;
 }
 /* These boxes only matter on phones, where a scene can stay put while its story moves on. */
 .ink-home :is(.pin, .hold) {
@@ -306,6 +314,161 @@
 .ink-home .stack .av + .av {
   margin-left: -6px;
 }
+/* What someone is doing, on their picture. */
+.ink-home .stack .av {
+  --c: #14171c;
+  position: relative;
+  overflow: visible;
+  transition:
+    box-shadow 0.3s,
+    translate 0.5s var(--spring),
+    scale 0.5s var(--spring),
+    rotate 0.5s var(--spring);
+}
+.ink-home .stack .av.p img {
+  border-radius: 50%;
+}
+.ink-home .av[data-c='xiaolin'] {
+  --c: #f2486b;
+}
+.ink-home .av[data-c='ayuan'] {
+  --c: #e39a08;
+}
+.ink-home .av[data-c='claude'] {
+  --c: #dd6b45;
+}
+.ink-home .av[data-c='codex'] {
+  --c: #0f9d76;
+}
+.ink-home .av[data-c='cursor'] {
+  --c: #6d757f;
+}
+.ink-home .stack .av:is([data-act='move'], [data-act='type'], [data-act='drag'], [data-act='draw'], [data-act='work']) {
+  z-index: 2;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px var(--c);
+}
+.ink-home .doing {
+  position: absolute;
+  right: -5px;
+  bottom: -6px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 9px;
+  background: var(--c);
+  color: #fff;
+  box-shadow: 0 0 0 1.5px #fff;
+  opacity: 0;
+  scale: 0.3;
+  transition:
+    opacity 0.16s,
+    scale 0.45s var(--pop);
+}
+.ink-home .doing svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.6;
+}
+.ink-home .doing u {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ink-home .av:is([data-act='type'], [data-act='drag'], [data-act='draw']) .doing {
+  opacity: 1;
+  scale: 1;
+}
+/* typing: three dots, one after the other */
+.ink-home .av[data-act='type'] .doing {
+  right: 50%;
+  bottom: -8px;
+  width: 24px;
+  height: 14px;
+  translate: 50% 0;
+}
+.ink-home .av[data-act='type'] u {
+  animation: ih-type 0.9s ease-in-out infinite;
+}
+.ink-home .av[data-act='type'] u:nth-child(2) {
+  animation-delay: 0.14s;
+}
+.ink-home .av[data-act='type'] u:nth-child(3) {
+  animation-delay: 0.28s;
+}
+@keyframes ih-type {
+  0%,
+  60%,
+  100% {
+    translate: 0 1px;
+    opacity: 0.6;
+  }
+  30% {
+    translate: 0 -2px;
+    opacity: 1;
+  }
+}
+/* dragging: the picture is picked up too, and swings */
+.ink-home .stack .av[data-act='drag'] {
+  translate: 0 -4px;
+  scale: 1.1;
+  animation: ih-carry 1.1s ease-in-out infinite;
+}
+@keyframes ih-carry {
+  0%,
+  100% {
+    rotate: -7deg;
+  }
+  50% {
+    rotate: 7deg;
+  }
+}
+/* drawing: the pencil scribbles */
+.ink-home .av[data-act='draw'] .doing svg {
+  animation: ih-draw 0.5s ease-in-out infinite;
+}
+@keyframes ih-draw {
+  0%,
+  100% {
+    translate: -1px 0.5px;
+  }
+  50% {
+    translate: 1px -0.5px;
+  }
+}
+/* an agent at work: a light runs around its edge */
+@property --run {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+.ink-home .stack .av[data-act='work'] {
+  box-shadow: 0 0 0 2px #fff;
+}
+.ink-home .stack .av[data-act='work']::before {
+  content: '';
+  position: absolute;
+  inset: -4.5px;
+  padding: 2.5px;
+  border-radius: 13px;
+  corner-shape: superellipse(1.4);
+  background: conic-gradient(from var(--run), rgb(18 21 26 / 0.08) 25%, var(--c) 88%, rgb(18 21 26 / 0.08));
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: ih-run 1s linear infinite;
+}
+@keyframes ih-run {
+  to {
+    --run: 360deg;
+  }
+}
 .ink-home .cur {
   --c: #14171c;
   --on: #fff;
@@ -316,6 +479,12 @@
   pointer-events: none;
   transform-origin: 0 0;
   will-change: transform;
+}
+.ink-home .cur {
+  transition: opacity 0.28s;
+}
+.ink-home :is(.cur.away, .cur:not([style]), .isle:not([style])) {
+  opacity: 0;
 }
 .ink-home .cur[data-c='xiaolin'] {
   --c: #f2486b;
@@ -452,55 +621,23 @@
 .ink-home .hero-copy {
   position: absolute;
   left: 0;
-  top: 74px;
-  width: 610px;
+  top: 118px;
+  width: 624px;
   z-index: 2;
 }
 .ink-home .f-hero h1 {
-  font-size: 79px;
-  line-height: 1.19;
+  font-size: 103px;
+  line-height: 1.14;
 }
 .ink-home h1 span {
   display: block;
   width: max-content;
 }
-.ink-home .lede {
-  margin-top: 26px;
-  width: 470px;
-  font-size: 19px;
-  line-height: 1.7;
-  color: #3f464f;
-  text-wrap: pretty;
-}
-.ink-home .lede span {
+.ink-home h2 span {
   display: inline-block;
 }
-.ink-home .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 30px;
-}
-.ink-home .quick {
-  display: flex;
-  gap: 22px;
-  margin-top: 26px !important;
-  font-size: 16px;
-  font-weight: 550;
-}
-.ink-home .quick a {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 0;
-}
-.ink-home .quick .g {
-  transition: scale 0.4s var(--pop);
-}
-@media (hover: hover) {
-  .ink-home .quick a:hover .g {
-    scale: 1.18;
-  }
+.ink-home .hero-copy .quick {
+  margin-top: 50px !important;
 }
 .ink-home .recent {
   display: flex;
@@ -593,21 +730,22 @@
 }
 .ink-home .work-tag {
   position: absolute;
-  left: 0;
-  bottom: 6px;
+  right: 0;
+  top: 2px;
+  z-index: 3;
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 560px;
+  gap: 11px;
+  height: 46px;
+  padding: 0 17px 0 9px;
+  border-radius: 15px;
+  background: rgb(255 255 255 / 0.94);
+  box-shadow:
+    0 0 0 1px rgb(18 21 26 / 0.08),
+    0 6px 16px -8px rgb(18 21 26 / 0.2);
   font-size: 14.5px;
-  line-height: 1.45;
   color: var(--dim);
-}
-.ink-home .work-tag span:last-child {
-  flex: 1;
-}
-.ink-home .work-tag .who {
-  font-style: normal;
+  white-space: nowrap;
 }
 .ink-home .work-tag b {
   color: var(--ink);
@@ -625,6 +763,19 @@
   gap: 6px;
   z-index: 3;
 }
+.ink-home .legend li:first-child {
+  align-self: center;
+}
+.ink-home .legend p {
+  margin-right: 8px;
+  font-size: 13.5px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.ink-home .legend p b {
+  margin-left: 6px;
+  color: var(--ink);
+}
 .ink-home .legend button {
   display: flex;
   align-items: center;
@@ -632,8 +783,7 @@
   height: 32px;
   padding: 0 11px;
   border-radius: 11px;
-  background: rgb(255 255 255 / 0.82);
-  backdrop-filter: blur(10px);
+  background: rgb(255 255 255 / 0.94);
   box-shadow:
     0 0 0 1px rgb(18 21 26 / 0.09),
     0 4px 12px -6px rgb(18 21 26 / 0.2);
@@ -759,8 +909,21 @@
   opacity: 1;
   translate: 0;
 }
+/* The card is as tall as the conversation so far; an answer opens it further. */
 .ink-home :is(.thread, .pick-thread) p + p {
-  margin-top: 11px;
+  max-height: 0;
+  margin: 0 -3px;
+  padding: 0 3px;
+  overflow: hidden;
+  transition:
+    max-height 0.5s var(--spring),
+    padding 0.5s var(--spring),
+    opacity 0.22s 0.12s,
+    translate 0.45s var(--out);
+}
+.ink-home :is(.thread, .pick-thread) p + p.on {
+  max-height: 84px;
+  padding: 11px 3px 1px;
 }
 .ink-home .thread {
   position: absolute;
@@ -924,7 +1087,6 @@
 }
 .ink-home .sk {
   stroke-dasharray: 1.002;
-  mix-blend-mode: multiply;
   opacity: 0;
 }
 .ink-home .sk.on {
@@ -1454,6 +1616,8 @@
   top: -40%;
   height: 40%;
   background: linear-gradient(transparent, rgb(255 255 255 / 0.95), transparent);
+}
+.ink-home .poster:not(.ready) .wait i {
   animation: ih-wait 2.1s var(--move) infinite;
 }
 .ink-home .k-print .wait i {
@@ -1464,7 +1628,7 @@
 }
 @keyframes ih-wait {
   to {
-    top: 100%;
+    translate: 0 350%;
   }
 }
 .ink-home .p-tag {
@@ -1606,7 +1770,6 @@
   line-height: 1;
   font-weight: 900;
   letter-spacing: -0.02em;
-  mix-blend-mode: multiply;
 }
 .ink-home .p-print .no {
   position: absolute;
@@ -1980,10 +2143,26 @@
   font-size: 74px;
   line-height: 1.24;
 }
-.ink-home .sky .btn {
+.ink-home .sky .quick {
   position: relative;
-  margin-top: 34px;
-  color: var(--ink);
+  z-index: 2;
+  width: min(624px, 100% - 32px);
+  margin: 44px auto 0 !important;
+}
+.ink-home .sky .quick a {
+  background: rgb(18 21 26 / 0.86);
+  color: #fff;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.16),
+    0 18px 40px -16px #000;
+}
+.ink-home .sky .quick a:last-child .g {
+  --ki-c: #b4bcc6 !important;
+}
+.ink-home .sky .hint {
+  position: relative;
+  min-height: 24px;
+  color: rgb(255 255 255 / 0.8);
 }
 .ink-home .foot {
   display: flex;
@@ -2041,8 +2220,8 @@
   height: 48px;
   border-radius: 24px;
   corner-shape: superellipse(1.25);
-  background: rgb(255 255 255 / 0.72);
-  backdrop-filter: blur(22px) saturate(1.7);
+  background: linear-gradient(rgb(255 255 255 / 0.96), rgb(247 248 249 / 0.94));
+  contain: layout paint;
   box-shadow:
     0 0 0 1px rgb(18 21 26 / 0.09),
     inset 0 1px 0 #fff,
@@ -2118,14 +2297,12 @@
   from {
     translate: 0 22px;
     opacity: 0;
-    filter: blur(3px);
   }
 }
 @keyframes ih-out {
   to {
     translate: 0 -20px;
     opacity: 0;
-    filter: blur(3px);
   }
 }
 .ink-home .isle-ring {
@@ -2152,17 +2329,14 @@
   opacity: 0;
   scale: 0.55;
   transform-origin: 86% 116%;
-  filter: blur(6px);
   pointer-events: none;
   transition:
     opacity 0.2s,
-    scale 0.62s var(--spring),
-    filter 0.3s;
+    scale 0.62s var(--spring);
 }
 .ink-home .open .isle-map {
   opacity: 1;
   scale: 1;
-  filter: none;
   pointer-events: auto;
   transition-delay: 0.05s;
 }
@@ -2174,12 +2348,11 @@
   stroke-linejoin: round;
 }
 .ink-home .isle-lines path[data-link] {
+  stroke: var(--ink);
   stroke-dasharray: 1;
 }
 .ink-home .isle-lines .base {
-  stroke: rgb(18 21 26 / 0.13);
-  stroke-width: 5;
-  stroke-linecap: round;
+  stroke: rgb(18 21 26 / 0.2);
 }
 .ink-home .isle-map::before {
   content: '';
@@ -2377,6 +2550,12 @@
   pointer-events: none;
 }
 /* stacked: phones, small windows, reduced motion */
+.ink-home .nav a {
+  white-space: nowrap;
+}
+.ink-home:not(.is-canvas) .nav {
+  background: rgb(255 255 255 / 0.97);
+}
 .ink-home:not(.is-canvas) .frame {
   padding: 56px 20px;
   max-width: 1180px;
@@ -2385,7 +2564,7 @@
 .ink-home:not(.is-canvas) .f-hero {
   padding-top: 96px;
 }
-.ink-home:not(.is-canvas) :is(.hero-copy, .win, .ag-left, .term, .posters, .poster, .pick-foot, .margin, .thread, .pick-thread, .legend, .work-tag, .earth, .paper) {
+.ink-home:not(.is-canvas) :is(.hero-copy, .win, .ag-left, .term, .posters, .poster, .pick-foot, .margin, .thread, .pick-thread, .legend, .earth, .paper) {
   position: relative;
   inset: auto;
   width: auto;
@@ -2400,11 +2579,7 @@
   font-size: clamp(27px, 5vw, 38px);
 }
 .ink-home:not(.is-canvas) .f-hero h1 {
-  font-size: clamp(44px, 11.6vw, 79px);
-}
-.ink-home:not(.is-canvas) .lede {
-  width: auto;
-  font-size: 18px;
+  font-size: clamp(48px, 13vw, 92px);
 }
 .ink-home:not(.is-canvas) .earth {
   display: block;
@@ -2414,12 +2589,24 @@
   margin: 6px -20px 0;
   max-height: min(620px, 56vh);
 }
+@media (min-width: 761px) {
+  /* beside the earth, clear of the heading */
+  .ink-home:not(.is-canvas) .f-hero .pin {
+    display: block;
+    position: relative;
+  }
+  .ink-home:not(.is-canvas) .f-hero .work-tag {
+    top: 0;
+    right: 0;
+  }
+}
 .ink-home:not(.is-canvas) .legend {
   flex-wrap: wrap;
   margin-top: 4px;
 }
 .ink-home:not(.is-canvas) .work-tag {
-  margin-top: 22px;
+  top: 84px;
+  right: 20px;
 }
 .ink-home:not(.is-canvas) :is(.station, .lead, .f-hero .thread) {
   display: none;
@@ -2563,10 +2750,36 @@
   inset: auto;
   height: 660px;
 }
+/* A phone on its side: words on the left, the earth on the right. */
+@media (max-height: 500px) and (min-width: 561px) {
+  .ink-home:not(.is-canvas) .f-hero {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    align-items: center;
+    min-height: 100vh;
+    padding: 64px 20px 12px;
+  }
+  .ink-home:not(.is-canvas) .f-hero h1 {
+    font-size: min(6.2vw, 54px);
+  }
+  .ink-home:not(.is-canvas) :is(.legend, .work-tag) {
+    display: none;
+  }
+  .ink-home:not(.is-canvas) .earth {
+    width: 100%;
+    margin: 0;
+    max-height: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .ink-home *,
   .ink-home *::before {
     animation: none !important;
     transition: none !important;
   }
+}
+/* A scene nobody is looking at does not move. */
+.ink-home .frame:not([data-live]) *,
+.ink-home .frame:not([data-live]) *::before {
+  animation-play-state: paused !important;
 }

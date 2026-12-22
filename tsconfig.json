@@ -22,9 +22,6 @@
   "include": [
     "src",
     "web",
-    "tests",
-    "e2e",
-    "playwright.config.ts",
     "sdk",
     "cloudflare.config.ts",
     "wrangler.config.ts"

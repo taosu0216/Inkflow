@@ -35,7 +35,9 @@ export function adeStory(G) {
       await clock.wait(500)
       await xiaolin.press()
       ade.pickBtn.setAttribute('aria-pressed', 'false')
+      xiaolin.act('type', 6e5)
       await ade.ask('[h1.count] 这个数字再大一点')
+      xiaolin.act('')
       await free()
       await ade.edit('count', '104')
       ade.picked.classList.remove('on')
@@ -77,7 +79,7 @@ export function adeStory(G) {
       await clock.wait(900)
       await ade.edit('lights', '1.6')
       await clock.wait(1500)
-      await xiaolin.to($('.s-count b', host), 0.72, 0.7)
+      await xiaolin.to($('.s-count b', host), 1.02, 0.5)
       ade.outline($('.s-count', host))
       await xiaolin.press()
       await xiaolin.say('再大一点', 1500)
@@ -101,10 +103,8 @@ export function adeStory(G) {
       ])
         cur[k].place(x, y)
     },
-    ready() {
-      open()
-      if (f.el.classList.contains('posed')) ade.edit
-    },
+    ready: open,
+    lively: () => ade?.lively(),
     render(dt, d) {
       open()
       ade.render(dt, d)

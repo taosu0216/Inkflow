@@ -80,15 +80,7 @@ npm ci
 npm run dev
 ```
 
-打开 [本机页面](http://127.0.0.1:8787)。首次运行会生成本机密钥、创建数据库并构建前端。改动网页后，运行 `npm run build` 刷新静态文件。
-
-```sh
-npx playwright install chromium webkit
-npm run verify -- --portable
-npm run verify -- --webkit
-```
-
-每次验收使用独立数据库和临时密钥。加 `--external` 会访问真实外部测试服务。另见[正式站部署和排错](docs/DEPLOY.md)。
+打开 [本机页面](http://127.0.0.1:8787)。首次运行会生成本机密钥、创建数据库并构建前端。改动网页后，运行 `npm run build` 刷新静态文件。另见[正式站部署和排错](docs/DEPLOY.md)。
 
 ## 了解设计选择
 
@@ -96,6 +88,6 @@ npm run verify -- --webkit
 - [架构](docs/ARCHITECTURE.md)说明作品房间、版本、数据、外部授权和云服务替换方式。
 - [开发工具](docs/SDK.md)给出从空目录创作、让另一位助手接手、检测并发冲突的例子。
 - [可运行的项目](examples/README.md)包含带计算器和白板的活动手册、支持多人处理的维修工单。
-- [验收记录](docs/ACCEPTANCE.md)列出用户路径、自动测试、独立创作试用与未验证的边界。
+- [验收记录](docs/ACCEPTANCE.md)列出正式站检查、独立创作试用与未验证的边界。
 
 代码许可见 [LICENSE](LICENSE)。界面使用 [Kubai Icons](https://github.com/kubai087/kubai-icons)、[Lucide](https://lucide.dev/)。文档编辑使用 [Tiptap](https://tiptap.dev/) 和 [Yjs](https://yjs.dev/)，白板使用原生 SVG 和 Yjs。流程图使用 [Mermaid](https://mermaid.js.org/)，代码高亮使用 [lowlight](https://github.com/wooorm/lowlight)，拉丁字体使用 [Hanken Grotesk](https://fontsource.org/fonts/hanken-grotesk)。

@@ -1,0 +1,24 @@
+@font-face { font-family: 'Ink Heading'; src: url(/home/fonts/heading.woff2) format('woff2'); font-weight: 900; font-display: swap }
+@font-face { font-family: 'Ink Display'; src: url(/home/fonts/display.woff2) format('woff2'); font-display: swap }
+.ink-start {
+  --spring: cubic-bezier(.2, 1.15, .3, 1);
+  --pop: cubic-bezier(.2, 1.6, .4, 1);
+  min-height: 100dvh;
+  padding: 0 20px 72px;
+  background: #fff radial-gradient(circle, rgb(18 21 26 / .15) 1px, transparent 1.4px) 0 0 / 32px 32px;
+}
+.ink-start .ink-brand { display: inline-flex; align-items: center; gap: 9px; padding: 18px 8px; color: var(--if-ink); font: 500 20px/1 'Ink Display', 'PingFang SC', sans-serif; letter-spacing: -.02em }
+.ink-start main { width: min(624px, 100%); margin: 12vh auto 0 }
+.ink-start h1 { margin: 0; font: 900 clamp(46px, 12vw, 76px)/1.14 'Ink Heading', 'Songti SC', 'Noto Serif SC', SimSun, serif; letter-spacing: -.015em }
+.ink-start .quick { margin-top: 40px }
+.ink-start main > p { margin-top: 16px }
+.ink-start [role=alert] { color: var(--if-seal) }
+.ink-start .ink-list a { color: var(--if-ink) }
+.ink-start section {
+  margin-top: 32px;
+  padding: 20px;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(18 21 26 / .07), 0 1px 2px rgb(18 21 26 / .05), 0 18px 36px -20px rgb(18 21 26 / .24);
+}
+@media (max-width: 760px) { .ink-start main { margin-top: 5vh } .ink-start .quick { margin-top: 26px } }

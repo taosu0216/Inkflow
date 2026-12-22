@@ -5,13 +5,14 @@
  */
 import { readFileSync } from 'node:fs'
 import { adeMarkup } from './ade-markup.mjs'
+import { MARK } from './mark.js'
 import { lineIconMarkup } from 'kubai-icons/runtime'
 const LINE =
   'arrow-left arrow-right arrow-up-right app-window bold check chevron-down chevrons-right circle circle-check circle-help cloud-check code columns-2 copy database eraser file-code file-text flask folder-open git-branch hand home italic laptop link list list-checks list-ordered lock maximize message-circle monitor more-horizontal mouse-pointer-click panel-left-open pencil plug plus quote radio redo-2 rotate-cw search send shapes smartphone smile square sticky-note table terminal type underline undo-2 user-plus zoom-in zoom-out rocket pointer thumbs-up'.split(
     ' ',
   )
 const lines = Object.fromEntries(await Promise.all(LINE.map(async n => [n, (await import(`kubai-icons/line/icons/${n}`)).default])))
-const GLASS = 'file-text shapes app-window terminal sparkles plug layers'.split(' '),
+const GLASS = 'file-text shapes app-window atom folder terminal sparkles plug layers'.split(' '),
   glasses = Object.fromEntries(await Promise.all(GLASS.map(async n => [n, (await import(`kubai-icons/icons/${n}`)).default])))
 const line = (name, size = 18) =>
   `<svg class="i" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${lineIconMarkup(lines[name], { strokeWidth: 2 })
@@ -33,7 +34,7 @@ const av = id =>
 const cur = id =>
   `<div class="cur ${isAgent(id) ? 'a' : 'p'}" data-c="${id}" data-cur="${id}" aria-hidden="true"><svg class="ptr" viewBox="0 0 20 22" width="20" height="22"><path d="M2.6 1.3 17.3 8.2c1 .5.9 1.9-.1 2.2l-5.7 1.8-2.9 5.3c-.5 1-1.9.8-2.2-.2L1.2 2.9C.9 1.8 1.7.9 2.600 1.300Z"/></svg><span class="tag">${isAgent(id) ? logo(id, 15) : ''}${names[id]}</span><span class="say"></span></div>`
 const stack = ids => `<span class="stack">${ids.map(av).join('')}</span>`
-const mark = `<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M6.20 12.89Q7.76 12.95 9.52 13.21Q15.69 14.12 19.75 13.65Q23.91 13.18 28.43 11.41L29.44 11.78C30.73 12.25 30.79 14.07 29.50 14.59L22.07 17.62Q20.92 17.86 19.80 18.02Q16.11 18.53 10.32 18.12Q9.11 18.03 7.98 18.02ZM4.58 2.54L24.76 10.04Q22.03 10.88 19.47 11.17Q15.73 11.60 9.88 10.74Q7.44 10.38 5.33 10.37L3.12 4C2.76 3.07 3.64 2.13 4.58 2.54ZM18.21 20.70L14.70 29.51C14.17 30.80 12.42 30.74 11.95 29.45L8.86 20.54Q9.48 20.56 10.14 20.61Q14.80 20.95 18.21 20.70Z"/></svg>`
+const mark = `<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="${MARK}"/></svg>`
 // damped springs as CSS easing: one settles calmly, one pops
 const spring = (z, w = 11) => {
   const d = w * Math.sqrt(1 - z * z),
@@ -87,13 +88,19 @@ const sat = (x, y, a) => {
   return `M${q(-7, -7)}L${q(7, -7)}L${q(7, 7)}L${q(-7, 7)}ZM${q(-7, 0)}L${q(-13, 0)}M${q(-13, -7)}L${q(-34, -7)}L${q(-34, 7)}L${q(-13, 7)}ZM${q(-23, -7)}L${q(-23, 7)}M${q(7, 0)}L${q(13, 0)}M${q(13, -7)}L${q(34, -7)}L${q(34, 7)}L${q(13, 7)}ZM${q(23, -7)}L${q(23, 7)}`
 }
 const sk = (d, color, w = 3.4, kind = '') => `<path class="sk ${kind}" pathLength="1" d="${d}" stroke="${color}" stroke-width="${w}"/>`
+// GitHub's own mark, from its Octicons set (MIT)
+const github = `<svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>`
 const request = '请阅读 {origin}/llms.txt ，用 inkFlow 做一份《周末活动方案》，需要我决定的地方做成选项。'
 const kinds = [
-  ['document', '写文档', 'file-text', '#eb5a36'],
-  ['board', '画白板', 'shapes', '#e59a08'],
-  ['html', '做网页', 'app-window', '#109a74'],
+  ['document', '文档', 'file-text', '#eb5a36'],
+  ['board', '白板', 'shapes', '#e59a08'],
+  ['html', '网页', 'app-window', '#109a74'],
+  ['react', '应用', 'atom', '#e8476a'],
+  ['bundle', '项目', 'folder', '#4a525c'],
 ]
-const quick = `<p class="quick">${kinds.map(([kind, label, name, color]) => `<a href="/new" data-create="${kind}">${glass(name, 25, color)}${label}</a>`).join('')}</p>`
+const status = '<p class="hint"><span class="status" role="status" aria-live="polite"></span></p>'
+const quick = () =>
+  `<p class="quick">${kinds.map(([kind, label, name, color]) => `<a href="/new${kind === 'bundle' ? '?open=workspace" title="选一个 ZIP，整个前端项目直接打开' : ''}" data-create="${kind}">${glass(name, 28, color)}${label}</a>`).join('')}</p>`
 // The published works the page shows. A local preview can point to its own copies.
 const WORKS = JSON.parse(readFileSync(process.env.INKFLOW_HOME_WORKS || new URL('./works.json', import.meta.url), 'utf8'))
 const head = (id, icon, color, title, sub) => {
@@ -111,15 +118,13 @@ const command = (name, color, label, code, aria) =>
   `<li><p>${glass(name, 24, color)}${label}</p><code>${code}</code><button type="button" class="copy mini" data-copy="${code}" aria-label="${aria}">${line('copy', 15)}<span class="btn-label">复制</span></button></li>`
 
 export const home = () => {
-  const body = `<header class="nav"><a class="brand" href="/">${mark}inkFlow</a><nav aria-label="站点"><a href="#board">怎么一起做</a><a href="#web">做网页</a><a href="#agents">连接 agent</a><a href="/docs">文档</a><a class="gh" href="https://github.com/taosu0216/Inkflow">GitHub</a></nav><a class="mine" href="/new?open=workspace">我的作品</a><a class="btn solid small" href="/new">开始创作</a></header>
+  const body = `<header class="nav"><a class="brand" href="/">${mark}inkFlow</a><a class="btn plain small" href="https://github.com/taosu0216/Inkflow">${github}GitHub</a></header>
 <main class="stage"><canvas class="ground" aria-hidden="true"></canvas><div class="world">
 <section class="frame f-hero" data-frame="hero" data-box="0,0,1320,780" aria-labelledby="h-hero">
-  <div class="hero-copy"><h1 id="h-hero"><span>几个人，</span><span>几个&nbsp;agent，</span><span>同时做一件作品。</span></h1>
-    <p class="lede"><span>谁改了什么，所有人马上看到。</span><span>做完发一个链接。</span></p>
-    <div class="actions"><a class="btn solid" href="/new">开始创作</a><button class="btn plain" type="button" data-copy="${request}" data-done="已复制，发给你的 agent 就行。">${line('plug', 18)}<span class="btn-label">连接 agent</span></button></div>
-    ${quick}<nav class="recent" id="recent" aria-labelledby="h-recent" hidden><h2 id="h-recent">接着写</h2><ul></ul><a class="all" href="/new?open=workspace">全部${line('arrow-right', 15)}</a></nav><p class="hint"><span class="status" data-status role="status" aria-live="polite"></span></p></div>
-  <div class="pin"><canvas class="earth" aria-hidden="true"></canvas><p class="work-tag">${stack(['xiaolin', 'ayuan', 'you', 'claude', 'codex', 'cursor'])}<span><i class="who">正在改<b>《头顶》</b>，</i>此刻在轨的 16,957 颗卫星，按真实轨道飞</span></p>
-  <ul class="legend">${[
+  <div class="hero-copy"><h1 id="h-hero"><span>多人多&nbsp;agent</span><span>协同工作区域</span></h1>
+    ${quick()}<nav class="recent" id="recent" aria-labelledby="h-recent" hidden><h2 id="h-recent">接着写</h2><ul></ul><a class="all" href="/new?open=workspace">全部${line('arrow-right', 15)}</a></nav>${status}</div>
+  <div class="pin"><canvas class="earth" aria-hidden="true"></canvas><p class="work-tag">${stack(['xiaolin', 'ayuan', 'you', 'claude', 'codex', 'cursor'])}<span>正在改<b>《头顶》</b></span></p>
+  <ul class="legend"><li><p>此刻在轨<b>16,957</b></p></li>${[
     [0, '星链', '11,138', '#e8622c'],
     [4, '科研遥感', '3,251', '#2c323a'],
     [1, '其他宽带', '1,834', '#12a07a'],
@@ -158,7 +163,7 @@ export const home = () => {
         .join('')}
       ${task('t3', [846, 172, 126], [470, 106, 100], 'orange', '打开城市灯光')}${task('t2', [998, 172, 126], [589, 106, 100], 'pink', '标出天宫')}${task('t6', [846, 270, 126], [470, 190, 100], 'mint', '每天更新轨道')}${task('t4', [998, 270, 126], [589, 190, 100], 'mint', '点一颗看名字')}${task('t1', [846, 368, 152], [470, 274, 119], 'yellow', '按归属数清楚')}${task('t5', [1024, 368, 126], [609, 274, 100], 'yellow', '手机也能转')}${task('t-test', [1150, 466, 112], [706, 358, 100], 'white', '大家试一遍')}<div class="task ship" id="t-ship" ${spot([1108, 562], [656, 414], '--w:154px;--mw:150px')}>${line('rocket', 18)}18:00 上线</div>${['xiaolin', 'ayuan', 'you', 'claude'].map(cur).join('')}</div>
     <div class="r-tools">${['pointer', 'hand', 'pencil', 'eraser', '', 'arrow-up-right', 'type', 'sticky-note', 'square', 'circle', 'smile', 'shapes'].map((n, i) => (n ? `<i${i ? '' : ' class="on"'}>${line(n, 17)}</i>` : '<u></u>')).join('')}</div></div></div></section>
-<section class="frame f-doc" data-frame="doc" data-box="3320,0,1240,810" id="doc" aria-labelledby="h-doc">${head('h-doc', 'file-text', '#eb5a36', '文档里能放活的内容', '想多一种看法，留条评论，agent 当场加上。')}
+<section class="frame f-doc" data-frame="doc" data-box="3320,0,1240,810" id="doc" aria-labelledby="h-doc">${head('h-doc', 'file-text', '#eb5a36', '文档里能放活的内容', '留条评论，agent 当场改图。')}
   <div class="win doc"><div class="r-bar">${room('file-text', '天上有多少颗卫星', ['xiaolin', 'ayuan', 'codex'])}</div>
     <div class="paper"><h3>天上每三颗卫星，有两颗是星链</h3><p>到今天，有 <b>16,957</b> 颗卫星还在工作。一个点就是一颗，换一种排法试试。</p>
       <div class="hold"><div class="embed"><div class="sorts" role="radiogroup" aria-label="怎么排"><i class="thumb" aria-hidden="true"></i>${[
@@ -173,9 +178,9 @@ export const home = () => {
       <p class="tail">首页做成什么样，先让三个 agent 各出一版，大家再定：<span class="choice">${line('circle-help', 14)}待选择${line('chevron-down', 13)}</span></p></div>
     <div class="margin"><p class="q">${av('ayuan')}<span><b>阿远</b><i class="t">能不能也按发射年份排？</i></span></p><p class="a">${av('codex')}<span><b>Codex</b><i class="t">加好了，多了一个按钮。</i></span></p></div>
     ${['xiaolin', 'ayuan', 'codex'].map(cur).join('')}</div></section>
-<section class="frame f-web" data-frame="web" data-box="3260,1180,1360,830" id="web" aria-labelledby="h-web">${head('h-web', 'app-window', '#109a74', '做成网页，整个项目都能放进来', '改一个数字，网页马上跟着变。')}<div class="ade-host">${adeMarkup({ line, av, logo, stack: stack(['xiaolin', 'ayuan']) })}</div>${['xiaolin', 'ayuan'].map(cur).join('')}<div hidden>${cur('claude')}</div></section>
+<section class="frame f-web" data-frame="web" data-box="3260,1180,1360,830" id="web" aria-labelledby="h-web">${head('h-web', 'app-window', '#109a74', '<span>做成网页，</span><span>整个项目都能放进来</span>', '改一个数字，网页马上跟着变。')}<div class="ade-host">${adeMarkup({ line, av, logo, stack: stack(['xiaolin', 'ayuan']) })}</div>${['xiaolin', 'ayuan'].map(cur).join('')}<div hidden>${cur('claude')}</div></section>
 <section class="frame f-pick" data-frame="pick" data-box="1660,1260,1320,830" id="pick" aria-labelledby="h-pick" data-step="4">
-  <div class="pick-head"><h2 id="h-pick">agent 出方案，你们来选</h2><p class="said">${av('you')}<span class="t">《头顶》的首页，三个 agent 各做一版，要真的能转。</span></p></div>
+  <div class="pick-head"><h2 id="h-pick"><span>agent&nbsp;出方案，</span><span>你们来选</span></h2><p class="said">${av('you')}<span class="t">《头顶》的首页，三个 agent 各做一版，要真的能转。</span></p></div>
   <div class="posters">${[
     [
       'photo',
@@ -212,7 +217,7 @@ export const home = () => {
   <div class="term" aria-label="agent 在终端里做这件事的样子"><header><i></i><i></i><i></i><span>${logo('claude', 14)}Claude Code</span></header><div class="term-body">
     <p class="me">› <span class="t">请阅读 inkflow.page/llms.txt ，用 inkFlow 做一份《周末活动方案》，需要我决定的地方做成选项。</span></p><p data-w="500"><i class="b"></i>先读一下说明。</p><p data-w="500"><i class="b g"></i><b>Fetch</b>(inkflow.page/llms.txt)</p><p data-w="900"><i class="b g"></i><b>inkflow · create_document</b></p><p class="sub" data-w="400">⎿ 《周末活动方案》，14 段，1 处等你决定</p><p class="sub addr" data-w="300">⎿ inkflow.page/room/9c41d7</p><p data-w="1500"><i class="b o"></i>小林在文档里选了<u>做陶艺</u>，阿远留言：下午三点以后才有空。</p><p data-w="1100"><i class="b g"></i><b>inkflow · edit_document</b></p><p class="sub" data-w="400">⎿ 时间改到 15:30，预算按 6 个人重算</p><p data-w="600">改好了。还差集合地点，等你们定。</p></div></div>
 </section>
-<section class="frame f-close" data-frame="close" data-box="560,2320,1480,880" aria-labelledby="h-close"><div class="sky"><canvas class="horizon" aria-hidden="true"></canvas><h2 id="h-close">叫上你的 agent，<br>开一张新的</h2><a class="btn plain" href="/new">开始创作</a>${['xiaolin', 'ayuan', 'claude', 'codex', 'cursor'].map(cur).join('')}</div>
+<section class="frame f-close" data-frame="close" data-box="560,2320,1480,880" aria-labelledby="h-close"><div class="sky"><canvas class="horizon" aria-hidden="true"></canvas><h2 id="h-close">叫上你的 agent，<br>开一张新的</h2>${quick()}${status}${['xiaolin', 'ayuan', 'claude', 'codex', 'cursor'].map(cur).join('')}</div>
   <footer class="foot"><div><p class="brand">${mark}inkFlow</p></div><ul><li><a href="/docs/start">做第一件作品</a></li><li><a href="/docs/agents">连接 agent</a></li><li><a href="/docs/pricing">免费，查看容量限制</a></li></ul><ul><li><a href="/docs/document">文档</a></li><li><a href="/docs/board">白板</a></li><li><a href="/docs/page">网页</a></li><li><a href="/docs/bundle">项目包</a></li></ul><ul><li><a href="/llms.txt">llms.txt</a></li><li><a href="/openapi.json">OpenAPI</a></li><li><a href="https://github.com/taosu0216/Inkflow">GitHub</a></li></ul><p class="credit">轨道数据 CelesTrak，2026 年 12 月 22 日。地面、灯光和云图来自 NASA。</p></footer></section>
 </div><svg class="links-flow" aria-hidden="true"></svg></main><div class="spacer" aria-hidden="true"></div>
 <aside class="isle" aria-label="画布地图"><div class="isle-map"><svg class="isle-lines" viewBox="0 0 252 164" aria-hidden="true"></svg>${[
@@ -228,5 +233,7 @@ export const home = () => {
     .join(
       '',
     )}<i class="lens"></i></div><div class="isle-pill"><svg class="isle-ring" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><circle cx="24" cy="24" r="20.5"/><circle cx="24" cy="24" r="20.5" pathLength="1"/></svg><svg class="isle-icon" width="24" height="24" aria-hidden="true"></svg><span class="isle-name"></span></div></aside><div class="you-tag" aria-hidden="true">你</div>`
-  return `<div class="ink-home" style="--spring:${spring(0.72)};--pop:${spring(0.42, 15)}">${body}</div>`
+  // Runs before anything is painted, so the page does not jump when its scripts arrive. The numbers are those of world.js.
+  const early = `(e=>{const w=innerWidth,h=innerHeight,c=e.classList,s=(k,v)=>e.style.setProperty(k,v);if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;if(w>=1000&&h>=560){const z=Math.min((w-56)/1320,(h-120)/780,1.2)*.989;s('--z',z);s('--x',document.documentElement.clientWidth/2-660*z+'px');s('--y',h/2+32-390*z+'px');c.add('is-canvas')}else if(w<=760&&h>460)c.add('is-phone');setTimeout(()=>window.inkHome||c.remove('is-canvas','is-phone'),9000)})(document.currentScript.parentElement)`
+  return `<div class="ink-home" style="--spring:${spring(0.72)};--pop:${spring(0.42, 15)}"><script>${early}</script>${body}</div>`
 }

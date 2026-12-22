@@ -1,5 +1,6 @@
-import { root, $, $$, frames, F, still, clamp, lerp, COLORS, AGENTS, at, on } from './core.js'
+import { root, $, $$, frames, F, still, clamp, lerp, at, on, bell, follow } from './core.js'
 import { drawFlow, measure, redraw } from './flow.js'
+import { lines, paint } from './lines.js'
 import { animate } from 'kubai-icons/runtime'
 import globeIcon from 'kubai-icons/icons/globe'
 import shapes from 'kubai-icons/icons/shapes'
@@ -13,102 +14,19 @@ const NAV = 64,
   stage = $('.stage'),
   world = $('.world'),
   ground = $('.ground'),
+  g = ground.getContext('2d'),
   spacer = $('.spacer'),
   flow = $('.links-flow'),
   isle = $('.isle')
-const LINKS = [
-  [
-    'hero',
-    'board',
-    [
-      [1326, 560],
-      [1496, 560],
-      [1496, 430],
-      [1654, 430],
-    ],
-  ],
-  [
-    'board',
-    'doc',
-    [
-      [2986, 560],
-      [3152, 560],
-      [3152, 380],
-      [3314, 380],
-    ],
-  ],
-  [
-    'doc',
-    'web',
-    [
-      [3940, 816],
-      [3940, 1174],
-    ],
-  ],
-  [
-    'web',
-    'pick',
-    [
-      [3254, 1560],
-      [3120, 1560],
-      [3120, 1690],
-      [2986, 1690],
-    ],
-  ],
-  [
-    'pick',
-    'agents',
-    [
-      [1654, 1690],
-      [1490, 1690],
-      [1490, 1560],
-      [1326, 1560],
-    ],
-  ],
-  [
-    'agents',
-    'close',
-    [
-      [660, 1966],
-      [660, 2140],
-      [1300, 2140],
-      [1300, 2314],
-    ],
-  ],
-]
-const STRANDS = Object.keys(COLORS),
-  smooth = t => t * t * (3 - 2 * t)
-const paths = LINKS.map(([from, to, pts]) => ({ from, to, pts, strands: STRANDS.map((_, k) => strand(pts, (k - 2.5) * 9)) }))
-function strand(pts, o) {
-  // a parallel copy of the route, gathered into one point at each end
-  const dir = i => {
-      const [ax, ay] = pts[i],
-        [bx, by] = pts[i + 1],
-        l = Math.hypot(bx - ax, by - ay) || 1
-      return [(bx - ax) / l, (by - ay) / l]
-    },
-    n = pts.length,
-    out = [pts[0]],
-    lead = 46,
-    a0 = dir(0),
-    z = dir(n - 2)
-  out.push([pts[0][0] + a0[0] * lead - a0[1] * o, pts[0][1] + a0[1] * lead + a0[0] * o])
-  for (let i = 1; i < n - 1; i++) {
-    const a = dir(i - 1),
-      b = dir(i)
-    out.push([pts[i][0] - (a[1] + b[1]) * o, pts[i][1] + (a[0] + b[0]) * o])
-  }
-  out.push([pts[n - 1][0] - z[0] * lead - z[1] * o, pts[n - 1][1] - z[1] * lead + z[0] * o], pts[n - 1])
-  const len = [0]
-  for (let i = 1; i < out.length; i++) len.push(len[i - 1] + Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]))
-  return { pts: out, len, total: len.at(-1) }
-}
-const along = (s, d) => {
-  let i = 1
-  while (i < s.len.length - 1 && s.len[i] < d) i++
-  const k = clamp((d - s.len[i - 1]) / (s.len[i] - s.len[i - 1] || 1), 0, 1)
-  return [lerp(s.pts[i - 1][0], s.pts[i][0], k), lerp(s.pts[i - 1][1], s.pts[i][1], k)]
-}
+/* Each begins just behind the edge of one work and ends just behind the edge of the next. */
+const ROUTES = [
+  [[1290, 500], [1420, 560], [1540, 470], [1690, 440]],
+  [[2950, 590], [3080, 610], [3210, 460], [3350, 430]],
+  [[3950, 770], [3990, 910], [4150, 1080], [4140, 1330]],
+  [[3290, 1560], [3170, 1570], [3080, 1680], [2950, 1690]],
+  [[1690, 1690], [1560, 1690], [1440, 1570], [1290, 1560]],
+  [[1030, 1810], [1040, 1960], [1290, 2140], [1300, 2350]],
+].map(points => lines(points, 15))
 
 export const cam = { x: 660, y: 390, z: 1, r: 0 }
 export let shots = [],
@@ -117,11 +35,9 @@ export let shots = [],
   vw = innerWidth,
   vh = innerHeight,
   dpr = 1
-let smoothScroll = scrollY,
-  lastDrawn = '',
-  progress = paths.map(() => 0),
+const glide = { x: scrollY, v: 0 } // where the camera is along the scroll
+let lastDrawn = '',
   dots = null
-const g = ground.getContext('2d')
 const union = (a, b) => {
   const x = Math.min(a.x, b.x),
     y = Math.min(a.y, b.y)
@@ -133,11 +49,11 @@ function buildShots() {
   let y = 0
   const list = [
     ['hero', 0.28, 1],
-    ['board', 0.9, 0.95],
-    ['doc', 0.9, 0.85],
-    ['web', 1, 0.95],
-    ['pick', 2.3, 0.95],
-    ['agents', 0.6, 1.05],
+    ['board', 0.8, 1],
+    ['doc', 0.8, 0.95],
+    ['web', 0.9, 1],
+    ['pick', 2.2, 1],
+    ['agents', 0.55, 1.05],
     ['close', 0.12, 0],
   ]
   shots = list.map(([id, hold, move]) => {
@@ -146,34 +62,81 @@ function buildShots() {
     y += hold + move
     return s
   })
+  // A move starts softly inside the stop before it and ends softly inside the one after. Nothing starts or stops at once.
+  shots.forEach((s, i) => {
+    const next = shots[i + 1]
+    if (!next) return
+    s.from = s.start + s.hold - Math.min(s.hold * 0.3, vh * 0.24)
+    s.to = next.start + Math.min(next.hold * (next.id === 'pick' ? 0.06 : 0.3), vh * 0.24)
+  })
   spacer.style.height = `${Math.round(y * vh + vh)}px`
 }
 export const shotY = (id, into = 0.5) => {
   const s = shots.find(s => s.id === id)
   return s ? Math.round(s.start + s.hold * into) : 0
 }
+const DOLLY = 0.022 // while it rests, the camera still creeps closer as the page scrolls
+const rest = (s, sy) => {
+  const p = clamp((sy - s.start) / (s.hold || 1), 0, 1)
+  return { p, z: s.z * (1 + (s.id === 'pick' ? 0.3 : 1) * DOLLY * (p - 0.5)) }
+}
 function cameraAt(sy) {
   let i = 0
-  while (i < shots.length - 1 && sy >= shots[i + 1].start) i++
+  while (i < shots.length - 1 && sy >= shots[i].to) i++
   const a = shots[i],
-    local = sy - a.start
-  if (local <= a.hold || i === shots.length - 1) {
-    const p = a.hold ? clamp(local / a.hold, 0, 1) : 0
-    return { x: a.cx, y: a.cy, z: a.z * (1 + (a.id === 'pick' ? 0 : 0.012 * p)), r: 0, i, t: 0, p }
-  }
-  const b = shots[i + 1],
-    t = clamp((local - a.hold) / a.move, 0, 1),
-    e = smooth(t),
-    za = a.z * (a.id === 'pick' ? 1 : 1.012),
-    zb = b.z,
-    mid = Math.min(za, zb, Math.max(fit(union(a.box, b.box), 40), Math.min(za, zb) * 0.42))
-  const ctrl = 2 * Math.log(mid) - (Math.log(za) + Math.log(zb)) / 2,
+    b = shots[i + 1],
+    { p, z: za } = rest(a, sy)
+  if (!b || sy <= a.from) return { x: a.cx, y: a.cy, z: za, r: 0, i, t: 0, p }
+  const e = bell((sy - a.from) / (a.to - a.from)),
+    zb = rest(b, sy).z,
+    mid = Math.min(za, zb, Math.max(fit(union(a.box, b.box), 40), Math.min(za, zb) * 0.42)),
+    ctrl = 2 * Math.log(mid) - (Math.log(za) + Math.log(zb)) / 2,
     z = Math.exp((1 - e) ** 2 * Math.log(za) + 2 * e * (1 - e) * ctrl + e * e * Math.log(zb))
-  return { x: lerp(a.cx, b.cx, e), y: lerp(a.cy, b.cy, e), z, r: Math.sin(Math.PI * e) * (b.cx >= a.cx ? -0.7 : 0.7), i, t: e, p: 1 }
+  return { x: lerp(a.cx, b.cx, e), y: lerp(a.cy, b.cy, e), z, r: Math.sin(Math.PI * e) * (b.cx >= a.cx ? -0.7 : 0.7), i, t: e, p }
+}
+/* Left halfway between two scenes, the camera finishes the move by itself, in the direction it was going. */
+const HANDS = ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown']
+let quiet = 0,
+  lastY = scrollY,
+  heading = 1,
+  pull = null
+for (const n of HANDS)
+  addEventListener(
+    n,
+    () => {
+      quiet = performance.now()
+      pull = null
+    },
+    { passive: true, capture: true },
+  )
+function settle(now, y, dt) {
+  if (y !== lastY) {
+    if (!pull) {
+      heading = Math.sign(y - lastY)
+      quiet = now
+    }
+    lastY = y
+  }
+  if (pull) {
+    const at = follow(pull, pull.to, dt, 7)
+    if (Math.abs(at - pull.to) < 0.6 && Math.abs(pull.v) < 8) pull = null
+    else {
+      lastY = Math.round(at)
+      scrollTo({ top: lastY, behavior: 'instant' })
+    }
+    return
+  }
+  if (now - quiet < 110) return
+  const { i, t } = cameraAt(y)
+  if (t < 0.015 || t > 0.985) return
+  const a = shots[i],
+    on = heading > 0 ? t > 0.22 : t > 0.78
+  // it keeps the speed it had
+  pull = { x: y, v: on === heading > 0 ? glide.v : 0, to: on ? a.to + 2 : a.from - 2 }
 }
 const sx = x => vw / 2 + (x - cam.x) * cam.z,
   sy = y => NAV + (vh - NAV) / 2 + (y - cam.y) * cam.z
-function placeFrames(settled, stories) {
+function placeFrames(settled, stories, here) {
   at.zoom = cam.z
   const snap = v => (settled ? Math.round(v * dpr) / dpr : v),
     counter = cam.z < 0.72 ? 0.72 / cam.z : 1
@@ -183,10 +146,11 @@ function placeFrames(settled, stories) {
       y = sy(f.y),
       w = f.w * cam.z,
       h = f.h * cam.z,
-      seen = x < vw + 60 && x + w > -60 && y < vh + 60 && y + h > -60
-    if (seen === f.el.hasAttribute('data-off')) f.el.toggleAttribute('data-off', !seen)
+      seen = x < vw + 60 && x + w > -60 && y < vh + 60 && y + h > -60,
+      near = seen || Math.abs(shots.findIndex(s => s.id === f.id) - here) < 2
+    if (near === f.el.hasAttribute('data-off')) f.el.toggleAttribute('data-off', !near)
     f.active = seen && Math.min(x + w, vw) - Math.max(x, 0) > vw * 0.08 && Math.min(y + h, vh) - Math.max(y, 0) > vh * 0.12
-    if (!seen) continue
+    if (!near) continue
     f.el.style.transform = `translate3d(${snap(x)}px,${snap(y)}px,0) scale(${cam.z.toFixed(4)})`
     for (const k of Object.values(stories[f.id]?.cursors || {}))
       if (k.k !== counter) {
@@ -206,66 +170,38 @@ function makeDots() {
   x.fill()
   dots = g.createPattern(t, 'repeat')
 }
-function drawGround(now) {
+function drawGround(now, resting) {
+  const whole = v => Math.round(v * dpr) / dpr, // an edge between two pixels would leave a trace each time
+    near = ROUTES.map(r => [r, whole(Math.max(0, sx(r.box[0]))), whole(Math.max(0, sy(r.box[1]))), whole(Math.min(vw, sx(r.box[2]))), whole(Math.min(vh, sy(r.box[3])))]).filter(([, x0, y0, x1, y1]) => x1 > x0 && y1 > y0),
+    spans = resting && Math.abs(cam.r) < 0.001 ? near.map(([, x0, y0, x1, y1]) => [x0, y0, x1 - x0, y1 - y0]) : [[0, 0, vw, vh]]
+  if (!spans.length) return
   g.setTransform(dpr, 0, 0, dpr, 0, 0)
-  g.clearRect(0, 0, vw, vh)
+  g.save()
+  g.beginPath()
+  spans.forEach(b => g.rect(...b))
+  g.clip()
+  spans.forEach(b => g.clearRect(...b))
+  // the finer dots fade out as they crowd together, so the grid never jumps
   let step = 32
   while (step * cam.z < 22) step *= 2
-  const k = (step * cam.z) / 60
-  dots.setTransform(new DOMMatrix([k, 0, 0, k, sx(0) - (step * cam.z) / 2, sy(0) - (step * cam.z) / 2]))
-  g.fillStyle = dots
-  g.fillRect(0, 0, vw, vh)
-  g.save()
+  const fine = clamp((step * cam.z - 22) / 9, 0, 1)
+  for (const [s, alpha] of [
+    [step, fine],
+    [step * 2, 1 - fine],
+  ]) {
+    if (alpha < 0.02) continue
+    const k = (s * cam.z) / 60
+    dots.setTransform(new DOMMatrix([k, 0, 0, k, sx(0) - (s * cam.z) / 2, sy(0) - (s * cam.z) / 2]))
+    g.globalAlpha = alpha
+    g.fillStyle = dots
+    spans.forEach(b => g.fillRect(...b))
+  }
+  g.globalAlpha = 1
   g.translate(vw / 2, vh / 2)
   g.rotate((cam.r * Math.PI) / 180)
-  g.translate(-vw / 2, -vh / 2)
-  const lw = clamp(2.2 * cam.z, 1.3, 2.7)
-  paths.forEach((link, li) => {
-    const frac = progress[li]
-    if (frac <= 0) return
-    const xs = link.pts.map(p => sx(p[0])),
-      ys = link.pts.map(p => sy(p[1]))
-    if (Math.max(...xs) < -80 || Math.min(...xs) > vw + 80 || Math.max(...ys) < -80 || Math.min(...ys) > vh + 80) return
-    link.strands.forEach((s, k) => {
-      const who = STRANDS[k],
-        p = s.pts
-      g.strokeStyle = g.fillStyle = COLORS[who]
-      g.lineWidth = lw
-      g.lineCap = 'round'
-      g.setLineDash(frac >= 1 ? [] : [s.total * cam.z * frac, 1e5])
-      g.beginPath()
-      g.moveTo(sx(p[0][0]), sy(p[0][1]))
-      for (let i = 1; i < p.length - 1; i++) {
-        const corner = i > 1 && i < p.length - 2,
-          room = Math.min(s.len[i] - s.len[i - 1], s.len[i + 1] - s.len[i]) * 0.5
-        g.arcTo(sx(p[i][0]), sy(p[i][1]), sx(p[i + 1][0]), sy(p[i + 1][1]), Math.min(corner ? 40 : 22, room) * cam.z)
-      }
-      g.lineTo(sx(p.at(-1)[0]), sy(p.at(-1)[1]))
-      g.stroke()
-      g.setLineDash([])
-      const count = Math.max(1, Math.round(s.total / 300))
-      for (let n = 0; n < count; n++) {
-        const d = (now * (0.11 + k * 0.012) + (n * s.total) / count + k * 97) % s.total
-        if (d > s.total * frac) continue
-        const [px, py] = along(s, d),
-          r = clamp(5.2 * cam.z, 2.6, 6)
-        g.beginPath()
-        AGENTS.has(who) ? g.roundRect(sx(px) - r, sy(py) - r, r * 2, r * 2, r * 0.35) : g.arc(sx(px), sy(py), r * 1.12, 0, 7)
-        g.fill()
-      }
-    })
-    for (const [i, p] of [link.pts[0], link.pts.at(-1)].entries()) {
-      if (i && frac < 0.98) continue
-      const r = clamp(10 * cam.z, 5, 12)
-      g.fillStyle = '#14171c'
-      g.strokeStyle = '#fff'
-      g.lineWidth = 3
-      g.beginPath()
-      g.roundRect(sx(p[0]) - r, sy(p[1]) - r, r * 2, r * 2, r * 0.55)
-      g.fill()
-      g.stroke()
-    }
-  })
+  g.translate(-cam.x * cam.z, NAV / 2 - cam.y * cam.z)
+  g.scale(cam.z, cam.z)
+  near.forEach(([r]) => paint(g, r, now / 1000, 1 / cam.z))
   g.restore()
 }
 
@@ -297,18 +233,8 @@ function buildIsle() {
     b.onclick = () => scrollTo({ top: shotY(s.id), behavior: 'smooth' })
   })
   stops = $$('button', map)
-  $('.isle-lines', map).innerHTML =
-    LINKS.map(
-      ([, , pts]) => `<path class="base" d="${pts.map(([x, y], n) => `${n ? 'L' : 'M'}${(x * M + mo[0]).toFixed(1)} ${(y * M + mo[1]).toFixed(1)}`).join('')}"/>`,
-    ).join('') +
-    LINKS.map(([a, , pts], i) =>
-      ['claude', 'codex', 'xiaolin']
-        .map(
-          (who, k) =>
-            `<path data-link="${i}" pathLength="1" stroke="${COLORS[who]}" d="${pts.map(([x, y], n) => `${n ? 'L' : 'M'}${(x * M + mo[0] + (k - 1) * 1.7).toFixed(1)} ${(y * M + mo[1] + (k - 1) * 1.7).toFixed(1)}`).join('')}"/>`,
-        )
-        .join(''),
-    ).join('')
+  const ways = ROUTES.map(({ centre }) => centre.map(([x, y], n) => `${n ? 'L' : 'M'}${(x * M + mo[0]).toFixed(1)} ${(y * M + mo[1]).toFixed(1)}`).join(''))
+  $('.isle-lines', map).innerHTML = ways.map(d => `<path class="base" d="${d}"/>`).join('') + ways.map(d => `<path data-link pathLength="1" d="${d}"/>`).join('')
 }
 export function arrive(id) {
   // the icon of the place acts out what it is, the way the icon set intends
@@ -342,7 +268,7 @@ export function arrive(id) {
   setTimeout(() => ctl.hover(true), first ? 1500 : 160)
   setTimeout(() => ctl.hover(false), first ? 2700 : 1500)
 }
-function drawIsle(shot, next, moving, now) {
+function drawIsle(shot, next, moving, now, resting) {
   if (shot.id !== here) naming = now + (here ? 2600 : 3200)
   arrive(shot.id)
   if (moving || over) {
@@ -353,52 +279,56 @@ function drawIsle(shot, next, moving, now) {
     pill = open || now < naming
   if (open !== isle.classList.contains('open')) on(isle, open, 'open')
   if (pill !== isle.classList.contains('pill')) on(isle, pill, 'pill')
+  if (resting) return
   const w = (vw / cam.z) * M,
     h = ((vh - NAV) / cam.z) * M
   lens.style.transform = `translate(${(cam.x * M + mo[0] - w / 2).toFixed(1)}px,${(cam.y * M + mo[1] - h / 2).toFixed(1)}px)`
   lens.style.width = w.toFixed(1) + 'px'
   lens.style.height = h.toFixed(1) + 'px'
   const total = shots.at(-1).start || 1
-  ring.style.strokeDashoffset = (1 - clamp(smoothScroll / total, 0, 1)).toFixed(3)
-  $$('path[data-link]', map).forEach(p => (p.style.strokeDashoffset = 1 - progress[p.dataset.link]))
+  ring.style.strokeDashoffset = (1 - clamp(glide.x / total, 0, 1)).toFixed(3)
+  $$('path[data-link]', map).forEach((p, i) => (p.style.strokeDashoffset = i < next.i ? 0 : i > next.i ? 1 : 1 - next.t))
 }
 isle.addEventListener('pointerenter', () => (over = true))
 isle.addEventListener('pointerleave', () => (over = false))
 isle.addEventListener('focusin', () => (over = true))
 isle.addEventListener('focusout', () => (over = false))
 
-let movingUntil = 0
+let movingUntil = 0,
+  groundAt = 0
+/** Once a display frame. Says whether the camera is on its way, so that the scenes can hold still and leave it the machine. */
 export function step(now, dt, stories) {
   const target = scrollY
-  smoothScroll += (target - smoothScroll) * (1 - Math.exp(-dt / 80))
-  if (Math.abs(target - smoothScroll) < 0.4) smoothScroll = target
-  else movingUntil = now + 180
-  const next = cameraAt(smoothScroll),
-    key = `${next.x.toFixed(2)},${next.y.toFixed(2)},${next.z.toFixed(4)},${next.r.toFixed(3)}`,
-    moving = now < movingUntil
+  settle(now, target, dt)
+  follow(glide, target, dt, 9.5)
+  if (Math.abs(target - glide.x) < 0.3 && Math.abs(glide.v) < 4) Object.assign(glide, { x: target, v: 0 })
+  else movingUntil = now + 120
+  const next = cameraAt(glide.x),
+    moving = now < movingUntil,
+    travelling = moving && next.t > 0.02 && next.t < 0.98
   Object.assign(cam, next)
   if (moving !== root.classList.contains('moving')) {
     on(root, moving, 'moving')
     lastDrawn = ''
   }
-  if (key !== lastDrawn) {
+  const key = `${next.x.toFixed(2)},${next.y.toFixed(2)},${next.z.toFixed(4)},${next.r.toFixed(3)}`,
+    still = key === lastDrawn
+  if (!still) {
     lastDrawn = key
-    placeFrames(!moving, stories)
+    placeFrames(!moving, stories, next.i)
   }
   at.zoom = cam.z
-  progress = paths.map(l => {
-    const from = shots.findIndex(s => s.id === l.from)
-    if (from < 0) return 0
-    if (from < next.i) return 1
-    if (from > next.i) return l.from === 'hero' ? 0.3 : 0
-    return l.from === 'hero' ? 0.3 + 0.7 * next.t : clamp(next.t * 1.35, 0, 1)
-  })
-  drawGround(still ? 0 : now)
+  // at rest only the strokes on the lines move, and those need few frames
+  if (!still || now - groundAt > 32) {
+    groundAt = now
+    drawGround(now, still)
+  }
   const shot = shots[next.i],
     after = shots[next.i + 1]
-  drawIsle(next.t > 0.5 && after ? after : shot, next, next.t > 0 && next.t < 1 && moving, now)
+  drawIsle(next.t > 0.5 && after ? after : shot, next, travelling, now, still)
   const pi = shots.findIndex(s => s.id === 'pick')
-  stories.pick?.at(next.i < pi ? (next.i === pi - 1 && next.t > 0.8 ? 0 : -1) : next.i > pi || next.t ? 99 : next.p)
+  stories.pick?.at(next.i < pi ? (next.i === pi - 1 && next.t > 0.8 ? 0 : -1) : next.i > pi || next.t > 0.02 ? 99 : next.p)
+  return travelling
 }
 
 let seen = null,
@@ -411,7 +341,7 @@ export function layout(stories) {
   const next = !still && innerWidth >= 1000 && innerHeight >= 560
   vw = document.documentElement.clientWidth
   vh = innerHeight
-  dpr = Math.min(1.75, devicePixelRatio || 1)
+  dpr = Math.min(1.6, devicePixelRatio || 1)
   const changed = next !== canvasMode
   canvasMode = next
   phone = !next && !still && innerWidth <= 760 && innerHeight > 460
@@ -426,9 +356,10 @@ export function layout(stories) {
     buildShots()
     buildIsle()
     lastDrawn = ''
-    smoothScroll = scrollY
-    Object.assign(cam, cameraAt(smoothScroll))
-    placeFrames(true, stories)
+    Object.assign(glide, { x: scrollY, v: 0 })
+    const first = cameraAt(glide.x)
+    Object.assign(cam, first)
+    placeFrames(true, stories, first.i)
     flow.textContent = ''
   } else {
     at.zoom = 1
@@ -481,7 +412,7 @@ export function navigation() {
     const f = frames.find(f => f.el.contains(e.target))
     if (f && shots[cameraAt(scrollY).i].id !== f.id) {
       scrollTo({ top: shotY(f.id), behavior: 'instant' })
-      smoothScroll = scrollY
+      Object.assign(glide, { x: scrollY, v: 0 })
     }
   })
   addEventListener('hashchange', () => {

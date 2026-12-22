@@ -19,14 +19,20 @@ export function pickStory(G) {
     W = 1320,
     H = 566,
     GAP = 20,
+    SIDE = (W - GAP * 2) / 3,
     state = { grow: 0, lights: 0.5, track: 0, appear: [1, 1, 1] }
   const views = IDS.map((look, i) => ({ look, time: Date.UTC(2026, 11, 22, 11, 25), drift: 0, base: [92, 92, 74][i] }))
-  let step = -2,
+  let tick = 0,
+    step = -2,
     run = 0,
     track = null
   function place() {
     if (!canvasMode) {
-      cards.forEach(c => (c.style.cssText = ''))
+      cards.forEach(c => {
+        const cv = $('.face canvas', c)
+        c.style.cssText = cv.style.width = ''
+        cv.full = 0
+      })
       return
     }
     const g = state.grow,
@@ -41,8 +47,10 @@ export function pickStory(G) {
       x += ws[i] + GAP
     })
   }
+  let lively = 0
   const tween = (key, to, ms, ease = EASE.agent) => {
     const a = state[key]
+    lively = Math.max(lively, performance.now() + ms + 60)
     return clock.tween(ms, ease, t => {
       state[key] = lerp(a, to, t)
       if (key === 'grow') place()
@@ -170,6 +178,7 @@ export function pickStory(G) {
   )
   return {
     cursors: cur,
+    lively: () => performance.now() < lively,
     resize: place,
     async start() {
       if (canvasMode) return
@@ -226,21 +235,30 @@ export function pickStory(G) {
         cur[k].place(x, y)
     },
     render(dt, density) {
+      const growing = this.lively()
+      tick++
       cards.forEach((c, i) => {
         const v = views[i],
           cv = $('.face canvas', c),
-          w = cv.offsetWidth,
-          h = cv.offsetHeight
+          w = c.offsetWidth,
+          h = cv.offsetHeight,
+          // while the cards change size their pictures keep the largest one: a new canvas every frame would stop the page
+          full = canvasMode && growing ? (i ? SIDE : W - GAP * 2 - 392) : w
         if (!w || w < 40) return
+        // drifting slowly, each needs only every other turn
+        v.owed = (v.owed || 0) + dt
+        if (dt && !growing && (tick + (i ? 1 : 0)) % 2) return
+        const spent = v.owed
+        v.owed = 0
+        if (canvasMode && cv.full !== full) cv.style.width = (cv.full = full) + 'px'
         if (!canvasMode) {
           // in the row on a phone, a draft that is off screen can rest
           const { left, right } = c.getBoundingClientRect()
           if (right < 0 || left > innerWidth) return
         }
-        v.time += dt * 60
-        v.drift += dt * 0.0014
-        const wide = w > 560,
-          photo = i === 0,
+        v.time += spent * 60
+        v.drift += spent * 0.0014
+        const photo = i === 0,
           g = canvasMode ? state.grow : 0
         const o = {
           w,
@@ -278,6 +296,8 @@ export function pickStory(G) {
               : { radius: w * 0.4, ox: w * 0.14, oy: h * 0.07, rows: 70 },
           )
         if (i === 2) Object.assign(o, { radius: Math.min(h * 0.35, 190), oy: lerp(-10, 0, g), trail: { some: true, span: 6.3, seg: 72, alpha: 0.085 } })
+        // the visible part of a larger picture is its left
+        Object.assign(o, { w: full, ox: (o.ox || 0) + (w - full) / 2 })
         G.globe.draw(cv, o)
         if (photo) {
           const q = G.globe.project(o, G.globe.where(G.data.notable['天宫'], o))

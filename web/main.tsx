@@ -14,5 +14,6 @@ window.addEventListener('hashchange', event => {
 if (location.pathname === '/' && !/^#(agent|join|transfer)=/.test(location.hash)) void import('./shell/home').then(home => home.startHome())
 else {
   void import('./shell/App')
-  if (/^\/(room\/|new$)/.test(location.pathname)) void import('./Studio')
+  if (/^\/room\/|[?&]sample\b/.test(location.pathname + location.search)) void import('./Studio')
+  else if (location.pathname === '/new') void import('./shell/Start')
 }

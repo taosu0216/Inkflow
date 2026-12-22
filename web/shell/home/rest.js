@@ -41,8 +41,8 @@ export function closeStory(G) {
     const w = canvas.offsetWidth,
       h = canvas.offsetHeight,
       spots = phone
-        ? { xiaolin: [w * 0.12, h * 0.5], ayuan: [w * 0.74, h * 0.44], claude: [w * 0.08, h * 0.7], codex: [w * 0.62, h * 0.64] }
-        : { xiaolin: [210, 230], ayuan: [1230, 250], claude: [300, 470], codex: [1130, 480], cursor: [1090, 90] },
+        ? { xiaolin: [w * 0.1, h * 0.045], ayuan: [w * 0.7, h * 0.055], claude: [w * 0.08, h * 0.74], codex: [w * 0.6, h * 0.7] }
+        : { xiaolin: [210, 230], ayuan: [1230, 250], claude: [240, 512], codex: [1130, 480], cursor: [1090, 90] },
       wander = phone ? 0.25 : 1
     for (const [k, p] of Object.entries(spots)) cur[k].place(p[0] < w / 2 ? -100 : w + 100, p[1] + 120)
     for (;;) {
@@ -55,6 +55,7 @@ export function closeStory(G) {
   }
   return {
     cursors: cur,
+    lively: () => t < 3300,
     start: run,
     pose() {
       for (const [k, x, y] of [
@@ -95,7 +96,6 @@ export function closeStory(G) {
   }
 }
 export function copyButtons() {
-  const status = $('[data-status]')
   for (const b of $$('[data-copy]')) {
     const label = $('.btn-label', b) || b,
       was = label.textContent
@@ -116,12 +116,10 @@ export function copyButtons() {
       }
       on(b, ok, 'done')
       label.textContent = ok ? '已复制' : '复制没成功'
-      if (b.dataset.done && status) status.textContent = ok ? b.dataset.done : '浏览器不让复制，到下面「连接 agent」里手动选。'
       clearTimeout(timer)
       timer = setTimeout(() => {
         on(b, false, 'done')
         label.textContent = was
-        if (b.dataset.done && status) status.textContent = ''
       }, 2600)
     })
   }

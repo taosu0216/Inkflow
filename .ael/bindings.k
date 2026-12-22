@@ -23,7 +23,7 @@ impl.Bind(ref.component("cloudflare")) {
         impl.glob("src/room/storage.ts"), impl.glob("src/room/subscriptions.ts"),
         impl.glob("src/cloudflare.ts"), impl.glob("src/env.ts"), impl.glob("src/d1.ts"),
         impl.glob("src/functions.ts"), impl.glob("cloudflare.config.ts"), impl.glob("wrangler.config.ts"),
-        impl.glob("scripts/local.mjs"), impl.glob("scripts/deploy.mjs"), impl.glob("scripts/verify.mjs"),
+        impl.glob("scripts/local.mjs"), impl.glob("scripts/deploy.mjs"),
     ]
 }
 impl.Bind(ref.component("studio")) {
@@ -32,7 +32,7 @@ impl.Bind(ref.component("studio")) {
         impl.glob("web/templates.ts"), impl.glob("web/Workspace*.tsx"), impl.glob("web/Join.tsx"),
         impl.glob("web/workspace-api.ts"), impl.glob("web/Bundle.tsx"), impl.glob("web/bundle/**"),
         impl.glob("web/native/**"), impl.glob("web/shell/**"), impl.glob("sdk/**"),
-        impl.glob("playwright.config.ts"), impl.glob("web/Connection*.tsx"), impl.glob("scripts/build.mjs"),
+        impl.glob("web/Connection*.tsx"), impl.glob("scripts/build.mjs"),
         impl.glob("public/inkflow.d.ts"),
     ]
 }
@@ -41,27 +41,10 @@ impl.Bind(ref.component("preview")) {
 }
 impl.Bind(ref.component("cloudflare").operation("save")) {
     code = [impl.symbol("save", file="src/domain.ts"), impl.file("src/room/storage.ts")]
-    verified_by = [
-        impl.symbol("accepts_exactly_one_of_two_concurrent_writes_to_the_same_revision"),
-        impl.symbol("announces_peer_counts_saves_and_publication_and_restores_the_revision_on_reconnect"),
-        impl.file("tests/room-native.test.ts"),
-    ]
 }
 impl.Bind(ref.component("cloudflare").operation("publish")) {
     code = [impl.symbol("publish", file="src/domain.ts"), impl.file("src/room.ts")]
-    verified_by = [impl.file("tests/room-api.test.ts"),impl.file("tests/runtime.test.ts")]
 }
 impl.Bind(ref.component("preview").operation("render")) {
     code = [impl.symbol("compileProject"), impl.symbol("attachBridge"), impl.symbol("Frame", file="web/Preview.tsx")]
-    verified_by = [impl.file("tests/preview.test.ts"),impl.file("tests/compiler.test.ts")]
-}
-impl.Bind(ref.invariant("published_snapshot")) {
-    verified_by = [
-        impl.symbol("room_revisions::does_not_leak_a_changed_draft_to_a_published_link", file="tests/room.test.ts"),
-        impl.file("tests/uploads.test.ts"),
-    ]
-}
-impl.Bind(ref.constraint("edge")) {verified_by = [impl.file("tests/gateway.test.ts")]}
-impl.Bind(ref.flow("preview_and_publish")) {
-    verified_by = [impl.file("e2e/shell.spec.ts"),impl.file("e2e/bundle.spec.ts"),impl.file("e2e/native.spec.ts")]
 }

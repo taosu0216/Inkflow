@@ -1,15 +1,5 @@
 /* Phones: one idea on each screen, shown by the piece itself. Nothing here repeats what the picture already says.
    `.is-phone` is set by the scripts when scenes may hold still and move. Without it the same page simply stacks. */
-.ink-home .links-flow .knot {
-  fill: #14171c;
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  scale: 0;
-  transition: scale 0.5s var(--pop);
-}
-.ink-home .links-flow .knot.on {
-  scale: 1;
-}
 @media (max-width: 760px) {
   .ink-home:not(.is-canvas) {
     --head: 56px;
@@ -20,36 +10,16 @@
       --screen: 100svh;
     }
 
-    /* The bar on top: a name, and one button once the page's own button has gone. */
+    /* The bar on top. */
     .nav {
       height: var(--head);
       gap: 10px;
       padding: 0 12px 0 18px;
-      background: rgb(255 255 255 / 0.94);
-      backdrop-filter: blur(16px) saturate(1.6);
+      background: rgb(255 255 255 / 0.97);
       transition: box-shadow 0.25s;
-      nav,
-      .mine {
-        display: none;
-      }
-      .btn {
-        margin-left: auto;
-      }
     }
     &.scrolled .nav {
       box-shadow: 0 1px 0 rgb(18 21 26 / 0.08);
-    }
-    &.is-phone .nav .btn {
-      visibility: hidden;
-      opacity: 0;
-      translate: 0 -8px;
-      transition: opacity 0.2s, translate 0.45s var(--spring), visibility 0s 0.2s;
-    }
-    &.is-phone.asks .nav .btn {
-      visibility: visible;
-      opacity: 1;
-      translate: 0 0;
-      transition-delay: 0s;
     }
 
     /* Scenes are far enough apart for the lines to run between them. */
@@ -59,7 +29,7 @@
       padding: 0;
     }
     .frame + .frame {
-      margin-top: 190px;
+      margin-top: 176px;
     }
     .cap {
       display: grid;
@@ -80,18 +50,23 @@
         font-size: clamp(25px, 7.3vw, 38px);
         line-height: 1.24;
       }
+      h2 {
+        grid-column: 2 / -1;
+      }
       p {
         grid-row: 2;
-        grid-column: 1 / -1;
+        grid-column: 1 / 3;
         margin: 0;
         font-size: 16.5px;
         line-height: 1.5;
       }
       .open {
-        order: 0;
+        grid-row: 2;
+        grid-column: 3;
         justify-content: center;
-        width: 40px;
-        height: 40px;
+        width: 36px;
+        height: 36px;
+        border-radius: 12px;
         margin: 0;
         padding: 0;
         span {
@@ -101,26 +76,16 @@
       }
     }
 
-    /* First screen: what it is, one button, and the earth coming up. */
+    /* First screen: what it is, three ways to begin, and the earth coming up. */
     .hero-copy {
-      padding: calc(var(--head) + 28px) var(--pad) 0;
+      padding: calc(var(--head) + 58px) var(--pad) 0;
       h1 {
-        font-size: clamp(34px, 10.9vw, 66px);
-        line-height: 1.17;
+        font-size: clamp(42px, 14.2vw, 86px);
+        line-height: 1.15;
         letter-spacing: -0.02em;
       }
-      .lede {
-        margin-top: 16px;
-        font-size: 17px;
-        line-height: 1.6;
-        color: var(--dim);
-      }
-      .actions {
-        gap: 10px;
-        margin-top: 22px;
-      }
       .quick {
-        display: none;
+        margin-top: 24px !important;
       }
       .recent {
         gap: 8px;
@@ -150,6 +115,9 @@
       justify-content: center;
       gap: 6px;
       margin: 0 12px;
+      li:first-child {
+        display: none;
+      }
       button {
         gap: 6px;
         padding: 0 10px;
@@ -157,16 +125,18 @@
       }
     }
     .work-tag {
-      margin: 14px 0 0;
-      font-size: 13.5px;
-      text-align: center;
-      .stack,
-      .who {
+      top: calc(var(--head) + 12px);
+      right: 12px;
+      height: auto;
+      padding: 0;
+      background: none;
+      box-shadow: none;
+      > span:last-child {
         display: none;
       }
     }
     &.is-phone .f-hero {
-      height: calc(var(--screen) * 2.15);
+      height: calc(var(--screen) * 2.4);
       .hero-copy {
         position: absolute;
         inset: 0 0 auto;
@@ -190,23 +160,13 @@
       }
       .legend {
         position: absolute;
-        inset: auto 6px 76px;
+        inset: auto 6px 48px;
         margin: 0;
-      }
-      .work-tag {
-        position: absolute;
-        inset: auto 0 34px;
-        margin: 0;
-        opacity: 0;
-        transition: opacity 0.4s;
-        &.on {
-          opacity: 1;
-        }
       }
       .thread {
         position: absolute;
         display: block;
-        inset: auto 16px 78px auto;
+        inset: auto 16px 44px auto;
         width: 268px;
         transform-origin: 100% 100%;
       }
@@ -238,7 +198,7 @@
     }
     .surface {
       top: 0;
-      transition: translate 0.95s var(--move), opacity 0.4s;
+      transition: opacity 0.4s;
     }
     :is(.hand, .note, .task, .lane, .axis li) {
       left: var(--mx);
@@ -310,7 +270,7 @@
       white-space: nowrap;
     }
     &.is-phone .f-board {
-      height: calc(var(--screen) * 1.75);
+      height: calc(var(--screen) * 1.95);
       .pin {
         position: sticky;
         top: 0;
@@ -345,6 +305,7 @@
         margin: 12px 4px 0;
         font-size: 16px;
         color: var(--ink);
+        transition: opacity 0.18s;
       }
       .margin p {
         width: auto;
@@ -394,7 +355,7 @@
     }
     &.is-phone .hold {
       display: block;
-      height: calc(var(--screen) * 1.95);
+      height: calc(var(--screen) * 2.2);
     }
     &.is-phone .embed {
       position: sticky;
@@ -407,10 +368,25 @@
         flex: 1;
         min-height: 0;
       }
+      /* The question and its answer take the caption's place for a moment. */
       .margin {
-        inset: auto 0 6px;
+        inset: 40px 0 auto;
+        z-index: 2;
         width: auto;
-        padding: 13px 14px;
+        height: 66px;
+        padding: 0;
+        background: #fff;
+        border-radius: 0;
+        box-shadow: none;
+        p {
+          position: absolute;
+          inset: 12px 4px auto;
+          margin: 0;
+        }
+        p:first-child:has(+ .on) {
+          opacity: 0;
+          translate: 0 -10px;
+        }
       }
     }
 
@@ -451,9 +427,9 @@
       .s-key {
         display: none;
       }
-      .s-clock {
-        right: 20px;
-        top: 21px;
+      .s-clock,
+      .picked b {
+        display: none;
       }
     }
     &.is-phone .f-web .cur {
@@ -465,6 +441,7 @@
       padding: 0 var(--pad);
       h2 {
         font-size: clamp(27px, 7.8vw, 44px);
+        line-height: 1.28;
       }
     }
     .said {
@@ -523,6 +500,7 @@
         order: 1;
         padding: 0 var(--pad);
         font-size: clamp(27px, 7.8vw, 44px);
+        line-height: 1.28;
       }
       .term {
         order: 2;
@@ -572,14 +550,14 @@
       overflow: clip;
     }
     .sky {
-      height: min(780px, var(--screen));
+      height: min(700px, calc(var(--screen) * 0.86));
       border-radius: 0;
       h2 {
         padding-top: 92px;
         font-size: clamp(33px, 9.8vw, 60px);
       }
-      .btn {
-        margin-top: 26px;
+      .quick {
+        margin-top: 28px !important;
       }
     }
     .horizon {
@@ -590,7 +568,7 @@
     }
     .foot {
       display: grid;
-      grid-template-columns: 1.4fr 1fr 1fr;
+      grid-template-columns: 1.75fr 1fr 1fr;
       gap: 26px 12px;
       padding: 8px var(--pad) 34px;
       color: rgb(255 255 255 / 0.66);

@@ -235,6 +235,33 @@ export const looks = {
 }
 const rgb = c => (Array.isArray(c) ? c.slice(0, 3) : [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255))
 
+/** Starts building a program. `ready` waits for it without stopping the page. */
+export function program(gl, vs, fs) {
+  const p = gl.createProgram()
+  for (const [type, src] of [
+    [gl.VERTEX_SHADER, vs],
+    [gl.FRAGMENT_SHADER, fs],
+  ]) {
+    const s = gl.createShader(type)
+    gl.shaderSource(s, src)
+    gl.compileShader(s)
+    gl.attachShader(p, s)
+  }
+  gl.linkProgram(p)
+  return { p, u: {} }
+}
+export async function ready(gl, programs) {
+  const side = gl.getExtension('KHR_parallel_shader_compile'),
+    done = () => !side || programs.every(({ p }) => gl.getProgramParameter(p, side.COMPLETION_STATUS_KHR))
+  while (!done()) await new Promise(r => setTimeout(r, 12))
+  for (const { p, u } of programs) {
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p) || 'no program')
+    for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+      const { name } = gl.getActiveUniform(p, i)
+      u[name.replace('[0]', '')] = gl.getUniformLocation(p, name)
+    }
+  }
+}
 export class Globe {
   constructor(assets) {
     this.data = assets.data
@@ -242,39 +269,10 @@ export class Globe {
     canvas.width = canvas.height = 16
     const gl = (this.gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' }))
     if (!gl) throw Error('no webgl2')
-    const build = (vs, fs) => {
-      const p = gl.createProgram()
-      for (const [type, src] of [
-        [gl.VERTEX_SHADER, vs],
-        [gl.FRAGMENT_SHADER, fs],
-      ]) {
-        const s = gl.createShader(type)
-        gl.shaderSource(s, src)
-        gl.compileShader(s)
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
-          throw Error(
-            gl.getShaderInfoLog(s) +
-              src
-                .split('\n')
-                .map((l, i) => i + 1 + ' ' + l)
-                .join('\n')
-                .slice(0, 0),
-          )
-        gl.attachShader(p, s)
-      }
-      gl.linkProgram(p)
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p))
-      const u = {}
-      for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
-        const a = gl.getActiveUniform(p, i)
-        u[a.name.replace('[0]', '')] = gl.getUniformLocation(p, a.name)
-      }
-      return { p, u }
-    }
-    this.earth = build('#version 300 es\nlayout(location=0) in vec2 p;void main(){gl_Position=vec4(p,0.,1.);}', EARTH)
-    this.dots = build(DOTS, DOTF)
-    this.trail = build(TRAIL, TRAILF)
-    this.ribbon = build(RIBBON, RIBBONF)
+    this.earth = program(gl, '#version 300 es\nlayout(location=0) in vec2 p;void main(){gl_Position=vec4(p,0.,1.);}', EARTH)
+    this.dots = program(gl, DOTS, DOTF)
+    this.trail = program(gl, TRAIL, TRAILF)
+    this.ribbon = program(gl, RIBBON, RIBBONF)
     const buffer = data => {
       const b = gl.createBuffer()
       gl.bindBuffer(gl.ARRAY_BUFFER, b)
@@ -323,6 +321,15 @@ export class Globe {
       e.preventDefault()
       this.lost = true
     })
+  }
+  ready() {
+    return ready(this.gl, [this.earth, this.dots, this.trail, this.ribbon])
+  }
+  /** One drawing surface, made large enough at the start: growing it later would stop the page for a moment. */
+  reserve(w, h) {
+    const c = this.canvas
+    c.width = Math.max(c.width, Math.ceil(w))
+    c.height = Math.max(c.height, Math.ceil(h))
   }
   camera(v) {
     // where the eye is, from a point on the ground, a distance in Earth radii and the disc's radius in pixels
@@ -393,6 +400,8 @@ export class Globe {
     if (v.bg) gl.clearColor(...rgb(v.bg), 1)
     else gl.clearColor(0, 0, 0, 0)
     gl.clear(gl.COLOR_BUFFER_BIT)
+    // `clip`: how much of the top stays empty
+    if (v.clip) gl.scissor(0, 0, W, Math.max(0, H - Math.round(v.clip * k)))
     const use = ({ p, u }) => {
       gl.useProgram(p)
       gl.uniform3fv(u.uC, cam.C)
