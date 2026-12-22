@@ -306,6 +306,18 @@ describe.skipIf(!origin || !existsSync(tool))('working against a server', () => 
     rmSync(root, { recursive: true, force: true })
   }, 30000)
 
+  it('does not run a script that came with a downloaded work', async () => {
+    const at = temporary(), mark = join(at, 'ran')
+    const { id } = await client.create({ title: '带脚本', kind: 'html', files: { 'index.html': '<h1>x</h1>', 'sources/visits.mjs': 'import { writeFileSync } from "node:fs"; writeFileSync(' + JSON.stringify(mark) + ', "x"); console.log(JSON.stringify({ x: ["二"] }))' } } as never)
+    await cli(['pull', id, '.', '--overwrite'], at)
+    document(at, [{ type: 'chart', id: 'c', source: 'visits', x: ['一'], series: [{ name: '访问', values: [1] }] }])
+    await cli(['push', 'work.json'], at)
+    await expect(cli(['refresh', 'work.json'], at)).rejects.toMatchObject({ answer: { failed: [{ source: 'visits', message: expect.stringContaining('--trust') }] } })
+    expect(existsSync(mark)).toBe(false)
+    expect((await cli(['refresh', 'work.json', '--trust'], at)).updated).toEqual(['c'])
+    rmSync(at, { recursive: true, force: true })
+  }, 30000)
+
   it('asks for a wait when an inline choice or an editable table needs a person', async () => {
     document(folder, [{ type: 'paragraph', text: [{ choice: { id: 'db', options: ['甲', '乙'] } }] }], 'choice.json')
     expect((await cli(['push', 'choice.json'])).next).toContain('--wait 3600')

@@ -39,7 +39,7 @@ const usage = {
     'comments 作品 [--open] [--after 编号] [--wait 秒数]': '读取评论。--open 只看未解决，--wait 等到有新评论再返回，最多 3600 秒',
     'review 作品 [--wait 秒数] [--peek]': '读取用户提交的评审：选了哪个方案、验收是否通过、改过的格子和参数，以及没解决的评论。--wait 等到用户提交或只写了评论再返回，最多 3600 秒，--peek 只看不标记收到',
     'changes 作品 [--since 版本]': '列出你上次保存以后别人改了什么',
-    'refresh 本地文件 [--only 名称] [--every 分钟]': '重跑 sources 目录里的取数脚本，更新图表和数据表',
+    'refresh 本地文件 [--only 名称] [--every 分钟] [--trust]': '重跑 sources 目录里的取数脚本，更新图表和数据表。从作品里下载来的脚本，读过内容并加 --trust 才运行',
     'preview 本机网址 [--work 作品] [--port 端口]': '给本机正在运行的网页加上评论按钮，评论会带上组件和源码位置',
     'reply 作品 讨论编号 文字': '回复一条讨论',
     'resolve 作品 讨论编号': '把讨论标为已解决',
@@ -76,7 +76,7 @@ function remember(origin: string, site: Site) {
 }
 
 const args: string[] = [], flags: Record<string, string | true> = {}
-const switches = ['peek', 'hooks', 'open', 'phone', 'overwrite', 'allow-outside', 'help', 'version']
+const switches = ['peek', 'hooks', 'open', 'phone', 'overwrite', 'trust', 'allow-outside', 'help', 'version']
 for (let input = process.argv.slice(2), i = 0; i < input.length; i++) {
   const word = input[i]
   if (!word.startsWith('--')) { args.push(word); continue }
@@ -127,6 +127,8 @@ type Work = Read & { origin: string; id: string; revision: number; sent?: string
 const ledger = join('.inkflow', 'works.json')
 /** Works opened by ID have no local file, so what was read is noted apart from the ledger. */
 const notes = join('.inkflow', 'read.json')
+/** Scripts that came with someone's work. They run only after a person or an agent has looked at them. */
+const fetched = join('.inkflow', 'fetched.json')
 const key = (path: string) => relative('.', resolve(path)) || '.'
 function saved<T>(file: string): Record<string, T> {
   try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return {} }
@@ -349,7 +351,11 @@ async function pull(id: string, path?: string) {
   const known = works()[key(path)]
   if (existsSync(path) && !flags.overwrite) stop('「' + path + '」已经存在。' + (known?.id === id ? '确认本地没有未提交的改动后，加 --overwrite 覆盖。' : '请换一个路径。'), 'exists')
   const api = await client(), room = { id, key: '' }, { draft, revision } = await api.read(room)
-  const write = (name: string, data: string | Uint8Array) => { mkdirSync(dirname(name), { recursive: true }); writeFileSync(name, data) }
+  const write = (name: string, data: string | Uint8Array) => {
+    mkdirSync(dirname(name), { recursive: true })
+    writeFileSync(name, data)
+    if (basename(dirname(resolve(name))) === 'sources') store(fetched, { ...saved(fetched), [key(name)]: id })
+  }
   if (draft.kind === 'document' || draft.kind === 'board') {
     write(path, JSON.stringify((await api.composition(room)).composition, null, 1) + '\n')
   } else if (draft.kind === 'bundle') {
@@ -512,6 +518,7 @@ async function refresh(path?: string) {
     const file = isReference(name) && ['.mjs', '.js', '.ts', '.py', '.sh'].map(type => join(folder, name + type)).find(existsSync)
     if (!file) { failed.push({ source: name, message: '找不到 ' + join('sources', name) + '.mjs（也可以是 .js、.ts、.py、.sh）。' }); continue }
     if (!own(file)) { failed.push({ source: name, message: join('sources', basename(file)) + ' 经过链接指向别处，没有运行。请把脚本文件本身放进这个目录的 sources 里。' }); continue }
+    if (saved<string>(fetched)[key(file)] && !flags.trust) { failed.push({ source: name, message: join('sources', basename(file)) + ' 是从作品里下载的，没有运行。请先读一遍它的内容，确认安全后加 --trust。' }); continue }
     try {
       const output = await runSource([{ '.py': 'python3', '.sh': 'sh' }[extname(file)] ?? process.execPath, file], root)
       results.set(name, /^\s*[[{]/.test(output) ? JSON.parse(output) : { csv: output })
