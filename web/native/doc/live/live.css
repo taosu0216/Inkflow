@@ -134,6 +134,4 @@
 .ink-live-settings :is(button,input,textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
 .ink-live-dialog footer { display: flex; justify-content: flex-end; gap: 8px }
 .ink-live-dialog footer button[type="submit"] { background: var(--solid); color: var(--on-solid) }
-/* Inside the page the editor takes a press on a button's words for a press on the block, and the list would shut.
-   The press has to land on the button itself. */
 .ink-page[data-presenting] .ink-live-settings { display: none }
