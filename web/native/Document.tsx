@@ -16,7 +16,8 @@ import { documentAnchors } from './anchors'
 import { action, format } from './doc/action'
 import { ChoiceDialog, Dialog, DocumentContext, EmbedDialog, richNodes } from './doc/blocks'
 import { BlockHandle } from './doc/BlockHandle'
-import type { Insert } from './doc/commands'
+import type { BlockCommand, Insert } from './doc/commands'
+import { inlineNodes } from './doc/inline'
 import { Folding, unfoldAll } from './doc/folding'
 import { openSection } from './doc/section'
 import { ModeMenu } from './doc/ModeMenu'
@@ -167,9 +168,11 @@ function ImageDialog({ insert, close }: { insert: (files: File[]) => void; close
   </Dialog>
 }
 
+const noConnectors: BlockCommand[] = []
 export default function Document(workspace: Workspace) {
   const { doc, readOnly, awareness, project, publishedId, onAnnotate } = workspace
   const [dialog, setDialog] = useState<'link' | Insert>()
+  const [, choose] = useState<string>()
   const [previewing, preview] = useState(false)
   const [theme, setTheme] = useTheme(doc)
   const slash = useRef<SlashBridge | null>(null)
@@ -184,13 +187,13 @@ export default function Document(workspace: Workspace) {
   const editor = useEditor({
     editable: editing,
     extensions: [
-      ...writingExtensions(readOnly, [...richNodes, ...richReviewNodes]), Slides,
+      ...writingExtensions(readOnly, [...richNodes, ...inlineNodes, ...richReviewNodes]), Slides,
       ...(readOnly ? [] : [
         slashCommands(slash), Folding,
         Placeholder.configure({
           includeChildren: true,
           placeholder: ({ node, editor }) => node.type.name === 'heading' ? '标题 ' + node.attrs.level
-            : node.type.name !== 'paragraph' ? '' : editor.isEmpty ? '写点什么，输入 / 插入内容' : '输入 / 插入内容',
+            : node.type.name !== 'paragraph' ? '' : editor.isEmpty ? '写点什么，输入 / 插入内容，输入 @ 提到某人' : '输入 / 插入内容',
         }),
       ]),
       Collaboration.configure({ document: doc }),
@@ -315,7 +318,7 @@ export default function Document(workspace: Workspace) {
       <div className="ink-tools ink-float" role="toolbar" aria-label="文档工具"><Formatting editor={editor} open={setDialog} /></div>
       <BlockHandle editor={editor} />
       <TableBar editor={editor} />
-      <SlashMenu editor={editor} bridge={slash} open={setDialog} />
+      <SlashMenu editor={editor} bridge={slash} workspace={workspace} connectors={noConnectors} open={(name, preset) => { choose(preset); setDialog(name) }} />
     </>}
     {(editing || onAnnotate) && !previewing && <SelectionBar editor={editor} epoch={epoch} editing={editing} annotate={onAnnotate} link={() => setDialog('link')} />}
     {previewing && <button type="button" className="ink-return" onClick={() => preview(false)}><PencilLine size={16} />继续编辑</button>}

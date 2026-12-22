@@ -137,8 +137,12 @@ test('Agent 用空间授权上传和下载作品包，修改服务端代码，�
   }`
   async function run(page: Page, url: string, expected: string) {
     await page.goto(url)
-    await frame(page).getByRole('button', { name: '计算' }).click()
-    await expect(frame(page).getByRole('button')).toHaveText(expected)
+    const button = frame(page).getByRole('button')
+    // Chrome 可能丢掉发给刚载入的沙箱框架的点击，所以点到算出结果为止。
+    await expect(async () => {
+      await button.click({ timeout: 2000 })
+      await expect(button).toHaveText(expected, { timeout: 3000 })
+    }).toPass({ timeout: 30000 })
   }
   try {
     mkdirSync(join(root, 'dist'))

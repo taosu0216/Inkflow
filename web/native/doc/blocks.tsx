@@ -5,7 +5,7 @@ import { common, createLowlight } from 'lowlight'
 import { Check, ChevronDown, CircleHelp, Copy, GripVertical, Info, Lightbulb, Pencil, Trash2, TriangleAlert } from 'lucide-react'
 import type { Project } from '../../../src/domain'
 import { Preview } from '../../Preview'
-import { Callout, Choice, Day, Embed, Mention, type Tone } from '../model'
+import { Callout, Choice, Embed, type Tone } from '../model'
 import { Tool, type Workspace } from '../toolbar'
 import { ReviewContext } from '../../review'
 import { stands } from '../../../src/feedback'
@@ -316,7 +316,7 @@ const lowlight = createLowlight(common)
 
 export const richNodes = [
   Embed.extend({ addNodeView: () => ReactNodeViewRenderer(EmbedNode) }),
-  Mention, Day,
+
   Callout.extend({ addNodeView: () => ReactNodeViewRenderer(CalloutNode) }),
   Choice.extend({ addNodeView: () => ReactNodeViewRenderer(ChoiceNode) }),
   CodeBlockLowlight.extend({ addNodeView: () => ReactNodeViewRenderer(CodeNode) })

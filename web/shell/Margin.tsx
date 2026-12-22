@@ -5,7 +5,7 @@ import type { StudioProps } from '../session'
 import { locateAnchor, observeAnchors, parseAnchor, type Marker } from './anchors'
 import { stack } from './geometry'
 import { agentLogo } from '../native/logos'
-import { useDiscussion, when } from './discussion'
+import { naming, useDiscussion, when } from './discussion'
 
 type Selection = { anchor: string; quote: string }
 const draftId = 'draft'
@@ -25,11 +25,12 @@ function Entry({ label, placeholder, names, pending, focus, send, cancel, text, 
 }) {
   const field = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => { if (focus) field.current?.focus({ preventScroll: true }) }, [focus])
-  const typed = /(?:^|\s)@([\p{L}\d_-]*)$/u.exec(text)
-  const people = typed ? names.filter(name => name.startsWith(typed[1])).slice(0, 6) : []
+  const { typed = '', people = [] } = naming(text, names) ?? {}
+  const pick = (name: string) => { write(text.slice(0, text.length - typed.length) + name + ' '); field.current?.focus() }
   function key(event: KeyboardEvent) {
     event.stopPropagation()
     if (event.key === 'Escape') cancel?.()
+    if (event.key === 'Tab' && people.length && !event.shiftKey) { event.preventDefault(); return pick(people[0]) }
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
       if (text.trim()) send()
@@ -41,7 +42,7 @@ function Entry({ label, placeholder, names, pending, focus, send, cancel, text, 
     <button type="button" className="if-send" aria-label={label === '评论内容' ? '发送' : '发送回复'} title="发送 · Enter" disabled={!text.trim() || pending} onClick={send}>
       <ArrowUp size={16} strokeWidth={2.2} /></button>
     {people.length > 0 && <div className="if-people">{people.map(name => <button type="button" key={name}
-      onClick={() => { write(text.slice(0, text.length - typed![1].length) + name + ' '); field.current?.focus() }}>@{name}</button>)}</div>}
+      onClick={() => pick(name)}>@{name}</button>)}</div>}
   </div>
 }
 

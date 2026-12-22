@@ -7,6 +7,7 @@ import { CommandError } from './records'
 import { conflict, forbidden as denied, invalid, json, label as nameOf, missing, randomCode as newKey } from './http'
 import { nativeState, nativeUpdate, replaceNative } from './room/native'
 import { patchNative, writtenAnswers } from './native'
+import { noteMentions } from './mentions'
 import { readable } from './mcp/readable'
 import { RoomSockets } from './room/sockets'
 import { RoomStore, type Grant, type Head } from './room/storage'
@@ -160,7 +161,9 @@ export class ArtifactRoom extends DurableObject<Env> {
       if (agent) this.sockets.visit(agent, method === 'GET' ? 'read' : 'comment')
       if (method === 'GET' && !child) return json(this.store.comments())
       if (grant.access === 'read') return denied()
-      return this.discuss(method, child, body, head, actor, agent)
+      const response = this.discuss(method, child, body, head, actor, agent)
+      if (response.ok && method === 'POST') await this.index()
+      return response
     }
     if (route === 'feedback') {
       if (method === 'GET' && !child) {
@@ -278,7 +281,7 @@ export class ArtifactRoom extends DurableObject<Env> {
         if (thread.parentId) return invalid('parentId 请填讨论的首条评论编号。')
         if (thread.resolved) return conflict()
       }
-      const matches = text.matchAll(/(?:^|[^\p{L}\p{N}_-])@([\p{L}\p{N}_-]{1,60})(?![\p{L}\p{N}_-])/gu)
+      const matches = text.matchAll(/(?:^|[^\w.+-])@([\p{L}\p{N}_-]{1,60})(?![\p{L}\p{N}_-])/gu)
       // A local tool may carry a person's own words with the agent's credential.
       const written = agent && body.person !== true
       comment = {
@@ -393,8 +396,14 @@ export class ArtifactRoom extends DurableObject<Env> {
     if(!head||head.id===head.projectId) return
     await this.env.DB.prepare('UPDATE artifacts SET revision=?, updated=? WHERE id=? AND revision<?')
       .bind(head.revision,head.updatedAt,head.id,head.revision).run()
+    const draft=this.store.project(head.revision)!
     try {
-      const body=readable(this.store.project(head.revision)!).markdown.slice(0,60_000)
+      await noteMentions(this.env.DB,head.id,draft,this.store.comments(),()=>this.store.history(head)[0]?.actor??'协作者')
+    } catch(error) {
+      console.error('Mentions were not updated',(error as Error).message)
+    }
+    try {
+      const body=readable(draft).markdown.slice(0,60_000)
       await this.env.DB.prepare('INSERT INTO work_text(id,body) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body').bind(head.id,body).run()
     } catch(error) {
       // Search is a convenience. A work this version cannot read must stay usable, and an alarm must not repeat for ever.

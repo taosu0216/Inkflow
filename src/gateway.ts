@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { account } from './account'
 import { assets } from './assets'
+import { people } from './mentions'
 import { actorEndpoint } from './actor'
 import { compose, composition } from './compose'
 import { upload, download, runBundle, copyBundle } from './bundle'
@@ -150,7 +151,7 @@ async function handle(input:Request,services:Services):Promise<Response> {
     if(data.kind==='bundle') return invalid('项目包请上传 ZIP，地址是 POST /api/bundles。')
     return makeRoom(req,services,permit,crypto.randomUUID(),data)
   }
-  if(services.db&&(/^\/api\/(session|workspaces|projects)(?:\/|$)/.test(path)||path==='/api/rooms'&&method==='GET')) {
+  if(services.db&&(/^\/api\/(session|workspaces|projects|mentions)(?:\/|$)/.test(path)||path==='/api/rooms'&&method==='GET')) {
     return account(req,{db:services.db,user,disconnect:(space,person)=>disconnect(services,space,person)})
   }
   const match=/^\/api\/(rooms|p)\/([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})(?:\/([a-z]+)(?:\/([\w-]{1,96}))?)?$/.exec(path)
@@ -172,6 +173,7 @@ async function handle(input:Request,services:Services):Promise<Response> {
   }
   if(route==='assets') return assets(scope,child,bytes)
   if(route==='links') return links(scope,child)
+  if(route==='people'&&!reader&&!child&&method==='GET') return people(scope)
   const invoke=(state:Metadata,name:string,input:unknown)=>callConnection(scope,state,name,input)
   if(route==='run'&&!child&&method==='POST') return runBundle(scope,(state,name,input)=>callConnection(scope,state,name,input,undefined,true))
   if(route==='invoke'&&!child&&method==='POST') {

@@ -116,6 +116,8 @@ export class InkflowClient {
   create(project:Project, creationKey?:string,projectId?:string) {
     return this.request<Room & {revision:number}>('/api/rooms'+(projectId?'?project='+validId(projectId):''),creationKey,'POST',project)
   }
+  /** Members who can be named in a work. Empty for someone who holds only a link. */
+  people(room:Room) {return this.request<{people:{id:string;name:string}[]}>('/api/rooms/'+validId(room.id)+'/people',room.key)}
   /** Titles and the words of drafts. `excerpt` shows the match. */
   search(query:string,projectId?:string) {
     return this.request<{rooms:(RoomSummary&{excerpt?:string})[]}>('/api/rooms?q='+encodeURIComponent(query)+(projectId?'&project='+validId(projectId):''))
