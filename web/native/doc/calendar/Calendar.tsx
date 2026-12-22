@@ -100,6 +100,13 @@ export function CalendarView({ node, editor, getPos, selected }: ReactNodeViewPr
 
   const latest = useRef(close)
   latest.current = close
+  // Moving to another work counts as pressing elsewhere: the line being written is kept.
+  useEffect(() => {
+    const keep = () => latest.current()
+    addEventListener('inkflow:leaving', keep)
+    return () => removeEventListener('inkflow:leaving', keep)
+  }, [])
+
   useEffect(() => {
     if (!open && !peeked && !menu) return
     const outside = (event: Event) => {

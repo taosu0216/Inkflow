@@ -4,6 +4,7 @@ import { Plugin } from '@tiptap/pm/state'
 import { reviewTypes } from '../../../src/review'
 import type { Workspace } from '../toolbar'
 import { send } from './files/upload'
+import { hold as underway } from '../../shell/leaving'
 
 // Some blocks keep part of what they hold out of a rich-text copy. It waits here, and the clipboard carries
 // only a number for it: nothing private travels, and no other site can forge a page that would run.
@@ -83,7 +84,7 @@ export const Clipboard = Extension.create<{ room?: Workspace['room'] }>({
           const entries = [...html.matchAll(/data-ink="([\w-]+)"/g)].flatMap(([, ref]) => find(ref) ?? [])
           if (!entries.some(({ from, attrs }) => from && from !== room.id && JSON.stringify(attrs).includes('asset:'))) return false
           // The files must be here before the blocks that show them.
-          void bring(room, entries).catch(() => {}).then(() => { if (!view.isDestroyed) view.pasteHTML(html) })
+          void underway(bring(room, entries).catch(() => {}).then(() => { if (!view.isDestroyed) view.pasteHTML(html) }))
           return true
         },
       },

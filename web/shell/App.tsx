@@ -2,12 +2,12 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {capabilities,type Project} from '../../src/domain'
 import { Surface } from './Surface'
-import { ReaderTools, WorkTools } from '../WorkspaceTools'
+import { ReaderTools } from '../WorkspaceTools'
 import AccountHost from '../login/Host'
-import { loadPublished, messageFor, useSession } from '../session'
+import { loadPublished, messageFor } from '../session'
+import { routeOf } from './router'
+import Shell from './Shell'
 
-const Studio = lazy(() => import('../Studio'))
-const Start = lazy(() => import('./Start'))
 const LoginPage = lazy(() => import('../login/Page'))
 const Join = lazy(() => import('../Join'))
 const AgentApproval = lazy(() => import('../WorkspaceApproval'))
@@ -56,22 +56,8 @@ function Published({ id }: { id: string }) {
   )
 }
 
-function Editor({ id }: { id?: string }) {
-  const workspace = useSession(id)
-  useEffect(() => {
-    document.title = workspace.draft.title + ' · inkFlow'
-  }, [workspace.draft.title])
-  return id && !workspace.revision ? (
-    <Status error={workspace.error} />
-  ) : (
-    <Suspense fallback={<Status />}>
-      {workspace.room && workspace.revision > 0 && <WorkTools room={workspace.room} access={workspace.access} />}
-      <Studio {...workspace} />
-    </Suspense>
-  )
-}
-
-const route = /^\/(p|room)\/([a-zA-Z0-9_-]+)\/?$/.exec(location.pathname)
+const route = /^\/p\/([a-zA-Z0-9_-]+)\/?$/.exec(location.pathname)
+const here = routeOf(new URL(location.href))
 
 createRoot(document.getElementById('root')!).render(<>
   {location.pathname === '/' && location.hash.startsWith('#agent=') ? (
@@ -80,13 +66,10 @@ createRoot(document.getElementById('root')!).render(<>
     <Suspense fallback={<Status />}><Join /></Suspense>
   ) : location.pathname === '/' && location.hash.startsWith('#account=') ? (
     <Suspense fallback={null}><LoginPage /></Suspense>
-  ) : location.pathname === '/new' ? (
-    // The sample is there to play with. A server that limits creation sends its permit to the same editor.
-    /[?&]sample\b/.test(location.search) || location.hash.startsWith('#start=') ? <Editor /> : <Suspense fallback={null}><Start /></Suspense>
-  ) : route?.[1] === 'p' ? (
-    <Published id={route[2]} />
-  ) : route?.[1] === 'room' ? (
-    <Editor id={route[2]} />
+  ) : route ? (
+    <Published id={route[1]} />
+  ) : here ? (
+    <Shell />
   ) : (
     <Status error="找不到该页面，请检查链接。" />
   )}

@@ -49,7 +49,7 @@ export default function Connections({run,busy,space,room,project,change}:Props) 
     if(audience==='public'&&confirm!=='public'){setConfirm('public');return}
     run(async()=>{
       const needsDeclaration=!config.connections.includes(item.name)&&!config.serverConnections?.includes(item.name)
-      if(needsDeclaration&&project.kind==='bundle') throw Error('请把操作名称写入项目包的 inkflow.json，再上传更新。')
+      if(needsDeclaration&&project.kind==='bundle') throw Error('请把操作名称写入作品包的 inkflow.json，再上传更新。')
       const draft={...project,files:{...project.files,'inkflow.json':JSON.stringify({...config,connections:[...config.connections,item.name]},null,2)}}
       if(needsDeclaration&&(validateProject(project).length||validateProject(draft).length)) throw Error('请先检查作品的权限声明和文件大小。')
       await api(base,'POST',{connection:item.id,audience},room)

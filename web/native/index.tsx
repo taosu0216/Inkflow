@@ -129,7 +129,8 @@ function Editor({ epoch, replaced, retry, localCopy, ...props }: NativeSurfacePr
       threads={props.threads} onThread={props.onThread} />
     {readOnly && localCopy && <div className="ink-warning" role="status">
       编辑权限已变更。未同步的内容只保存在本机，离开前请下载。
-      <button onClick={() => downloadProject(localCopy)}>下载副本</button>
+      {/* Once it is a file, nothing is lost by moving on. */}
+      <button onClick={() => { downloadProject(localCopy); props.onPending?.(false) }}>下载副本</button>
     </div>}
     {connection && connection !== 'online' && connection !== 'connecting' &&
       <div className="ink-warning" role="status">

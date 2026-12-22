@@ -11,22 +11,9 @@ import { kindIcons } from './kinds'
 import Package from '../bundle/Upload'
 import { Pick } from './Pick'
 
-const blank: Project[] = [
-  templates.find(item => item.title === '空白网页')!,
-  { title: '我的应用', kind: 'react', files: {
-    'main.tsx': `import React, { useState, type ReactNode } from 'react'
-
-export default function App() {
-  const [count, setCount] = useState(0)
-  return <main>
-    <h1>我的应用</h1>
-    <button onClick={() => setCount(count + 1)}>点击次数 {count}</button>
-  </main>
-}`,
-    'styles.css': 'body { margin: 0; color: #1a1b1e; font: 16px system-ui }\nmain { padding: 8% }\nbutton { cursor: pointer; font: inherit; padding: .5em 1em }',
-  } },
-  { title: '我的笔记', kind: 'markdown', files: { 'index.md': '# 我的笔记\n\n写下你的想法。' } },
-]
+const note: Project = { title: '我的笔记', kind: 'markdown', files: { 'index.md': '# 我的笔记\n\n写下你的想法。' } }
+// The blank kinds are one press away in the list's menu. Here are the ones that bring something with them.
+const offered = [...templates.filter(item => item.title !== '空白网页'), note]
 
 const labels = { html: '网页', react: 'React', markdown: 'Markdown', document: '文档', board: '白板', bundle: '应用' }
 
@@ -44,20 +31,6 @@ export default function NewWork({ session, close }: { session: StudioProps; clos
     setError('')
     setLoaded(fromFile)
     setImporting(false)
-  }
-
-  async function native(kind: 'document' | 'board') {
-    const request = ++ticket.current
-    setImporting(true)
-    try {
-      const { createDocument, createBoard } = await import('../native')
-      if (request === ticket.current) select(kind === 'document' ? createDocument() : createBoard())
-    } catch {
-      if (request === ticket.current) {
-        setError('编辑器加载失败，请重试。')
-        setImporting(false)
-      }
-    }
   }
 
   async function importFile(source: File) {
@@ -85,18 +58,8 @@ export default function NewWork({ session, close }: { session: StudioProps; clos
   </CreateForm>
 
   return <div className="if-stack">
-    <div className="if-kinds">
-      {(['document', 'board'] as const).map(kind => {
-        const Icon = kindIcons[kind]
-        return <button key={kind} onClick={() => void native(kind)}><Icon size={24} strokeWidth={1.5} />{labels[kind]}</button>
-      })}
-      {blank.map(item => {
-        const Icon = kindIcons[item.kind]
-        return <button key={item.kind} onClick={() => select(item)}><Icon size={24} strokeWidth={1.5} />{labels[item.kind]}</button>
-      })}
-    </div>
     <div><h3>使用模板</h3>
-      {templates.filter(t => t !== blank[0]).map(item => {
+      {offered.map(item => {
         const Icon = kindIcons[item.kind]
         return <button key={item.title} className="if-row" onClick={() => select(item)}>
           <Icon size={18} strokeWidth={1.75} /><span>{item.title}</span><small>{labels[item.kind]}</small>

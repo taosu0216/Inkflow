@@ -13,12 +13,13 @@ import Connections from './Connections'
 import Upload from './bundle/Upload'
 import { Pick } from './shell/Pick'
 import { destinationFor, rememberDestination } from './shell/api'
+import { go } from './shell/router'
 import './workspace.css'
 
 // Without `close` the panel is part of /new, whose cards already create and upload.
 type Props={tab:keyof typeof modes;room?:Room;project:Project;change:(project:Project)=>void;close?:()=>void}
 const modes={works:'作品',people:'成员',connections:'连接器',agents:'Agent'}
-const kinds={html:'网页',react:'应用',markdown:'Markdown',document:'文档',board:'白板',bundle:'项目包'}
+const kinds={html:'网页',react:'应用',markdown:'Markdown',document:'文档',board:'白板',bundle:'应用'}
 
 export default function WorkspacePanel(props:Props){
   const [info,setInfo]=useState<WorkspaceInfo>()
@@ -108,7 +109,7 @@ export default function WorkspacePanel(props:Props){
       {props.room&&!props.room.key&&canEdit&&<button className="ink-wide" disabled={busy} onClick={()=>run(async()=>{
         const result=await api<{id:string}>('rooms/'+props.room!.id+'/clone?project='+current,'POST',{})
         if(current) rememberDestination(result.id,current)
-        location.href='/room/'+result.id
+        go('/room/'+result.id)
       })}>复制当前作品到此项目</button>}
       {canEdit&&props.close&&<Upload room={props.room} project={props.project} close={props.close} projectId={current}/>}
     </>:tab==='connections'?<Connections key={space.id} {...props} {...{space,run,busy}}/>:

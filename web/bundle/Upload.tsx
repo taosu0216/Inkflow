@@ -5,6 +5,7 @@ import { downloadBundle, packageLimits, readArchive, uploadBundle, versionOf } f
 import { InkflowClient, RequestError, type Room } from '../../sdk/client'
 import type { Project } from '../../src/domain'
 import { messageFor, rememberDestination } from '../shell/api'
+import { go } from '../shell/router'
 import { workspaceApi } from '../workspace-api'
 
 type Props = { room?: Room; project: Project; close: () => void; projectId?: string; revision?: number }
@@ -50,7 +51,7 @@ export default function Upload({ room, project, close, projectId, revision }: Pr
     if (replace) location.reload()
     else {
       if (projectId) rememberDestination(saved.id, projectId)
-      location.assign(client.inviteUrl({ id: saved.id, key: saved.key || '' }))
+      go(client.inviteUrl({ id: saved.id, key: saved.key || '' }))
     }
   }
 

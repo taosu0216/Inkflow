@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { client } from '../../session'
 import { assetPattern } from '../../../src/review'
 import { send } from '../doc/files/upload'
+import { hold } from '../../shell/leaving'
 import type { BoardShape } from '../model'
 import type { Point } from '../geometry'
 
@@ -116,16 +117,19 @@ export function usePictureUploads(room: Work | undefined, place: (shape: Omit<Bo
   /** Pictures copied from another board have to be listed by this one before it can show them. */
   async function bring(from: string, srcs: string[]) {
     const missing = new Set<string>()
-    for (const src of srcs) {
-      try {
-        if (!room) throw Error()
-        const found = await fetch('/api/rooms/' + encodeURIComponent(from) + '/assets/' + fileName(src))
-        if (!found.ok) throw Error()
-        await send(room, new File([await found.blob()], '图片'), () => {})
-      } catch {
-        missing.add(src)
+    // Held from the first fetch to the last file, so the board is not left halfway through a paste.
+    await hold((async () => {
+      for (const src of srcs) {
+        try {
+          if (!room) throw Error()
+          const found = await fetch('/api/rooms/' + encodeURIComponent(from) + '/assets/' + fileName(src))
+          if (!found.ok) throw Error()
+          await send(room, new File([await found.blob()], '图片'), () => {})
+        } catch {
+          missing.add(src)
+        }
       }
-    }
+    })())
     if (missing.size) tell('有图片带不过来，请在原白板下载后再放进来。')
     return missing
   }

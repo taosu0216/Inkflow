@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Download from 'kubai-icons-react/line/icons/download'
 import Close from 'kubai-icons-react/line/icons/x'
 import { Send, Code2, Copy, Download as Save, History, Link, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Smartphone, UserPlus } from 'lucide-react'
@@ -9,7 +9,9 @@ import { ReviewPanel, sentIn, unsentIn } from './shell/ReviewPanel'
 import { RenameContext, Title } from './shell/Title'
 import { Surface } from './shell/Surface'
 import { kindIcons } from './shell/kinds'
-import { Mentions, Sidebar, useSidebar, type Action, type Row } from './shell/Sidebar'
+import { Mentions, type Action, type Row } from './shell/Sidebar'
+import { report, SideContext } from './shell/face'
+import { go } from './shell/router'
 import { Sheet } from './shell/Sheet'
 import { Presence } from './native/presence'
 import { tint } from './native/mark'
@@ -29,7 +31,7 @@ const WorkspacePanel = lazy(() => import('./WorkspacePanel'))
 
 const panels = {
   review: '提交给助手',
-  comments: '评论', versions: '版本', members: '成员', create: '新建作品',
+  comments: '评论', versions: '版本', members: '成员', create: '从模板或文件',
   connections: '连接器', agents: '连接 AI 助手', mentions: 'Inbox', publish: '发布作品', reload: '读取最新版本',
 }
 type Panel = keyof typeof panels
@@ -46,7 +48,7 @@ export default function Studio(session: StudioProps) {
   const [preview, render] = useState(draft)
   const [seen, markSeen] = useState(0)
   const [picking, pick] = useState(false)
-  const side = useSidebar()
+  const side = useContext(SideContext)
   const [span, measureSpan] = useState(() => innerWidth)
   const wide = span - side.width >= 1120
   const editable = access === 'edit'
@@ -135,7 +137,8 @@ export default function Studio(session: StudioProps) {
   useEffect(() => {
     const changed = () => { if (!document.fullscreenElement) present(false) }
     document.addEventListener('fullscreenchange', changed)
-    return () => document.removeEventListener('fullscreenchange', changed)
+    // Going back to another work while presenting leaves full screen behind.
+    return () => { document.removeEventListener('fullscreenchange', changed); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) }
   }, [])
 
   useEffect(() => {
@@ -161,7 +164,7 @@ export default function Studio(session: StudioProps) {
       const project = destinationFor(room!.id, await workspaceApi<WorkspaceInfo>('session'))
       const { id } = await workspaceApi<{ id: string }>('rooms/' + room!.id + '/clone?project=' + project, 'POST', {})
       rememberDestination(id, project)
-      location.href = '/room/' + id
+      go('/room/' + id)
     } catch (error) { session.fail(messageFor(error)) }
   }
 
@@ -224,8 +227,10 @@ export default function Studio(session: StudioProps) {
   // The draft name is in the list and in the bar. A page's own bar would repeat it over the page.
   const Kind = kindIcons[draft.kind]
   const seats = session.names.filter(name => name !== session.author).map((name, id) => ({ id, name, color: tint(name), agent: false }))
-  return <ReviewContext.Provider value={review.context}><RenameContext.Provider value={rename}><div className="if-stage" style={{ '--side': (presenting ? 0 : side.width) + 'px' } as CSSProperties}>
-    {!presenting && <Sidebar side={side} room={room} title={draft.title} kind={draft.kind} status={standing} rows={rows} actions={actions} rename={rename} active={panel} open={open} settings={() => { close(); arrange('account') }} create={() => open('create')} known={session.known} />}
+  // The list beside the work shows these. It stays while works come and go.
+  useLayoutEffect(() => report({ room, title: draft.title, kind: draft.kind, status: standing, rows, actions, rename, active: panel, presenting,
+    open, create: () => open('create'), settings: () => { close(); arrange('account') }, known: session.known }))
+  return <ReviewContext.Provider value={review.context}><RenameContext.Provider value={rename}>
     {editing && sourceAvailable && <div className="if-ui if-source-slot">
       <Suspense fallback={<p role="status">正在打开源码…</p>}><Source session={session} close={() => edit(false)} /></Suspense>
     </div>}
@@ -263,5 +268,5 @@ export default function Studio(session: StudioProps) {
       </>}
     </div>
     {settings && <Suspense fallback={null}><Settings part={settings} roomId={room?.id} close={() => arrange(undefined)} /></Suspense>}
-  </div></RenameContext.Provider></ReviewContext.Provider>
+  </RenameContext.Provider></ReviewContext.Provider>
 }
