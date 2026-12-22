@@ -1,0 +1,84 @@
+import type { FeedbackEntry, FeedbackRound } from './feedback.ts'
+import { cellProblem, fingerprint, reviewBlocks, type Cell, type ReviewBlock } from './review.ts'
+
+type Fields = Record<string, any>
+function choices(value: unknown, found = new Map<string, Fields>()): Map<string, Fields> {
+  if (Array.isArray(value)) value.forEach(item => choices(item, found))
+  else if (value && typeof value === 'object') {
+    const { choice } = value as Fields
+    if (choice?.id) found.set(choice.id, choice)
+    else Object.values(value).forEach(item => choices(item, found))
+  }
+  return found
+}
+const verdicts: Record<string, string> = { pass: '通过', reject: '驳回', waive: '接受不验证' }
+
+const blockOf = (blocks: unknown, id: string) => reviewBlocks(blocks).find(block => 'id' in block && block.id === id)
+
+/** Undefined when the document has this place and can show this value there. */
+export function decisionProblem(blocks: unknown, target: string, kind: string, value: unknown): string | undefined {
+  if (kind === 'values') return
+  if (kind === 'answer') return choices(blocks).has(target) ? undefined : '文档里没有这道选择题。'
+  const [id, row, column] = target.split('/'), block = blockOf(blocks, id)
+  if (kind === 'pick') {
+    if (block?.type !== 'gallery') return '文档里没有这个方案组。'
+    return value === null || block.options.some(option => option.id === value) ? undefined : '这个方案组里没有这个方案。'
+  }
+  if (kind === 'verdict') return block?.type === 'check' ? undefined : '文档里没有这个验收项。'
+  const field = block?.type === 'records' && block.rows.some(item => item.id === row) ? block.columns.find(item => item.id === column) : undefined
+  if (!field) return '文档里没有这个格子。'
+  if (value === null) return
+  if (!field.editable) return '这一列不能修改。'
+  if (typeof value === 'object') return
+  const problem = cellProblem(field, value)
+  return problem && field.label + ' ' + problem + '。'
+}
+
+/** The place is still there but can no longer show this value, say after the author changed a column's type. */
+export const unfit = (blocks: unknown, entry: { target: string; kind: string; value: unknown }) => entry.value !== null &&
+  !!decisionProblem(blocks, entry.target, entry.kind, entry.value) && !decisionProblem(blocks, entry.target, entry.kind, null)
+
+/** What the author wrote in a cell. Undefined when the document no longer has it. */
+export function written(blocks: unknown, target: string): Cell | undefined {
+  const [id, row, column] = target.split('/'), block = blockOf(blocks, id)
+  const record = block?.type === 'records' ? block.rows.find(item => item.id === row) : undefined
+  return record && (record[column] ?? null)
+}
+export const decidedCell = (value: unknown) => value && typeof value === 'object' ? null : value as Cell
+
+/** A cell decision answers the value it replaced. Once the author writes a third one, the author's stands. */
+export const outdatedCell = (entry: { kind: string; value: unknown; was?: Cell }, now: Cell | undefined) =>
+  entry.kind === 'cell' && entry.value !== null && entry.was !== undefined && now !== undefined && now !== entry.was && now !== decidedCell(entry.value)
+
+/** Decisions in words an agent can act on. An ID alone would make it look the block up again. */
+export function describeDecisions(blocks: unknown, entries: Omit<FeedbackEntry, 'round'>[], all = entries) {
+  const known = new Map(reviewBlocks(blocks).flatMap((block): [string, ReviewBlock][] => 'id' in block ? [[block.id, block]] : [])), asked = choices(blocks)
+  const picks = new Map(all.filter(entry => entry.kind === 'pick').map(entry => [entry.target, entry.value]))
+  return entries.map(entry => {
+    const { target, kind, value, note, author } = entry, [id, row, column] = target.split('/')
+    const more = { ...(note && { note }), by: author }, block = known.get(id)
+    if (kind === 'pick') {
+      const option = block?.type === 'gallery' ? block.options.find(item => item.id === value) : undefined
+      return { target, question: block?.type === 'gallery' ? block.question : undefined, picked: value === null ? null : value, ...(option && { label: option.label }), ...(!block && { removed: true }), ...more }
+    }
+    if (kind === 'answer') return { target, question: asked.get(target)?.options.join(' / '), answer: value, ...more }
+    if (kind === 'verdict') {
+      const { result, seen } = (value ?? {}) as Fields
+      return { target, claim: block?.type === 'check' ? block.claim : undefined, verdict: value === null ? '收回了结论' : verdicts[result],
+        // The person judged older evidence, so the verdict no longer covers what the block shows now.
+        ...(value !== null && block?.type === 'check' && fingerprint(block, picks.get(block.design ?? '')) !== seen && { outdated: true }), ...more }
+    }
+    if (kind === 'cell') {
+      const table = block?.type === 'records' ? block : undefined, record = table?.rows.find(item => item.id === row)
+      const now = record && (record[column] ?? null)
+      return { target, table: table?.title ?? id, row, ...(record && table && { name: record[table.columns[0].id] ?? row }), column: table?.columns.find(item => item.id === column)?.label ?? column,
+        before: now ?? null, after: value === null ? now ?? null : decidedCell(value), ...(value === null && { reverted: true }), ...(outdatedCell(entry, now) && { outdated: true }), ...more }
+    }
+    return { target, name: row, value, ...more }
+  })
+}
+
+export const describeRound = (blocks: unknown, round: FeedbackRound, all?: FeedbackEntry[]) => ({
+  round: round.number, by: round.author, at: round.at, ...(round.note && { note: round.note }), decisions: describeDecisions(blocks, round.entries, all),
+})
+export const pendingRounds = (rounds: FeedbackRound[]) => rounds.filter(round => !round.withdrawnAt && !round.receivedAt)

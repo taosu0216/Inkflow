@@ -7,6 +7,7 @@ import { encodeNative } from '../../src/native'
 import { nativeData, openNative, saveNative } from './model'
 import { connectRoom, type RoomEvents, type Connection } from './session'
 import { identity, type NativeActions } from './toolbar'
+import { announce } from './presence'
 import { downloadProject } from '../shell/api'
 import './native.css'
 import Whiteboard from './Board'
@@ -32,6 +33,7 @@ const warning = {
   limit: '内容超出容量，改动未保存。请下载副本。',
   replaced: '作品已恢复到其他版本。请下载未同步的改动。',
   revoked: '编辑权限已失效。请使用新的编辑链接。',
+  outdated: '页面版本旧了。请刷新页面，没同步的改动保存在这台设备上。',
   error: '无法同步改动。请下载副本，重新打开作品。',
 }
 
@@ -100,6 +102,8 @@ function Editor({ epoch, replaced, retry, localCopy, ...props }: NativeSurfacePr
     }
   }, [epoch, readOnly])
 
+  useEffect(() => data?.awareness && announce(data.doc, data.awareness), [data])
+
   // A new epoch remounts this editor. Within one epoch a read-only room
   // receives snapshots, which can merge without losing inputs or camera position.
   useEffect(() => {
@@ -121,7 +125,7 @@ function Editor({ epoch, replaced, retry, localCopy, ...props }: NativeSurfacePr
   const download = () => downloadProject(draft())
   return <section className={'ink-native ink-' + project.kind} aria-label={project.title}>
     <Surface {...data} project={project} room={props.room} publishedId={publishedId} connection={connection}
-      pending={pending} readOnly={readOnly} actions={props.actions} onAnnotate={props.onAnnotate} margin={props.margin} />
+      pending={pending} readOnly={readOnly} actions={props.actions} menu={props.menu} onAnnotate={props.onAnnotate} margin={props.margin} presenting={props.presenting} />
     {readOnly && localCopy && <div className="ink-warning" role="status">
       编辑权限已变更。未同步的内容只保存在本机，离开前请下载。
       <button onClick={() => downloadProject(localCopy)}>下载副本</button>
@@ -130,7 +134,8 @@ function Editor({ epoch, replaced, retry, localCopy, ...props }: NativeSurfacePr
       <div className="ink-warning" role="status">
         {warning[connection]}
         {pending && <button onClick={download}>下载副本</button>}
-        {connection !== 'offline' && connection !== 'uncached' &&
+        {connection === 'outdated' && <button onClick={() => location.reload()}>刷新页面</button>}
+        {connection !== 'offline' && connection !== 'uncached' && connection !== 'outdated' &&
           <button onClick={() => {
             if (pending) download()
             session.current?.discard()

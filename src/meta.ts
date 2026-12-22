@@ -1,4 +1,5 @@
 import { indexRoom } from './account'
+import { adoptOwn, filesOf } from './assets'
 import { forbidden, json, label, missing } from './http'
 import { accessFor, authorization, bearer, currentProject, editable, type Identity } from './identity'
 import type { Metadata } from './platform'
@@ -12,6 +13,9 @@ function roomHeaders(req:Request) {
     const value=req.headers.get(name)
     if(value) headers.set(name,value)
   }
+  // Tells one browser from another when they share a link. The room sets it, and no other cookie is passed on.
+  const device=/(?:^|;\s*)ink_device=([\w-]{43})(?:;|$)/.exec(req.headers.get('Cookie')??'')?.[1]
+  if(device) headers.set('x-inkflow-device',device)
   return headers
 }
 
@@ -83,12 +87,16 @@ export async function makeRoom(req:Request,services:Services,permit:NonNullable<
   if(!response.ok||!permit.projectId||!services.db) return response
   const {title,kind}=project as Project
   await indexRoom(services.db,{id,title,kind,projectId:permit.projectId,updatedAt:new Date().toISOString(),revision:1,publishedRevision:null})
+  // An imported draft names files by address. The ones its creator can already read come with it.
+  if(permit.user) await adoptOwn(services,req,permit.user,id,filesOf(project as Project))
   // Members authenticate with their own session. An editor cannot keep a permanent room key after removal.
   return json({id,key:'',revision:1},201)
 }
 
 export async function forward(scope:RequestScope,op:string,body?:Uint8Array|null) {
-  const {req,services,id,headers}=scope
+  const {req,services,id}=scope, headers=new Headers(scope.headers)
+  // A request a page sent straight here. The room holds back content that an outdated page would damage.
+  if(req.headers.get('Sec-Fetch-Site')==='same-origin') headers.set('x-inkflow-browser','1')
   const init:RequestInit={method:req.method,headers}
   if(body?.length) init.body=body as Uint8Array<ArrayBuffer>
   const response=await services.rooms.dispatch(id,op,new Request(req.url,init))
@@ -108,5 +116,6 @@ export async function clone(scope:RequestScope,copyBundle:(scope:RequestScope,dr
   if(!data.ok) return missing()
   const {draft}=await data.json() as {draft:Project}
   if(draft.kind==='bundle') return copyBundle(scope,draft)
+  // Creating the copy lists its files too: whoever may clone is a member of the source's space.
   return makeRoom(req,services,destination,crypto.randomUUID(),{...draft,title:draft.title.slice(0,114)+' · 副本'})
 }

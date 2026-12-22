@@ -1,0 +1,89 @@
+/* The editor keeps line breaks as typed. A card is ordinary markup, so it lays out as usual. */
+.ink-attach { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); white-space: normal; text-wrap: initial }
+.ink-attach-bar { display: flex; align-items: center; gap: 4px; min-height: 48px; padding: 6px 7px 6px 13px }
+.ink-attach-bar > svg { flex: none; margin-right: 5px; color: var(--muted) }
+.ink-attach-bar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; color: var(--ink) }
+.ink-attach-bar > small { flex: none; margin: 0 auto 0 6px; white-space: nowrap }
+.ink-native .ink-attach-bar button, .ink-native .ink-attach-tools button { flex: none; display: grid; place-items: center; min-width: 32px; height: 32px; border-radius: 8px; color: var(--muted) }
+.ink-native .ink-attach-bar button:hover, .ink-native .ink-attach-tools button:hover:not(:disabled) { background: var(--hover); color: var(--ink) }
+.ink-native .ink-attach-tools button:disabled { opacity: .35 }
+.ink-attach-bar button[aria-expanded] svg { transition: transform .15s }
+.ink-attach-bar button[aria-expanded="false"] svg { transform: rotate(-90deg) }
+.ink-attach :is(button,input,video,audio):focus-visible, .ink-attach-body [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+.ink-attach-body { border-top: 1px solid var(--line) }
+.ink-attach-wait { height: 72px }
+.ink-attach .ink-attach-note, .ink-attach-full .ink-attach-note { margin: 0; padding: 9px 14px; font-size: 13px; color: var(--muted) }
+.ink-attach-body > .ink-attach-note:only-child, .ink-attach-full > .ink-attach-note:only-child { padding: 24px 18px; text-align: center }
+.ink-attach .ink-attach-retry { margin: -14px 0 16px; text-align: center }
+.ink-native .ink-attach-retry button { padding: 5px 14px; border-radius: 8px; background: var(--hover); color: var(--ink) }
+.ink-attach .ink-attach-caption { margin: 0; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted) }
+
+.ink-attach-body video, .ink-attach-full video { display: block; width: 100%; height: auto; max-height: min(70dvh, 560px); background: #000 }
+.ink-attach-body audio, .ink-attach-full audio { display: block; width: calc(100% - 24px); margin: 12px }
+.ink-review .ink-attach .ink-attach-picture, .ink-review .ink-attach-full .ink-attach-picture { display: block; max-width: 100%; max-height: min(70dvh, 640px); margin: auto; border-radius: 0 }
+
+.ink-attach-tools { display: flex; align-items: center; gap: 2px; padding: 3px 7px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); user-select: none }
+.ink-attach-tools > span { flex: 1 }
+.ink-attach-tools form { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-variant-numeric: tabular-nums }
+.ink-attach-tools input { width: 42px; padding: 2px 4px; text-align: center; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink) }
+.ink-attach-pages { position: relative; max-height: min(72dvh, 680px); overflow: auto; padding: 10px 10px 0; background: var(--canvas); scrollbar-width: thin }
+.ink-attach-page { position: relative; margin: 0 auto 10px; background: #fff; box-shadow: 0 1px 4px #0000002e; color-scheme: only light; --scale-round-x: 1px; --scale-round-y: 1px }
+.ink-attach-page canvas { position: absolute; inset: 0; width: 100%; height: 100% }
+.ink-attach-page[data-failed]::after { content: '这一页画不出来'; position: absolute; inset: 40% 0 auto; text-align: center; color: #555 }
+/* Invisible words laid over the drawing, so they can be selected and copied. The values follow the PDF library's own layer. */
+.ink-attach-page .textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; letter-spacing: normal; word-spacing: normal; text-align: initial; text-size-adjust: none; -webkit-text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 0; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)) }
+.ink-attach-page .textLayer :is(span,br) { position: absolute; white-space: pre; color: transparent; cursor: text; transform-origin: 0 0; user-select: text; -webkit-user-select: text }
+.ink-attach-page .textLayer > :not(.markedContent), .ink-attach-page .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; --scale-x: 1; --rotate: 0deg; font-size: calc(var(--text-scale-factor) * var(--font-height)); transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)) }
+.ink-attach-page .textLayer .markedContent { display: contents }
+.ink-attach-page .textLayer ::selection { background: rgb(0 90 255 / .26); color: transparent }
+.hiddenCanvasElement { position: absolute; top: 0; left: 0; width: 0; height: 0; display: none }
+
+.ink-attach-code { display: flex; align-items: flex-start; max-height: 420px; overflow: auto; background: var(--code); color: var(--ink); font: 12.5px/1.65 var(--mono); scrollbar-width: thin }
+.ink-paper .tiptap .ink-attach-code pre { flex: none; margin: 0; padding: 12px 14px; overflow: visible; border-radius: 0; background: none; color: inherit; font: inherit; white-space: pre; tab-size: 4 }
+.ink-paper .tiptap .ink-attach-code pre:first-child { position: sticky; left: 0; min-width: 42px; padding: 12px 9px; border-right: 1px solid var(--line); background: var(--code); color: var(--muted); text-align: right; user-select: none }
+.ink-attach-code code { padding: 0; background: none; font: inherit }
+
+.ink-attach-table { max-height: 420px; overflow: auto; scrollbar-width: thin }
+.ink-paper .tiptap .ink-attach-table table { width: max-content; min-width: 100%; margin: 0; border: 0; border-radius: 0; font-size: 13px; line-height: 1.5 }
+.ink-paper .tiptap .ink-attach-table :is(th,td) { max-width: 280px; min-width: 56px; overflow: hidden; padding: 6px 12px; border-radius: 0; text-overflow: ellipsis; white-space: nowrap }
+.ink-paper .tiptap .ink-attach-table th { position: sticky; top: 0; z-index: 1 }
+
+.ink-attach-markdown { max-height: 520px; overflow: auto; padding: 4px 18px 8px; font: 14.5px/1.75 var(--ui); color: var(--body); scrollbar-width: thin }
+.ink-paper .tiptap .ink-attach-markdown :is(h1,h2,h3,h4,h5,h6) { margin: 1em 0 .4em; font-family: var(--ui); font-weight: 650; line-height: 1.4 }
+.ink-paper .tiptap .ink-attach-markdown h1 { font-size: 1.4em }
+.ink-paper .tiptap .ink-attach-markdown h2 { font-size: 1.22em }
+.ink-paper .tiptap .ink-attach-markdown :is(h3,h4,h5,h6) { font-size: 1.05em }
+.ink-paper .tiptap .ink-attach-markdown :is(p,ul,ol,blockquote,pre,table) { margin: .55em 0 }
+.ink-paper .tiptap .ink-attach-markdown pre { padding: 11px 13px; overflow-x: auto; border-radius: 8px; background: var(--code); font: 12.5px/1.65 var(--mono); white-space: pre }
+.ink-paper .tiptap .ink-attach-markdown ul[data-type="taskList"] { padding: 0; list-style: none }
+.ink-paper .tiptap .ink-attach-markdown li[data-type="taskItem"] { display: block; padding-left: 1.6em; text-indent: -1.6em }
+.ink-attach-markdown li[data-type="taskItem"] > * { text-indent: 0 }
+.ink-attach-markdown li[data-type="taskItem"]::before { content: '☐'; display: inline-block; width: 1.6em; text-indent: 0; color: var(--muted) }
+.ink-paper .tiptap .ink-attach-markdown li[data-type="taskItem"] > p { display: inline; margin: 0 }
+.ink-attach-markdown li[data-type="taskItem"][data-checked="true"]::before { content: '☑' }
+
+/* The large view fills the window. Its contents scroll, so the title and the buttons stay in sight. */
+.ink-dialog:has(.ink-attach-full) { width: min(1100px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px) }
+.ink-dialog:has(.ink-attach-full) > div { display: flex; flex-direction: column; max-height: calc(100dvh - 26px); padding: 16px }
+/* The dialog sits inside the document, whose heading styles are not meant for it. */
+.ink-paper .tiptap .ink-attach .ink-dialog h2 { flex: none; margin: 0 0 12px; font: 640 16px/1.5 var(--ui); overflow-wrap: anywhere }
+.ink-dialog:has(.ink-attach-full) footer { flex: none; padding-top: 12px }
+.ink-attach-full { display: flex; flex-direction: column; min-height: 0; overflow: auto; white-space: normal; text-wrap: initial; border: 1px solid var(--line); border-radius: 10px }
+.ink-attach-full .ink-attach-pdf { display: flex; flex-direction: column; min-height: 0 }
+.ink-attach-full :is(.ink-attach-pages,.ink-attach-code,.ink-attach-table,.ink-attach-markdown) { flex: 0 1 auto; min-height: 0; max-height: none }
+.ink-attach-full :is(.ink-attach-note) { flex: none }
+.ink-attach-full video, .ink-review .ink-attach-full .ink-attach-picture { min-height: 0; max-height: calc(100dvh - 160px) }
+
+.ink-uploads { width: max-content; max-width: min(440px, calc(100% - 32px)); font: 13px/1.6 var(--ui); color: var(--ink) }
+.ink-uploads p { margin: 0 }
+.ink-uploads progress { display: block; width: 100%; height: 4px; margin-top: 6px; accent-color: var(--accent) }
+.ink-native .ink-uploads button { display: block; margin: 4px 0 0 auto }
+
+@media (max-width: 600px) {
+  .ink-attach-bar { padding-left: 10px }
+  .ink-attach-bar > small { font-size: 12px }
+  .ink-dialog:has(.ink-attach-full) > div { padding: 12px 10px }
+}
+@media print {
+  .ink-attach-bar button, .ink-attach-tools, .ink-uploads { display: none !important }
+}

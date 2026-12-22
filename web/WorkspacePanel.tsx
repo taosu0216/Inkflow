@@ -13,13 +13,13 @@ import { destinationFor, rememberDestination } from './shell/api'
 import './workspace.css'
 
 // Without `close` the panel is part of /new, whose cards already create and upload.
-type Props={room?:Room;project:Project;change:(project:Project)=>void;close?:()=>void}
+type Props={tab:keyof typeof modes;room?:Room;project:Project;change:(project:Project)=>void;close?:()=>void}
 const modes={works:'作品',people:'成员',connections:'连接器',agents:'Agent'}
 const kinds={html:'网页',react:'应用',markdown:'Markdown',document:'文档',board:'白板',bundle:'项目包'}
 
 export default function WorkspacePanel(props:Props){
   const [info,setInfo]=useState<WorkspaceInfo>()
-  const [tab,select]=useState<keyof typeof modes>('works')
+  const {tab}=props
   const [rooms,setRooms]=useState<RoomSummary[]>()
   const [adding,showForm]=useState<'workspaces'|'projects'>()
   const [error,report]=useState('')
@@ -59,6 +59,7 @@ export default function WorkspacePanel(props:Props){
       await refresh(created.project??created.id)
       showForm(undefined)
       setNotice('新作品会保存到这里。')
+      window.dispatchEvent(new Event('inkflow:space'))
     })
   }
   if(!space||!info) return <div className="ink-space">{error?<><p role="alert">{error}</p><button onClick={()=>run(async()=>{await refresh()})}>重试</button></>:<p role="status">正在打开空间…</p>}</div>
@@ -77,6 +78,7 @@ export default function WorkspacePanel(props:Props){
             setInfo(next)
             showForm(undefined)
             setNotice('已切换项目。现有作品保留在原项目。')
+            window.dispatchEvent(new Event('inkflow:space'))
           } finally {setSwitching(false)}
         })
       }}>
@@ -85,10 +87,6 @@ export default function WorkspacePanel(props:Props){
         </optgroup>)}
       </select>
       <small>{roleName[space.role]}</small>
-    </div>
-    <div className="ink-tabs">
-      {Object.entries(modes).map(([key,label])=><button key={key} aria-pressed={tab===key}
-        onClick={()=>{select(key as keyof typeof modes);report('');setNotice('')}}>{label}</button>)}
     </div>
     {error&&<p role="alert">{error}</p>}
     {notice&&<p role="status">{notice}</p>}

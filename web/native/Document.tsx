@@ -16,11 +16,18 @@ import { documentAnchors } from './anchors'
 import { action, format } from './doc/action'
 import { ChoiceDialog, Dialog, DocumentContext, EmbedDialog, richNodes } from './doc/blocks'
 import { BlockHandle } from './doc/BlockHandle'
-import type { Insert } from './doc/commands'
+import type { BlockCommand, Insert } from './doc/commands'
+import { inlineNodes } from './doc/inline'
 import { Folding, unfoldAll } from './doc/folding'
 import { openSection } from './doc/section'
 import { ModeMenu } from './doc/ModeMenu'
 import { looksLikeMarkdown, markdownToHtml } from './doc/markdown'
+import { LiveDialog } from './doc/LiveView'
+import { DataDialog, richReviewNodes, samples } from './doc/review'
+import { FileDialog } from './doc/files/FileDialog'
+import { clipboardFiles, useUploads } from './doc/files/upload'
+import { Deck, Slides } from './doc/Slides'
+import { isReviewType } from '../../src/review'
 import { Outline } from './doc/Outline'
 import { SelectionBar } from './doc/SelectionBar'
 import { slashCommands, SlashMenu, type SlashBridge } from './doc/SlashMenu'
@@ -29,6 +36,7 @@ import { HistoryTools, identity, Tool, TopBar, type Workspace } from './toolbar'
 import { agentLogo } from './logos'
 import '../shell/anchors.css'
 import './doc/document.css'
+import './doc/review.css'
 
 function LinkDialog({ editor, close }: { editor: Editor; close: () => void }) {
   const current = editor.getAttributes('link').href ?? ''
@@ -113,6 +121,16 @@ function Formatting({ editor, open }: { editor: Editor; open: (name: 'link' | In
   </>
 }
 
+/** A block needs a line of its own. It never splits the sentence at the caret. */
+function insertBlock(editor: Editor, block: { type: string; attrs: object }) {
+  const { $from } = editor.state.selection
+  const blank = $from.depth === 1 && $from.parent.type.name === 'paragraph' && !$from.parent.content.size
+  const end = $from.depth ? $from.after(1) : editor.state.doc.content.size
+  const chain = editor.chain().focus()
+  if (blank) chain.insertContentAt({ from: $from.before(1), to: end }, [block, { type: 'paragraph' }]).run()
+  else chain.insertContentAt(end, [block, { type: 'paragraph' }]).run()
+}
+
 function useTheme(doc: Y.Doc) {
   const [theme, show] = useState(() => documentTheme(doc))
   useEffect(() => {
@@ -142,10 +160,14 @@ function caret({ name, color, id, agent }: Record<string, unknown>) {
 export default function Document(workspace: Workspace) {
   const { doc, readOnly, awareness, project, publishedId, onAnnotate } = workspace
   const [dialog, setDialog] = useState<'link' | Insert>()
+  const [following, follow] = useState<number>()
+  const [preset, choose] = useState<string>()
   const [previewing, preview] = useState(false)
   const [theme, setTheme] = useTheme(doc)
   const slash = useRef<SlashBridge | null>(null)
   const editing = !readOnly && !previewing
+  const uploads = useUploads(workspace.room)
+  const place = useRef<((files: File[], at?: number) => void) | null>(null)
   const syncTasks = ({ editor }: { editor: Editor }) => {
     editor.view.dom.querySelectorAll<HTMLInputElement>('li input[type="checkbox"]').forEach(box => {
       if (box.disabled === editor.isEditable) box.disabled = !editor.isEditable
@@ -154,13 +176,13 @@ export default function Document(workspace: Workspace) {
   const editor = useEditor({
     editable: editing,
     extensions: [
-      ...writingExtensions(readOnly, richNodes),
+      ...writingExtensions(readOnly, [...richNodes, ...inlineNodes, ...richReviewNodes]), Slides,
       ...(readOnly ? [] : [
         slashCommands(slash), Folding,
         Placeholder.configure({
           includeChildren: true,
           placeholder: ({ node, editor }) => node.type.name === 'heading' ? '标题 ' + node.attrs.level
-            : node.type.name !== 'paragraph' ? '' : editor.isEmpty ? '写点什么，输入 / 插入内容' : '输入 / 插入内容',
+            : node.type.name !== 'paragraph' ? '' : editor.isEmpty ? '写点什么，输入 / 插入内容，输入 @ 提到某人' : '输入 / 插入内容',
         }),
       ]),
       Collaboration.configure({ document: doc }),
@@ -177,8 +199,17 @@ export default function Document(workspace: Workspace) {
         setDialog('link')
         return true
       },
+      handleDrop: (view, event) => {
+        const files = [...event.dataTransfer?.files ?? []]
+        if (!files.length || !view.editable) return false
+        event.preventDefault()
+        place.current?.(files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos)
+        return true
+      },
       handlePaste: (view, event) => {
         const data = event.clipboardData
+        const files = clipboardFiles(data)
+        if (files.length) { place.current?.(files); return true }
         const text = data?.getData('text/plain') ?? ''
         // Rich content already carries its structure. Code stays exactly as copied.
         if (!text || data?.getData('text/html') || view.state.selection.$from.parent.type.spec.code || !looksLikeMarkdown(text)) return false
@@ -224,10 +255,46 @@ export default function Document(workspace: Workspace) {
     return () => { awareness.off('change', moved); timers.forEach(clearTimeout) }
   }, [editor, awareness])
 
+  place.current = editing && editor ? (files, at) => void uploads.add(editor, files, at) : null
+
   if (!editor) return null
   const close = () => setDialog(undefined)
 
+  // The page keeps up with one person until the reader scrolls, types or presses the picture again.
+  const latest = useRef(reveal)
+  latest.current = reveal
+  useEffect(() => {
+    if (!awareness || following === undefined) return
+    let timer: ReturnType<typeof setTimeout> | undefined, seen = ''
+    const track = () => {
+      const state = awareness.getStates().get(following)
+      if (!state) return follow(undefined)
+      const at = JSON.stringify(state.cursor?.head ?? null)
+      if (at === seen) return
+      seen = at
+      clearTimeout(timer)
+      timer = setTimeout(() => latest.current(following), 160)
+    }
+    // Pressing the picture again is for the picture to handle. Any other key stops, though the picture still has the keyboard.
+    const stop = (event: Event) => {
+      const press = event.type === 'pointerdown' || ['Enter', ' '].includes((event as KeyboardEvent).key)
+      if (!press || !(event.target as Element).closest?.('.ink-crew')) follow(undefined)
+    }
+    const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const
+    awareness.on('change', track)
+    events.forEach(name => window.addEventListener(name, stop, { capture: true, passive: true }))
+    return () => {
+      clearTimeout(timer)
+      awareness.off('change', track)
+      events.forEach(name => window.removeEventListener(name, stop, true))
+    }
+  }, [awareness, following])
+
   function visit(id: number) {
+    follow(following === id ? undefined : id)
+    reveal(id)
+  }
+  function reveal(id: number) {
     const binding = editor && ySyncPluginKey.getState(editor.state)?.binding
     const head = awareness?.getStates().get(id)?.cursor?.head
     if (!binding || !head || !editor) return
@@ -240,7 +307,7 @@ export default function Document(workspace: Workspace) {
   }
 
   return <DocumentContext.Provider value={{ manifest: project.files['inkflow.json'], room: workspace.room, publishedId, editing, dark: theme === 'night' }}>
-    <TopBar workspace={workspace} onPeer={visit}
+    <TopBar workspace={workspace} onPeer={visit} following={following}
       menu={!readOnly && <ModeMenu reading={previewing} theme={theme} setTheme={setTheme}
         read={value => {
           slash.current?.show(undefined)
@@ -248,16 +315,24 @@ export default function Document(workspace: Workspace) {
           if (value) unfoldAll(editor.view)
           preview(value)
         }} />} />
-    <div className="ink-page" data-theme={theme} data-margin={!!workspace.margin || undefined}>
+    {/* A file let go beside the text must not make the browser leave the document to open it. */}
+    <div className="ink-page" data-theme={theme} data-margin={!!workspace.margin || undefined} data-presenting={workspace.presenting || undefined}
+      onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}
+      onDrop={event => {
+        if (event.defaultPrevented || !event.dataTransfer.files.length) return
+        event.preventDefault()
+        place.current?.([...event.dataTransfer.files], editor.state.doc.content.size)
+      }}>
       <EditorContent className="ink-paper" editor={editor} />
       {!previewing && workspace.margin}
     </div>
-    <Outline editor={editor} />
+    {workspace.presenting ? <Deck editor={editor} /> : <Outline editor={editor} />}
+    {uploads.status}
     {editing && <>
       <div className="ink-tools ink-float" role="toolbar" aria-label="文档工具"><Formatting editor={editor} open={setDialog} /></div>
       <BlockHandle editor={editor} />
       <TableBar editor={editor} />
-      <SlashMenu editor={editor} bridge={slash} open={setDialog} />
+      <SlashMenu editor={editor} bridge={slash} workspace={workspace} open={(name, preset) => { choose(preset); setDialog(name) }} />
     </>}
     {(editing || onAnnotate) && !previewing && <SelectionBar editor={editor} epoch={epoch} editing={editing} annotate={onAnnotate} link={() => setDialog('link')} />}
     {previewing && <button type="button" className="ink-return" onClick={() => preview(false)}><PencilLine size={16} />继续编辑</button>}
@@ -267,6 +342,10 @@ export default function Document(workspace: Workspace) {
         { type: 'choice', attrs: { ...question, id: crypto.randomUUID() } }, { type: 'text', text: ' ' },
       ]).run())
     }} />}
+    {dialog === 'live' && <LiveDialog room={workspace.room} preset={preset} close={close} apply={data => action(editor, () => insertBlock(editor, { type: 'live', attrs: { data } }))} />}
+    {(dialog === 'image' || dialog === 'file') && <FileDialog accept={dialog === 'image' ? 'image/png,image/jpeg,image/webp,image/gif' : undefined} close={close} insert={files => place.current?.(files)} />}
+    {dialog && dialog !== 'image' && dialog !== 'file' && dialog !== 'live' && isReviewType(dialog) && <DataDialog type={dialog} initial={samples[dialog]()} inserting close={close}
+      apply={data => action(editor, () => insertBlock(editor, { type: dialog, attrs: { data } }))} />}
     {dialog === 'embed' && <EmbedDialog close={close} apply={attrs => {
       action(editor, () => editor.chain().focus().insertContent([{ type: 'embed', attrs }, { type: 'paragraph' }]).run())
     }} />}

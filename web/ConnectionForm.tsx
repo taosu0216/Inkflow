@@ -2,8 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { workspaceApi as api, type RunTask, type Space } from './workspace-api'
 import type { Provider } from './ConnectionOAuth'
 
-type Tool={name:string;description?:string;inputSchema?:{properties?:Record<string,{type?:string}>;required?:string[]}}
-type Props={space:Space;run:RunTask;busy:boolean;done:(name?:string)=>void;providers:Provider[];personalName?:string}
+type Tool={name:string;description?:string;readOnly?:boolean;inputSchema?:{properties?:Record<string,{type?:string}>;required?:string[]}}
+type Props={space:Space;run:RunTask;busy:boolean;done:(name?:string)=>void;providers:Provider[];personalName?:string;account?:string}
 const methods=['GET','POST','PUT','PATCH','DELETE','MCP']
 
 function inputsFor(tool?:Tool) {
@@ -15,11 +15,12 @@ function inputsFor(tool?:Tool) {
   }))
 }
 
-export default function ConnectionForm({space,run,busy,done,providers,personalName}:Props) {
+export default function ConnectionForm({space,run,busy,done,providers,personalName,account}:Props) {
   const [method,setMethod]=useState('GET')
   const [token,setToken]=useState('')
-  const [header,setHeader]=useState('Authorization')
-  const [url,setUrl]=useState('')
+  const [header,setHeader]=useState(account?'oauth:'+account:'Authorization')
+  const [url,setUrl]=useState(providers.find(p=>p.id===account)?.resource??'')
+  const [reads,setReads]=useState(false)
   const [name,setName]=useState(personalName??'')
   const [shared,setShared]=useState(false)
   const [inputs,setInputs]=useState('{}')
@@ -44,6 +45,7 @@ export default function ConnectionForm({space,run,busy,done,providers,personalNa
   function choose(value:string,items=tools) {
     const item=items.find(x=>x.name===value)
     setTool(value)
+    setReads(!!item?.readOnly)
     setInputs(JSON.stringify(inputsFor(item),null,2))
     if(item&&!personalName) setName(('mcp.'+item.name).slice(0,64))
   }
@@ -59,6 +61,7 @@ export default function ConnectionForm({space,run,busy,done,providers,personalNa
         name,description,url,method,inputs:params,...auth,
         fields:fields.split(/[,，]/).map(x=>x.trim()).filter(Boolean),
         tool:isMcp?tool:undefined,body:body||undefined,
+        reads:(isMcp||method==='POST')&&reads||undefined,
       }
       await api('connections','POST',{workspace:shared&&!personalName?space.id:null,action,oauth:selected?.id})
       done(name)
@@ -108,6 +111,8 @@ export default function ConnectionForm({space,run,busy,done,providers,personalNa
     </>}
     <label>作品调用的名称<input required readOnly={!!personalName} pattern="[a-z][a-zA-Z0-9._\-]{0,63}" maxLength={64} placeholder="items.list" value={name} onChange={e=>setName(e.target.value)}/></label>
     <label>用途<input name="description" maxLength={240} placeholder="这项操作可以做什么？"/></label>
+    {(isMcp||method==='POST')&&<label className="ink-check-label"><input type="checkbox" checked={reads} onChange={e=>setReads(e.target.checked)}/>
+      只查询，不改数据。勾选后可以放进文档做实时数据。</label>}
     <details open={isMcp&&tools.length>0||undefined}>
       <summary>输入参数和返回字段</summary>
       <p>每项参数指定类型，可用 string、number、boolean 或 json。地址里的花括号参数默认为字符串。</p>

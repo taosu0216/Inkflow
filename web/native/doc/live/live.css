@@ -1,0 +1,118 @@
+/* The block */
+.ink-live-block { display: grid; gap: 10px; min-width: 0; padding: 13px 16px 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper) }
+.ink-live-block > header { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px }
+.ink-paper .tiptap .ink-live-block > header h4 { margin: 0; min-width: 0; overflow-wrap: anywhere }
+.ink-live-block > header small { font-size: 12.5px; font-variant-numeric: tabular-nums }
+.ink-live-actions { display: flex; gap: 2px; margin-left: auto }
+.ink-native .ink-live-actions button { display: inline-flex; align-items: center; gap: 5px; min-width: 30px; min-height: 30px; justify-content: center; padding: 0 8px; border-radius: 8px; font-size: 12.5px; color: var(--muted) }
+.ink-native .ink-live-actions button:hover:not(:disabled) { background: var(--hover); color: var(--ink) }
+.ink-live-actions [data-spin] { animation: ink-live-spin 1s linear infinite }
+@keyframes ink-live-spin { to { transform: rotate(360deg) } }
+.ink-paper .tiptap .ink-live-block p, .ink-live-dialog :is(.ink-live-empty,.ink-live-note) { margin: 0 }
+.ink-live-empty { color: var(--muted) }
+.ink-live-note { font-size: 12.5px; color: var(--muted) }
+
+.ink-live-loading { display: grid; gap: 8px }
+.ink-live-loading span { font-size: 12.5px; color: var(--muted) }
+.ink-live-loading i { height: 13px; border-radius: 5px; background: var(--hover); animation: ink-live-wait 1.4s ease-in-out infinite }
+.ink-live-loading i:nth-of-type(2) { width: 82% } .ink-live-loading i:nth-of-type(3) { width: 64% }
+@keyframes ink-live-wait { 50% { opacity: .45 } }
+
+.ink-live-problem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 11px 13px; border-radius: 9px; background: var(--canvas); color: var(--body) }
+.ink-live-problem > svg { flex: none; color: var(--seal) }
+.ink-live-problem > p { flex: 1 1 200px; min-width: 0 }
+.ink-live-problem > p[role="alert"] { flex-basis: 100%; font-size: 12.5px; color: var(--seal) }
+.ink-live-problem > span { display: flex; flex-wrap: wrap; gap: 6px }
+.ink-native .ink-live-problem button { min-height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--edge); background: var(--paper); color: var(--ink); font-weight: 520 }
+.ink-native .ink-live-problem button:hover { background: var(--hover) }
+
+/* The answer */
+.ink-live-scroll { max-height: 440px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; scrollbar-width: thin }
+.ink-native .ink-live-scroll table { width: 100%; margin: 0; border: 0; border-radius: 0; border-collapse: separate; border-spacing: 0; font: 13.5px/1.55 var(--ui); font-variant-numeric: tabular-nums }
+.ink-native .ink-live-scroll :is(th,td) { padding: 7px 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; vertical-align: top; min-width: 60px }
+.ink-native .ink-live-scroll th { position: sticky; top: 0; z-index: 1; background: var(--canvas); color: var(--muted); font-weight: 550; white-space: nowrap }
+.ink-native .ink-live-scroll tr:last-child td { border-bottom: 0 }
+.ink-native .ink-live-scroll [data-number] { text-align: right; white-space: nowrap }
+.ink-native .ink-live-scroll td[data-size="long"] { min-width: 220px; white-space: pre-wrap; overflow-wrap: anywhere }
+.ink-native .ink-live-scroll td[data-size="short"] { white-space: nowrap }
+.ink-native .ink-live-scroll a { color: var(--accent); white-space: nowrap }
+.ink-live-none { color: var(--faint) }
+.ink-native button.ink-live-more { margin-left: 6px; padding: 0 4px; border-radius: 5px; font-size: 12px; color: var(--accent) }
+.ink-live-full { display: none }
+.ink-live-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px }
+.ink-live-value strong { font: 650 2.9em/1.15 var(--ui); color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -.02em; overflow-wrap: anywhere }
+.ink-live-value strong[data-long] { font-size: 1.7em }
+.ink-live-value span { color: var(--muted) }
+.ink-live-text { white-space: pre-wrap; overflow-wrap: anywhere }
+
+/* The dialog */
+.ink-dialog:has(.ink-live-dialog) { width: min(720px, 94vw) }
+.ink-live-dialog { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font: 13.5px/1.6 var(--ui); color: var(--body) }
+.ink-live-dialog p { margin: 0 }
+.ink-live-dialog [role="alert"] { color: var(--seal) }
+.ink-live-dialog footer { padding-top: 6px }
+.ink-live-dialog button:disabled { opacity: .5; cursor: default }
+.ink-live-dialog :is(button,input,select,textarea,summary):focus-visible, .ink-live-block button:focus-visible, .ink-live-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.ink-live-dialog label { display: grid; gap: 3px; min-width: 0 }
+.ink-live-dialog :is(input,select,textarea):is(*) { margin: 0 }
+.ink-live-dialog input:is([type="checkbox"],[type="radio"]) { display: inline-block; width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--solid) }
+.ink-live-dialog textarea { height: 96px; min-height: 80px }
+.ink-live-dialog label em { margin-left: 8px; font-style: normal; font-size: 12px; color: var(--muted) }
+.ink-live-dialog label.ink-live-switch, .ink-live-who label, .ink-live-columns label, .ink-live-warning label { display: flex; align-items: center; gap: 8px }
+.ink-live-dialog fieldset { display: flex; flex-wrap: wrap; gap: 8px 16px; min-width: 0; margin: 0; padding: 0; border: 0 }
+.ink-live-dialog legend { float: left; width: 100%; margin-bottom: 6px; padding: 0; font-size: 13px; color: var(--body) }
+.ink-live-columns > legend { grid-column: 1 / -1 }
+.ink-native .ink-live-dialog :is(.ink-live-back,.ink-live-add) { justify-self: start; display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px 0 8px; border-radius: 8px; color: var(--ink); background: var(--hover) }
+.ink-native .ink-live-dialog .ink-live-back { background: none; color: var(--muted); padding-left: 0 }
+
+.ink-live-none-yet { display: grid; gap: 4px; padding: 18px; border-radius: 12px; background: var(--canvas); text-align: center }
+.ink-live-none-yet strong { color: var(--ink); font-size: 14px }
+.ink-live-operations { display: grid; gap: 12px; max-height: 44dvh; overflow-y: auto }
+.ink-live-operations section { display: grid; gap: 4px }
+.ink-native .ink-live-operations h3 { margin: 0; font: 600 12px/1.6 var(--ui); color: var(--muted); letter-spacing: 0 }
+.ink-native .ink-live-operations button { display: grid; gap: 1px; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; text-align: left }
+.ink-native .ink-live-operations button:hover:not(:disabled) { background: var(--hover); border-color: var(--edge) }
+.ink-live-operations button span { color: var(--ink); font-weight: 550; overflow-wrap: anywhere }
+.ink-live-operations small, .ink-live-chosen small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
+.ink-live-chosen { display: grid }
+.ink-live-chosen strong { font-size: 15px; color: var(--ink) }
+.ink-live-warning { display: grid; gap: 7px; padding: 11px 13px; border-radius: 9px; background: color-mix(in srgb, var(--seal, #c23b22) 10%, var(--raised)); color: var(--ink) }
+.ink-live-inputs, .ink-live-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0 }
+.ink-native .ink-live-dialog .ink-live-fetch { justify-self: start; min-height: 36px; padding: 0 16px; border-radius: 9px; background: var(--solid); color: var(--on-solid); font-weight: 550 }
+.ink-live-options { padding-top: 14px; border-top: 1px solid var(--line) }
+.ink-live-views { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 11px; background: var(--canvas) }
+.ink-native .ink-live-views button { flex: 1 0 auto; min-height: 32px; padding: 0 10px; border-radius: 8px; color: var(--muted) }
+.ink-native .ink-live-views button[aria-checked="true"] { background: var(--raised); color: var(--ink); font-weight: 600; box-shadow: var(--lift) }
+.ink-live-dialog .ink-live-columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 6px 14px; max-height: 180px; overflow-y: auto }
+.ink-live-columns > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; min-height: 36px }
+.ink-live-columns label { overflow-wrap: anywhere }
+.ink-native .ink-live-dialog .ink-live-columns > div > input { padding: 5px 9px }
+.ink-live-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; padding: 12px; border: 1px dashed var(--edge); border-radius: 12px }
+.ink-live-preview .ink-live-scroll { max-height: 260px }
+/* The connection form and accounts keep their own layout, in this work's colors. */
+.ink-live-dialog .ink-space { --if-paper: var(--raised); --if-line: var(--edge); --if-wash: var(--canvas); --if-press: var(--press); --if-sub: var(--muted); --if-ink: var(--ink); --if-solid: var(--solid); --if-on-solid: var(--on-solid); --if-focus: var(--accent); --if-seal: var(--seal) }
+.ink-native .ink-live-dialog .ink-space button { border-radius: 9px; background: var(--hover); color: var(--ink) }
+.ink-native .ink-live-dialog .ink-space button.ink-accent { background: var(--solid); color: var(--on-solid) }
+.ink-live-dialog .ink-space .ink-line > button:first-child { flex-grow: 0 }
+/* The preview chart sits outside the page that carries the theme. */
+.ink-native:has(> .ink-page[data-theme="night"]) .ink-live-dialog .ink-chart { --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --series-5: #e24d8b; --series-6: #0aac23 }
+.ink-live-dialog .ink-chart :is(ul) { display: flex; flex-wrap: wrap; gap: 3px 16px; margin: 0 0 6px; padding: 0; list-style: none; font-size: .9em }
+
+.ink-page[data-presenting] .ink-live-block { border: 0; padding: 0 }
+.ink-page[data-presenting] .ink-live-scroll { max-height: 62vh }
+.ink-page[data-presenting] .ink-live-actions { display: none }
+.ink-page[data-presenting] .ink-live-scroll table { font-size: 1em }
+
+@media (max-width: 560px) {
+  .ink-live-columns > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) }
+  .ink-live-block { padding: 12px }
+}
+@media (hover: none) { .ink-native .ink-live-actions button { min-width: 40px; min-height: 40px } }
+@media (prefers-reduced-motion: reduce) { .ink-live-actions [data-spin], .ink-live-loading i { animation: none } }
+@media print {
+  .ink-live-actions, .ink-live-problem button, button.ink-live-more { display: none !important }
+  .ink-live-scroll { max-height: none; overflow: visible }
+  .ink-native .ink-live-scroll th { position: static }
+  .ink-native .ink-live-scroll :is(th,td,td[data-size],[data-number],a) { min-width: 0; white-space: normal; overflow-wrap: anywhere }
+  .ink-live-short { display: none } .ink-live-full { display: inline }
+}

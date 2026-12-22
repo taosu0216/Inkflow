@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Project } from '../src/domain'
 import type { LiveEvent } from '../src/room/types'
+import { documentFormat } from '../src/native'
 import { InkflowClient, RequestError, type Room } from '../sdk/client'
+import { workspaceApi } from './workspace-api'
 import { templates } from './templates'
 import { createRoom, messageFor, readPreference, writePreference } from './shell/api'
 import { reconcile, type Revision } from './shell/reconcile'
 
 export const client = new InkflowClient(location.origin)
+// The server hands a newer kind of block only to a page that says it can show it.
+const send = client['request'].bind(client)
+client['request'] = ((path, ...rest) => send(/^\/api\/rooms\/[\w-]+(?:\/restore|\?access=1)?$/.test(path)
+  ? path + (path.includes('?') ? '&' : '?') + 'format=' + documentFormat : path, ...rest)) as typeof send
 export { messageFor }
 export const loadPublished = (id: string) => client.loadPublished(id)
+const aliases = ['松鼠', '海燕', '白鲸', '山雀', '水獭', '白鹭']
+const madeUp = /^(松鼠|海燕|白鲸|山雀|水獭|白鹭|知更鸟|梅花鹿|蜂鸟|雨燕) ?\d{2}$/
 const fragment = (name: string) => new URLSearchParams(location.hash.slice(1)).get(name) ?? ''
 
 function savedKey(id: string) {
@@ -68,6 +76,7 @@ type State = Revision & Access & {
   error: string
   reviewTick: number
   commentsTick: number
+  feedbackTick: number
 }
 
 const visits: Record<string, string> = { save: ' 更新了作品', publish: ' 更新了公开版', restore: ' 恢复了旧版本' }
@@ -82,6 +91,7 @@ export type StudioProps = State & {
   restore: (revision: number) => Promise<boolean>
   unpublish: () => Promise<boolean>
   author: string
+  known: (account: string) => void
   setAuthor: (name: string) => void
   pending: boolean
   onPending: (pending: boolean) => void
@@ -93,12 +103,12 @@ export function useSession(id?: string): StudioProps {
     room: id ? { id, key: fragment('edit') } : undefined,
     draft: templates[0], dirty: false, busy: false, connected: false,
     peers: 0, names: [], conflict: false, publishedUrl: null, error: '', revision: 0,
-    reviewTick: 0, commentsTick: 0, access: 'edit', canInvite: !id,
+    reviewTick: 0, commentsTick: 0, feedbackTick: 0, access: 'edit', canInvite: !id,
   }))
   const [author, identify] = useState(() => {
     const saved = readPreference('author').slice(0, 60)
     if (saved) return saved
-    const alias = ['松鼠', '海燕', '白鲸', '山雀', '水獭', '白鹭'][Math.floor(Math.random() * 6)] + (10 + Math.floor(Math.random() * 90))
+    const alias = aliases[Math.floor(Math.random() * 6)] + (10 + Math.floor(Math.random() * 90))
     writePreference('author', alias)
     return alias
   })
@@ -218,6 +228,7 @@ export function useSession(id?: string): StudioProps {
           peers: info.peers, names: info.names || [],
           publishedUrl: info.published ? client.publicUrl(room.id) : null,
           ...(info.event === 'comment' ? { commentsTick: now.commentsTick + 1 } : {}),
+          ...(info.event === 'feedback' ? { feedbackTick: now.feedbackTick + 1 } : {}),
           ...(info.event === 'publish'||info.event === 'history' ? { reviewTick: now.reviewTick + 1 } : {}),
         })
         if (info.revision <= now.revision || info.revision === incremental) return
@@ -391,13 +402,24 @@ export function useSession(id?: string): StudioProps {
     }, [sync]),
     save: () => persist(false),
     publish: () => persist(true),
+    /** One person keeps one name: in the space's member list, on the page and in comments. */
+    known: (account) => {
+      if (account === name.current) return
+      if (account === '创作者') void workspaceApi('session', 'PATCH', { name: name.current }).then(() => window.dispatchEvent(new Event('inkflow:space')), () => {})
+      else if (madeUp.test(name.current)) called(account)
+    },
     setAuthor: (value) => {
+      called(value)
+      // Someone here by link has no account to rename.
+      void workspaceApi('session', 'PATCH', { name: name.current }).then(() => window.dispatchEvent(new Event('inkflow:space')), () => {})
+    },
+  }
+  function called(value: string) {
       name.current = value.trim().slice(0, 60) || '协作者'
       identify(name.current)
       writePreference('author', name.current)
       window.dispatchEvent(new CustomEvent('inkflow:author', { detail: name.current }))
       if (socket.current?.readyState === WebSocket.OPEN)
         socket.current.send(JSON.stringify({ type: 'identity', name: name.current }))
-    },
   }
 }

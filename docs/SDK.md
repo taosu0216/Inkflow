@@ -6,7 +6,7 @@
 
 ## 先创建一份可试用的草稿
 
-需要 Node.js 24。浏览器打开 inkFlow，从「空间与项目 → Agent」复制说明，把访问凭证放进环境变量 `INKFLOW_CREATE_KEY`。生成凭证的人决定权限，凭证有效期为 30 天，可以撤销。`INKFLOW_PROJECT` 指定项目，省略时使用当前项目。
+需要 Node.js 24。浏览器打开 inkFlow，从左侧栏的「连接 AI 助手」复制说明，把访问凭证放进环境变量 `INKFLOW_CREATE_KEY`。生成凭证的人决定权限，凭证有效期为 30 天，可以撤销。`INKFLOW_PROJECT` 指定项目，省略时使用当前项目。
 
 ```sh
 export INKFLOW_ORIGIN=https://inkflow.page
@@ -83,6 +83,14 @@ const versions = await client.history(target)
 | 看旧稿与恢复 | `client.version(target, n)`、`client.restore(target, n, revision)` | 恢复创建新草稿，保留中间版本 |
 | 让同伴看到是谁在改 | `new InkflowClient(origin, token, '整理助手')` | 第三个参数是显示给在场者的名字。省略时用凭证的名称 |
 | 评论、回复和解决 | `client.comment(target, text, {author, parentId, anchor})`、`client.resolve(target, commentId)` | 回复传首条评论编号。订阅提及见 [MCP](MCP.md) |
+| 查能点名的成员 | `client.people(target)` | 返回 `{people:[{id,name,role}]}`。凭链接访问时为空。把 `id` 写进文档的 `mention` |
+| 读评审结果 | `client.feedback(target)` | `entries` 是每一处现在的选择，`rounds` 是提交过的几轮 |
+| 做一个选择 | `client.decide(target, id, kind, value, {note, author})` | `kind` 为 `pick`、`answer`、`verdict`、`cell`、`values`。需要评论权限，`null` 清除 |
+| 提交和撤回一轮 | `client.submitFeedback(target, {note})`、`client.withdrawFeedback(target, n)` | 只能撤自己提交的，能编辑的人可以撤任何人的。助手读取后不能撤回 |
+| 标记收到 | `client.receiveFeedback(target, n)` | 需要编辑权限。第 n 轮和更早的轮次一起算收到 |
+| 传图和取图 | `client.uploadImage(target, bytes)`、`client.image(target, src)` | 上传返回 `asset:` 地址。取公开版的图片时第三个参数传 `true` |
+| 传文件 | `client.uploadAsset(target, bytes)`、`client.assetLink(target, src)` | 任何类型，单个 25 MiB。`assetLink` 给出不带请求头也能打开的地址 |
+| 搜索作品 | `client.search(query, projectId)` | 搜标题和正文，`excerpt` 是匹配的那一段 |
 | 发布 | `client.publish(target, revision)` | 确认发布后，读者打开 `client.publicUrl(id)` |
 | 撤下 | `client.unpublish(target, revision)` | 原链接停止提供作品。再发布时恢复同一地址 |
 
@@ -171,6 +179,8 @@ export default {
 外部服务须由空间配置。[连接器说明](CONNECTORS.md)列出个人账户、团队共享、公开访问、字段限制和撤销方式。`client.connections()` 查看可用操作，`client.links(target)` 查看当前授权，`client.link(target, operation.id)` 添加团队授权，`client.unlink(target, operation.id)` 解除关联。公开授权需要所有者确认。网页用 `inkflow.call(name,input)`，服务端用 `env.inkflow.call(name,input)`。只给服务端的操作放进 `serverConnections`。
 
 导出作品生成的文件时，用 `await inkflow.download('行程.csv', contents)`，传入字符串、Blob 或 Uint8Array。文件最大 4 MiB，可以是 CSV、TSV、JSON、TXT、Markdown、ICS、PNG、JPEG、WebP 或 PDF。请从点击事件发起。读者看到文件名和大小后可以确认或取消，调用成功只说明请求已送达。文件由浏览器生成，不会上传到平台。
+
+草稿页里可以用 `inkflow.values.get(name)` 和 `set(name, value)` 记下评审的人调好的参数，每个值最多 2 KiB。公开页上两者都返回 `null`。用法见[做网页](../public/guide/page.md#让评审的人调参数)。
 
 用常规 HTTPS 链接或在点击事件中调用 `inkflow.openLink(url)`。宿主显示目标地址，让读者决定是否打开。包内跳页用 `inkflow.openPage('more/index.html')`，动态资源地址用 `inkflow.asset('assets/map.svg')`。表单提交用 `preventDefault()` 和上述接口。
 

@@ -5,10 +5,13 @@ export type ContentAnchor = { epoch: string } & (
   | { kind: 'text'; position: string; offset: number; end?: string; quote?: string }
   | ({ kind: 'embed'; position: string } & Point)
   | ({ kind: 'board'; id?: string } & Point)
+  /** A place inside one element of a web page. The text tells a moved element from a different one. */
+  | ({ kind: 'element'; selector: string; text: string } & Point)
 )
 export type Marker = Point & { insets?: { top: number; bottom: number }; range?: Range }
 export type AnchorHost = {
-  capture(point: Point): ContentAnchor | undefined
+  /** A web page answers from its own frame, so its place arrives later. */
+  capture(point: Point): ContentAnchor | undefined | Promise<ContentAnchor | undefined>
   // Missing content is different from a marker that is simply scrolled out of view.
   resolve(anchor: ContentAnchor, reveal: boolean): Marker | null | undefined
   /** Position regardless of scrolling, for notes that sit beside the content. */
@@ -55,6 +58,8 @@ export function parseAnchor(value?: string): ContentAnchor | undefined {
         Math.abs(a.y) <= 1e8
       )
         return a
+    } else if (a.kind === 'element') {
+      if (typeof a.selector === 'string' && a.selector && typeof a.text === 'string' && a.x >= 0 && a.x <= 1 && a.y >= 0 && a.y <= 1) return a
     } else if (a.kind === 'text' || (a.kind === 'embed' && a.x >= 0 && a.x <= 1 && a.y >= 0 && a.y <= 1)) {
       if (position(a.position)) return a
     }
@@ -74,8 +79,8 @@ export function selectionAnchor(epoch: string, start: string, end: string, text:
   }
 }
 
-export function captureAnchor(root: Element | null, point: Point) {
-  const anchor = root && surfaces.get(root)?.capture(point)
+export async function captureAnchor(root: Element | null, point: Point) {
+  const anchor = root && await surfaces.get(root)?.capture(point)
   if (anchor) {
     const encoded = prefix + JSON.stringify(anchor)
     if (parseAnchor(encoded)) return encoded

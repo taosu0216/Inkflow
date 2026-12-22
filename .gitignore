@@ -23,6 +23,7 @@ blob-report/
 src/engine.generated.wasm
 src/mcp/home.generated.json
 public/sdk.js
+public/pdfjs/
 public/inkflow.mjs
 public/docs/
 public/.well-known/

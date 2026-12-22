@@ -16,6 +16,7 @@ const kinds = [
   ['document', '文档', Document, '#eb5a36'], ['board', '白板', Board, '#e59a08'], ['html', '网页', Page, '#109a74'],
   ['react', '应用', App, '#e8476a'], ['bundle', '项目', Folder, '#4a525c'],
 ] as const
+const tabs = [['works', '作品'], ['people', '成员'], ['connections', '连接器'], ['agents', '连接 AI 助手']] as const
 const none: Project = { title: '', kind: 'html', files: {} }
 
 /** Where new works begin, and where someone who has works finds them. */
@@ -23,6 +24,7 @@ export default function Start() {
   const [note, tell] = useState<{ text: string; failed?: boolean }>()
   const [known, meet] = useState(() => new URLSearchParams(location.search).get('open') === 'workspace')
   const [visit, returned] = useState(0)
+  const [tab, turn] = useState<typeof tabs[number][0]>('works')
   // Looking at this page never creates an account.
   useEffect(() => {
     if (!known) void fetch('/api/rooms').then(response => { if (response.ok) meet(true) }, () => {})
@@ -50,7 +52,10 @@ export default function Start() {
       </div>
       {note && <p role={note.failed ? 'alert' : 'status'}>{note.text}</p>}
       {known && <Suspense fallback={null}>
-        <section aria-label="空间与项目"><WorkspacePanel key={visit} project={none} change={() => {}} /></section>
+        <section aria-label="空间与项目">
+          <div className="ink-tabs">{tabs.map(([id, name]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => turn(id)}>{name}</button>)}</div>
+          <WorkspacePanel key={visit} tab={tab} project={none} change={() => {}} />
+        </section>
       </Suspense>}
     </main>
   </div>

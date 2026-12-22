@@ -47,6 +47,7 @@
     "lucide-react": "^1.94.0",
     "marked": "^18.4.2",
     "mermaid": "^13.0.0",
+    "pdfjs-dist": "6.5.438",
     "quickjs-emscripten-core": "^0.32.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -57,7 +58,6 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
-    "@playwright/test": "^1.66.1",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

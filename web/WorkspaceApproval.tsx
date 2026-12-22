@@ -55,7 +55,7 @@ export default function AgentApproval() {
             <small>请核对短码和助手给出的一致</small>
           </>}
         </div>
-        <p>它能读取和修改这个空间的作品，回复评论，也能发布作品。30 天后失效，可以随时在「空间与项目 → Agent」里撤销。</p>
+        <p>它能读取和修改这个空间的作品，回复评论，也能发布作品。30 天后失效，可以随时在左侧栏的「连接 AI 助手」里撤销。</p>
         {info!.workspaces.length > 1 ? <select aria-label="允许使用的空间" value={space} onChange={e => setSpace(e.target.value)}>
           {info!.workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select> : <p>空间：{info!.workspaces[0]?.name ?? '没有可编辑的空间'}</p>}

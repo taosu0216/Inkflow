@@ -254,11 +254,12 @@
 .if-upload:focus-within { outline: 2px solid var(--if-focus) }
 .if-note { border-radius: 12px; padding: 12px; background: var(--if-wash); font-size: 13px; overflow-wrap: anywhere }
 .if-divider { border-top: 1px solid var(--if-line); margin-top: 3px; padding-top: 15px }
-.if-members { margin-block: 8px; display: flex; gap: 7px; flex-wrap: wrap }
-.if-members span { display: flex; align-items: center; gap: 5px; overflow-wrap: anywhere; font-size: 13px }
-.if-members b { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #2f5d8a; background: #e6edf5 }
-.if-members span:nth-child(3n+2) b { color: #8a6410; background: #f8efd6 }
-.if-members span:nth-child(3n+3) b { color: #8d3c2a; background: #f8e8e3 }
+.if-roster { display: grid; margin: -4px 0 0; padding: 0; list-style: none }
+.if-roster li { display: flex; align-items: center; gap: 11px; padding: 9px 0; min-width: 0 } .if-roster li + li { border-top: 1px solid var(--if-line) }
+.if-roster b { position: relative; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: #fff; font-size: 13px }
+.if-roster b[data-agent] { border-radius: 10px; background: #fff; color: var(--if-ink); box-shadow: 0 0 0 1px #14171c1f } .if-roster b img { width: 19px; height: 19px }
+.if-roster b i { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border: 2px solid var(--if-paper); border-radius: 50%; background: #2c9d63 }
+.if-roster span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 550; color: var(--if-ink); line-height: 1.4 } .if-roster small { display: block; font-weight: 400 } .if-roster em { flex: none; font-style: normal; font-size: 13px; color: var(--if-sub) }
 .if-tabs { display: flex; padding: 3px; border-radius: 10px; background: var(--if-wash) }
 .if-tabs button { flex: 1; font-size: 13px; color: var(--if-body); padding: 7px 0; border-radius: 8px }
 .if-tabs button[aria-pressed=true] { background: var(--if-paper); color: var(--if-ink); font-weight: 600; box-shadow: 0 1px 4px #1a1b1e1a }
@@ -370,3 +371,23 @@
 .ink-space .if-primary { background: var(--if-solid) }
 .ink-space .if-primary:not(:disabled):hover { background: var(--if-solid-hover) }
 .ink-space .if-tabs button[aria-pressed=true] { background: var(--if-paper) }
+
+.if-review {
+  position: fixed; z-index: 30; left: calc(50% + var(--side) / 2); bottom: 84px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; box-sizing: border-box; width: max-content; max-width: min(720px, calc(100vw - 24px));
+  padding: 7px 8px 7px 16px; transform: translateX(-50%); border-radius: 14px; background: var(--if-paper); border: 1px solid var(--if-line); box-shadow: 0 2px 6px #1a1b1e0d, 0 12px 34px #1a1b1e1f; font-size: 13.5px;
+}
+.if-review > div { display: flex; align-items: center; gap: 7px; min-height: 34px; padding-right: 8px }
+.if-review > div small { margin-left: 3px }
+.if-review > p { flex-basis: 100%; margin: 4px 0 }
+.if-review input { flex: 1; min-width: 210px; padding: 7px 11px; border: 1px solid var(--if-border); border-radius: 9px; background: var(--if-paper); font: inherit }
+.if-review button { width: auto; min-height: 34px }
+.if-review > label { display: flex; align-items: center; gap: 6px; min-height: 34px; cursor: pointer }
+.if-review > label input { flex: none; min-width: 0; width: 16px; height: 16px; accent-color: var(--if-solid) }
+.if-review > details { flex-basis: 100%; min-width: 0 }
+.if-review > details > summary { cursor: pointer; padding: 4px 0 }
+.if-review > details > ul { max-height: min(40vh, 320px); overflow-y: auto; margin: 2px 0 4px; padding: 0 8px 0 0; list-style: none; border-bottom: 1px solid var(--if-line) }
+.if-review > details li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 6px 0; border-top: 1px solid var(--if-line); overflow-wrap: anywhere }
+.if-review > details li strong { font-weight: 600 }
+.if-review > details li em { flex-basis: 100%; font-style: normal; opacity: .75 }
+.if-review > details li small { margin-left: auto; opacity: .65 }
+@media (max-width: 599px) { .if-review { bottom: calc(12px + env(safe-area-inset-bottom)); width: calc(100vw - 24px) } .if-review > div { flex: 1 } :root:has(.ink-float) .if-review { bottom: calc(124px + env(safe-area-inset-bottom)) } }

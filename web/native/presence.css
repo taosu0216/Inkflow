@@ -1,0 +1,35 @@
+/* Overlapping faces. A white ring keeps each one whole, a coloured ring marks who is at work. */
+.ink-crew { display: flex; align-items: center; gap: 9px; min-width: 0; font: 13px/1.4 'Hanken Grotesk Variable', -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif }
+.ink-crew > span { display: flex; padding-left: 7px }
+.ink-crew > small { font-size: 12px; opacity: .65 }
+.ink-crew > small.ink-hidden { display: none }
+.ink-crew > em { overflow: hidden; max-width: 210px; text-overflow: ellipsis; white-space: nowrap; font-style: normal; color: var(--muted, #6d7076) }
+.ink-crew .ink-face {
+  --ring: var(--paper, #fff);
+  position: relative; display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; margin-left: -7px; padding: 0; border: 0; border-radius: 50%; background: var(--c); color: #fff;
+  font: 650 12px/1 inherit; font-size: 12px; font-weight: 650; box-shadow: 0 0 0 2px var(--ring); transition: box-shadow .25s, translate .4s cubic-bezier(.2,.75,.24,1), scale .4s cubic-bezier(.2,.75,.24,1);
+}
+.ink-crew .is-agent { border-radius: 9px; background: #fff; color: #14171c; font-size: 10.5px; letter-spacing: -.02em; box-shadow: 0 0 0 2px var(--ring), 0 0 0 3px #14171c1c }
+.ink-crew .is-agent img { display: block; width: 17px; height: 17px }
+.ink-crew button.ink-face { cursor: pointer }
+.ink-crew .ink-face[aria-pressed="true"] { z-index: 3; scale: 1.12; box-shadow: 0 0 0 2px var(--ring), 0 0 0 4.5px var(--ink, #1a1b1e) }
+ .ink-crew button.ink-face:hover { z-index: 3; translate: 0 -2px }
+.ink-crew button.ink-face:focus-visible { z-index: 3; outline: 2px solid var(--accent, #2f5d8a); outline-offset: 3px }
+.ink-crew .ink-face:is([data-doing="type"],[data-doing="drag"]) { z-index: 2; box-shadow: 0 0 0 2px var(--ring), 0 0 0 4px var(--c) }
+.ink-face > i { position: absolute; right: 50%; bottom: -7px; display: flex; align-items: center; justify-content: center; gap: 2px; width: 22px; height: 13px; translate: 50% 0; border-radius: 8px; background: var(--c); box-shadow: 0 0 0 1.5px var(--ring) }
+.ink-face u { width: 3px; height: 3px; border-radius: 50%; background: #fff; animation: ink-typing .9s ease-in-out infinite }
+.ink-face u:nth-child(2) { animation-delay: .14s } .ink-face u:nth-child(3) { animation-delay: .28s }
+@keyframes ink-typing { 0%, 60%, 100% { translate: 0 1px; opacity: .6 } 30% { translate: 0 -1.5px; opacity: 1 } }
+.ink-face[data-doing="drag"] { translate: 0 -2px; scale: 1.08; animation: ink-carry 1.1s ease-in-out infinite }
+@keyframes ink-carry { 0%, 100% { rotate: -6deg } 50% { rotate: 6deg } }
+@property --run { syntax: '<angle>'; inherits: false; initial-value: 0deg }
+.ink-crew .is-agent[data-doing="edit"] { z-index: 2; box-shadow: 0 0 0 2px var(--ring) }
+.ink-crew .is-agent[data-doing="edit"]::before {
+  content: ''; position: absolute; inset: -4px; padding: 2px; border-radius: 12px;
+  background: conic-gradient(from var(--run), color-mix(in srgb, var(--c) 14%, transparent) 25%, var(--c) 88%, color-mix(in srgb, var(--c) 14%, transparent));
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); animation: ink-run 1.1s linear infinite;
+}
+@keyframes ink-run { to { --run: 360deg } }
+@media (prefers-reduced-motion: reduce) { .ink-face, .ink-face::before, .ink-face u { animation: none !important } }
+@container (max-width: 760px) { .ink-crew > em { display: none } }
+@container (max-width: 599px) { .ink-crew .ink-face:not(:nth-last-child(-n+2)) { display: none } .ink-crew > small { display: none } .ink-crew > small.ink-hidden { display: inline } }
