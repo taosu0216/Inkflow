@@ -58,6 +58,7 @@ JS
 - `BETTER_AUTH_SECRET` 必填，至少 32 个字符，用来签登录 Cookie 和给验证码做摘要。更换它会让所有人退出登录。早先创建的密钥文件里没有这一项时，用 `openssl rand -base64 48 | tr -d '\n'` 生成一个追加进去。本机的 `.dev.vars` 由 `npm run dev` 自动补上。
 - `RESEND_API_KEY` 和 `MAIL_FROM` 可选，成对填写。见下面的[邮件验证码](#邮件验证码)。
 - `GOOGLE_CLIENT_ID` 和 `GOOGLE_CLIENT_SECRET` 可选，成对填写。见下面的[Google 登录](#google-登录)。
+- `CONNECTORS_GOOGLE_CLIENT_ID` 和 `CONNECTORS_GOOGLE_CLIENT_SECRET` 可选，成对填写，填了才能连接 Gmail 和 Google 日历。必须和登录用的应用分属两个 Google Cloud 项目，见[登记 Google 应用](CONNECTORS.md#登记-google-应用)。
 - `INKFLOW_OAUTH` 可选。若要让用户通过外部服务页面授权，需要注册外部应用，填写与域名匹配的回调地址，把压成单行的 JSON 数组放入同一份密钥文件。见[配置说明](CONNECTORS.md)。
 
 ### 邮件验证码

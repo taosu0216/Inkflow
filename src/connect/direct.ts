@@ -11,12 +11,13 @@ import { authorizationUrl, binding, ClientRejected, exchange, type Provider } fr
 import { Refused, remoteMcp, responseBody, type Sender } from '../remote'
 import type { Services } from '../services'
 import { vault } from '../vault'
-import { catalog } from './catalog'
-import { challengeOf, discover, guarded, register } from './discover'
+import { apps, catalog, listedAt, ofApp, type App, type Listed } from './catalog'
+import { callbackFor, challengeOf, discover, guarded, register, type Client, type Found } from './discover'
 import { SourceProblem, type Ability, type Account, type Owner, type ServiceSource } from './source'
 
 type Scheme = 'Authorization' | 'X-API-Key' | 'bare'
-type Config = { url: string; kind: 'mcp' | 'api'; token?: string; header?: Scheme; provider?: Provider }
+/** `app` marks a provider whose client secret comes from the site's settings, never from the account. */
+type Config = { url: string; kind: 'mcp' | 'api'; token?: string; header?: Scheme; provider?: Provider; app?: App }
 type Row = {
   id: string; owner: string; service: string; config: string; grant_id: string | null; name: string; label: string | null
   outcome: number; reason: string | null; expires: number
@@ -75,7 +76,12 @@ export function direct(services: Services, origin: string, transport?: Sender) {
   // A grant of one of these accounts is named after it, and its provider is what discovery found then.
   const discovered = async (id: string) => {
     const row = id.startsWith('s-') ? await find(id.slice(2)) : null
-    return row ? (await open(row)).provider : undefined
+    if (!row) return
+    const { provider, app } = await open(row)
+    if (!app) return provider
+    // The application as it is set up now, so that a new secret works for old accounts.
+    const held = services.apps?.[app]
+    return held && provider && { ...provider, clientId: held.id, clientSecret: held.secret }
   }
   const grants = () => oauth({ db, cipher, config: services.oauth, origin, send, found: discovered })
 
@@ -122,11 +128,25 @@ export function direct(services: Services, origin: string, transport?: Sender) {
   const at = async (owner: string, url: string) =>
     db.one<Row>('SELECT * FROM direct_accounts WHERE owner=? AND address=?', owner, await digest(new URL(url).href))
 
-  /** Starts an approval. The account row exists from here on, so it keeps one id however often it is renewed. */
-  async function begin(owner: Owner, url: string, known: Row | null, service: string, name: string, challenge?: string) {
+  /** How to sign in at an address: with the site's own application where the server registers nobody,
+   * and otherwise as the MCP authorization spec lays out. */
+  async function signIn(url: string, listed: Listed | undefined, challenge?: string): Promise<{ found: Found; client: Client }> {
+    if (listed?.app) {
+      const held = services.apps?.[listed.app]
+      if (!held) throw new SourceProblem('这个站点还没有登记 ' + listed.label + ' 要用的应用，暂时连不了。', 422)
+      return {
+        found: { resource: listed.url, scopes: listed.scopes!, server: { ...apps[listed.app], documents: false, iss: true } },
+        client: { key: 'app:' + listed.app, redirect: callbackFor(origin, listed.app), clientId: held.id, clientSecret: held.secret, auth: 'client_secret_post' },
+      }
+    }
     const found = await discover(url, challenge ?? await challengeOf(url, send), send)
     if (!found) throw new SourceProblem('这个服务不能跳转授权。', 422)
-    const client = await register(db, cipher, found.server, found.scopes, origin, send)
+    return { found, client: await register(db, cipher, found.server, found.scopes, origin, send) }
+  }
+
+  /** Starts an approval. The account row exists from here on, so it keeps one id however often it is renewed. */
+  async function begin(owner: Owner, url: string, known: Row | null, service: string, name: string, challenge?: string) {
+    const listed = listedAt(url), { found, client } = await signIn(url, listed, challenge)
     const id = known?.id ?? crypto.randomUUID(), request = randomCode(), state = randomCode(), key = await digest(state), verifier = randomCode()
     await db.run('DELETE FROM direct_accounts WHERE ready=0 AND expires<=unixepoch()')
     if (known) await db.run('UPDATE direct_accounts SET request=?,outcome=0,reason=NULL,expires=? WHERE id=?', request, later(), id)
@@ -134,14 +154,17 @@ export function direct(services: Services, origin: string, transport?: Sender) {
       await db.run('INSERT INTO direct_accounts(id,owner,service,address,config,name,request,expires) VALUES(?,?,?,?,?,?,?,?)',
         id, owner.person, service, await place(owner.person, url, id), await (await box()).lock(id, { url, kind: 'mcp' }), name, request, later())
     }
-    const { issuer, authorizationUrl: authorize, tokenUrl, revokeUrl } = found.server
+    const { issuer, tokenUrl, revokeUrl } = found.server
+    const authorize = new URL(found.server.authorizationUrl)
+    // OpenID Connect gives offline access only with consent, and some servers hold to that.
+    if (found.scopes.includes('offline_access')) authorize.searchParams.set('prompt', 'consent')
     const provider: Provider = {
-      id: 's-' + id, label: name, origin, issuer, authorizationUrl: authorize, tokenUrl, revokeUrl, resource: url,
+      id: 's-' + id, label: name, origin, issuer, authorizationUrl: authorize.href, tokenUrl, revokeUrl, resource: url,
       resourceIndicator: true, indicator: found.resource, scopes: found.scopes, redirect: client.redirect, discovered: true,
       clientId: client.clientId, clientSecret: client.clientSecret, auth: client.auth,
     }
     // What the callback may do is fixed now: which server, which client, and whether it must name itself.
-    const payload = await (await box()).lock(key, { verifier, account: id, request, provider, named: found.server.iss })
+    const payload = await (await box()).lock(key, { verifier, account: id, request, provider, named: found.server.iss, app: listed?.app })
     await db.batch([
       ['DELETE FROM oauth_pending WHERE expires<=unixepoch()'],
       ['INSERT OR REPLACE INTO oauth_pending(digest,session,provider,origin,payload,expires) VALUES(?,?,?,?,?,unixepoch()+600)',
@@ -162,8 +185,8 @@ export function direct(services: Services, origin: string, transport?: Sender) {
       'DELETE FROM oauth_pending WHERE digest=? AND session=? AND provider=? AND origin=? AND expires>unixepoch() RETURNING payload',
       key, user.pass, client, url.origin)
     if (!pending) return denied()
-    const proof = await (await box()).open<{ verifier: string; account: string; request: string; provider: Provider; named: boolean }>(key, pending.payload)
-    const { provider } = proof, issuers = params.getAll('iss')
+    const proof = await (await box()).open<{ verifier: string; account: string; request: string; provider: Provider; named: boolean; app?: App }>(key, pending.payload)
+    const { provider, app } = proof, issuers = params.getAll('iss')
     // RFC 9207: a wrong name, or a missing one from a server which promised it, ends here unread.
     if (issuers.length > 1 || (issuers.length ? issuers[0] !== provider.issuer : proof.named) || provider.redirect !== url.origin + url.pathname) return denied()
     const row = await db.one<Row>('SELECT * FROM direct_accounts WHERE id=? AND owner=? AND request=?', proof.account, user.id, proof.request)
@@ -180,17 +203,24 @@ export function direct(services: Services, origin: string, transport?: Sender) {
       result = await exchange(send, provider, { code, verifier: proof.verifier })
     } catch (error) {
       if (!(error instanceof ClientRejected)) return fail(502, '对方没有给出访问凭证，请稍后再试。')
+      if (app) return fail(502, '对方不接受这个站点登记的应用。请让部署这个站点的人核对应用的密钥。')
       await db.run('DELETE FROM oauth_clients WHERE key=?', client)
       return fail(502, '对方不认识之前的登记了。请再点一次，会重新登记。')
     }
     if (!result) return fail(502, '对方没有接受这次授权，请再试一次。')
+    // Google lets people untick single permissions. An account with some missing would fail later, piece by piece.
+    const granted = typeof result.answer.scope === 'string' ? result.answer.scope.split(' ') : undefined
+    if (app && granted && provider.scopes.some(scope => scope.startsWith('https:') && !granted.includes(scope))) {
+      return fail(400, '授权页上有权限没有勾选。请再点一次，把列出的权限都勾上。')
+    }
     const held = await db.one<{ id: string }>('SELECT id FROM oauth_grants WHERE owner=? AND provider=?', user.id, provider.id)
     const grant = held?.id ?? crypto.randomUUID(), sealed = await (await box()).lock(grant, result.tokens)
     await db.run('INSERT INTO oauth_grants(id,owner,provider,binding,credentials,expires,renewable) VALUES(?,?,?,?,?,?,?) ' +
       'ON CONFLICT(owner,provider) DO UPDATE SET binding=excluded.binding,credentials=excluded.credentials,expires=excluded.expires,renewable=excluded.renewable,refreshing=0',
     grant, user.id, provider.id, await binding(provider), sealed, result.expires, result.tokens.refresh ? 1 : 0)
     await db.run('UPDATE direct_accounts SET config=?,grant_id=?,outcome=1,ready=1,reason=NULL,label=COALESCE(?,label) WHERE id=?',
-      await (await box()).lock(row.id, { url: provider.resource, kind: 'mcp', provider }), grant, whose(result.answer) ?? null, row.id)
+      await (await box()).lock(row.id, { url: provider.resource, kind: 'mcp', app, provider: app ? { ...provider, clientSecret: undefined } : provider }),
+      grant, whose(result.answer) ?? null, row.id)
     return answer(200, '授权成功')
   }
 
@@ -211,9 +241,15 @@ export function direct(services: Services, origin: string, transport?: Sender) {
   /** `into` is the account to write to: by default the one at this address, and none for a further one. */
   async function address(owner: Owner, url: string, key: string | undefined, name?: string, into?: Row | null): Promise<Identified> {
     if (!endpoint(url, origin)) throw new SourceProblem('请填一个 https:// 开头的公开地址。')
-    const listed = catalog.find(item => item.url === new URL(url).href.replace(/\/$/, '') || item.url === url)
+    const listed = listedAt(url)
     const known = into === undefined ? await at(owner.person, url) : into
     const service = known?.service ?? listed?.service ?? nameFor(url)
+    if (listed?.app) {
+      if (key) throw new SourceProblem('这个服务要在授权页上同意，不用密钥。')
+      return { state: 'approve', ...await begin(owner, listed.url, known, service, known?.name ?? listed.label) }
+    }
+    // Google's servers list their tools to anyone, so an unlisted one would look open and then refuse every call.
+    if (/mcp\.googleapis\.com$/.test(new URL(url).hostname)) throw new SourceProblem('这个 Google 服务还不能连接。')
     let challenge: string | undefined
     for (const scheme of schemes(key)) {
       try {
@@ -262,8 +298,16 @@ export function direct(services: Services, origin: string, transport?: Sender) {
     return { state: 'key', message: '这个地址需要密钥，贴在下面。' }
   }
 
+  /** Whether revoking this account could end another one: of the same person, or of the same sign-in. */
+  const shares = async (row: Row, app: App) => !!await db.one(
+    'SELECT 1 AS found FROM direct_accounts WHERE id<>?1 AND ready=1 AND service IN (SELECT value FROM json_each(?2)) AND (owner=?3 OR label=?4) ' +
+    "UNION ALL SELECT 1 FROM services WHERE owner=?3 AND source='gateway' AND service LIKE ?5 LIMIT 1",
+    row.id, JSON.stringify(ofApp(app)), row.owner, row.label, app + '%')
+
   return {
-    async catalog() { return catalog.map(({ service, label }) => ({ service, label, sign: 'approve' as const })) },
+    async catalog() {
+      return catalog.filter(item => !item.app || services.apps?.[item.app]).map(({ service, label }) => ({ service, label, sign: 'approve' as const }))
+    },
 
     async start(owner: Owner, service: string, _back: string, account?: Account, another?: boolean) {
       if (account) {
@@ -301,16 +345,22 @@ export function direct(services: Services, origin: string, transport?: Sender) {
       const { row, config } = await own(id)
       if (config.kind === 'api') return [{ name: 'get', title: '读取数据', description: '', inputs: { type: 'object' }, reads: true }]
       const { tools: list } = await tools(row, config)
-      return list.filter(object).filter(tool => typeof tool.name === 'string').map(tool => {
-        // Everything here is the service's own text. It is only ever shown.
-        const hints = object(tool.annotations) ? tool.annotations : {}
-        const name = tool.name as string
-        return {
-          name, title: label(tool.title, 80) ?? label(hints.title, 80) ?? spoken(name).slice(0, 80),
-          description: typeof tool.description === 'string' ? tool.description : '', inputs: tool.inputSchema,
-          reads: hints.readOnlyHint === true, writes: hints.readOnlyHint === false || hints.destructiveHint === true,
-        }
-      })
+      const listed = listedAt(config.url)
+      const common = new Map((listed?.featured ?? []).map(([name, title, description], rank) => [name, { title, description, rank }]))
+      return list.filter(object).filter(tool => typeof tool.name === 'string')
+        // What the account was never allowed to do is not offered.
+        .filter(tool => !listed?.readsOnly || object(tool.annotations) && tool.annotations.readOnlyHint === true)
+        .map(tool => {
+          // Everything here is the service's own text. It is only ever shown.
+          const hints = object(tool.annotations) ? tool.annotations : {}
+          const name = tool.name as string, known = common.get(name)
+          return {
+            name, title: known?.title ?? label(tool.title, 80) ?? label(hints.title, 80) ?? spoken(name).slice(0, 80),
+            description: known?.description ?? (typeof tool.description === 'string' ? tool.description : ''), inputs: tool.inputSchema,
+            reads: hints.readOnlyHint === true, writes: hints.readOnlyHint === false || hints.destructiveHint === true, featured: !!known,
+          }
+        })
+        .sort((a, b) => (common.get(a.name)?.rank ?? common.size) - (common.get(b.name)?.rank ?? common.size))
     },
 
     async run({ id }: Account, action: string, input: unknown) {
@@ -334,8 +384,11 @@ export function direct(services: Services, origin: string, transport?: Sender) {
     async disconnect({ id }: Account) {
       const row = await find(id)
       if (!row) return
-      // Withdraws the approval at the service too, where it offers that.
-      if (row.grant_id) await grants().remove({ id: row.owner } as Identity, 's-' + row.id)
+      // Withdraws the approval at the service too, where it offers that. Google takes back everything an
+      // application holds for one person at once, so only the last connection using it asks for that.
+      const app = catalog.find(item => item.service === row.service)?.app
+      if (row.grant_id && app && await shares(row, app)) await db.run('DELETE FROM oauth_grants WHERE id=? AND owner=?', row.grant_id, row.owner)
+      else if (row.grant_id) await grants().remove({ id: row.owner } as Identity, 's-' + row.id)
       await db.run('DELETE FROM direct_accounts WHERE id=?', id)
     },
 

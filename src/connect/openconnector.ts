@@ -11,6 +11,7 @@ import type { Identity } from '../identity'
 import { finish } from '../oauth'
 import type { Database } from '../platform'
 import { vault } from '../vault'
+import { ofApp } from './catalog'
 import list from './openconnector-services.json'
 import { SourceProblem, type Ability, type Account, type Offer, type Owner, type ServiceSource } from './source'
 
@@ -274,7 +275,10 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
           const family = [...services.values()].filter(other => other.app === item.app).map(other => other.service)
           const shared = await db.one('SELECT 1 AS found FROM gateway_accounts WHERE id<>? AND identity=? AND service IN (SELECT value FROM json_each(?)) LIMIT 1',
             row.id, app.providerAccountId, JSON.stringify(family))
-          const removed = await call('DELETE', '/api/connections/' + row.service, admin, { connectionName: app.alias, revoke: !!item.app && !shared })
+          // The same goes for the Google accounts this site keeps itself, which use the same application.
+          const kept = item.app === 'google' && await db.one("SELECT 1 AS found FROM services WHERE owner=? AND source='direct' AND service IN (SELECT value FROM json_each(?)) LIMIT 1",
+            row.person, JSON.stringify(ofApp('google')))
+          const removed = await call('DELETE', '/api/connections/' + row.service, admin, { connectionName: app.alias, revoke: !!item.app && !shared && !kept })
           if (!removed.ok) throw new SourceProblem('没能断开，请稍后再试。', 502)
         }
       }

@@ -23,31 +23,6 @@
       ]
     },
     {
-      "service": "googlecalendar", "label": "Google 日历", "group": "Google", "sign": "approve", "app": "google",
-      "scopes": ["openid", "email", "profile", "https://www.googleapis.com/auth/calendar.readonly"],
-      "write": ["https://www.googleapis.com/auth/calendar.events"],
-      "featured": [
-        ["list_events", "日程列表", "列出一个日历里的日程，日历填 primary 是主日历"],
-        ["list_events_all_calendars", "全部日历的日程", "列出一段时间内所有日历里的日程"],
-        ["find_event", "搜索日程", "按关键词查日程"],
-        ["list_calendars", "我的日历", "列出你订阅的日历"],
-        ["find_free_slots", "查空闲时间", "找出几个日历都有空的时段"]
-      ]
-    },
-    {
-      "service": "gmail", "label": "Gmail", "group": "Google", "sign": "approve", "app": "google",
-      "scopes": ["openid", "email", "https://www.googleapis.com/auth/gmail.readonly"],
-      "write": ["https://www.googleapis.com/auth/gmail.modify"],
-      "hidden": ["download_attachment"],
-      "featured": [
-        ["fetch_emails", "邮件列表", "列出邮件，可以按搜索条件筛选"],
-        ["search_threads", "搜索邮件", "按关键词查邮件会话"],
-        ["get_message", "读一封邮件", "按编号读一封邮件的内容"],
-        ["fetch_message_by_thread_id", "读整个会话", "读一个会话里的全部邮件"],
-        ["get_profile", "邮箱概况", "邮箱地址和邮件总数"]
-      ]
-    },
-    {
       "service": "googledrive", "label": "Google 云盘", "group": "Google", "sign": "approve", "app": "google",
       "scopes": ["openid", "email", "profile", "https://www.googleapis.com/auth/drive.readonly"],
       "write": ["https://www.googleapis.com/auth/drive"],

@@ -27,7 +27,7 @@
 
 「给空间成员也用」打开后，空间成员能用你的账号查看数据，能在文档里插入它。关掉、移出空间或断开后立刻失效。在文档里插入数据、给网页用，都和 AI 助手的勾选无关。
 
-有些服务只放行它认识的应用（本站核对过 GitHub、Slack、Google、HubSpot、Asana 不能自动登记），「添加」里没有它们的方块；粘贴它们的地址时会要求填密钥。部署方接了账户网关后，网关提供的服务会出现在同一片方块里。
+Gmail 和 Google 日历不能自动登记，部署方[登记一个 Google 应用](#登记-google-应用)后才出现。其他只放行它认识的应用的服务（本站核对过 GitHub、Slack、HubSpot、Asana 不能自动登记），「添加」里没有它们的方块；粘贴它们的地址时会要求填密钥。部署方接了账户网关后，网关提供的服务会出现在同一片方块里。
 
 ## 自定义接口
 
@@ -170,7 +170,7 @@ OAuth 2.0 让用户在服务方页面确认权限。站点通过授权码取得�
 
 ## 连接器网关（部署方，可选）
 
-GitHub、Google 日历/邮件/云盘/文档/表格、飞书、Slack、钉钉、企业微信和一批「填一个密钥」的服务，由一个自己部署的网关提供。不部署网关时，这些服务不出现，其他连接照常。
+GitHub、Google 云盘/文档/表格、飞书、Slack、钉钉、企业微信和一批「填一个密钥」的服务，由一个自己部署的网关提供。不部署网关时，这些服务不出现，其他连接照常。
 
 网关是 [OpenConnector](https://github.com/oomol-lab/open-connector) 的固定版本 v1.12.1（提交 `919212a`），版本写在 `src/connect/openconnector-services.json`。本仓库不含它的源码，`scripts/connectors.mjs` 在用到时下载到 `.wrangler/connectors/`，不改它的任何文件，只加一个自己的入口 `connectors/worker.ts`。它使用[附加了条件的 Apache 2.0 许可](https://github.com/oomol-lab/open-connector/blob/main/LICENSE.txt)：可以嵌进自己的产品，不能把它本身做成连接器托管服务提供给第三方。
 
@@ -226,13 +226,11 @@ npm run connectors deploy                      # 建表并部署网关
 
 ### 默认权限和写操作
 
-默认每个服务只申请读取权限。要开写操作，在网关密钥文件里加 `CONNECTORS_WRITE=服务名,服务名`，例如 `github,googlecalendar`，重新部署后让用户重新授权。读写操作在面板里分开列出，会改数据的操作仍按[上面的规则](#在文档里放实时数据)限制。
+默认每个服务只申请读取权限。要开写操作，在网关密钥文件里加 `CONNECTORS_WRITE=服务名,服务名`，例如 `github,googledocs`，重新部署后让用户重新授权。读写操作在面板里分开列出，会改数据的操作仍按[上面的规则](#在文档里放实时数据)限制。
 
 | 服务 | 默认能做什么 | 开写操作后增加的权限 |
 | --- | --- | --- |
 | `github` | 公开仓库的读取和搜索。**读不到私有仓库** | `repo`：读写所有私有和公开仓库。GitHub 没有「只读私有仓库」的权限，要读私有仓库只能开它 |
-| `googlecalendar` | 看日历、日程和空闲时间 | `calendar.events` |
-| `gmail` | 搜索和读邮件 | `gmail.modify` |
 | `googledrive` | 查找文件、看文件信息 | `drive` |
 | `googledocs` | 读文档 | `documents`、`drive.file` |
 | `googlesheets` | 读表格 | `spreadsheets`、`drive` |
@@ -252,16 +250,27 @@ npm run connectors deploy                      # 建表并部署网关
 
 ### 登记 Google 应用
 
-**连接器必须单独建一个 Google Cloud 项目和应用，不要用「Google 登录」那个。** 登录应用已经是正式版，往上加邮件、网盘这类权限会触发审核，审核期间可能影响所有人登录。配置项也分开：登录用 `GOOGLE_CLIENT_ID`（站点密钥文件），连接器用 `CONNECTORS_GOOGLE_CLIENT_ID`（网关密钥文件）。部署脚本发现两者属于同一个项目时会停下。
+Gmail 和 Google 日历用 Google 自己的 MCP 服务（[说明](https://developers.google.com/workspace/guides/configure-mcp-servers)），由本站直接连接，不经过网关。云盘、文档、表格经网关。两处可以用同一个应用，登记一次即可。
+
+**连接器必须单独建一个 Google Cloud 项目和应用，不要用「Google 登录」那个。** 登录应用已经是正式版，往上加邮件、网盘这类权限会触发审核，审核期间可能影响所有人登录。配置项也分开：登录用 `GOOGLE_CLIENT_ID`，连接器用 `CONNECTORS_GOOGLE_CLIENT_ID`。部署脚本发现两者属于同一个项目时会停下。
+
+只给自己用：走 Google 的「Personal mode onboarding」快速登记。只对自己的 Google 账号有效，不用审核。
+
+给所有用户用：走正式登记。
 
 1. [Google Cloud 控制台](https://console.cloud.google.com/)顶部的项目选择器 → 新建项目，例如 `inkflow-connectors`。确认后续操作都在这个项目里。
-2. API 和服务 → 库，逐个启用 Google Calendar API、Gmail API、Google Drive API、Google Docs API、Google Sheets API。只用其中几个就只启用几个。
+2. API 和服务 → 库，启用 Gmail API、Gmail MCP API、Google Calendar API、Google Calendar MCP API；要用网关里的云盘、文档、表格，再启用 Google Drive API、Google Docs API、Google Sheets API。
 3. Google Auth Platform → 开始：填应用名、支持邮箱。受众群体选「外部」。只给自己公司的 Google Workspace 账号用时选「内部」，不需要审核。
 4. 品牌塑造：填首页、隐私政策网址和已获授权的网域。
 5. 数据访问 → 添加或移除范围，加入下表里要用的权限。
 6. 目标对象：发布状态为「测试」时，把使用者的邮箱加进测试用户。
-7. 客户端 → 创建客户端 → Web 应用。已获授权的重定向 URI 填 `https://<你的域名>/oauth/callback`，本机调试再加 `http://127.0.0.1:8787/oauth/callback`。
-8. 客户端 ID 和密钥填到 `CONNECTORS_GOOGLE_CLIENT_ID`、`CONNECTORS_GOOGLE_CLIENT_SECRET`。密钥只在创建时完整显示。
+7. 客户端 → 创建客户端 → Web 应用，**勾选「Use this client for an AI-powered agent」**，否则 Gmail 和日历的调用会被拒绝。已获授权的重定向 URI 按用到的填：
+   - Gmail、日历：`https://<你的域名>/api/connections/oauth/google/callback`
+   - 网关里的 Google 服务：`https://<你的域名>/oauth/callback`
+   - 本机调试把域名换成 `http://127.0.0.1:8787`。
+8. 客户端 ID 和密钥填成 `CONNECTORS_GOOGLE_CLIENT_ID`、`CONNECTORS_GOOGLE_CLIENT_SECRET`：Gmail 和日历读站点密钥文件，网关服务读网关密钥文件。密钥只在创建时完整显示。站点没配这两项时，Gmail 和日历不显示。
+
+同一个人连了几个 Google 服务时，断开其中一个只删除本站保存的凭证；断开最后一个才向 Google 撤销授权，因为撤销会让同一应用的授权一起失效。
 
 审核限制（以 Google 页面为准）：
 
@@ -274,20 +283,22 @@ npm run connectors deploy                      # 建表并部署网关
 | 权限 | 何时申请 | Google 分级 | 用在哪 |
 | --- | --- | --- | --- |
 | `openid`、`email` | 五个服务都申请 | 基本 | 认出连的是哪个账号 |
-| `profile` | 日历、云盘、文档、表格 | 基本 | 同上 |
-| `https://www.googleapis.com/auth/calendar.readonly` | 日历，默认 | 敏感 | 列出日历、查日程和空闲时间 |
-| `https://www.googleapis.com/auth/gmail.readonly` | 邮件，默认 | 受限 | 搜索、读取邮件和会话 |
+| `profile` | 云盘、文档、表格 | 基本 | 同上 |
+| `https://www.googleapis.com/auth/gmail.readonly` | Gmail | 受限 | 搜索、读取邮件、会话、草稿、标签和过滤规则 |
+| `https://www.googleapis.com/auth/calendar.calendarlist.readonly` | 日历 | 敏感 | 列出订阅的日历 |
+| `https://www.googleapis.com/auth/calendar.events.readonly` | 日历 | 敏感 | 查看和搜索日程 |
+| `https://www.googleapis.com/auth/calendar.events.freebusy` | 日历 | 敏感 | 找空闲时间 |
 | `https://www.googleapis.com/auth/drive.readonly` | 云盘，默认 | 受限 | 列出和搜索文件、读文件信息和共享设置 |
 | `https://www.googleapis.com/auth/documents.readonly` | 文档，默认 | 敏感 | 读取文档内容 |
 | `https://www.googleapis.com/auth/spreadsheets.readonly` | 表格，默认 | 敏感 | 读取表格数据 |
-| `https://www.googleapis.com/auth/calendar.events` | 日历开写操作 | 敏感 | 新建、修改、删除日程 |
-| `https://www.googleapis.com/auth/gmail.modify` | 邮件开写操作 | 受限 | 发信、存草稿、改标签、移到回收站 |
 | `https://www.googleapis.com/auth/drive` | 云盘或表格开写操作 | 受限 | 新建、修改、删除文件和共享设置 |
 | `https://www.googleapis.com/auth/documents` | 文档开写操作 | 敏感 | 新建、修改文档 |
 | `https://www.googleapis.com/auth/drive.file` | 文档开写操作 | 基本 | 处理经本应用新建或打开的文件 |
 | `https://www.googleapis.com/auth/spreadsheets` | 表格开写操作 | 敏感 | 新建、修改表格 |
 
-读到的内容返回给发起操作的人、作品或这个人的 AI 助手，文档里的实时数据按该内容块的「谁能看到数据」展示，并缓存约 25 秒。网关不保存读到的内容，只加密保存授权凭证和账号标识。
+Gmail 和日历目前只读：会发信、改标签、建改日程的工具不列出。
+
+读到的内容返回给发起操作的人、作品或这个人的 AI 助手，文档里的实时数据按该内容块的「谁能看到数据」展示，并缓存约 25 秒。本站和网关都不保存读到的内容，只加密保存授权凭证和账号标识。
 
 ### 登记飞书应用
 

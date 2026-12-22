@@ -96,6 +96,9 @@ export async function discover(url: string, challenge: string, send: Sender): Pr
       if (!endpoint(issuer) || new URL(issuer).search) continue
       const server = await serverMetadata(issuer, send)
       if (!server) continue
+      // An address may already name the resource (Railway's does), but only the one we are asking for.
+      const named = new URL(server.authorizationUrl).searchParams.getAll('resource')
+      if (named.some(value => value !== data.resource)) continue
       const wanted = quoted(challenge, 'scope')?.split(' ') ?? (Array.isArray(data.scopes_supported) ? data.scopes_supported : [])
       const scopes = wanted.filter((item): item is string => typeof item === 'string' && scopeToken.test(item)).slice(0, 128)
       // Without it some servers give no way to renew, and people would approve again every hour.
