@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
 import type { ReactNodeViewProps } from '@tiptap/react'
 import {
-  ArrowDown, ArrowDownAZ, ArrowLeft, ArrowRight, ArrowUp, ArrowUpAZ, Calendar, Check, CheckSquare, FileUp, GripVertical, Hash, Link2, List, PencilLine, Plus, Trash2, Type, type LucideIcon,
+  ArrowDown, ArrowDownAZ, ArrowLeft, ArrowRight, ArrowUp, ArrowUpAZ, Calendar, Check, CheckSquare, FileUp, Hash, Link2, List, PencilLine, Plus, Trash2, Type, type LucideIcon,
 } from 'lucide-react'
 import { cellProblem, type Cell, type Column, type Records } from '../../../../src/review'
 import type { FeedbackEntry } from '../../../../src/feedback'
@@ -13,7 +13,7 @@ import { Broken, read, Shell, signed } from '../review'
 import { matching, show, tableText } from '../reviewIndex'
 import { showDay } from '../days'
 import { finish, fromData, limits, parseTable, pasteRecords, recordsTable, retype, toData, type RecordsDraft } from '../forms/model'
-import { leave, Menu, peerProps, TextCell, useGrid, usePlaces } from './cells'
+import { leave, Menu, peerProps, TextCell, useGrid, usePlaces, RowGrip } from './cells'
 import { justAdded, newId } from './fresh'
 import { editBlock } from './merge'
 import { Chip, ValueCell } from './Values'
@@ -41,8 +41,11 @@ function decisionFor(entry: FeedbackEntry | undefined, column: Column) {
 /** Rows and columns are moved, pasted and retyped with the same rules the import uses. */
 function rework(block: Records, change: (draft: RecordsDraft) => RecordsDraft) {
   const { type: _, ...data } = block
-  const result = finish('records', toData('records', change(fromData('records', data))))
-  if ('problem' in result) throw Error(result.problem)
+  const written = toData('records', change(fromData('records', data)))
+  const result = finish('records', written)
+  // The shared check names a cell by its column's id. People know it by the name at the top.
+  if ('problem' in result) throw Error(result.problem.replace(/^第 (\d+) 个行的(\S+) /, (_, row, id) =>
+    '第 ' + row + ' 行的「' + ((written as Records).columns.find(column => column.id === id)?.label || id) + '」'))
   return { type: 'records' as const, ...JSON.parse(result.data) as Omit<Records, 'type'> }
 }
 
@@ -181,6 +184,7 @@ function Table({ view, block }: { view: ReactNodeViewProps; block: Records }) {
     emptyRow: row => blank(now().rows.find(item => item.id === shown[row].id)!),
     emptyAll: () => editing && !now().title && now().columns.every(column => !column.label) && now().rows.every(blank),
     removeBlock: remove,
+    enter: () => { grid.go(-1, 0) },
   })
   const places = usePlaces(editor, id)
   useEffect(() => {
@@ -242,11 +246,6 @@ function Table({ view, block }: { view: ReactNodeViewProps; block: Records }) {
           const changed = stored && stored.value !== null && !outdatedCell(stored, row[column.id] ?? null) ? stored : undefined
           return <td key={column.id} data-type={column.type} data-number={column.type === 'number' || undefined} data-changed={!!changed || undefined}
             data-place={place} {...peerProps(places.peers.get(place))} title={changed ? signed(changed) + '，原来是 ' + (show(column, row[column.id]) || '空') : undefined}>
-            {editing && at === 0 && <Menu label={'第 ' + (number + 1) + ' 行'} className="ink-row-button" face={<GripVertical size={13} />}>{close => <>
-              <button type="button" role="menuitem" className="ink-item" onClick={() => { close(); addRow(shown[number - 1]?.id ?? '') }}><ArrowUp size={15} /><span>在上方插入一行</span></button>
-              <button type="button" role="menuitem" className="ink-item" onClick={() => { close(); addRow(row.id) }}><ArrowDown size={15} /><span>在下方插入一行</span></button>
-              <button type="button" role="menuitem" className="ink-item is-danger" disabled={rows.length === 1} onClick={() => removeRow(row.id)}><Trash2 size={15} /><span>删除这一行</span></button>
-            </>}</Menu>}
             {editing || answers(column) ? <ValueCell column={column} value={value} label={label} data={{ 'data-r': number, 'data-c': at }} whole={answers(column)} complain={fail}
               save={next => save(row, column, next)} addOption={editing && !answers(column) ? option => addOption(row, column, option) : undefined} />
               : column.type === 'link' && value ? <a href={String(value)} target="_blank" rel="noopener noreferrer nofollow">{String(value).replace(/^https?:\/\//, '')}</a>
@@ -259,6 +258,11 @@ function Table({ view, block }: { view: ReactNodeViewProps; block: Records }) {
           {column.total && <><small>{totalNames[column.total]}</small> {show({ ...column, type: 'number' }, total(column, shown.map(row => cell(row, column))))}</>}</td>)}
           {editing && columns.length < limits.columns && <td className="ink-add-column" />}</tr></tfoot>}
       </table></div>
+      {editing && <RowGrip root={grid.root}>{(number, close) => shown[number] && <>
+        <button type="button" role="menuitem" className="ink-item" onClick={() => { close(); addRow(shown[number - 1]?.id ?? '') }}><ArrowUp size={15} /><span>在上方插入一行</span></button>
+        <button type="button" role="menuitem" className="ink-item" onClick={() => { close(); addRow(shown[number].id) }}><ArrowDown size={15} /><span>在下方插入一行</span></button>
+        <button type="button" role="menuitem" className="ink-item is-danger" disabled={rows.length === 1} onClick={() => { close(); removeRow(shown[number].id) }}><Trash2 size={15} /><span>删除这一行</span></button>
+      </>}</RowGrip>}
       {editing && !query && rows.length < limits.rows && <button type="button" className="ink-add-row" aria-label="添加一行" title="添加一行"
         onClick={() => { grid.then(shown.length, 0); addRow() }}><Plus size={15} /></button>}
     </div>

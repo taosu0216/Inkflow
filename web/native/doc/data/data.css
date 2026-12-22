@@ -47,6 +47,7 @@
 .ink-chip { display: inline-block; max-width: 100%; padding: 0 9px; border-radius: 20px; background: color-mix(in srgb, var(--chip) 16%, transparent); color: var(--ink); font-size: .92em; overflow-wrap: anywhere }
 
 .ink-native .ink-data :is(.ink-column-button, .ink-add-column button, .ink-add-row, .ink-row-button) { display: grid; place-items: center; border-radius: 6px; color: var(--muted) }
+.ink-data { position: relative }
 .ink-native .ink-data :is(.ink-column-button, .ink-add-column button, .ink-add-row, .ink-row-button):is(:hover, [aria-expanded="true"]) { background: var(--hover); color: var(--ink) }
 .ink-native .ink-data th .ink-column-button { display: flex; flex: none; gap: 2px; width: auto; min-width: 24px; height: 24px; justify-content: center; padding: 0 4px }
 .ink-fillable { flex: none; color: var(--accent) }
@@ -54,9 +55,8 @@
 .ink-native .ink-data .ink-add-column button { width: 28px; height: 28px; margin: 4px auto }
 .ink-native .ink-data .ink-add-row { width: 100%; height: 24px; margin-top: -4px; border: 1px dashed var(--line); opacity: 0; transition: opacity .12s }
 .ink-review:is(:hover, :focus-within) .ink-add-row { opacity: 1 }
-.ink-paper .ink-data td:first-child { position: relative }
-.ink-native .ink-data .ink-row-button { position: absolute; z-index: 1; left: 0; top: 7px; width: 12px; height: 22px; opacity: 0 }
-.ink-data tr:is(:hover, :focus-within) .ink-row-button, .ink-data .ink-row-button[aria-expanded="true"] { opacity: 1 }
+.ink-row-grip { position: absolute; z-index: 2; left: -12px }
+.ink-native .ink-data .ink-row-button { width: 12px; height: 22px; padding: 0 }
 .ink-axis { color: var(--muted); padding: 7px 12px !important }
 
 .ink-forms { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--canvas) }
@@ -93,14 +93,15 @@
 .ink-native .ink-table-handle { display: grid; place-items: center; padding: 0; border-radius: 6px; background: var(--raised); color: var(--muted); box-shadow: var(--lift) }
 .ink-native .ink-table-handle:is(:hover, [aria-expanded="true"]) { color: var(--ink) }
 .ink-native .ink-table-handle.is-column { width: 28px; height: 14px }
-.ink-native .ink-table-handle.is-row { width: 14px; height: 28px }
+.ink-native .ink-table-handle.is-row { width: 10px; height: 100% }
 .ink-paper td p.is-empty::before, .ink-paper th p.is-empty::before { content: none }
 
 .ink-page[data-presenting] :is(.ink-forms, .ink-data-toggle) { display: none }
 
 @media (hover: none), (pointer: coarse) {
   .ink-native .ink-data .ink-add-row { opacity: 1; height: 40px }
-  .ink-native .ink-data .ink-row-button { opacity: .6; width: 14px }
+  .ink-row-grip { left: -16px }
+  .ink-native .ink-data .ink-row-button { width: 16px; height: 40px; margin-top: -9px }
   .ink-empty-mark { opacity: .45 }
   .ink-native .ink-data :is(.ink-column-button, .ink-forms button, .ink-data-toggle) { min-width: 40px; min-height: 40px }
   .ink-native .ink-data .ink-add-column button { width: 36px; height: 40px }
@@ -111,6 +112,16 @@
 }
 @media print {
   .ink-add-row, .ink-add-column, .ink-row-button, .ink-column-button, .ink-forms, .ink-data-toggle, .ink-table-tools { display: none !important }
+}
+
+/* A data block's own tab shows at its top edge, or when the whole block is chosen. It is low enough to sit in the
+   space between blocks. A touch screen has no such edge and keeps the tab above each block. */
+@media (hover: hover) and (pointer: fine) {
+  .ink-edge { position: absolute; left: 0; right: 0; top: -18px; height: 21px }
+  .ink-paper .tiptap .ink-review:is(.ink-records, .ink-chart, .ink-live) > .ink-embed-actions { top: -21px; height: 21px; padding-block: 0; opacity: 0; pointer-events: none }
+  .ink-native .ink-paper .tiptap .ink-review:is(.ink-records, .ink-chart, .ink-live) > .ink-embed-actions .ink-tool { min-width: 24px; height: 19px }
+  .ink-paper .tiptap .ink-review:is(.ink-records, .ink-chart, .ink-live) > :is(.ink-embed-actions:is(:hover, :focus-within), .ink-edge:hover ~ .ink-embed-actions),
+  .ink-paper .tiptap .ProseMirror-selectednode > .ink-review:is(.ink-records, .ink-chart, .ink-live):not(:focus-within) > .ink-embed-actions { opacity: 1; pointer-events: auto }
 }
 
 /* While someone types inside a block, the text's own selection is not what they are working on. */
