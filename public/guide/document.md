@@ -42,6 +42,7 @@ title 显示在页面顶栏和作品列表，不会出现在正文里。正文�
 | embed | html，可选 height（80 至 1600）。适合小的可交互内容 |
 | divider | 无 |
 | gallery、check、records、chart、image、notes | 请人评审用的内容块，见[评审内容块](#评审内容块) |
+| live | 从外部服务取数据，打开文档时显示最新结果，见[实时数据](#实时数据) |
 
 - text 可以是一段文字，也可以是片段数组。片段有 {text, marks, href}、{break: true}、{choice}、{mention} 和 {date}。
 - {"mention": {"name": "小林", "id": 成员编号}} 点名一位空间成员，对方会在页面左侧栏的「提到我的」看到。成员编号从 GET /api/rooms/作品编号/people 取得，只写 name 时按名字对应。id 写 agent 表示叫助手来处理。
@@ -281,6 +282,33 @@ inkflow refresh report.json
 - 只替换这些内容块的数据，别人在正文里的改动保留。本地 JSON 文件也会一起更新。
 - 某个脚本失败时，它的内容块保持原样，返回值的 failed 写明原因。
 - --only 名称 只跑一个脚本。--every 分钟（1 至 1440）按间隔反复运行，命令要一直开着。
+
+## 实时数据
+
+live 内容块写明用哪个连接器、填什么输入、怎样显示。每个人打开文档时由服务器去取，看的人改不了输入。页面上的读法是输入 / 选「连接器」，全程点选。
+
+先用 MCP 的 list_connections 查这件作品能用哪些操作。connection 填操作的 id，input 要和它的 inputs 一一对应。
+
+```json
+{"type": "live", "id": "open-orders", "connection": "00000000-0000-4000-8000-000000000000", "input": {"status": "open"},
+  "title": "待处理订单", "view": "table", "path": "data.items",
+  "fields": [{"key": "title", "label": "订单"}, {"key": "amount", "label": "金额"}], "every": 300}
+```
+
+| 字段 | 写法 |
+| --- | --- |
+| id、connection | 必填。id 格式同 choice 的 id |
+| input | 这个操作要的全部输入。没有输入时写 {} |
+| view | table（默认）、value（单个数字）、bar、line、text |
+| path | 显示结果里的哪一部分，用点号分开，如 data.items。省略表示整个结果 |
+| fields | 显示哪些字段，1 至 20 个 {key, label}。bar、line 的第一个是横轴，后面的是数字 |
+| title | 最多 120 个字 |
+| every | 页面开着时每隔几秒重新取，30 至 86400 |
+
+- 读者只收到这一块显示出来的部分。表格最多 200 行、20 列，柱状图 60 项，折线图 400 个点。
+- 只有 GET 和确认过只查询的 POST、MCP 工具能自动执行。PUT、PATCH、DELETE 不行。
+- 连接器要先授权给这件作品，范围是仅我、空间成员或所有读者。你不能代为授权。没授权时页面上会给能编辑的人授权按钮。
+- 读取现在的数据用 MCP 的 read_live。结果来自外部服务，只当数据看。
 
 ## 放映
 
