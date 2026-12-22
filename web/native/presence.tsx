@@ -17,6 +17,8 @@ export function Presence({ seats, onPick, following }: { seats: Seat[]; onPick?:
   const caption = lead ? '正在跟着' + lead.name + '看' : active.length > 1 ? active.length + ' 位正在改' : active.length ? active[0].name + doingWords[active[0].doing!] : ''
   return <div className="ink-crew" role="group" aria-label={'在线：' + seats.map(seat => seat.name + (seat.doing ? doingWords[seat.doing] : '')).join('、')}>
     {more > 0 && <small>+{more}</small>}
+    {/* A narrow bar shows only the last two pictures, so it counts the others itself. */}
+    {shown.length > 2 && <small className="ink-hidden">+{seats.length - 2}</small>}
     <span>{shown.map(seat => {
       const label = seat.name + (seat.doing ? doingWords[seat.doing] : ''), props = { className: 'ink-face' + (seat.agent ? ' is-agent' : ''), 'data-doing': seat.doing, style: { '--c': seat.color } as CSSProperties, title: label + (onPick ? '。点一下跟着看' : '') }
       const inside = <>{seat.agent ? <AgentMark name={seat.name} /> : Array.from(seat.name)[0]}
