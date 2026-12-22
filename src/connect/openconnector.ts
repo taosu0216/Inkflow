@@ -40,6 +40,8 @@ const reasons: Record<string, string> = {
   request_superseded: '同一个服务又发起了一次连接，请在新打开的页面里完成。',
 }
 const maxResult = 1024 * 1024
+// Direct sign-ins end on the same channel, so the panel hears either kind.
+const channel = 'inkflow:service'
 
 const unreachable = () => new SourceProblem('连接器网关暂时用不了，请稍后再试。', 502)
 const gone = () => new SourceProblem('这个连接已经不在了，请重新添加。', 401)
@@ -128,13 +130,13 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
       'ON CONFLICT(id) DO UPDATE SET identity=excluded.identity WHERE person=excluded.person', id, person, service, identity)
   }
 
-  async function remember(person: string, service: string, id: string): Promise<Account> {
+  async function remember(person: string, service: string, id: string, sign: Offer['sign']): Promise<Account> {
     const app = await connected(person, id)
     if (app.service !== service) throw unreachable()
     await record(person, service, app.id, app.providerAccountId)
     // The gateway's placeholders say nothing about which account it is.
     const named = app.accountLabel && !/^(?:OAuth Credential|API Key|Custom Credential)$/i.test(app.accountLabel)
-    return { id: app.id, service, ...named && { label: app.accountLabel } }
+    return { id: app.id, service, sign, ...named && { label: app.accountLabel } }
   }
 
   async function progress(owner: Owner, request: string): ReturnType<ServiceSource['progress']> {
@@ -145,7 +147,7 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
     if (response.status === 404) return failed('这次连接已经过期，请重新发起。')
     const { status, appId, errorCode } = await answer<{ status: string; appId?: string; errorCode?: string }>(response)
     if (status === 'initiated') return { state: 'waiting' }
-    if (status === 'connected' && appId) return { state: 'connected', account: await remember(owner.person, row.service, appId) }
+    if (status === 'connected' && appId) return { state: 'connected', account: await remember(owner.person, row.service, appId, 'approve') }
     if (status === 'expired') return failed('授权超时了，请重新发起。')
     return failed(reasons[errorCode ?? ''] ?? '对方没有完成授权，请稍后再试。')
   }
@@ -175,8 +177,8 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
         await as(owner.person, 'POST', path, {}))
       await db.batch([
         ['DELETE FROM gateway_signins WHERE expires<=unixepoch()'],
-        ['INSERT INTO gateway_signins(request,person,service,state,expires) VALUES(?,?,?,?,unixepoch()+600)',
-          started.connectionRequestId, owner.person, service, await digest(started.stateHandle)],
+        ['INSERT INTO gateway_signins(request,person,session,service,state,expires) VALUES(?,?,?,?,?,unixepoch()+600)',
+          started.connectionRequestId, owner.person, owner.session ?? null, service, await digest(started.stateHandle)],
       ])
       return { url: started.authorizationUrl, request: started.connectionRequestId }
     },
@@ -190,7 +192,7 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
       if (item.sign === 'none') {
         const id = row?.id ?? crypto.randomUUID()
         await record(owner.person, service, id, '')
-        return { id, service }
+        return { id, service, sign: item.sign }
       }
       const given: Record<string, string> = {}
       for (const { name } of item.fields ?? []) {
@@ -205,7 +207,7 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
         : await as(owner.person, 'POST', path + 'custom-credential', { values: given })
       if (response.status >= 400 && response.status < 500) throw new SourceProblem('没有连上，请检查填的内容后重试。')
       const { id } = await answer<{ id: string }>(response)
-      return remember(owner.person, service, id)
+      return remember(owner.person, service, id, item.sign)
     },
 
     async actions(account) {
@@ -280,20 +282,20 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
 
     async returned(request, user) {
       const url = new URL(request.url), states = url.searchParams.getAll('state'), destination = request.headers.get('Sec-Fetch-Dest')
-      const denied = () => finish(403, '授权已失效，请用发起连接的浏览器重试。')
+      const denied = () => finish(403, '授权已失效，请用发起连接的浏览器重试。', channel)
       if (request.method !== 'GET' || !user || user.scope || user.preview || states.length !== 1 || states[0].length > 512 ||
         destination && destination !== 'document') return denied()
-      // Only the person who started it finishes it, once. Someone sent this link cannot put their
-      // account into the sender's, and their visit does not use it up.
-      const row = await db.one<{ request: string }>('UPDATE gateway_signins SET state=NULL WHERE state=? AND person=? AND expires>unixepoch() RETURNING request',
-        await digest(states[0]), user.id)
+      // Only the browser session that started it finishes it, once. Someone sent this link cannot put
+      // their account into the sender's, and their visit does not use it up.
+      const row = await db.one<{ request: string }>('UPDATE gateway_signins SET state=NULL WHERE state=? AND person=? ' +
+        'AND (session IS NULL OR session=?) AND expires>unixepoch() RETURNING request', await digest(states[0]), user.id, user.pass)
       if (!row) return denied()
       try {
         // Its page is not shown: the gateway puts nothing on this site's address.
         await call('GET', '/oauth/callback' + url.search, admin)
         const result = await progress({ person: user.id }, row.request)
-        return result.state === 'connected' ? finish(200, '授权成功') : finish(400, result.reason ?? '授权没有完成。')
-      } catch { return finish(502, '服务未能完成授权，请稍后重试。') }
+        return result.state === 'connected' ? finish(200, '授权成功', channel) : finish(400, result.reason ?? '授权没有完成。', channel)
+      } catch { return finish(502, '服务未能完成授权，请稍后重试。', channel) }
     },
   }
 }

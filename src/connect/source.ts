@@ -36,9 +36,11 @@ export type Offer = {
   sign: 'approve' | 'paste' | 'none'
   fields?: { name: string; label: string; secret: boolean; help?: string; link?: string }[]
 }
-/** `id` is the source's own number for the account. `label` says which account, such as an email address. */
-export type Account = { id: string; service: string; label?: string }
-export type Owner = { person: string }
+/** `id` is the source's own number for the account. `label` says which account, such as an email address.
+ * `name` and `host` describe a service which is not in the catalog. `sign` is how to sign in again. */
+export type Account = { id: string; service: string; label?: string; name?: string; host?: string; sign?: Offer['sign'] }
+/** `session` is the browser session asking, so that an approval can only be finished in it. */
+export type Owner = { person: string; session?: string }
 export type Ability = { name: string; title: string; description: string; inputs: unknown; reads: boolean }
 
 /** A refusal with a sentence for the person who asked. */

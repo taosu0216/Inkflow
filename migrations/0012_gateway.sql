@@ -12,5 +12,7 @@ CREATE INDEX gateway_identity ON gateway_accounts(identity);
 -- An approval in progress. The state is cleared when its page comes back.
 CREATE TABLE gateway_signins(
   request TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  -- The browser session that asked. Only it may finish the approval.
+  session TEXT,
   service TEXT NOT NULL, state TEXT UNIQUE, expires INTEGER NOT NULL
 );
