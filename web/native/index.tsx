@@ -33,6 +33,7 @@ const warning = {
   limit: '内容超出容量，改动未保存。请下载副本。',
   replaced: '作品已恢复到其他版本。请下载未同步的改动。',
   revoked: '编辑权限已失效。请使用新的编辑链接。',
+  deleted: '这件作品已被删除。没同步的改动保存在这台设备上，恢复后会补上。',
   outdated: '页面版本旧了。请刷新页面，没同步的改动保存在这台设备上。',
   error: '无法同步改动。请下载副本，重新打开作品。',
 }
@@ -137,7 +138,8 @@ function Editor({ epoch, replaced, retry, localCopy, ...props }: NativeSurfacePr
         {warning[connection]}
         {pending && <button onClick={download}>下载副本</button>}
         {connection === 'outdated' && <button onClick={() => location.reload()}>刷新页面</button>}
-        {connection !== 'offline' && connection !== 'uncached' && connection !== 'outdated' &&
+        {/* Opening again drops what is kept here, which a deleted work still needs. */}
+        {connection !== 'offline' && connection !== 'uncached' && connection !== 'outdated' && connection !== 'deleted' &&
           <button onClick={() => {
             if (pending) download()
             session.current?.discard()

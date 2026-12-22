@@ -7,7 +7,7 @@ import { fromBase64, toBase64 } from 'lib0/buffer'
 import { agentSeats } from './agents'
 import { documentFormat } from '../../src/native'
 
-export type Connection = 'connecting' | 'online' | 'offline' | 'uncached' | 'replaced' | 'limit' | 'revoked' | 'outdated' | 'error'
+export type Connection = 'connecting' | 'online' | 'offline' | 'uncached' | 'replaced' | 'limit' | 'revoked' | 'deleted' | 'outdated' | 'error'
 export type RoomEvents = {
   onSaved?: (revision: number) => void
   onPending?: (pending: boolean) => void
@@ -99,6 +99,7 @@ export function connectRoom(options: RoomOptions) {
   let uncached = false
   let stopped = false
   let offline = false
+  let deleted = false
   let retry: ReturnType<typeof setTimeout> | undefined
   let delay = 750
   let socket: WebSocket
@@ -122,6 +123,8 @@ export function connectRoom(options: RoomOptions) {
 
   function edit(update: Uint8Array, origin: unknown) {
     if (origin === remote) return
+    // A deleted work takes nothing. What is typed is kept on this device for when it is restored.
+    if (deleted && cache.push(update)) return
     token++
     if (!pending) onPending?.(true)
     pending = true
@@ -191,6 +194,13 @@ export function connectRoom(options: RoomOptions) {
       connected = false
       const peers = [...awareness.getStates().keys()].filter(id => id !== awareness.clientID)
       removeAwarenessStates(awareness, peers, remote)
+      if (code === 4006) {
+        deleted = stopped = true
+        // Words kept on this device do not hold the person here.
+        if (pending && !uncached) onPending?.(pending = false)
+        onStatus('deleted')
+        return
+      }
       if (code >= 4001 && code <= 4005) {
         stopped = true
         if (code === 4001 && !pending) onReload?.()

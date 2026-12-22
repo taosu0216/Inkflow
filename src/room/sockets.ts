@@ -144,6 +144,20 @@ export class RoomSockets {
     }
   }
 
+  discard() {
+    for (const socket of this.connections()) socket.close(4006, 'Work deleted')
+  }
+
+  /** A page that comes back to a deleted work is told, and does not keep trying. */
+  refuse(request: Request) {
+    const { 0: client, 1: server } = new WebSocketPair()
+    server.accept()
+    server.close(4006, 'Work deleted')
+    const headers = new Headers()
+    if (request.headers.get('Sec-WebSocket-Protocol')?.split(/,\s*/).includes('inkflow')) headers.set('Sec-WebSocket-Protocol', 'inkflow')
+    return new Response(null, { status: 101, webSocket: client, headers })
+  }
+
   closeAll() {
     for (const socket of this.connections()) socket.close(4004, 'Work removed')
   }

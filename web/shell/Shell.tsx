@@ -10,6 +10,7 @@ import { routeOf, takeOver, type Route } from './router'
 import { Mentions, Sidebar, useSidebar, type Aside } from './Sidebar'
 import { Sheet } from './Sheet'
 import { prepare } from './Surface'
+import { Undo } from './trash'
 
 const Studio = preloadable(() => import('../Studio'))
 const Start = preloadable(() => import('./Start'))
@@ -111,7 +112,7 @@ function useMoving() {
     }
     addEventListener('popstate', pop)
     document.addEventListener('click', press)
-    const release = takeOver({ show: url => void show(url), moved: url => draw(now.current = { ...now.current, ...routeOf(url)! }) })
+    const release = takeOver({ show, moved: url => draw(now.current = { ...now.current, ...routeOf(url)! }) })
     return () => {
       removeEventListener('popstate', pop)
       document.removeEventListener('click', press)
@@ -145,13 +146,14 @@ export default function Shell() {
   const [aside, show] = useState<Aside>()
   const presenting = usePresenting() && page.kind === 'work'
   const progress = going && <div className="if-going" role="status" aria-label="正在打开" />
-  if (page.kind === 'start') return <>{progress}<Opening key={page.mount}><Suspense fallback={null}><Start /></Suspense></Opening></>
+  if (page.kind === 'start') return <>{progress}<Opening key={page.mount}><Suspense fallback={null}><Start /></Suspense></Opening><Undo /></>
   return <SideContext.Provider value={side}>
     <div className="if-stage" data-presenting={presenting || undefined} style={{ '--side': (presenting ? 0 : side.width) + 'px' } as CSSProperties}>
       <Sidebar side={side} id={page.id} panel={aside} open={show} />
       <Editor key={page.mount} page={page} />
       {aside && <Space name={aside} close={() => show(undefined)} />}
       {progress}
+      <Undo />
       {held && <div className="if-ui if-alert is-held" role="alert">{reasons[held]}
         <button type="button" className="if-icon" aria-label="知道了" onClick={dismiss}><X size={15} /></button></div>}
     </div>

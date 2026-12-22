@@ -235,7 +235,7 @@ export default function Studio(session: StudioProps) {
   const Kind = kindIcons[draft.kind]
   const seats = session.names.filter(name => name !== session.author).map((name, id) => ({ id, name, color: tint(name), agent: false }))
   // The list beside the work shows these. It stays while works come and go.
-  useLayoutEffect(() => report({ room, title: draft.title, kind: draft.kind, status: standing, rows, actions, commands, rename, active: panel ?? (editing ? 'source' : undefined), presenting,
+  useLayoutEffect(() => report({ room, title: draft.title, kind: draft.kind, status: standing, rows, actions, commands, rename, active: panel ?? (editing ? 'source' : undefined), presenting, published: !!session.publishedUrl,
     work: { room: editable ? room : undefined, project: draft, change: session.change },
     create: () => open('create'), settings: () => { close(); arrange('account') }, known: session.known }))
   return <ReviewContext.Provider value={review.context}><RenameContext.Provider value={rename}>
