@@ -1,5 +1,4 @@
 import type { ChainedCommands, Editor } from '@tiptap/core'
-import { NodeSelection } from '@tiptap/pm/state'
 import {
   AtSign, Blocks, CalendarDays, ChartLine, ClipboardCheck, Code, GalleryHorizontal, Heading1, Heading2, Heading3, ImageIcon, Info,
   List, ListChecks, ListOrdered, MicVocal, Minus, Paperclip, Pilcrow, Plug, Quote, Sheet, Table2, Vote, Workflow, type LucideIcon,
@@ -7,6 +6,9 @@ import {
 import type { ReviewType } from '../../../src/review'
 import { insertPoll } from './Poll'
 import { insertData, insertTable } from './data/insert'
+import { insertCompare } from './decide/Compare'
+import { insertNotes } from './decide/Notes'
+import { insertCheck } from './decide/Verify'
 import { dayText, findDays, guessed, showDay } from './days'
 
 export type Insert = 'embed' | ReviewType
@@ -70,17 +72,12 @@ export const blockCommands: BlockCommand[] = [
   { id: 'embed', title: '网页片段', hint: '一小段能操作的 HTML', icon: Blocks, keys: 'embed html jiaohu jh wangye', group: '插入', open: 'embed' },
   { id: 'live', title: '连接器数据', hint: '从已连接的服务取数据，显示成表格、数字或图', icon: Plug, keys: 'live connector data api mcp lianjieqi ljq shuju sj', group: '数据', open: 'live' },
   { id: 'poll', title: '投票', hint: '每个人投自己的一票，能看到谁投了什么', icon: Vote, keys: 'poll vote choice question toupiao tp xuanze xz xuanzeti 选择题 选项 多选 单选', group: '一起决定', run: insertPoll },
-  { id: 'gallery', title: '方案对比', hint: '几个方案并排放，请人选一个', icon: GalleryHorizontal, keys: 'gallery options compare fanganzu fangan fa bijiao', group: '一起决定', open: 'gallery' },
-  { id: 'check', title: '验收项', hint: '请人判断通过还是驳回', icon: ClipboardCheck, keys: 'check verify review yanshou ys', group: '一起决定', open: 'check' },
+  { id: 'gallery', title: '方案对比', hint: '几个方案并排放，请人选一个', icon: GalleryHorizontal, keys: 'gallery options compare fanganzu fangan fa bijiao', group: '一起决定', run: insertCompare },
+  { id: 'check', title: '验收项', hint: '请人判断通过还是驳回', icon: ClipboardCheck, keys: 'check verify review yanshou ys', group: '一起决定', run: insertCheck },
   { id: 'records', title: '数据表', hint: '列有类型，能排序、筛选和合计，可以导入 CSV', icon: Sheet, keys: 'records data csv shujubiao sjb', group: '数据', run: insertData('records') },
   { id: 'chart', title: '图表', hint: '折线图或柱状图', icon: ChartLine, keys: 'chart graph line bar tubiao tb', group: '数据', run: insertData('chart') },
   { id: 'notes', title: '演讲者备注', hint: '放映时只出现在你的演讲者窗口', icon: MicVocal, keys: 'notes speaker beizhu bz yanjiang', group: '放映',
-    run: chain => chain.insertContent([{ type: 'notes', attrs: { data: '{"text":""}' } }, { type: 'paragraph' }]).command(({ tr, dispatch }) => {
-      let at = tr.selection.$from.before(1)
-      while (at > 0 && tr.doc.resolve(at).nodeBefore?.type.name !== 'notes') at -= tr.doc.resolve(at).nodeBefore?.nodeSize ?? at
-      if (dispatch && at > 0) tr.setSelection(NodeSelection.create(tr.doc, at - 1))
-      return true
-    }) },
+    run: insertNotes },
 ]
 
 /** The caret ends after a space, so the sentence goes on. A guessed day opens its calendar instead. */

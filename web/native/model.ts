@@ -10,6 +10,7 @@ import * as Y from 'yjs'
 import type { Project } from '../../src/domain.ts'
 
 import { readReviewBlock, reviewTypes } from '../../src/review.ts'
+import { decideNodes } from './doc/decide/model.ts'
 import { boardIcons, boardItems, boardShapeTypes, boardStyles, encodeNative, openNative } from '../../src/native.ts'
 import type { BoardShape } from '../../src/native.ts'
 export { addShape, boardItems, createBoard, documentSettings, documentTheme, editLabel, nativeData, openNative, saveNative, type BoardShape } from '../../src/native.ts'
@@ -93,7 +94,8 @@ export const Day = Node.create({
   renderText: ({ node }) => node.attrs.value,
 })
 
-/** One value per block keeps two editors from merging halves of a list. The words stay out of a rich-text copy, like an embed. */
+/** One value per block keeps two editors from merging halves of a list. */
+
 /** Pasted HTML may come from anywhere. Only content the room would accept becomes a block. */
 function readable(type: string, data: string | null) {
   try { return !!readReviewBlock({ type, ...JSON.parse(data!) }) } catch { return false }
@@ -120,18 +122,20 @@ export const PollOption = Node.create({
   renderHTML: () => ['div', { 'data-type': 'poll-option' }, 0],
 })
 export const Poll = Node.create({
-  name: 'poll', group: 'block', content: 'pollTitle pollOption+', defining: true, isolating: true, draggable: true,
+  // Two people can each remove one of the last two options. The poll must survive that.
+  name: 'poll', group: 'block', content: 'pollTitle pollOption*', defining: true, isolating: true, draggable: true,
   addAttributes: () => ({
     id: { default: null, rendered: false },
     multiple: { default: false, parseHTML: node => node.hasAttribute('data-multiple'), renderHTML: a => a.multiple ? { 'data-multiple': '' } : {} },
     closed: { default: false, rendered: false },
+    anonymous: { default: false, parseHTML: node => node.hasAttribute('data-anonymous'), renderHTML: a => a.anonymous ? { 'data-anonymous': '' } : {} },
   }),
   parseHTML: () => [{ tag: 'section[data-type="poll"]' }],
   renderHTML: ({ HTMLAttributes }) => ['section', { ...HTMLAttributes, 'data-type': 'poll' }, 0],
 })
 
 // The interactive editor replaces some nodes with a richer view of the same schema.
-const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Embed, PollTitle, PollOption, Poll, ...reviewNodes]
+const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Embed, PollTitle, PollOption, Poll, ...reviewNodes, ...decideNodes]
 
 export const writingExtensions = (readOnly = false, nodes: AnyExtension[] = plainNodes) => [
   ...nodes,

@@ -23,7 +23,7 @@ export function Presence({ seats, onPick, following }: { seats: Seat[]; onPick?:
       const label = seat.name + (seat.doing ? doingWords[seat.doing] : ''), props = { className: 'ink-face' + (seat.agent ? ' is-agent' : ''), 'data-doing': seat.doing, style: { '--c': seat.color } as CSSProperties, title: label + (onPick ? '。点一下跟着看' : '') }
       const inside = <>{seat.agent ? <AgentMark name={seat.name} /> : Array.from(seat.name)[0]}
         {!seat.agent && busy(seat) && <i aria-hidden="true">{seat.doing === 'drag' ? <Pencil size={9} strokeWidth={2.8} /> : <><u /><u /><u /></>}</i>}</>
-      return onPick ? <button type="button" key={seat.id} {...props} aria-label={'查看 ' + seat.name + ' 的位置'} aria-pressed={seat.id === following} onClick={() => onPick(seat.id)}>{inside}</button> : <b key={seat.id} {...props}>{inside}</b>
+      return onPick ? <button type="button" key={seat.id} {...props} aria-label={'跟着 ' + seat.name + ' 看'} aria-pressed={seat.id === following} onClick={() => onPick(seat.id)}>{inside}</button> : <b key={seat.id} {...props}>{inside}</b>
     })}</span>
     {caption && <em role="status">{caption}</em>}
   </div>

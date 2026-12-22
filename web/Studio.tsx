@@ -56,10 +56,12 @@ export default function Studio(session: StudioProps) {
   const unread = commentsTick > seen
   // Beside the text there is room for a discussion. Elsewhere it opens in the panel.
   const beside = draft.kind === 'document' && !!room && wide && !presenting
+  // On a wide screen the invite button already names a limited permission. On a phone it is only an icon.
+  const limited = access === 'read' ? '仅查看' : access === 'comment' ? '可评论' : undefined
   // The list says what lasts. Saving comes and goes with every key.
-  const standing = conflict ? '有新版本' : !room ? '本地草稿' : access === 'read' ? '仅查看' : access === 'comment' ? '可评论' : undefined
+  const standing = conflict ? '有新版本' : !room ? '本地草稿' : side.narrow ? limited : undefined
   const status = conflict ? '有新版本' : busy || pending ? '保存中…' : dirty ? '有未保存的更改'
-    : !room ? '本地草稿' : access === 'read' ? '仅查看' : access === 'comment' ? '可评论' : '已保存'
+    : !room ? '本地草稿' : limited ? (side.narrow ? limited : '') : '已保存'
 
   // What has to wait for the text to be saved starts by itself a moment later.
   const latest = useRef(session), waiting = useRef<(() => void) | undefined>(undefined), saving = busy || pending
@@ -233,7 +235,7 @@ export default function Studio(session: StudioProps) {
       {presenting ? <button className="if-exit" title="退出演示" aria-label="退出演示" onClick={exitPresentation}>
         <Close trigger="auto" size={17} />
       </button> : <>
-        {panel && <Sheet title={panels[panel]} right={panel === 'comments' || panel === 'members' || panel === 'publish'} hidden={picking} close={close}>
+        {panel && <Sheet title={panel === 'members' && session.canInvite ? '邀请协作' : panels[panel]} right={panel === 'comments' || panel === 'members' || panel === 'publish'} hidden={picking} close={close}>
           <Suspense fallback={<p role="status">正在打开…</p>}>{content()}</Suspense>
         </Sheet>}
         {!picking && <ReviewBar review={review} />}

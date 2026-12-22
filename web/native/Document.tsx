@@ -18,16 +18,16 @@ import { Dialog, DocumentContext, EmbedDialog, richNodes } from './doc/blocks'
 import { BlockHandle } from './doc/BlockHandle'
 import type { BlockCommand, Insert } from './doc/commands'
 import { pasteOptions, pollNodes } from './doc/Poll'
+import { decideViews } from './doc/decide'
 import { inlineNodes } from './doc/inline'
 import { Folding, unfoldAll } from './doc/folding'
 import { openSection } from './doc/section'
 import { ModeMenu } from './doc/ModeMenu'
 import { looksLikeMarkdown, markdownToHtml } from './doc/markdown'
 import { LiveDialog } from './doc/LiveView'
-import { DataDialog, richReviewNodes, samples } from './doc/review'
+import { richReviewNodes } from './doc/review'
 import { clipboardFiles, useUploads } from './doc/files/upload'
 import { Deck, Slides } from './doc/Slides'
-import { isReviewType } from '../../src/review'
 import { Outline } from './doc/Outline'
 import { SelectionBar } from './doc/SelectionBar'
 import { slashCommands, SlashMenu, type SlashBridge } from './doc/SlashMenu'
@@ -187,7 +187,7 @@ export default function Document(workspace: Workspace) {
   const editor = useEditor({
     editable: editing,
     extensions: [
-      ...writingExtensions(readOnly, [...richNodes, ...pollNodes, ...inlineNodes, ...richReviewNodes]), Slides, TableKeys,
+      ...writingExtensions(readOnly, [...richNodes, ...pollNodes, ...inlineNodes, ...richReviewNodes, ...decideViews()]), Slides, TableKeys,
       ...(readOnly ? [] : [
         slashCommands(slash), Folding,
         Placeholder.configure({
@@ -370,8 +370,6 @@ export default function Document(workspace: Workspace) {
     {previewing && <button type="button" className="ink-return" onClick={() => preview(false)}><PencilLine size={16} />继续编辑</button>}
     {dialog === 'link' && <LinkDialog editor={editor} close={close} />}
     {dialog === 'live' && <LiveDialog room={workspace.room} preset={preset} close={close} apply={data => action(editor, () => insertBlock(editor, { type: 'live', attrs: { data } }))} />}
-    {dialog && dialog !== 'image' && dialog !== 'file' && dialog !== 'live' && dialog !== 'records' && dialog !== 'chart' && isReviewType(dialog) && <DataDialog type={dialog} initial={samples[dialog]()} inserting close={close}
-      apply={data => action(editor, () => insertBlock(editor, { type: dialog, attrs: { data } }))} />}
     {dialog === 'embed' && <EmbedDialog close={close} apply={attrs => {
       action(editor, () => editor.chain().focus().insertContent([{ type: 'embed', attrs }, { type: 'paragraph' }]).run())
     }} />}

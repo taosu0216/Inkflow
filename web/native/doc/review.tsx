@@ -1,10 +1,10 @@
-import { Component, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Component, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { Plugin } from '@tiptap/pm/state'
-import { Check as Tick, CircleAlert, CircleHelp, GripVertical, Maximize2, MicVocal, Pencil, RotateCcw, Trash2, X } from 'lucide-react'
+import { GripVertical, MicVocal, Pencil, Trash2 } from 'lucide-react'
 import {
-  fingerprint, readReviewBlock,
-  type Check, type Gallery, type Attachment, type Image, type Live, type Notes, type Option, type Picture, type ReviewBlock, type ReviewType,
+  readReviewBlock,
+  type Check, type Gallery, type Attachment, type Image, type Live, type Notes, type ReviewBlock, type ReviewType,
 } from '../../../src/review'
 import type { FeedbackEntry } from '../../../src/feedback'
 import { client } from '../../session'
@@ -12,10 +12,14 @@ import { ReviewContext } from '../../review'
 import { reviewNodes } from '../model'
 import { Tool } from '../toolbar'
 import { action } from './action'
-import { Dialog, DocumentContext, EmbedPreview } from './blocks'
+import { DocumentContext } from './blocks'
+import { StoredCompare } from './decide/Compare'
+import { nodeOf } from './decide/convert'
+import { place } from './decide/edit'
+import { StoredCheck } from './decide/Verify'
 import { FileView } from './FileView'
 import { LiveView } from './LiveView'
-import { findGallery, renameCopies } from './reviewIndex'
+import { renameCopies } from './reviewIndex'
 import { DataDialog } from './forms'
 import { RecordsNode } from './data/Records'
 import { ChartNode } from './data/ChartBlock'
@@ -46,12 +50,6 @@ export function Photo({ src, alt, width }: { src: string; alt: string; width?: n
   const { url, failed } = usePicture(src)
   return failed ? <p role="status" className="ink-missing">图片读取失败：{alt}</p>
     : url ? <img src={url} alt={alt} draggable={false} style={width ? { width } : undefined} /> : <p role="status" className="ink-missing">正在读取图片…</p>
-}
-
-function Sight({ picture, height, name }: { picture: Picture; height: number; name: string }) {
-  if (picture.image) return <Photo src={picture.image} alt={picture.label ?? name} />
-  if (picture.html) return <EmbedPreview html={picture.html} height={height} demo />
-  return <p className="ink-words">{picture.text}</p>
 }
 
 export function read<T extends ReviewBlock>(type: ReviewType, data: unknown): T | undefined {
@@ -86,97 +84,22 @@ export function Shell({ type, view, label, plain, actions, children }: { type: R
 }
 export const Broken = () => <p role="alert" className="ink-missing">这一块的内容无法读取。</p>
 
-function GalleryNode(view: ReactNodeViewProps) {
-  const block = useMemo(() => read<Gallery>('gallery', view.node.attrs.data), [view.node.attrs.data])
-  const { canDecide, loaded, entry, decide, track } = useContext(ReviewContext)
-  const [large, enlarge] = useState<Option>()
-  const chosen = block && entry(block.id), id = block?.id, waiting = loaded && !chosen
-  useEffect(() => id ? track(id, waiting) : undefined, [id, waiting, track])
-  if (!block) return <Shell type="gallery" view={view} label="方案对比"><Broken /></Shell>
-  const at = Math.max(0, block.options.findIndex(option => option.id === chosen?.value))
-  // A radio group is one stop for the Tab key. The arrows move inside it and choose.
-  function arrow(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
-    if (!step) return
-    event.preventDefault()
-    event.stopPropagation()
-    const next = (index + step + block!.options.length) % block!.options.length
-    event.currentTarget.closest('[role="radiogroup"]')!.querySelectorAll<HTMLElement>('[role="radio"]')[next].focus()
-    void decide(block!.id, 'pick', block!.options[next].id)
-  }
-  return <Shell type="gallery" view={view} label={block.question}>
-    <header><h4>{block.question}</h4>{chosen && <small>{signed(chosen)}</small>}</header>
-    <div className="ink-options-row" role={canDecide ? 'radiogroup' : undefined} aria-label={canDecide ? block.question : undefined}>
-      {block.options.map((option, index) => {
-        const picked = chosen?.value === option.id
-        return <section key={option.id} className="ink-option" data-picked={picked || undefined}>
-          <div className="ink-option-title">
-            {canDecide ? <button type="button" role="radio" aria-checked={picked} tabIndex={index === at ? 0 : -1} onKeyDown={event => arrow(event, index)}
-              onClick={() => void decide(block.id, 'pick', picked ? null : option.id)}><i />{option.label}</button>
-              : <b>{picked && <Tick size={15} />}{option.label}</b>}
-            {block.recommend === option.id && <em>推荐</em>}
-            <button type="button" className="ink-large" aria-label={'放大 ' + option.label} title="放大" onClick={() => enlarge(option)}><Maximize2 size={14} /></button>
-          </div>
-          <Sight picture={option} height={block.height ?? 260} name={option.label} />
-          {option.note && <p>{option.note}</p>}
-        </section>
-      })}
-    </div>
-    {large && <Dialog label={large.label} close={() => enlarge(undefined)}><div className="ink-zoom"><Sight picture={large} height={Math.round(innerHeight * .68)} name={large.label} />
-      <footer><button type="button" onClick={() => enlarge(undefined)}>关闭</button></footer></div></Dialog>}
-  </Shell>
+/** Turns a block stored as one value into one that is written on the page. */
+function convert({ editor, node, getPos }: ReactNodeViewProps) {
+  const made = nodeOf(editor.schema, { type: node.type.name, ...JSON.parse(node.attrs.data) }), pos = getPos()!
+  action(editor, () => editor.view.dispatch(place(editor.state.tr.replaceWith(pos, pos + node.nodeSize, made), pos + made.nodeSize - 1, -1)))
+  editor.view.focus()
 }
-
-const results: Record<string, string> = { pass: '已通过', reject: '已驳回', waive: '已接受不验证' }
+function GalleryNode(view: ReactNodeViewProps) {
+  const { editing } = useContext(DocumentContext)
+  const block = useMemo(() => read<Gallery>('gallery', view.node.attrs.data), [view.node.attrs.data])
+  return <NodeViewWrapper contentEditable={false} className="ink-review">{block ? <StoredCompare block={block} editing={editing} convert={() => convert(view)} /> : <Broken />}</NodeViewWrapper>
+}
 function CheckNode(view: ReactNodeViewProps) {
+  const { editing } = useContext(DocumentContext)
   const block = useMemo(() => read<Check>('check', view.node.attrs.data), [view.node.attrs.data])
-  const { canDecide, loaded, entry, decide, track } = useContext(ReviewContext)
-  const [rejecting, reject] = useState(false)
-  const [reason, write] = useState('')
-  const verdict = block && entry(block.id), value = verdict?.value as { result: string; seen: string } | undefined
-  const gallery = block && findGallery(view.editor.state.doc, block.design), picked = gallery && entry(gallery.id)?.value
-  const stale = !!block && !!value && value.seen !== fingerprint(block, picked)
-  const result = value && !stale ? value.result : undefined
-  // A rejected claim stays with the person until new evidence arrives and passes.
-  const waiting = loaded && !result && (block?.by === 'person' || block?.by === 'gap' || stale), id = block?.id
-  useEffect(() => id ? track(id, waiting) : undefined, [id, waiting, track])
-  if (!block) return <Shell type="check" view={view} label="验收项"><Broken /></Shell>
-  const design = gallery?.options.find(option => option.id === picked)
-  const before = block.before ?? design, height = block.height ?? 300
-  const judge = (result: string, note?: string) => {
-    void decide(block.id, 'verdict', { result, seen: fingerprint(block, picked) }, note)
-    reject(false)
-    write('')
-  }
-  const status = result ? results[result] : stale ? '内容更新了，请重新看' : block.by === 'agent' ? '助手已验证' : block.by === 'gap' ? '没有验证' : '等你判断'
-  const Icon = result === 'reject' ? X : result || block.by === 'agent' && !stale ? Tick : block.by === 'gap' ? CircleAlert : CircleHelp
-  const body = <>
-    {block.reason && <p className="ink-reason">{block.reason}</p>}
-    {(before || block.after || block.design) && <div className="ink-compare">
-      {(before || block.design) && <figure><figcaption>{before?.label ? '选定的设计 · ' + before.label : '选定的设计'}</figcaption>
-        {before ? <Sight picture={before} height={height} name="选定的设计" /> : <p className="ink-missing">{gallery ? '「' + gallery.question + '」还没有选。' : '找不到对应的方案对比。'}</p>}</figure>}
-      {block.after && <figure><figcaption>{block.after.label ?? '实际结果'}</figcaption><Sight picture={block.after} height={height} name="实际结果" /></figure>}
-    </div>}
-    {block.evidence && <details className="ink-evidence" open={!block.after || undefined}><summary>原始输出</summary><pre>{block.evidence}</pre></details>}
-  </>
-  return <Shell type="check" view={view} label={block.claim}>
-    <header data-result={result ?? (stale ? 'stale' : block.by)}>
-      <i><Icon size={15} strokeWidth={2.2} /></i><h4>{block.claim}</h4><small>{status}{verdict && !stale && ' · ' + signed(verdict)}</small>
-    </header>
-    {verdict?.note && <blockquote>{verdict.note}</blockquote>}
-    {/* What a command proved stays folded. What needs eyes is open. */}
-    {block.by === 'agent' && !stale && result !== 'reject' ? <details className="ink-folded"><summary>查看证据</summary>{body}</details> : body}
-    {canDecide && <footer>
-      {rejecting ? <form onSubmit={event => { event.preventDefault(); judge('reject', reason.trim() || undefined) }}>
-        <input autoFocus aria-label="哪里不对" placeholder="哪里不对？可以不填" maxLength={1000} value={reason} onChange={event => write(event.target.value)} />
-        <button type="submit">驳回</button><button type="button" onClick={() => reject(false)}>取消</button>
-      </form> : result ? <button type="button" onClick={() => void decide(block.id, 'verdict', null)}><RotateCcw size={13} />改主意</button> : <>
-        {block.by === 'gap' ? <button type="button" className="is-main" onClick={() => judge('waive')}>接受不验证</button>
-          : (block.by === 'person' || stale) && <button type="button" className="is-main" onClick={() => judge('pass')}><Tick size={14} />通过</button>}
-        <button type="button" onClick={() => reject(true)}><X size={14} />{block.by === 'gap' ? '需要验证' : '驳回'}</button>
-      </>}
-    </footer>}
-  </Shell>
+  return <NodeViewWrapper contentEditable={false} className="ink-review">
+    {block ? <StoredCheck block={block} doc={view.editor.state.doc} editing={editing} convert={() => convert(view)} /> : <Broken />}</NodeViewWrapper>
 }
 
 function ImageNode(view: ReactNodeViewProps) {
@@ -185,28 +108,12 @@ function ImageNode(view: ReactNodeViewProps) {
 }
 function NotesNode(view: ReactNodeViewProps) {
   const { editing } = useContext(DocumentContext)
-  // The words are for whoever is speaking. Readers and the big screen never show them.
-  return editing ? <NotesEditor {...view} /> : <NodeViewWrapper hidden />
+  const notes = useMemo(() => read<Notes>('notes', view.node.attrs.data), [view.node.attrs.data])
+  return <NodeViewWrapper contentEditable={false} className="ink-speaker" hidden={!editing || undefined} aria-label="演讲者备注">
+    <span title="只有能编辑的人看得到"><MicVocal size={15} /></span>
+    <button type="button" className="ink-speaker-text" onClick={() => convert(view)}>{notes?.text || '讲到这里要说的话'}</button>
+  </NodeViewWrapper>
 }
-function NotesEditor(view: ReactNodeViewProps) {
-  const { node, editor, getPos, updateAttributes, deleteNode } = view
-  const notes = useMemo(() => read<Notes>('notes', node.attrs.data), [node.attrs.data])
-  const box = useRef<HTMLTextAreaElement>(null)
-  useLayoutEffect(() => { const area = box.current; if (area) { area.style.height = '0'; area.style.height = area.scrollHeight + 'px' } }, [notes])
-  // Freshly put in, so the next thing is to write it.
-  useEffect(() => { if (view.selected && notes && !notes.text) box.current?.focus() }, [])
-  const leave = () => editor.commands.focus(getPos()! + node.nodeSize + 1)
-  return <Shell type="notes" view={view} label="演讲者备注" plain><MicVocal size={15} />{notes
-    ? <textarea ref={box} rows={1} maxLength={4000} aria-label="演讲者备注" placeholder="讲到这里要说的话，只有你看得到" value={notes.text} onChange={event => updateAttributes({ data: JSON.stringify({ text: event.target.value }) })}
-        onKeyDown={event => {
-          if (event.nativeEvent.isComposing) return
-          if (event.key === 'Escape') leave()
-          // The page's undo covers these words too. The box alone would forget what others wrote.
-          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) editor.commands.redo(); else editor.commands.undo() }
-          if (event.key === 'Backspace' && !notes.text) { event.preventDefault(); action(editor, deleteNode); editor.commands.focus() }
-        }} /> : <Broken />}</Shell>
-}
-
 function FileNode(view: ReactNodeViewProps) {
   const file = useMemo(() => read<Attachment>('file', view.node.attrs.data), [view.node.attrs.data])
   return <Shell type="file" view={view} label={file?.name ?? '文件'}>{file ? <FileView file={file} /> : <Broken />}</Shell>
@@ -239,11 +146,3 @@ export const richReviewNodes = reviewNodes.map((node, index) => node.extend({
   // One of each plugin serves every kind of block.
   addProseMirrorPlugins: () => index ? [] : [mergeFields(), new Plugin({ appendTransaction: (transactions, before, after) => renameCopies(transactions, before, after) })],
 }))
-
-const fresh = () => Math.random().toString(36).slice(2, 8)
-/** A new block starts empty and the form shows hints, so no sample words can end up in the text by accident. */
-export const samples: Record<Exclude<ReviewType, 'records' | 'chart' | 'image' | 'file' | 'live'>, () => object> = {
-  gallery: () => ({ id: 'choice-' + fresh(), question: '', options: [{ id: 'a', label: '', text: '' }, { id: 'b', label: '', text: '' }] }),
-  check: () => ({ id: 'check-' + fresh(), claim: '', by: 'person' }),
-  notes: () => ({ text: '' }),
-}

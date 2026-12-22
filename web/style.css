@@ -79,7 +79,7 @@
   border: 0; border-radius: 18px; padding: 22px;
   box-shadow: 0 18px 60px #1a1b1e30;
 }
-.if-copy::backdrop { background: #1a1b1e52 }
+.if-copy::backdrop { background: #1a1b1e29 }
 .if-copy h2 { margin-bottom: 12px }
 .if-launch, .if-panel, .if-alert, .if-exit {
   position: fixed;
@@ -124,7 +124,7 @@
 .if-launch.is-edge .if-trigger { width:100%; min-width:0; height:100%; border-radius:inherit }
 .if-launch.is-edge svg { width:18px; height:18px }
 .if-external { width:min(410px,calc(100vw - 32px)); padding:22px; border:1px solid var(--if-line); border-radius:18px; margin:auto; box-sizing:border-box }
-.if-external::backdrop { background:#1a1b1e5c }
+.if-external::backdrop { background:#1a1b1e29 }
 .if-external p { overflow:auto; max-height:36vh; font-size:13px }
 .if-external a { text-decoration:none; display:inline-flex; align-items:center }
 .if-trigger:not(:only-child)::after {
@@ -267,7 +267,7 @@
 .if-grant small { margin-right: auto }
 .if-composer { border-radius: 13px; padding: 9px; border: 1px solid var(--if-border) }
 .if-composer:focus-within { border-color: var(--if-sub) }
-.if-composer textarea { resize: vertical; outline: 0; width: 100%; padding: 5px; min-height: 68px; display: block; border: none; background: transparent }
+.if-composer textarea { resize: none; field-sizing: content; max-height: 190px; outline: 0; width: 100%; padding: 5px; min-height: 68px; display: block; border: none; background: transparent }
 .if-composer .if-primary { margin-left: auto; min-height: 33px; padding: 6px 10px; font-size: 13px }
 .if-thread, .if-version { border-bottom: 1px solid var(--if-line); padding-bottom: 10px; display: grid; gap: 5px }
 .if-thread:last-child, .if-version:last-child { border-bottom: none; padding-bottom: 0 }

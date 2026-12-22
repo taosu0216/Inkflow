@@ -28,7 +28,8 @@ const options = {
     ['hand', '手写体', <span style={{ fontFamily: '"Kaiti SC", STKaiti, KaiTi, cursive' }}>文</span>],
     ['serif', '宋体', <span style={{ fontFamily: '"Songti SC", "Noto Serif CJK SC", SimSun, serif' }}>文</span>],
     ['mono', '等宽体', <span style={{ fontFamily: 'var(--mono)' }}>01</span>]],
-  align: [['left', '文字靠左', <Left size={17} />], ['center', '文字居中', <Center size={17} />], ['right', '文字靠右', <Right size={17} />]],
+  align: [['left', '文字靠左', <Left size={17} trigger="parent" />], ['center', '文字居中', <Center size={17} trigger="parent" />],
+    ['right', '文字靠右', <Right size={17} trigger="parent" />]],
   heads: [['none', '无箭头', mini(<path d="M3 10h14" />)], ['end', '单箭头', mini(<path d="M3 10h13M12 6l4 4-4 4" />)],
     ['both', '双箭头', mini(<path d="M4 10h12M12.5 6l4 4-4 4M7.5 6l-4 4 4 4" />)]],
 } as const
@@ -111,7 +112,7 @@ export function StylePanel(props: StyleProps) {
   const [open, show] = useState(false)
   const actions = selected.length > 0 && <>
     {editable && <Tool icon={Text} label="编辑文字" shortcut="Enter" onClick={edit} />}
-    <Tool icon={Copy} label="复制" shortcut="⌘ / Ctrl D" onClick={duplicate} />
+    <Tool icon={Copy} label="复制一份" shortcut="⌘ / Ctrl D" onClick={duplicate} />
     <Tool icon={Trash} label="删除" shortcut="Delete" onClick={remove} />
   </>
   if (!compact) return <div onMouseDown={keepFocus} className="ink-style" role="toolbar" aria-label="颜色和操作" aria-orientation="vertical">
