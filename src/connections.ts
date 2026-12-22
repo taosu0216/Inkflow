@@ -163,6 +163,7 @@ export async function connectors(req:Request,services:Services,user:Identity|nul
     // Confirming is for a signed-in person, and only a POST or a remote tool is in doubt.
     if(user.scope||user.preview) return forbidden()
     if(contract.method!=='POST'&&contract.method!=='MCP') return invalid('只有 POST 和 MCP 工具需要确认是否只查询。')
+    if(contract.writes&&body.reads) return invalid('这个服务说明它会改数据。')
     await db.run('UPDATE connections SET contract=? WHERE id=?',JSON.stringify({...contract,reads:body.reads||undefined,
       ...item.service&&{confirmed:body.reads||undefined}}),id)
     return json({updated:true})
@@ -404,8 +405,10 @@ export async function liveBlock(scope:RequestScope,blockId:string,send?:Sender) 
       :reader?'这份数据只给空间成员看。':'草稿里的这份数据只给空间成员看。'
     return refuse(linked?'forbidden':'not_linked',{of,message:why,...fix.length&&{fix}})
   }
-  const source=entry.name,label=entry.description||undefined
-  const contract=JSON.parse(entry.contract) as {method?:string;reads?:boolean}
+  const contract=JSON.parse(entry.contract) as {method?:string;reads?:boolean;title?:string}
+  // A connected account is named by its service and what it does, not by the call name or a paragraph about it.
+  const from=entry.service?await db.one<{name:string}>('SELECT name FROM services WHERE id=?',entry.service):null
+  const source=from?.name??entry.name,label=(entry.service?contract.title:entry.description)||undefined
   if(readiness(contract.method,contract.reads)!=='yes') return refuse('writes_data',{of,source,label})
   const origin=new URL(req.url).origin
   // The sealed settings change with every new credential, so an old answer never outlives its token.

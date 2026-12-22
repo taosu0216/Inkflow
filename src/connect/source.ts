@@ -41,7 +41,8 @@ export type Offer = {
 export type Account = { id: string; service: string; label?: string; name?: string; host?: string; sign?: Offer['sign'] }
 /** `session` is the browser session asking, so that an approval can only be finished in it. */
 export type Owner = { person: string; session?: string }
-export type Ability = { name: string; title: string; description: string; inputs: unknown; reads: boolean }
+/** `writes` is set when the source says outright that it changes data, so nobody is asked whether it only queries. */
+export type Ability = { name: string; title: string; description: string; inputs: unknown; reads: boolean; writes?: boolean }
 
 /** A refusal with a sentence for the person who asked. */
 export class SourceProblem extends Error {

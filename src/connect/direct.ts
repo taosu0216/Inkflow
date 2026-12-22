@@ -118,7 +118,7 @@ export function direct(services: Services, origin: string, transport?: Sender) {
   /** Starts an approval. The account row exists from here on, so it keeps one id however often it is renewed. */
   async function begin(owner: Owner, url: string, known: Row | null, service: string, name: string, challenge?: string) {
     const found = await discover(url, challenge ?? await challengeOf(url, send), send)
-    if (!found) throw new SourceProblem('这个服务现在没有提供跳转授权。', 422)
+    if (!found) throw new SourceProblem('这个服务不能跳转授权。', 422)
     const client = await register(db, cipher, found.server, found.scopes, origin, send)
     const id = known?.id ?? crypto.randomUUID(), request = randomCode(), state = randomCode(), key = await digest(state), verifier = randomCode()
     await db.run('DELETE FROM direct_accounts WHERE ready=0 AND expires<=unixepoch()')
@@ -230,7 +230,7 @@ export function direct(services: Services, origin: string, transport?: Sender) {
         return { state: 'approve', ...await begin(owner, url, known, service, title, challenge) }
       } catch (error) {
         if (!(error instanceof SourceProblem) || error.status !== 422) throw error
-        return { state: 'key', message: error.message + '到它的设置页生成一个密钥，贴在下面也可以。' }
+        return { state: 'key', message: error.message + '可以改用密钥：到它的设置页生成一个，贴在下面。' }
       }
     }
     for (const scheme of schemes(key)) {
@@ -299,7 +299,8 @@ export function direct(services: Services, origin: string, transport?: Sender) {
         const name = tool.name as string
         return {
           name, title: label(tool.title, 80) ?? label(hints.title, 80) ?? spoken(name).slice(0, 80),
-          description: typeof tool.description === 'string' ? tool.description : '', inputs: tool.inputSchema, reads: hints.readOnlyHint === true,
+          description: typeof tool.description === 'string' ? tool.description : '', inputs: tool.inputSchema,
+          reads: hints.readOnlyHint === true, writes: hints.readOnlyHint === false || hints.destructiveHint === true,
         }
       })
     },

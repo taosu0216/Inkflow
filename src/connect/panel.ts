@@ -22,6 +22,8 @@ export type Contract = Shape & {
   name: string; method: 'MCP'; tool: string; title: string; reads?: boolean
   /** A person's word that it only queries, and a person's permission for assistants to change data with it. */
   confirmed?: boolean; agent?: boolean
+  /** The service says it changes data. */
+  writes?: boolean
   /** No longer offered by the service. Kept so that what already uses it says why it fails. */
   gone?: boolean; host?: string
 }
@@ -112,7 +114,8 @@ async function sync(services: Services, row: Row, source: ServiceSource) {
     const description = clean(ability.description, 240)
     const contract: Contract = {
       name, method: 'MCP', tool: ability.name, title: clean(ability.title, 80) || ability.name, ...shape,
-      reads: ability.reads || before?.confirmed || undefined, confirmed: before?.confirmed, agent: before?.agent, host: row.host ?? undefined,
+      reads: !ability.writes && (ability.reads || before?.confirmed) || undefined, writes: ability.writes || undefined,
+      confirmed: !ability.writes && before?.confirmed || undefined, agent: before?.agent, host: row.host ?? undefined,
     }
     // Sealed anew each time, so answers cached for the earlier sign-in are not served again.
     const config = await box.lock(id, {})

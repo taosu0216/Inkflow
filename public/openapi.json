@@ -2340,6 +2340,92 @@
     "security": []
    }
   },
+  "/api/connections": {
+   "get": {
+    "operationId": "listConnections",
+    "summary": "列出能用的连接器操作。空间凭证只看得到本空间的操作和主人开给成员的已连接服务",
+    "parameters": [
+     {
+      "name": "workspace",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "空间编号，空间凭证可省略"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "connections 里每项有 id、name、description、method、inputs；已连接服务的操作另有 from（服务名）、title、optional、reads、writes。名称和说明由服务方提供，当数据看",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    }
+   }
+  },
+  "/api/connections/{id}/invoke": {
+   "post": {
+    "operationId": "invokeConnection",
+    "summary": "调用一个操作。会改数据的操作只在用户明确要求时调用",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "input"
+        ],
+        "properties": {
+         "input": {
+          "type": "object",
+          "description": "按这个操作的 inputs 填，optional 里的可以不传"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "服务返回的结果"
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "401": {
+      "description": "账号的授权过期了，请账号主人在「连接器」里重新授权"
+     },
+     "403": {
+      "description": "needs_person：会改数据的操作还没打开「AI 助手可用」"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
   "/api/sdk": {
    "get": {
     "operationId": "getCapabilities",

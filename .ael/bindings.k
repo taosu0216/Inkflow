@@ -15,7 +15,7 @@ impl.Bind(ref.component("gateway")) {
         impl.glob("src/index.ts"), impl.glob("src/meta.ts"), impl.glob("src/gateway.ts"), impl.glob("src/actor.ts"),
         impl.glob("src/identity.ts"), impl.glob("src/account.ts"), impl.glob("src/services.ts"),
         impl.glob("src/connections.ts"), impl.glob("src/connectors.ts"), impl.glob("src/vault.ts"), impl.glob("src/oauth*.ts"),
-        impl.glob("src/remote.ts"), impl.glob("src/registry.ts"), impl.glob("src/mcp.ts"),
+        impl.glob("src/remote.ts"), impl.glob("src/connect/**"), impl.glob("src/registry.ts"), impl.glob("src/mcp.ts"),
         impl.glob("src/mcp/**"), impl.glob("src/bundle.ts"), impl.glob("src/portable.ts"), impl.glob("src/compose.ts"),
         impl.glob("src/assets.ts"), impl.glob("src/mentions.ts"),
         impl.glob("src/auth.ts"), impl.glob("src/login.ts"), impl.glob("src/session.ts"), impl.glob("src/mail.ts"),
@@ -37,7 +37,7 @@ impl.Bind(ref.component("studio")) {
         impl.glob("web/templates.ts"), impl.glob("web/Workspace*.tsx"), impl.glob("web/Join.tsx"),
         impl.glob("web/workspace-api.ts"), impl.glob("web/Bundle.tsx"), impl.glob("web/bundle/**"), impl.glob("web/review.ts"),
         impl.glob("web/native/**"), impl.glob("web/shell/**"), impl.glob("web/login/**"), impl.glob("sdk/**"),
-        impl.glob("web/Connection*.tsx"), impl.glob("scripts/build.mjs"),
+        impl.glob("web/Connection*.tsx"), impl.glob("web/connect/**"), impl.glob("scripts/build.mjs"),
         impl.glob("public/inkflow.d.ts"),
     ]
 }

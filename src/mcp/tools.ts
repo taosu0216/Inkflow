@@ -141,14 +141,14 @@ async function feedback(api: Api, room: string, peek: boolean) {
     ...(unsent.length && { undecided: unsent.length + ' 项选择还没提交，先不要照着做。' }) }
 }
 
-type Operation = { id: string; name: string; description: string; method?: string; reads?: boolean; inputs: unknown; optional?: string[]; account?: string; from?: string }
+type Operation = { id: string; name: string; description: string; method?: string; reads?: boolean; writes?: boolean; inputs: unknown; optional?: string[]; account?: string; from?: string }
 
 async function connections(api: Api, room?: string) {
   const { links, workspace } = room ? await api.read<{ links: { connection: string; audience: string }[]; workspace?: string }>('/api/rooms/' + room + '/links')
     : { links: [], workspace: undefined }
   const { connections } = await api.read<{ connections: Operation[] }>('/api/connections' + (workspace ? '?workspace=' + workspace : ''))
-  return { connections: connections.map(({ id, name, description, method = 'GET', reads, inputs, optional, from }) => ({
-    id, name, description, method, inputs, ...optional && { optional }, ...from && { service: from }, live: readiness(method, reads),
+  return { connections: connections.map(({ id, name, description, method = 'GET', reads, writes, inputs, optional, from }) => ({
+    id, name, description, method, inputs, ...optional && { optional }, ...from && { service: from }, live: writes ? 'never' : readiness(method, reads),
     ...room && { linked: links.find(link => link.connection === id)?.audience ?? null },
   })), note: 'live 为 yes 的只查询，可以用 read_connection 直接读；live 内容块的 connection 填操作的 id。confirm 和 never 会改数据或还没确认只查询。linked 为 null 时，插入后请用户在页面上授权，你不能代为授权。' }
 }

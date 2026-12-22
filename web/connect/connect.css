@@ -1,0 +1,61 @@
+.ink-connect { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0 }
+.ink-mark { width: 24px; height: 24px; flex: none; display: grid; place-items: center; color: var(--if-ink); font: 650 15px/1 inherit; object-fit: contain }
+
+.ink-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none }
+.ink-tiles li { display: grid; min-width: 0 }
+.ink-space .ink-tiles button.ink-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 10px 2px 8px; background: none; border: 0; border-radius: 12px; color: var(--if-ink); font-size: 12px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; cursor: pointer }
+.ink-space .ink-tiles button.ink-tile:hover { background: var(--if-wash) }
+.ink-tile > span { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--if-line); border-radius: 12px; background: var(--if-paper) }
+.ink-tile > span > .lucide { position: absolute; right: -4px; bottom: -4px; box-sizing: content-box; padding: 2px; border-radius: 50%; color: var(--if-on-solid); background: var(--if-solid) }
+.ink-tile[aria-busy="true"] > span { animation: ink-tile-wait 1.2s ease-in-out infinite }
+@keyframes ink-tile-wait { 50% { opacity: .4 } }
+
+.ink-fields, .ink-paste { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0 }
+.ink-fields label { display: grid; gap: 4px; font-size: 13px }
+.ink-fields label > span { display: flex; justify-content: space-between; gap: 10px }
+.ink-paste > div, .ink-newkey { display: flex; gap: 6px; min-width: 0 }
+.ink-paste pre { max-height: 150px; overflow: auto; margin: 0; padding: 10px; border-radius: 9px; background: var(--if-wash); font: 12px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere }
+
+.ink-waiting { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-radius: 10px; background: var(--if-wash); font-size: 13px }
+.ink-space .ink-waiting p { flex: 1 1 100%; color: var(--if-ink); font-size: 13px }
+
+.ink-connected, .ink-adding { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0 }
+.ink-space :is(.ink-connected, .ink-adding) > h3 { margin: 0; color: var(--if-sub); font-size: 12px; font-weight: 600 }
+.ink-adding { gap: 12px }
+.ink-services { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none }
+.ink-service { display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--if-line); border-radius: 12px }
+.ink-service > :is(.ink-newkey, .ink-waiting, p) { margin: 0 8px 8px }
+.ink-service-head { display: flex; align-items: center; gap: 6px; padding-right: 0 }
+.ink-service-head:has(> .ink-accent) { padding-right: 8px }
+.ink-space .ink-service-head > button:first-child { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 7px 10px; border: 0; border-radius: 11px; background: none; text-align: left; color: var(--if-ink); cursor: pointer }
+.ink-space .ink-service-head > button:first-child:hover { background: var(--if-wash) }
+.ink-service-head > button > span { flex: 1; min-width: 0 }
+.ink-service-head strong { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere }
+.ink-space .ink-service-head small[data-expired] { color: var(--if-seal) }
+.ink-service-head .lucide { flex: none; color: var(--if-sub) }
+.ink-service[data-open] .ink-service-head .lucide { transform: rotate(180deg) }
+
+.ink-service-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 10px 12px; border-top: 1px solid var(--if-line) }
+.ink-abilities { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px }
+.ink-space .ink-abilities h4 { display: flex; align-items: baseline; gap: 6px; margin: 0; color: var(--if-sub); font-size: 12px; font-weight: 600 }
+.ink-abilities ul { margin: 0; padding: 0; list-style: none }
+.ink-abilities li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 30px; font-size: 13px }
+.ink-abilities li > span { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere }
+.ink-abilities label, .ink-switch { display: flex; align-items: center; gap: 6px; color: var(--if-sub); font-size: 12px; cursor: pointer }
+.ink-space .ink-abilities input, .ink-space .ink-switch input { width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--if-solid) }
+.ink-switch { justify-content: space-between; min-height: 34px; color: var(--if-ink); font-size: 13px }
+.ink-space .ink-switch input[role="switch"] { appearance: none; position: relative; width: 34px; height: 20px; border: 0; border-radius: 10px; background: var(--if-border); cursor: pointer; transition: background .16s }
+.ink-switch input[role="switch"]::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--if-paper); transition: transform .16s }
+.ink-space .ink-switch input[role="switch"]:checked { background: var(--if-solid) }
+.ink-switch input[role="switch"]:checked::after { transform: translateX(14px) }
+.ink-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--if-wash) }
+.ink-space .ink-confirm p { flex: 1 1 100%; color: var(--if-ink); font-size: 13px }
+.ink-service-foot { display: flex; flex-wrap: wrap; gap: 4px }
+.ink-service-foot button:last-child { margin-left: auto }
+.ink-space button.ink-quiet { justify-self: start; min-height: 30px; padding: 4px 8px; background: none; color: var(--if-sub); font-size: 12.5px; cursor: pointer }
+.ink-space button.ink-quiet:hover:not(:disabled) { background: var(--if-wash); color: var(--if-ink) }
+.ink-space button.ink-danger { color: var(--if-seal) }
+.ink-adding > button.ink-quiet { margin-top: 4px }
+
+@media (hover: none) { .ink-space button.ink-quiet { min-height: 40px } }
+@media (prefers-reduced-motion: reduce) { .ink-tile[aria-busy="true"] > span { animation: none } .ink-switch input[role="switch"], .ink-switch input[role="switch"]::after { transition: none } }
