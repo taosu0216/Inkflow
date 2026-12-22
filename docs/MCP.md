@@ -81,7 +81,7 @@ MCP 是助手调用工具、读取文件和接收变化通知的协议。客户�
 | 删除草稿文件 | `remove_file` 接收 `path` 和 `revision` |
 | 查询或恢复版本 | `list_history` 列出版本，`read_version` 接收旧版号 `revision`。`restore_version` 接收旧版号 `from` 和当前版号 `revision`，生成新草稿，保留发布内容和数据 |
 | 撤下公开页面 | `unpublish` 接收当前版号 `revision` |
-| 读评审 | `read_feedback` 返回还没处理的几轮，并标记收到。`peek` 为 `true` 时只看。`asked` 是正文里 @AI 助手 的几行 |
+| 读评审 | `read_feedback` 返回还没处理的几轮，并标记收到。`peek` 为 `true` 时只看。`asked` 是正文里 @AI 助手 的几行。网页上直接试改的项带 `element`，写进代码后传 `done`（轮号），页面上的试改才撤掉 |
 | 等评审 | `wait_feedback` 最长等 50 秒，用户提交后返回。`submitted` 为 `false` 时再调一次 |
 | 看用户改了什么 | `list_changes` 接收你上次保存后的版本号 `since`，只支持文档和白板 |
 | 上传图片 | `upload_image` 接收 `data`（图片的 base64，最大约 700 KiB），返回 `src` |

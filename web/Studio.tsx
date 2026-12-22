@@ -1,8 +1,8 @@
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Download from 'kubai-icons-react/line/icons/download'
 import Close from 'kubai-icons-react/line/icons/x'
-import { Send, Code2, Copy, Download as Save, History, Link, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Smartphone, UserPlus } from 'lucide-react'
-import type { StudioProps } from './session'
+import { Send, Code2, Copy, Download as Save, Globe, History, Link, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Smartphone, UserPlus, PencilLine } from 'lucide-react'
+import { client, type StudioProps } from './session'
 import type { Project } from '../src/domain'
 import { ReviewContext, useReview } from './review'
 import { ReviewPanel, sentIn, unsentIn } from './shell/ReviewPanel'
@@ -20,12 +20,15 @@ import { workspaceApi, type WorkspaceInfo } from './workspace-api'
 import type { SettingsPart } from './shell/Settings'
 import { Members, Publish } from './shell/Publication'
 import { useThreads } from './shell/discussion'
+import { createLink, InspectContext } from './edit/link'
+import { useShared } from './edit/shared'
 
 const NewWork = lazy(() => import('./shell/NewWork'))
 const Margin = lazy(() => import('./shell/Margin'))
 const Comments = lazy(() => import('./shell/Comments'))
 const Versions = lazy(() => import('./shell/Versions'))
 const Source = lazy(() => import('./shell/Source'))
+const DirectEdit = lazy(() => import('./edit/Editor'))
 const Settings = lazy(() => import('./shell/Settings'))
 
 const panels = {
@@ -42,6 +45,12 @@ export default function Studio(session: StudioProps) {
   const [settings, arrange] = useState<SettingsPart>()
   const [selection, setSelection] = useState<{anchor: string; quote: string}>()
   const [editing, edit] = useState(false)
+  // Changing a web page by pointing at it. What was tried stays while the work is open, in or out of the mode.
+  const [page] = useState(createLink)
+  const [directing, direct] = useState(false)
+  const [directed, setDirected] = useState(false)
+  const [trying, count] = useState(0)
+  const [bar, setBar] = useState<HTMLSpanElement | null>(null)
   const [phone, togglePhone] = useState(false)
   const [presenting, present] = useState(false)
   const [refresh, refreshPreview] = useState(0)
@@ -61,6 +70,20 @@ export default function Studio(session: StudioProps) {
   const download = () => downloadProject(nativeDraft.current?.() ?? draft)
   const sourceAvailable = editable && !native && draft.kind !== 'bundle'
   const blocked = busy || conflict || pending
+  const directable = editable && (draft.kind === 'html' || draft.kind === 'react' || draft.kind === 'bundle')
+  const shared = useShared(room, directable, session.feedbackTick, session.author)
+  // Once here the editor stays: it is what takes a trial off the page when the last one goes.
+  if (!directed && directable && shared.entries.size) setDirected(true)
+  // Changing a page hands the named trials over as a round of their own.
+  const hand = room && (async (edits: string[], all: boolean) => {
+    try {
+      await client.submitFeedback(room, { edits, author: session.author, ...all && { all } })
+      return true
+    } catch (error) {
+      session.fail(messageFor(error))
+      return false
+    }
+  })
   const unread = commentsTick > seen
   // Beside the text there is room for a discussion. Elsewhere it opens in the panel.
   const beside = draft.kind === 'document' && !!room && wide && !presenting
@@ -120,6 +143,7 @@ export default function Studio(session: StudioProps) {
   function startPresentation() {
     close()
     edit(false)
+    direct(false)
     present(true)
     void document.documentElement.requestFullscreen?.().catch(() => {})
   }
@@ -188,7 +212,9 @@ export default function Studio(session: StudioProps) {
   const readOnly = !editable || presenting
   const permissions = session.canInvite ? '邀请协作' : editable ? '可编辑' : access === 'comment' ? '可评论' : '仅查看'
   const press = (name: Panel) => () => panel === name ? close() : open(name)
-  const unsent = unsentIn(review), sent = sentIn(review)
+  // A round of page changes is followed and taken back in their own list, so it needs no second button here.
+  const unsent = unsentIn(review), last = sentIn(review), sent = last?.edits ? undefined : last
+  const publishing = !session.publishedUrl ? '发布' : session.unpublished ? '更新发布' : '已发布'
   const collaboration = room && !presenting && <>
     {(unsent > 0 || sent || panel === 'review') && <button className="is-share is-line is-hand" type="button" title={unsent ? '提交给助手' : '已提交，等助手读取'} aria-label={unsent ? '提交给助手，' + unsent + ' 项' : '已提交，等助手读取'} disabled={picking} aria-expanded={panel === 'review'} onClick={press('review')}>
       <Send size={14} strokeWidth={2} /><span>{unsent ? '提交给助手' : '已提交'}</span>{unsent > 0 && <b>{unsent}</b>}</button>}
@@ -197,8 +223,8 @@ export default function Studio(session: StudioProps) {
     <button className="is-share is-line" type="button" title={permissions} aria-label={permissions} disabled={picking} aria-expanded={panel === 'members'} onClick={press('members')}>
       <UserPlus size={15} strokeWidth={2} /><span>{permissions}</span></button>
     {/* With nothing new to send, the button reads as a state and stops calling for a press. */}
-    {editable && <button className={'is-share ' + (session.publishedUrl && !session.unpublished ? 'is-line' : 'is-solid')} type="button" disabled={picking} aria-expanded={panel === 'publish'} onClick={press('publish')}>
-      {!session.publishedUrl ? '发布' : session.unpublished ? '更新发布' : '已发布'}</button>}
+    {editable && <button className={'is-share ' + (trying || session.publishedUrl && !session.unpublished ? 'is-line' : 'is-solid')} type="button" disabled={picking} aria-expanded={panel === 'publish'} onClick={press('publish')}>
+      {publishing}</button>}
   </>
   const menu = side.narrow && !presenting && <button type="button" className="if-open" aria-label="展开 inkFlow 菜单" aria-expanded={side.open} onClick={() => side.toggle(true)}>
     <Menu size={19} strokeWidth={1.75} />{(error || conflict || dirty) && <i />}</button>
@@ -206,12 +232,22 @@ export default function Studio(session: StudioProps) {
   const rows: Row[] = [
     ...editable ? [{ id: 'versions', label: '版本', icon: History, run: press('versions') }] : [],
     { id: 'present', label: '演示', icon: Presentation, run: () => settled(startPresentation) },
-    ...sourceAvailable ? [{ id: 'source', label: editing ? '关闭源码' : '编辑源码', icon: Code2, run: () => { edit(!editing); close() } }] : [],
+    // Changing a web page where it stands ends where it began. With the list tucked away, the bar above the page ends it.
+    ...directable && !(side.narrow && directing) ? [{ id: 'direct', label: directing ? '结束编辑' : '编辑', icon: PencilLine, run: () => { edit(false); direct(!directing); setDirected(true); close() } }] : [],
+    ...sourceAvailable ? [{ id: 'source', label: editing ? '关闭源码' : '编辑源码', icon: Code2, run: () => { direct(false); edit(!editing); close() } }] : [],
   ]
   const copyLink = (url: string) => navigator.clipboard.writeText(url).catch(() => {
     session.fail('没能复制，请手动复制：' + url)
     throw Error()
   })
+  const link: Action[] = session.publishedUrl ? [{ label: '复制公开链接', icon: Link, done: '链接已复制', run: () => copyLink(session.publishedUrl!) }] : []
+  // The buttons over the work, for the command panel, under the names they have there.
+  const commands: Action[] = room && !presenting ? [
+    { label: '评论', icon: MessageSquare, run: () => open('comments') },
+    ...session.canInvite ? [{ label: '邀请协作', icon: UserPlus, run: () => open('members') }] : [],
+    ...editable ? [{ label: publishing, icon: Globe, run: () => open('publish') }] : [],
+    ...link,
+  ] : []
   // Seldom needed, so they wait behind the dots beside the name.
   const actions: Action[] = [
     ...!native ? [{ label: phone ? '恢复全宽' : '预览手机尺寸', icon: phone ? Monitor : Smartphone, run: () => togglePhone(!phone) },
@@ -219,14 +255,14 @@ export default function Studio(session: StudioProps) {
     ...room && !room.key && editable ? [{ label: '复制一份', icon: Copy, run: () => void duplicate() }] : [],
     ...editable && draft.kind !== 'bundle' ? [{ label: '下载草稿', icon: Save, run: download }] : [],
     // People who can publish find the link in that panel.
-    ...!editable && session.publishedUrl ? [{ label: '复制公开链接', icon: Link, done: '链接已复制', run: () => copyLink(session.publishedUrl!) }] : [],
+    ...!editable ? link : [],
   ]
   const rename = editable && !conflict ? (title: string) => settled(() => { const now = latest.current; now.change({ ...now.draft, title }); if (now.room) void now.save() }) : undefined
   // The draft name is in the list and in the bar. A page's own bar would repeat it over the page.
   const Kind = kindIcons[draft.kind]
   const seats = session.names.filter(name => name !== session.author).map((name, id) => ({ id, name, color: tint(name), agent: false }))
   // The list beside the work shows these. It stays while works come and go.
-  useLayoutEffect(() => report({ room, title: draft.title, kind: draft.kind, status: standing, rows, actions, rename, active: panel, presenting,
+  useLayoutEffect(() => report({ room, title: draft.title, kind: draft.kind, status: standing, rows, actions, commands, rename, active: panel ?? (directing ? 'direct' : editing ? 'source' : undefined), presenting, published: !!session.publishedUrl,
     work: { room: editable ? room : undefined, project: draft, change: session.change },
     create: () => open('create'), settings: () => { close(); arrange('account') }, known: session.known }))
   return <ReviewContext.Provider value={review.context}><RenameContext.Provider value={rename}>
@@ -235,23 +271,26 @@ export default function Studio(session: StudioProps) {
     </div>}
     {/* The drawer covers the work, so the keyboard stays in the drawer. */}
     <div className="if-main" inert={side.narrow && side.open}>
-    {!native && !presenting && <header className="if-ui if-top">
+    {!native && !presenting && <header className="if-ui if-top" data-editing={directing || undefined}>
       {menu}<strong><Kind size={17} strokeWidth={1.75} /><Title title={draft.title} /></strong>
       <Presence seats={seats} />
       <small role="status">{status}</small>
       {/* A saved work keeps itself. The button is for a first save, and for trying again after a failure. */}
       {editable && !conflict && (!room || error) && <button className="is-share is-line" type="button" onClick={() => void session.save()} disabled={blocked}><span>{room ? '保存草稿' : '保存到我的空间'}</span></button>}
+      <span className="if-edit-bar" ref={setBar} />
       {collaboration}
     </header>}
     <main className={'if-surface' + (phone && !native && !presenting ? ' is-phone' : '')}>
-      <Surface key={refresh} draftRef={nativeDraft}
+      <InspectContext.Provider value={directable ? page : undefined}><Surface key={refresh} draftRef={nativeDraft}
         project={native || draft.kind !== preview.kind ? draft : preview} room={room} readOnly={readOnly} localPreview={!editable}
         margin={beside && <Suspense fallback={null}>
           {/* The space stays when the cards hide, so the text never moves sideways under the pointer. */}
           {panel !== 'comments' && !picking && <Margin session={session} selection={selection} clear={() => setSelection(undefined)} />}</Suspense>}
         actions={native && collaboration} menu={menu} presenting={presenting}
         threads={threads} onThread={picking ? undefined : id => { setFocus({ id }); open('comments') }} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
-        onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} />
+        onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} /></InspectContext.Provider>
+      {directable && directed && <Suspense fallback={null}><DirectEdit link={page} kind={draft.kind as 'html' | 'react' | 'bundle'} room={room}
+        shared={shared} active={directing && !presenting} presenting={presenting} slot={bar} count={count} done={() => direct(false)} closable={side.narrow} text={draft.files['index.html'] ?? ''} rewrite={session.rewrite} hand={hand} /></Suspense>}
     </main></div>
     <div className="if-ui">
       {presenting ? <button className="if-exit" title="退出演示" aria-label="退出演示" onClick={exitPresentation}>

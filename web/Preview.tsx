@@ -1,8 +1,10 @@
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {createPortal} from 'react-dom'
 import { manifest, type Project, type Room } from '../src/domain'
-import { compileHtml, prelude } from './preview/prelude'
+import { compileEditable, compileHtml, inspectable, prelude } from './preview/prelude'
+import { InspectContext } from './edit/link'
 import { attachBridge, type Settled } from './preview/bridge'
+import { usePictures } from './preview/pictures'
 import { pageAnchors } from './preview/places'
 import { ReviewContext } from './review'
 import { client } from './session'
@@ -25,25 +27,29 @@ function saveFile(file:File) {
 export function Frame({html,scripts=true,project,publishedId,room,onPage}:FrameProps) {
   const [destination,show]=useState<URL|File>()
   const ask=useCallback((next:URL|File)=>show(current=>current??next),[])
+  const inspect=useContext(InspectContext)
+  // A page of a package is not compiled here, so the script that answers about elements is added on the way in.
+  const inspector=publishedId?undefined:inspect?.code
   // A data URL has no editor base URI. srcdoc can inherit the editor's location.
   const url=useMemo(()=>{
-    const doc=(project.kind==='bundle'?prelude(scripts,!publishedId,true)+html:html).toWellFormed()
+    const doc=(project.kind==='bundle'?prelude(scripts,!publishedId,true,inspector)+html:html).toWellFormed()
     const data=doc.length<longest?'data:text/html;charset=utf-8,'+encodeURIComponent(doc):''
     return data&&data.length<longest?data:URL.createObjectURL(new Blob([doc],{type:'text/html;charset=utf-8'}))
-  },[html,project.kind,publishedId,scripts])
+  },[html,project.kind,publishedId,scripts,inspector])
   useEffect(()=>()=>{if(url.startsWith('blob:'))URL.revokeObjectURL(url)},[url])
   const access=manifest(project)
   const connection=useRef<ReturnType<typeof attachBridge>|undefined>(undefined)
   const anchors=useRef<ReturnType<typeof pageAnchors>|undefined>(undefined)
   const mount=useCallback((frame:HTMLIFrameElement|null)=>{
     if(!frame) {
+      inspect?.detach()
       connection.current?.close()
       connection.current=undefined
       anchors.current?.dispose()
       anchors.current=undefined
     // A page inside a document is part of that document's own places.
     } else if(room&&!publishedId&&!frame.closest('.ink-native')) anchors.current=pageAnchors(frame)
-  },[room,publishedId])
+  },[room,publishedId,inspect])
   const review=useContext(ReviewContext)
   const latest=useRef(review)
   latest.current=review
@@ -57,8 +63,9 @@ export function Frame({html,scripts=true,project,publishedId,room,onPage}:FrameP
     onLoad={event=>{
       const frame=event.currentTarget.contentWindow
       if(!frame||!scripts||connection.current) return
-      connection.current=attachBridge(frame,access,publishedId,{room,onPage,review:ask,values},places=>anchors.current?.update(places))
+      connection.current=attachBridge(frame,access,publishedId,{room,onPage,review:ask,values,inspected:inspect?.receive},places=>anchors.current?.update(places))
       anchors.current?.connect(connection.current)
+      inspect?.attach(event.currentTarget,connection.current.inspect)
     }}
     style={{display:'block',width:'100%',height:'100%',border:0,background:'white'}}/>
     {destination&&createPortal(<dialog className="if-ui if-external" aria-label={destination instanceof File?'下载作品生成的文件':'打开外部链接'}
@@ -87,23 +94,32 @@ export function Frame({html,scripts=true,project,publishedId,room,onPage}:FrameP
   </>
 }
 
-function renderer(compile:typeof compileHtml,runtime='') {
+function renderer(compile:(project:Project,runtime:string,demo:boolean)=>{html:string;scripts:boolean},runtime='') {
   return function Compiled(props:PreviewProps) {
-    const {project,publishedId}=props
+    const {publishedId}=props
+    const project=usePictures(props.project,props.room,publishedId)
     const result=useMemo(()=>{
-      try { return compile(project,runtime,!publishedId) }
+      try { return project&&compile(project,runtime,!publishedId) }
       catch(error) {return {error:String(error)}}
     },[project,publishedId])
+    if(!result) return <p role="status">正在打开作品…</p>
     if('error' in result) return <pre role="alert" style={{whiteSpace:'pre-wrap',padding:20}}>{result.error}</pre>
     return <Frame {...props} {...result}/>
   }
 }
 
 const Html=renderer(compileHtml)
+// Fetched only for someone who may edit, so the script never reaches a public page.
+export const loadInspector=async()=>(await import('./preview/inspect.js?raw')).default
+const EditableHtml=preloadable(async()=>({default:renderer(compileEditable,await loadInspector())}))
 const Markdown=preloadable(async()=>({default:renderer((await import('./preview/markdown')).compileMarkdown)}))
 const ReactApp=preloadable(async()=>{
   const [compiler,runtime]=await Promise.all([import('./compiler'),import('./preview/runtime.generated.js?raw')])
   return {default:renderer(compiler.compileProject,runtime.default)}
+})
+const EditableReactApp=preloadable(async()=>{
+  const [compiler,runtime,inspector]=await Promise.all([import('./compiler'),import('./preview/runtime.generated.js?raw'),loadInspector()])
+  return {default:renderer((project,code,demo)=>inspectable(compiler.compileProject(project,code,demo),inspector),runtime.default)}
 })
 export const preparePreview=async(kind:Project['kind'])=>{
   if(kind==='react') await ReactApp.fetch()
@@ -111,6 +127,7 @@ export const preparePreview=async(kind:Project['kind'])=>{
 }
 
 export function Preview(props:PreviewProps) {
-  const App=props.project.kind==='react'?ReactApp:props.project.kind==='markdown'?Markdown:Html
+  const editable=useContext(InspectContext)
+  const App=props.project.kind==='react'?editable?EditableReactApp:ReactApp:props.project.kind==='markdown'?Markdown:editable?EditableHtml:Html
   return <Suspense fallback={<p role="status">正在打开作品…</p>}><App {...props}/></Suspense>
 }

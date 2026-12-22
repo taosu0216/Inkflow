@@ -14,7 +14,7 @@ import { annotate, runSource } from './annotate.ts'
 import { askedIn, blockLine, describeChanges } from '../src/changes.ts'
 import { tally } from '../src/votes.ts'
 import { chartFromCsv, recordsFromCsv } from '../src/csv.ts'
-import { describeDecisions, describeRound, pendingRounds } from '../src/decisions.ts'
+import { describeDecisions, describeRound, editAdvice, pendingRounds } from '../src/decisions.ts'
 import { isReference, reviewBlocks, type Column, type Records } from '../src/review.ts'
 import { assetType, pictureType } from '../src/picture.ts'
 import { capture, findChrome } from './shot.ts'
@@ -38,7 +38,7 @@ const usage = {
     'patch 作品 改动.json [--revision 版本] [--allow-outside]': '只改几个段落或图形，不打断其他人编辑。改动写 - 时从标准输入读取',
     'shot 作品 图片.png [--phone] [--width 宽] [--height 高]': '用本机的 Chrome 打开草稿并截图，同时列出页面报错',
     'comments 作品 [--open] [--after 编号] [--wait 秒数]': '读取评论。--open 只看未解决，--wait 等到有新评论再返回，最多 3600 秒',
-    'review 作品 [--wait 秒数] [--peek]': '读取用户提交的评审：选了哪个方案、验收是否通过、改过的格子和参数，以及没解决的评论。--wait 等到用户提交或只写了评论再返回，最多 3600 秒，--peek 只看不标记收到',
+    'review 作品 [--wait 秒数] [--peek] [--done 轮号]': '读取用户提交的评审：选了哪个方案、验收是否通过、改过的格子和参数、在网页上直接试改的样式和文字，以及没解决的评论。--done 说某一轮的网页试改已写进代码。--wait 等到用户提交或只写了评论再返回，最多 3600 秒，--peek 只看不标记收到',
     'changes 作品 [--since 版本]': '列出你上次保存以后别人改了什么',
     'refresh 本地文件 [--only 名称] [--every 分钟] [--trust]': '重跑 sources 目录里的取数脚本，更新图表和数据表。从作品里下载来的脚本，读过内容并加 --trust 才运行',
     'preview 本机网址 [--work 作品] [--port 端口]': '给本机正在运行的网页加上评论按钮，评论会带上组件和源码位置',
@@ -464,6 +464,9 @@ function unanswered(all: Awaited<ReturnType<InkflowClient['comments']>>, heard?:
 /** Everything a person handed over, in one answer. Comments alone count once they have been quiet for a moment. */
 async function review(id: string) {
   const api = await client(), room = { id, key: '' }, until = deadline(), seen = position(id)
+  const done = Number(flag('done') || 0)
+  if (done) await api.finishEdits(room, done)
+  if (done) return { id, done, next: '页面上这一轮的试改已撤掉。' }
   let calls: string[] = [], earlier: string[] | undefined
   for (let look = 0; ; look++) {
     const [{ entries, rounds, votes }, all, asked] = await Promise.all([api.feedback(room), api.comments(room), look % 3 ? calls : api.read(room).then(({ draft }) => askedIn(compositionOf(draft)))])
@@ -490,7 +493,7 @@ async function review(id: string) {
         if (heard || unmarked || calls.length || seen.asked?.length) keep(id, { ...(heard ? { heard } : {}), ...(unmarked ? { round: latest } : {}), asked: calls })
       }
       return {
-        id, revision, submitted: waiting.length > 0, rounds: waiting.map(round => describeRound(blocks, round, entries)),
+        id, revision, submitted: waiting.length > 0, ...editAdvice(waiting) && { how: editAdvice(waiting) }, rounds: waiting.map(round => describeRound(blocks, round, entries)),
         comments: all.filter(item => !closed.has(item.parentId ?? item.id)).map(({ id, parentId, author, text, anchor }) => ({ id, ...(parentId && { parentId }), author, text, ...(anchor && { place: commentPlace(draft, anchor) }) })),
         decided: describeDecisions(blocks, entries.filter(entry => entry.round !== undefined && !waiting.some(round => round.number === entry.round)), entries),
         ...(fresh.length && { asked: fresh }),

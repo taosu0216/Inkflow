@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import type { Unzipped } from 'fflate'
 import { downloadBundle, readArchive, versionOf } from '../sdk/archive'
 import { InkflowClient, RequestError } from '../sdk/client'
-import { Frame, type PreviewProps } from './Preview'
+import { Frame, loadInspector, type PreviewProps } from './Preview'
+import { InspectContext } from './edit/link'
 import { bundlePage } from './bundle/inline'
 import { resolveFile } from './bundle/modules'
 
@@ -17,12 +18,19 @@ function Pages({ files,localPreview, ...props }: Props & { files: Unzipped }) {
     try { return { html: bundlePage(files, path) } }
     catch (error) { return { error: message(error) } }
   }, [files, path])
+  const inspect = useContext(InspectContext)
+  const [inspector, take] = useState<string>()
+  useEffect(() => { if (inspect) void loadInspector().then(take) }, [inspect])
+  // What is tried on a page of a package belongs to that page.
+  useLayoutEffect(() => { if (inspect) inspect.page = path === 'dist/index.html' ? '' : path }, [inspect, path])
   function openPage(value: string) {
     const target = resolveFile(files, value, path)
     if (!target?.endsWith('.html')) throw new RequestError(404, '找不到作品包内的页面。')
     visit(target)
   }
   if (!content.html) return <p role="alert">{content.error}</p>
+  if (inspect && inspector === undefined) return <p role="status">正在打开作品…</p>
+  if (inspect) inspect.code = inspector
   return <Frame {...props} room={localPreview?undefined:props.room} html={content.html} onPage={openPage} />
 }
 

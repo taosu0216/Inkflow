@@ -442,6 +442,9 @@
      },
      "404": {
       "$ref": "#/components/responses/NotFound"
+     },
+     "410": {
+      "$ref": "#/components/responses/Gone"
      }
     }
    },
@@ -505,6 +508,39 @@
         }
        }
       }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "deleteRoom",
+    "summary": "删除作品",
+    "description": "作品的公开页、邀请链接、实时连接和接口立刻停用，30 天内可以恢复，之后彻底清掉。只对能编辑这个空间的登录者开放，空间凭证和邀请链接不能删。",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "已移到最近删除",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "deleted"
+         ],
+         "properties": {
+          "deleted": {
+           "const": true
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
      }
     }
    }
@@ -1188,12 +1224,24 @@
        ]
       },
       "description": "填 all 返回全部轮次"
+     },
+     {
+      "name": "edits",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1"
+       ]
+      },
+      "description": "填 1 时 entries 带上网页的试改（kind 为 edit）。不填就没有，轮次里的照常返回"
      }
     ]
    },
    "put": {
     "operationId": "decide",
-    "summary": "做一个选择，或投一票。需要评论权限。target 要在当前文档里，值要能放进那个位置。网页只能记 values。投票由人来投",
+    "summary": "做一个选择，或投一票。需要评论权限。target 要在当前文档里，值要能放进那个位置。网页记 values，html、react 和项目包作品还可以记 edit（网页试改，需要编辑权限）。投票由人来投",
     "requestBody": {
      "required": true,
      "content": {
@@ -1217,11 +1265,12 @@
            "verdict",
            "cell",
            "values",
+           "edit",
            "vote"
           ]
          },
          "value": {
-          "description": "pick 填方案 id。answer 填文字。verdict 填 {result: pass|reject|waive, seen: 内容指纹}。cell 填文字、数字、true/false 或 {cleared: true}。vote 填选项 id 的数组。null 表示清除。最多 2 KiB"
+          "description": "pick 填方案 id。answer 填文字。verdict 填 {result: pass|reject|waive, seen: 内容指纹}。cell 填文字、数字、true/false 或 {cleared: true}。edit 由网页编辑界面写入，一项是一个元素的一个属性。vote 填选项 id 的数组。null 表示清除。最多 2 KiB"
          },
          "note": {
           "type": "string",
@@ -1269,7 +1318,7 @@
       "$ref": "#/components/responses/NotFound"
      },
      "413": {
-      "description": "决定最多 1000 项，网页参数最多 200 个名字",
+      "description": "决定最多 1000 项，网页参数最多 200 个名字，网页试改最多 300 项",
       "content": {
        "application/json": {
         "schema": {
@@ -1301,6 +1350,13 @@
          "all": {
           "type": "boolean",
           "description": "带上所有人还没提交的选择。需要编辑权限"
+         },
+         "edits": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "只交这几项网页试改（填它们的 target）。需要编辑权限。不填时一轮里不带任何试改"
          }
         }
        }
@@ -1380,7 +1436,7 @@
    },
    "patch": {
     "operationId": "receiveFeedback",
-    "summary": "标记助手已收到这一轮和更早的轮次。需要编辑权限",
+    "summary": "标记助手已收到这一轮和更早的轮次，或者说这一轮的网页试改已写进代码。需要编辑权限",
     "requestBody": {
      "required": true,
      "content": {
@@ -1390,6 +1446,10 @@
         "properties": {
          "received": {
           "const": true
+         },
+         "done": {
+          "const": true,
+          "description": "这一轮的网页试改已写进代码，从页面上撤掉"
          }
         }
        }
@@ -3227,6 +3287,466 @@
      }
     ]
    }
+  },
+  "/api/rooms/{id}/project": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号"
+    }
+   ],
+   "put": {
+    "operationId": "moveRoom",
+    "summary": "把作品移到某个项目里的某个位置",
+    "description": "只能在同一个空间里移动。同一个项目里调整顺序也用它。顺序是整个空间共享的。",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "project"
+        ],
+        "properties": {
+         "project": {
+          "type": "string",
+          "format": "uuid"
+         },
+         "before": {
+          "type": [
+           "string",
+           "null"
+          ],
+          "format": "uuid",
+          "description": "排在这件作品前面；null 是排到最后；不写是排到最前"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "已移动",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "id",
+          "projectId"
+         ],
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "projectId": {
+           "type": "string",
+           "format": "uuid"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    }
+   }
+  },
+  "/api/projects/{id}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "项目编号"
+    }
+   ],
+   "delete": {
+    "operationId": "deleteProject",
+    "summary": "删除空项目",
+    "description": "项目里还有作品，或它是空间里唯一的项目时返回 409。最近删除里的作品不算，恢复时会放到空间的第一个项目。",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "已删除",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "deleted"
+         ],
+         "properties": {
+          "deleted": {
+           "const": true
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    }
+   }
+  },
+  "/api/projects/{id}/position": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "项目编号"
+    }
+   ],
+   "put": {
+    "operationId": "orderProject",
+    "summary": "调整项目顺序",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+         "before": {
+          "type": [
+           "string",
+           "null"
+          ],
+          "format": "uuid",
+          "description": "排在这个项目前面；null 是排到最后；不写是排到最前"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "已调整",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "id"
+         ],
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid"
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    }
+   }
+  },
+  "/api/pins/{id}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号"
+    }
+   ],
+   "put": {
+    "operationId": "pinRoom",
+    "summary": "置顶作品，或调整置顶顺序",
+    "description": "置顶只属于自己，别人看不到。不写 before 时，新置顶的排在最后。",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+         "before": {
+          "type": [
+           "string",
+           "null"
+          ],
+          "format": "uuid",
+          "description": "排在这件置顶作品前面；null 是排到最后；不写是排到最前"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "已置顶",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "pinned"
+         ],
+         "properties": {
+          "pinned": {
+           "const": true
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "unpinRoom",
+    "summary": "取消置顶",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "已取消",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "pinned"
+         ],
+         "properties": {
+          "pinned": {
+           "const": false
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    }
+   }
+  },
+  "/api/trash": {
+   "get": {
+    "operationId": "listTrash",
+    "summary": "列出最近删除",
+    "description": "只对能编辑这个空间的登录者开放。",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "按删除时间倒序",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "works"
+         ],
+         "properties": {
+          "works": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string",
+              "format": "uuid"
+             },
+             "title": {
+              "type": "string"
+             },
+             "kind": {
+              "type": "string"
+             },
+             "project": {
+              "type": "string",
+              "description": "项目名称"
+             },
+             "deletedBy": {
+              "type": [
+               "string",
+               "null"
+              ],
+              "description": "删除人的名字；账户注销后为 null"
+             },
+             "days": {
+              "type": "integer",
+              "description": "还剩几天"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "parameters": [
+     {
+      "name": "workspace",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "description": "空间编号"
+     }
+    ]
+   }
+  },
+  "/api/trash/{id}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "description": "作品编号"
+    }
+   ],
+   "post": {
+    "operationId": "restoreRoom",
+    "summary": "恢复删除的作品",
+    "description": "内容、评论、投票、版本、邀请链接和公开状态都回到删除前。",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "已恢复",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "id",
+          "projectId"
+         ],
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "projectId": {
+           "type": "string",
+           "format": "uuid"
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "purgeRoom",
+    "summary": "彻底删除",
+    "description": "无法恢复。",
+    "security": [
+     {
+      "browserSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "已清除",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "purged"
+         ],
+         "properties": {
+          "purged": {
+           "const": true
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    }
+   }
   }
  },
  "components": {
@@ -4028,6 +4548,24 @@
    },
    "TooMany": {
     "description": "操作太频繁。Retry-After 是还要等的秒数。"
+   },
+   "Gone": {
+    "description": "这件作品已被删除。30 天内可以恢复。",
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "object",
+       "properties": {
+        "error": {
+         "const": "deleted"
+        },
+        "message": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
    }
   }
  }

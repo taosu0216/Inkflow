@@ -25,6 +25,7 @@ export type Contract = Shape & {
   /** The service says it changes data. */
   writes?: boolean
   featured?: boolean
+  note?: string
   /** No longer offered by the service. Kept so that what already uses it says why it fails. */
   gone?: boolean; host?: string
 }
@@ -120,7 +121,7 @@ async function sync(services: Services, row: Row, source: ServiceSource) {
     const contract: Contract = {
       name, method: 'MCP', tool: ability.name, title: clean(ability.title, 80) || ability.name, ...shape,
       reads: !ability.writes && (ability.reads || before?.confirmed) || undefined, writes: ability.writes || undefined,
-      confirmed: !ability.writes && before?.confirmed || undefined, agent: before?.agent, host: row.host ?? undefined, featured: ability.featured || undefined,
+      confirmed: !ability.writes && before?.confirmed || undefined, agent: before?.agent, host: row.host ?? undefined, featured: ability.featured || undefined, note: ability.note,
     }
     // Sealed anew each time, so answers cached for the earlier sign-in are not served again.
     const config = await box.lock(id, {})
@@ -294,7 +295,7 @@ async function list(services: Services, user: Identity, all: ReturnType<typeof s
       sign: row.sign, expired: !!row.expired, closing: !!row.closing, shared: shared.has(row.id), fields: asked(row),
       actions: actions.filter(item => item.service === row.id).flatMap(item => {
         const contract = JSON.parse(item.contract) as Contract
-        return contract.gone ? [] : [{ id: item.id, name: contract.name, title: contract.title, description: item.description,
+        return contract.gone ? [] : [{ id: item.id, name: contract.name, title: contract.title, description: contract.note ?? item.description,
           reads: !!contract.reads, agent: !!contract.agent, featured: !!contract.featured }]
       }).sort((a, b) => Number(b.featured) - Number(a.featured)),
     })),

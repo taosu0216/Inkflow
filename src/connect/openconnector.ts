@@ -12,6 +12,7 @@ import { finish } from '../oauth'
 import type { Database } from '../platform'
 import { vault } from '../vault'
 import { ofApp } from './catalog'
+import { keep, type Undelivered } from './revoke'
 import list from './openconnector-services.json'
 import { SourceProblem, type Ability, type Account, type Offer, type Owner, type ServiceSource } from './source'
 
@@ -82,6 +83,12 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
         body: body === undefined ? undefined : JSON.stringify(body),
       }))
     } catch { throw unreachable() }
+  }
+
+  /** The gateway lets go of a credential whether or not the other service could be told. */
+  async function later(removed: Response) {
+    const said = await removed.json().catch(() => null) as { undelivered?: Undelivered[] } | null
+    if (said?.undelivered?.length) await keep(db, cipher, said.undelivered)
   }
 
   async function keyOf(person: string): Promise<string> {
@@ -234,7 +241,7 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
         .map((action): Ability => {
           const featured = known.get(action.name)
           return {
-            name: action.name, title: featured?.title ?? title(action.name), description: featured?.description ?? action.description.slice(0, 1000),
+            name: action.name, title: featured?.title ?? title(action.name), description: action.description.slice(0, 1000), note: featured?.description,
             inputs: action.inputSchema.type === 'object' ? action.inputSchema : { ...action.inputSchema, type: 'object' },
             reads: action.operationType === 'read' && !action.name.split('.').some(part => changes.test(part)), featured: !!featured,
           }
@@ -280,6 +287,7 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
             row.person, JSON.stringify(ofApp('google')))
           const removed = await call('DELETE', '/api/connections/' + row.service, admin, { connectionName: app.alias, revoke: !!item.app && !shared && !kept })
           if (!removed.ok) throw new SourceProblem('没能断开，请稍后再试。', 502)
+          await later(removed)
         }
       }
       await db.run('DELETE FROM gateway_accounts WHERE id=?', row.id)
@@ -290,8 +298,14 @@ export function openConnector({ db, cipher, token: admin, send }: Context): Gate
       const held = (await db.all<{ person: string }>('SELECT person FROM gateway_people WHERE person=? OR heir=?', person, person)).map(row => row.person)
       // Someone who never used the gateway must still be able to delete the account while it is down.
       if (!held.length) return
+      // Each approval is taken back at its service first, where the gateway can. The deletion below does not.
+      for (const account of await db.all<{ id: string; service: string }>('SELECT id,service FROM gateway_accounts WHERE person=?', person)) {
+        await this.disconnect(account).catch(() => {})
+      }
       for (const holder of held) {
         const response = await call('DELETE', '/api/scopes/' + await scopeOf(holder), admin)
+        // A deletion which is only partly done has already let go of some credentials.
+        await later(response)
         if (response.status !== 200) throw unreachable()
       }
       await db.batch([

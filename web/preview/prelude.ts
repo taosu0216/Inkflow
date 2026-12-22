@@ -25,7 +25,7 @@ addEventListener('submit', event => {
 })
 </script>`
 
-export function prelude(script: boolean, demo: boolean, bundle = false) {
+export function prelude(script: boolean, demo: boolean, bundle = false, inspector = '') {
   // allow-forms enables validation and submit handlers. The CSP still prevents
   // a native navigation, including form.submit() which skips the submit event.
   const csp = [
@@ -35,7 +35,7 @@ export function prelude(script: boolean, demo: boolean, bundle = false) {
   ].join('; ')
   return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">
     <meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">
-    ${script ? guard + '<script>' + client + '\nconnectInkflow(' + demo + ')</script>' : ''}`
+    ${script ? guard + '<script>' + client + '\n' + inspector + '\nconnectInkflow(' + demo + (inspector ? ', inspectInkflow' : '') + ')</script>' : ''}`
 }
 
 export function requireEntry(files: Project['files'], path: string) {
@@ -45,4 +45,14 @@ export function requireEntry(files: Project['files'], path: string) {
 
 export function compileHtml({files}:Project,_runtime='',demo=true) {
   return {html:prelude(true,demo)+requireEntry(files,'index.html'),scripts:true}
+}
+
+/** A draft that may be edited also answers questions about its elements. Public pages never carry that script. */
+export function compileEditable({files}:Project,inspector='') {
+  return {html:prelude(true,true,false,inspector)+requireEntry(files,'index.html'),scripts:true}
+}
+
+/** The same for a page compiled elsewhere: only what opens it changes. */
+export function inspectable({html,scripts}:{html:string;scripts:boolean},inspector:string) {
+  return {html:prelude(scripts,true,false,inspector)+html.slice(prelude(scripts,true).length),scripts}
 }

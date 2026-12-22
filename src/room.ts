@@ -4,7 +4,7 @@ import type { Env } from './env'
 import { manifest, parseProject, projectProblem, publish, save, validateProject, type Project } from './domain'
 import { ContentError } from './errors'
 import { CommandError } from './records'
-import { conflict, forbidden as denied, invalid, json, label as nameOf, missing, randomCode as newKey } from './http'
+import { conflict, forbidden as denied, gone, invalid, json, label as nameOf, missing, randomCode as newKey } from './http'
 import { nativeState, nativeUpdate, replaceNative } from './room/native'
 import { documentFormat, formatNeeded, nativeAssets, patchNative, publicProject } from './native'
 import { noteMentions } from './mentions'
@@ -107,7 +107,17 @@ export class ArtifactRoom extends DurableObject<Env> {
     const canEdit = grant?.access === 'edit'
     const canInvite = canEdit && grant?.inviteId === 'owner' &&
       (!validAccess(access) || headers.get('x-inkflow-invite') === '1')
+    // The gateway has checked who may delete and restore. Both can be asked again.
+    if (!reader && (route === 'delete' || route === 'undelete') && !child && method === 'POST' && headers.get('x-inkflow-internal') === '1') {
+      const deleting = route === 'delete'
+      this.store.discard(deleting)
+      if (deleting) this.sockets.discard()
+      else await this.index()
+      return json({ deleted: deleting })
+    }
+    const discarded = this.store.discarded()
     if (!reader && route === 'meta' && !child && method === 'GET' && headers.get('x-inkflow-internal') === '1') {
+      if (discarded) return gone()
       const { draft, published } = this.store.snapshot(head)
       return json({
         ...head, title: draft.title, kind: draft.kind, canEdit, canRead: Boolean(grant), access: grant?.access,
@@ -122,6 +132,7 @@ export class ArtifactRoom extends DurableObject<Env> {
     }
     // The gateway has checked the person and the target project.
     if (!reader && route === 'move' && !child && method === 'POST' && headers.get('x-inkflow-internal') === '1') {
+      if (discarded) return gone()
       if (typeof body.project !== 'string' || !body.project) return invalid()
       this.store.move(body.project)
       return json({ moved: true })
@@ -137,10 +148,15 @@ export class ArtifactRoom extends DurableObject<Env> {
     }
     // Only the gateway reaches this. Readers come through here too, and are limited to what is public.
     if (route === 'asset' && !child && method === 'POST' && headers.get('x-inkflow-internal') === '1') {
+      if (discarded) return gone()
       // A member's role comes without an invitation, so there is nothing an address could be tied to.
       return this.assets(body, head, reader, grant || undefined, !validAccess(access))
     }
     if (!reader && !grant) return denied()
+    // Only someone who could have seen the work learns what became of it.
+    if (discarded && (!reader || head.publishedRevision)) {
+      return headers.get('Upgrade')?.toLowerCase() === 'websocket' ? this.sockets.refuse(request) : gone()
+    }
     if (child && route !== 'history' && route !== 'comments' && route !== 'invite' && route !== 'feedback') return missing()
     if (reader && !head.publishedRevision) return missing()
     if (reader && !route && method === 'GET') return json(this.publicCopy(head.publishedRevision!))
@@ -374,6 +390,8 @@ export class ArtifactRoom extends DurableObject<Env> {
   }
 
   webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    // What was still on its way when the work was deleted stays on the sender's device.
+    if(this.store.discarded()) return
     if(!this.sockets.message(socket,message)||this.indexing||!this.env.DB) return
     const head=this.store.head()
     if(!head||head.id===head.projectId) return
@@ -394,7 +412,7 @@ export class ArtifactRoom extends DurableObject<Env> {
   async alarm() {
     this.indexing=false
     const head=this.store.head()
-    if(!head||head.id===head.projectId) return
+    if(!head||head.id===head.projectId||this.store.discarded()) return
     await this.env.DB.prepare('UPDATE artifacts SET revision=?, updated=? WHERE id=? AND revision<?')
       .bind(head.revision,head.updatedAt,head.id,head.revision).run()
     const draft=this.store.project(head.revision)!

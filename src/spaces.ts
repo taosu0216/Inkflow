@@ -53,6 +53,8 @@ export async function moveSpaces(db: Database, from: string, to: string, disconn
     ['UPDATE OR IGNORE connections SET owner=? WHERE owner=? AND (oauth IS NULL OR oauth IN (SELECT id FROM oauth_grants WHERE owner=?))', to, from, to],
     ['UPDATE OR IGNORE personal_links SET person=? WHERE person=?', to, from],
     ['UPDATE OR IGNORE mentions SET person=? WHERE person=?', to, from],
+    ['UPDATE OR IGNORE pins SET person=? WHERE person=?', to, from],
+    ['UPDATE artifacts SET deletedBy=? WHERE deletedBy=?', to, from],
     ['DELETE FROM agent_logins WHERE person=?', from],
     ['DELETE FROM passes WHERE person=?', from],
     ['DELETE FROM sessions WHERE userId=?', from],

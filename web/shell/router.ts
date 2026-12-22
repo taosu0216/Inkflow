@@ -8,7 +8,7 @@ export function routeOf(url: URL): Route | undefined {
   if (url.pathname === '/new') return { kind: /[?&]sample\b/.test(url.search) || url.hash.startsWith('#start=') ? 'work' : 'start', key: '' }
 }
 
-type Shell = { show: (url: URL) => void; moved: (url: URL) => void }
+type Shell = { show: (url: URL) => Promise<unknown>; moved: (url: URL) => void }
 let shell: Shell | undefined
 
 export function takeOver(next: Shell) {
@@ -16,10 +16,10 @@ export function takeOver(next: Shell) {
   return () => { if (shell === next) shell = undefined }
 }
 
-/** Opens an address: in place where it can, and as a new page from anywhere else. */
-export function go(address: string) {
+/** Opens an address: in place where it can, and as a new page from anywhere else. Settles once it is on screen. */
+export async function go(address: string) {
   const url = new URL(address, location.href)
-  if (shell && url.origin === location.origin && routeOf(url)) shell.show(url)
+  if (shell && url.origin === location.origin && routeOf(url)) await shell.show(url)
   else location.assign(url)
 }
 

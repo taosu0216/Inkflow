@@ -1,6 +1,6 @@
 import { createRegistry, credentials, providerError, providerResult, validateAction, type Action } from './connectors'
 import { parseProject, type Project } from './domain'
-import { conflict, digest, forbidden, identifier, invalid, json, missing, object, payload, unavailable } from './http'
+import { conflict, digest, forbidden, gone, identifier, invalid, json, missing, object, payload, unavailable } from './http'
 import { authorization, editable, type Identity } from './identity'
 import { apps } from './connect/catalog'
 import { direct } from './connect/direct'
@@ -401,7 +401,7 @@ export async function liveBlock(scope:RequestScope,blockId:string,send?:Sender) 
   if(!db||!cipher) return unavailable()
   const {fresh}=await payload(req)
   const project=await workOf(scope)
-  if(typeof project==='number') return project===404?missing():forbidden()
+  if(typeof project==='number') return project===410?gone():project===404?missing():forbidden()
   const block=liveIn(project,blockId)
   if(!block) return missing()
   const of=signature(block)

@@ -2,10 +2,12 @@ import { accountInfo, authorization, currentProject, editable, issue, type Ident
 import { digest, forbidden, invalid, json, label, missing, payload } from './http'
 import { throttle } from './limits'
 import { notices } from './mentions'
+import { between, place, projectKey, projectOrder, workOrder, type Placed } from './order'
 import type { Database, RoomSummary, Statement } from './platform'
 import type { Services } from './services'
 import { endSession, expired, openSession, unconfigured, withCookies } from './session'
 import { ensureSpace, leave, makeSpace, spaceInvitations, transferOwner } from './spaces'
+import { trash } from './trash'
 
 const uuid = () => crypto.randomUUID()
 
@@ -59,7 +61,7 @@ export async function searchRooms(db:Database,user:Identity,query:string,project
   const word=query.toLowerCase()
   const found=await db.all<RoomSummary&{body:string|null}>(
     'SELECT a.id, a.project AS projectId,a.title,a.kind,a.updated AS updatedAt,a.revision,a.publication AS publishedRevision,t.body '+
-    'FROM artifacts a JOIN projects p ON p.id=a.project JOIN members m ON p.workspace=m.workspace LEFT JOIN work_text t ON t.id=a.id WHERE m.person=? '+
+    'FROM artifacts a JOIN projects p ON p.id=a.project JOIN members m ON p.workspace=m.workspace LEFT JOIN work_text t ON t.id=a.id WHERE m.person=? AND a.deleted IS NULL '+
     'AND (? IS NULL OR m.workspace=?) AND (? IS NULL OR a.project=?) AND (instr(lower(a.title),?)>0 OR instr(lower(t.body),?)>0) '+
     'ORDER BY instr(lower(a.title),?)>0 DESC, a.updated DESC LIMIT 50',
     user.id,user.scope,user.scope,project||null,project||null,word,word,word)
@@ -69,11 +71,14 @@ export async function searchRooms(db:Database,user:Identity,query:string,project
 /** `space` takes a whole space, and `beside` the space that this work is in. Both list enough for a directory of it. */
 export async function listRooms(db:Database,user:Identity,project?:string|null,space?:string|null,beside?:string|null) {
   return db.all<RoomSummary>(
-    'SELECT a.id, a.project AS projectId,a.title,a.kind,a.updated AS updatedAt,a.revision,a.publication AS publishedRevision '+
-    'FROM artifacts a JOIN projects p ON p.id=a.project JOIN members m ON p.workspace=m.workspace WHERE m.person=? '+
+    'SELECT a.id, a.project AS projectId,a.title,a.kind,a.updated AS updatedAt,a.revision,a.publication AS publishedRevision'+
+    // A directory also says what this person pinned.
+    (space||beside?',(SELECT position FROM pins WHERE pins.room=a.id AND pins.person=m.person) AS pin':'')+
+    ' FROM artifacts a JOIN projects p ON p.id=a.project JOIN members m ON p.workspace=m.workspace WHERE m.person=? AND a.deleted IS NULL '+
     'AND (? IS NULL OR m.workspace=?) AND (? IS NULL OR a.project=?) AND (? IS NULL OR p.workspace=?) '+
     'AND (? IS NULL OR p.workspace=(SELECT q.workspace FROM artifacts b JOIN projects q ON q.id=b.project WHERE b.id=?)) '+
-    'ORDER BY a.updated DESC LIMIT ?',
+    // A directory keeps the order people gave it. A plain list is what changed last.
+    'ORDER BY '+(space||beside?workOrder:'a.updated DESC')+' LIMIT ?',
     user.id,user.scope,user.scope,project||null,project||null,space||null,space||null,beside||null,beside||null,space||beside?1000:250)
 }
 
@@ -82,6 +87,19 @@ export async function indexRoom(db:Database,meta:RoomSummary) {
     'ON CONFLICT(id) DO UPDATE SET title=excluded.title,kind=excluded.kind,revision=excluded.revision,publication=excluded.publication,updated=excluded.updated '+
     'WHERE artifacts.revision<=excluded.revision',
     meta.id,meta.projectId,meta.title,meta.kind,meta.revision,meta.publishedRevision,meta.updatedAt)
+}
+
+/** A pin is one person's own. New ones join at the end; `before` moves one among them. */
+async function pin(db:Database,user:Identity,id:string,method:string,before:unknown) {
+  if(method==='DELETE') {
+    await db.run('DELETE FROM pins WHERE person=? AND room=?',user.id,id)
+    return json({pinned:false})
+  }
+  if(user.preview||!await authorization(db,user,'room',id)) return forbidden()
+  const others=await db.all<Placed>('SELECT room AS id,position FROM pins WHERE person=? AND room<>? ORDER BY position',user.id,id)
+  await db.run('INSERT OR IGNORE INTO pins(person,room,position) VALUES(?,?,?)',user.id,id,between(others.at(-1)?.position??''))
+  if(before!==undefined) await place(db,(position,room)=>['UPDATE pins SET position=? WHERE person=? AND room=?',position,user.id,room],others,id,before)
+  return json({pinned:true})
 }
 
 type Options={services:Services; user:Identity|null; disconnect:(workspace:string,subject:string)=>Promise<void>}
@@ -108,8 +126,8 @@ export async function account(req:Request,{services,user,disconnect}:Options):Pr
   if(route==='rooms'&&method==='GET'&&!id) {
     const query=url.searchParams.get('q')?.trim(), project=url.searchParams.get('project')
     if(query&&query.length>100) return invalid('搜索内容最多 100 个字。')
-    return json({rooms:query?await searchRooms(db,user,query,project)
-      :await listRooms(db,user,project,url.searchParams.get('workspace'),url.searchParams.get('beside'))})
+    const space=url.searchParams.get('workspace'), beside=url.searchParams.get('beside')
+    return json({rooms:query?await searchRooms(db,user,query,project):await listRooms(db,user,project,space,beside)})
   }
   if(route==='projects'&&method==='POST'&&!id) {
     if(!name||typeof data.workspace!=='string') return invalid()
@@ -121,7 +139,14 @@ export async function account(req:Request,{services,user,disconnect}:Options):Pr
     await db.batch(commands)
     return json({id:projectId,name},201)
   }
-  if(route==='projects'&&id&&method==='PATCH') {
+  if(route==='projects'&&id&&resource==='position'&&method==='PUT') {
+    const selected=await authorization(db,user,'project',id)
+    if(!editable(selected?.role)) return forbidden()
+    const others=await db.all<Placed>('SELECT p.id,p.position FROM projects p WHERE p.workspace=? AND p.id<>? ORDER BY '+projectOrder,selected!.workspace,id)
+    await place(db,projectKey,others,id,data.before)
+    return json({id})
+  }
+  if(route==='projects'&&id&&!resource&&method==='PATCH') {
     if(!name) return invalid()
     const selected=await authorization(db,user,'project',id)
     if(!editable(selected?.role)) return forbidden()
@@ -133,6 +158,10 @@ export async function account(req:Request,{services,user,disconnect}:Options):Pr
   if(route==='projects'&&id&&!resource&&method==='DELETE') {
     const selected=await authorization(db,user,'project',id)
     if(!editable(selected?.role)) return forbidden()
+    // Deleted works do not keep a project. Restored, they come back in the first one that is left.
+    await db.run('UPDATE artifacts SET project=(SELECT p.id FROM projects p WHERE p.workspace=? AND p.id<>? ORDER BY '+projectOrder+' LIMIT 1) '+
+      'WHERE project=? AND deleted IS NOT NULL AND NOT EXISTS(SELECT 1 FROM artifacts WHERE project=? AND deleted IS NULL) '+
+      'AND EXISTS(SELECT 1 FROM projects p WHERE p.workspace=? AND p.id<>?)',selected!.workspace,id,id,id,selected!.workspace,id)
     // One statement checks and removes, so nothing can arrive in between. A space without a project would vanish.
     const removed=await db.run('DELETE FROM projects WHERE id=? AND NOT EXISTS(SELECT 1 FROM artifacts WHERE project=?) '+
       'AND EXISTS(SELECT 1 FROM projects o WHERE o.workspace=projects.workspace AND o.id<>projects.id)',id,id)
@@ -163,6 +192,8 @@ export async function account(req:Request,{services,user,disconnect}:Options):Pr
     if(id==='join'&&method==='POST') return await throttle(services,req,'join',[['ip',30,600]]) ?? join(db,user,data.code)
   }
   if(route==='mentions') return notices(db,user,method,id)
+  if(route==='pins'&&id&&!resource&&(method==='PUT'||method==='DELETE')) return pin(db,user,id,method,data.before)
+  if(route==='trash'&&!resource) return trash(services,req,user,id)
   if(route==='workspaces') {
     if(!id&&method==='POST') {
       if(!name) return invalid()

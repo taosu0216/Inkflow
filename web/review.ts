@@ -164,7 +164,7 @@ export function useReview(session: StudioProps, presenting: boolean) {
     mine: unsent.filter(item => item.mine), others: unsent.filter(item => !item.mine),
     editor: access === 'edit',
     describe: (items: FeedbackEntry[]) => summarize(blocksIn(session.draft), items, [...entries.values()]),
-    talked: used ? spoken.filter(at => at > (last?.at ?? '')).length : 0,
+    talked: used ? spoken.filter(at => at > (state?.rounds.findLast(round => !round.withdrawnAt && !round.edits)?.at ?? '')).length : 0,
     open: [...waiting.values()].filter(Boolean).length,
     used,
     submit: (note: string, all: boolean) => act(room => {

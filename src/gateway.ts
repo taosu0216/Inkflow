@@ -10,7 +10,7 @@ import { clientDocument } from './connect/discover'
 import { panel } from './connect/panel'
 import { packageLimits } from './archive'
 import type { Metadata } from './platform'
-import { forbidden, invalid, json, missing, payload, readBytes, tooLarge, unavailable } from './http'
+import { forbidden, gone, invalid, json, missing, payload, readBytes, tooLarge, unavailable } from './http'
 import { preparePreview } from './identity'
 import { throttle } from './limits'
 import { googleCallback, login as signIn } from './login'
@@ -18,6 +18,8 @@ import { identify, withCookies } from './session'
 import { invitations } from './spaces'
 import { agentLogin, oauthMetadata, oauthServer } from './oauth-agent'
 import { creation, disconnect, forward, makeRoom, scopeFor, clone, move } from './meta'
+import { Gone } from './errors'
+import { remove } from './trash'
 import { discovery, draftPage, editorPage, fill, homePage, pageLinks } from './mcp/discovery'
 import { readable } from './mcp/readable'
 import { parseProject } from './domain'
@@ -70,6 +72,7 @@ async function shellPage(req:Request,call:(req:Request)=>Promise<Response>):Prom
       return {status:200,markdown,page:{...page,head:'<link rel="alternate" type="text/markdown" href="/p/'+id.replace(/\.md$/,'')+'.md">'}}
     } catch { /* The application can still open formats this version cannot describe. */ }
   }
+  if(result.status===410) return {status:410,page:{title:'作品已删除 · inkFlow',description:'这件作品已被删除。',html:'<h1>这件作品已被删除</h1>'}}
   const status=project||result.ok?200:result.status===404||result.status===403?404:503
   return {status,page:status===200?{title:'inkFlow',description:'inkFlow 作品',html:'<p>请用浏览器打开这件作品。</p>'}
     :{title:'找不到作品 · inkFlow',description:'作品不存在或已撤下。',html:'<h1>找不到这件作品</h1><p>链接有误，或作者已经撤下。</p>'}}
@@ -182,7 +185,12 @@ async function handle(input:Request,services:Services):Promise<Response> {
     return typeof name==='string'?services.registry.invoke(name,input):invalid()
   }
   const {user,cookies}=await identify(services,req)
-  return carry(await route(req,services,user,bytes),cookies)
+  try {
+    return carry(await route(req,services,user,bytes),cookies)
+  } catch(error) {
+    if(error instanceof Gone) return carry(gone(),cookies)
+    throw error
+  }
 }
 
 async function route(req:Request,services:Services,user:Identity|null,bytes:Uint8Array<ArrayBuffer>):Promise<Response> {
@@ -206,14 +214,14 @@ async function route(req:Request,services:Services,user:Identity|null,bytes:Uint
     if(data.kind==='bundle') return invalid('作品包请上传 ZIP，地址是 POST /api/bundles。')
     return makeRoom(req,services,permit,crypto.randomUUID(),data)
   }
-  if(services.db&&(/^\/api\/(session|workspaces|projects|mentions)(?:\/|$)/.test(path)||path==='/api/rooms'&&method==='GET')) {
+  if(services.db&&(/^\/api\/(session|workspaces|projects|mentions|pins|trash)(?:\/|$)/.test(path)||path==='/api/rooms'&&method==='GET')) {
     return account(req,{services,user,disconnect:(space,person)=>disconnect(services,space,person)})
   }
   const match=/^\/api\/(rooms|p)\/([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})(?:\/([a-z]+)(?:\/([\w-]{1,96}))?)?$/.exec(path)
   if(!match) return missing()
   const [,group,id,route='',child]=match
   const reader=group==='p'
-  if(!route&&method!=='GET'&&(reader||method!=='PUT')) return missing()
+  if(!route&&method!=='GET'&&(reader||method!=='PUT'&&method!=='DELETE')) return missing()
   if(reader&&!['','data','changes','invoke','bundle','run','links','actor','assets'].includes(route)&&!(route==='live'&&child)) return missing()
   const scope=await scopeFor(req,services,user,id,reader)
   // Without a block id, live is the editor's notification socket.
@@ -224,6 +232,7 @@ async function route(req:Request,services:Services,user:Identity|null,bytes:Uint
   if(route==='composition'&&!reader&&!child&&method==='PATCH') return forward(scope,'save',bytes)
   if(route==='clone'&&!child&&method==='POST') return clone(scope,copyBundle)
   if(route==='project'&&!reader&&!child&&method==='PUT') return move(scope)
+  if(!route&&method==='DELETE') return remove(scope)
   if(route==='bundle'&&!child) {
     if(method==='GET') return download(scope)
     if(!reader&&method==='PUT') return upload(req,services,user,bytes,scope)

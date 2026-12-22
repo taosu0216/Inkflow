@@ -25,6 +25,8 @@ export class RoomStore {
   constructor(private readonly storage: DurableObjectStorage) {
     this.sql = storage.sql
     this.sql.exec(`
+      -- A row here means the work is deleted and waits to be restored or cleared away.
+      CREATE TABLE IF NOT EXISTS discarded (at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS room (
         id TEXT PRIMARY KEY, projectId TEXT NOT NULL, publishedRevision INTEGER
       );
@@ -72,6 +74,17 @@ export class RoomStore {
       this.sql.exec('INSERT INTO room(id, projectId) VALUES (?, ?)', id, projectId)
       this.issue({ inviteId: 'owner', access: 'edit' }, digest)
       this.append(1, draft, actor)
+    })
+  }
+
+  discarded() {
+    return this.sql.exec('SELECT 1 FROM discarded').toArray().length > 0
+  }
+
+  discard(value: boolean) {
+    this.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM discarded')
+      if (value) this.sql.exec('INSERT INTO discarded VALUES (unixepoch())')
     })
   }
 
@@ -252,6 +265,11 @@ export class RoomStore {
     return this.roundHeads("number = (SELECT MAX(number) FROM feedback_rounds WHERE json_extract(body, '$.withdrawnAt') IS NULL)").at(0)
   }
 
+  /** The newest round that could have told an agent about the comments. */
+  lastSpoken(): RoundHead | undefined {
+    return this.roundHeads("number = (SELECT MAX(number) FROM feedback_rounds WHERE json_extract(body, '$.withdrawnAt') IS NULL AND json_extract(body, '$.edits') IS NULL)").at(0)
+  }
+
   nextRound() {
     return this.sql.exec<{ number: number }>('SELECT COALESCE(MAX(number), 0) + 1 AS number FROM feedback_rounds').one().number
   }
@@ -262,6 +280,11 @@ export class RoomStore {
       const waiting = this.roundHeads("number <= ? AND json_extract(body, '$.receivedAt') IS NULL AND json_extract(body, '$.withdrawnAt') IS NULL", upTo)
       for (const head of waiting) this.writeRound({ ...head, receivedAt, receivedBy })
     })
+  }
+
+  finish(number: number, doneAt: string) {
+    const head = this.roundHeads('number = ?', number).at(0)
+    if (head && !head.doneAt) this.writeRound({ ...head, doneAt })
   }
 
   private writeRound({ entries, ...head }: RoundHead & { entries?: unknown }) {
@@ -316,8 +339,8 @@ export class RoomStore {
       this.sql.exec('DELETE FROM feedback_told WHERE number = ?', round.number)
       for (const entry of round.entries) {
         const now = this.entry(entry.target)
-        // A newer decision stands. Everything else becomes a draft again.
-        if (!now || now.round === round.number) this.decide(entry)
+        // A newer decision stands. Everything else becomes a draft again, except a page change taken off since.
+        if (now ? now.round === round.number : entry.kind !== 'edit') this.decide(entry)
       }
     })
   }

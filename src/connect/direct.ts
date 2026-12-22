@@ -80,6 +80,23 @@ function told(answer: Record<string, unknown>): Who {
 /** Only a person who is known apart, wherever they are, makes two sign-ins comparable. */
 const identified = ({ person, place }: Who) => person ? JSON.stringify([person, place ?? '']) : undefined
 
+/** Asks the service to take tokens back. False while it cannot hear: a refusal is as good as done. */
+export async function heard(send: Sender, provider: Provider, tokens: Tokens) {
+  let unheard = false
+  await revoke(async (url, options) => {
+    try {
+      const response = await send(url, options)
+      if (response.status >= 500 || response.status === 429) unheard = true
+      return response
+    } catch (error) {
+      // An address this site will not call stays that way. Anything else may pass.
+      if (!(error instanceof SourceProblem)) unheard = true
+      throw error
+    }
+  }, provider, tokens)
+  return !unheard
+}
+
 export function direct(services: Services, origin: string, transport?: Sender) {
   const db = services.db!, cipher = services.cipher!, send = guarded(origin, transport)
   const box = () => vault(cipher)
@@ -360,18 +377,9 @@ export function direct(services: Services, origin: string, transport?: Sender) {
       'SELECT id,provider,binding,credentials FROM oauth_grants WHERE id=? AND owner=?', row.grant_id, row.owner)
     const provider = grant && await discovered(grant.provider)
     if (!grant || !provider || grant.binding !== await binding(provider)) return
-    let unheard = false
-    await revoke(async (url, options) => {
-      try {
-        const response = await send(url, options)
-        if (response.status >= 500 || response.status === 429) unheard = true
-        return response
-      } catch (error) {
-        if (!(error instanceof SourceProblem)) unheard = true
-        throw error
-      }
-    }, provider, await (await box()).open<Tokens>(grant.id, grant.credentials))
-    if (unheard) throw new SourceProblem('对方暂时没有回应，稍后会自动再试。', 502)
+    if (!await heard(send, provider, await (await box()).open<Tokens>(grant.id, grant.credentials))) {
+      throw new SourceProblem('对方暂时没有回应，稍后会自动再试。', 502)
+    }
   }
 
   /** Whether revoking this account could end another one: of the same person, or of the same sign-in. */
@@ -446,7 +454,7 @@ export function direct(services: Services, origin: string, transport?: Sender) {
           const name = tool.name as string, known = common.get(name)
           return {
             name, title: known?.title ?? label(tool.title, 80) ?? label(hints.title, 80) ?? spoken(name).slice(0, 80),
-            description: known?.description ?? (typeof tool.description === 'string' ? tool.description : ''), inputs: tool.inputSchema,
+            description: typeof tool.description === 'string' ? tool.description : '', note: known?.description, inputs: tool.inputSchema,
             reads: hints.readOnlyHint === true, writes: hints.readOnlyHint === false || hints.destructiveHint === true, featured: !!known,
           }
         })
@@ -484,6 +492,6 @@ export function direct(services: Services, origin: string, transport?: Sender) {
       await db.run('DELETE FROM direct_accounts WHERE id=?', id)
     },
 
-    address, callback,
+    address, callback, discovered,
   } satisfies ServiceSource & Record<string, unknown>
 }

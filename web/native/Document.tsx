@@ -97,7 +97,7 @@ function Formatting({ editor, open }: { editor: Editor; open: (name: 'link') => 
     <Tool label="斜体" shortcut="⌘ / Ctrl I" icon={Italic} active={editor.isActive('italic')} onClick={() => format(editor, c => c.toggleItalic())} />
     <Tool label="下划线" shortcut="⌘ / Ctrl U" icon={Underline} active={editor.isActive('underline')} onClick={() => format(editor, c => c.toggleUnderline())} />
     <Tool label="删除线" icon={Strikethrough} active={editor.isActive('strike')} onClick={() => format(editor, c => c.toggleStrike())} />
-    <Tool label="链接" icon={Link} shortcut="⌘ / Ctrl K" active={editor.isActive('link')} onClick={() => open('link')} />
+    <Tool label="链接" icon={Link} shortcut="选中文字后 ⌘ / Ctrl K" active={editor.isActive('link')} onClick={() => open('link')} />
     <i />
     <Tool label="待办" icon={ListChecks} active={editor.isActive('taskList')} onClick={() => format(editor, c => c.toggleTaskList())} />
     <Tool label="无序列表" icon={List} active={editor.isActive('bulletList')} onClick={() => format(editor, c => c.toggleBulletList())} />
@@ -197,6 +197,9 @@ export default function Document(workspace: Workspace) {
       attributes: { 'aria-label': '文档正文' },
       handleKeyDown: (view, event) => {
         if (!view.editable || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return false
+        // With no words selected these keys open the command panel.
+        const { from, to } = view.state.selection
+        if (!view.state.doc.textBetween(from, to)) return false
         event.preventDefault()
         setDialog('link')
         return true

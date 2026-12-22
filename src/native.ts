@@ -972,6 +972,8 @@ export function describeNative(project: Project) {
 
 /** Pictures a draft or a publication may show. */
 export function nativeAssets(project: Project) {
+  // A web page names them in its own source.
+  if (project.kind === 'html' || project.kind === 'react') return new Set(Object.values(project.files).join('\n').match(/(?<=asset:)[a-f0-9]{64}\.(png|jpg|webp|gif)/g))
   if (project.kind === 'document') return assetsIn((describeNative(project) as Fields).blocks)
   if (project.kind !== 'board') return new Set<string>()
   // Read the addresses alone. One odd shape drawn by hand must not hide every picture from readers.

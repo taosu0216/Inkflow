@@ -1,0 +1,135 @@
+/* The layer over the page while it is being edited. */
+.if-edit { position: absolute; inset: 0; overflow: hidden; z-index: 2 }
+.if-edit-canvas { position: absolute; inset: 0; touch-action: none; cursor: default; user-select: none }
+.if-ui .if-edit-canvas:focus-visible { outline: 2px solid var(--if-focus); outline-offset: -2px }
+.if-edit-marks { position: absolute; inset: 0; overflow: hidden; pointer-events: none }
+.if-edit-marks i { position: absolute; display: block; font-style: normal }
+.if-edit-marks i.is-hover { outline: 1px solid var(--if-focus) }
+.if-edit-marks i.is-same { outline: 1px dashed var(--if-focus) }
+.if-edit-marks i.is-picked { outline: 2px solid var(--if-focus); box-shadow: 0 0 0 3px #fff9 }
+.if-edit-marks i.is-drop { background: var(--if-focus); border-radius: 2px; box-shadow: 0 0 0 2px #fff9 }
+.if-edit-handles { position: absolute; inset: 0; overflow: hidden; pointer-events: none }
+.if-edit-handles i { position: absolute; width: 18px; height: 18px; translate: -50% -50%; pointer-events: auto; touch-action: none }
+.if-edit-handles i::after { content: ''; position: absolute; inset: 5px; border: 1.5px solid var(--if-focus); border-radius: 2px; background: #fff }
+.if-edit-handles i.is-size { cursor: nwse-resize }
+.if-edit-handles i:is(.is-padding, .is-gap) { cursor: ew-resize; opacity: 0; pointer-events: none }
+.if-edit-handles i:is(.is-padding, .is-gap).is-flat { cursor: ns-resize }
+.if-edit-handles i:is(.is-padding, .is-gap)::after { inset: 3px 7px; border: 0; border-radius: 2px; background: var(--if-focus); box-shadow: 0 0 0 1px #fff }
+.if-edit-handles i:is(.is-padding, .is-gap).is-flat::after { inset: 7px 3px }
+.if-edit-handles i.is-gap::after { background: var(--if-seal) }
+.if-edit-handles[data-near] i, .if-edit-handles i.is-held { opacity: 1; pointer-events: auto }
+.if-edit-handles b { position: absolute; translate: 12px 10px; padding: 2px 7px; border-radius: 6px; background: var(--if-ink); color: var(--if-paper); font-size: 12px; font-weight: 500; white-space: nowrap }
+.if-ui textarea.if-edit-text { position: absolute; margin: 0; padding: 0; border: 0; border-radius: 0; resize: none; overflow: hidden; outline: 2px solid var(--if-focus); outline-offset: 2px; white-space: pre-wrap; overflow-wrap: break-word }
+
+.if-edit-panel { position: fixed; z-index: 3; top: 62px; right: 10px; width: 264px; max-height: calc(100dvh - 72px); overflow: hidden auto; overscroll-behavior: contain; border: 1px solid var(--if-line); border-radius: 14px; background: var(--if-paper); box-shadow: 0 1px 3px #1a1b1e14, 0 12px 40px #1a1b1e26; font-size: 13px }
+.if-edit-panel.is-left { right: auto }
+.if-edit-panel.is-before > * { opacity: .5 }
+.if-edit-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--if-line); background: var(--if-paper) }
+.if-ui .if-edit-head h2 { flex: none; font-size: 13px; font-weight: 650 }
+.if-edit-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--if-sub) }
+.if-ui .if-edit-head .if-icon { flex: none; width: 28px; min-height: 28px; padding: 0 }
+.if-edit-group { display: grid; gap: 6px; padding: 10px 12px 10px 14px }
+.if-edit-group + .if-edit-group { border-top: 1px solid var(--if-line) }
+.if-edit-group:empty { display: none }
+.if-edit-row { display: grid; grid-template-columns: 60px minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 6px }
+.if-edit-row > span:first-child { display: flex; align-items: center; gap: 5px; color: var(--if-sub); white-space: nowrap }
+.if-edit-row > :nth-child(2):last-child { grid-column: 2 / -1 }
+.if-edit-row.has-more { grid-template-columns: 60px minmax(0, 1fr) minmax(0, 1fr) 24px }
+.if-edit-row.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+.if-edit-row.is-four > span:first-child { display: none }
+.if-edit-row.is-four > div { min-width: 0 }
+.if-edit-row.is-tall { align-items: start }
+.if-ui .if-edit-dot { position: relative; width: 6px; height: 6px; border-radius: 50%; background: var(--if-focus) }
+.if-ui .if-edit-dot::after { content: ''; position: absolute; inset: -9px }
+.if-ui .if-edit-dot.is-other { width: 15px; height: 15px; color: #fff; font-size: 9px; font-weight: 600; line-height: 1 }
+.if-ui .if-edit-more { width: 24px; height: 28px; border-radius: 7px; color: var(--if-sub) }
+.if-ui .if-edit-more:is(:hover, [aria-expanded="true"]) { background: var(--if-wash); color: var(--if-ink) }
+
+.if-edit-num, .if-edit-colour { display: flex; align-items: center; min-width: 0; height: 30px; border: 1px solid transparent; border-radius: 8px; background: var(--if-wash) }
+.if-edit-num:focus-within, .if-edit-colour:focus-within { border-color: var(--if-ink); background: var(--if-paper) }
+.if-edit-num { cursor: ew-resize; touch-action: pan-y }
+.if-edit-num i { flex: none; width: 22px; font-style: normal; font-size: 11px; text-align: center; color: var(--if-sub); user-select: none }
+.if-edit-row.is-four .if-edit-num i { width: 18px }
+.if-ui .if-edit-num input, .if-ui .if-edit-colour input { flex: 1; width: 0; height: 100%; padding: 0 4px 0 0; border: 0; border-radius: 8px; background: none; outline: 0; font-size: 13px; font-variant-numeric: tabular-nums; cursor: inherit }
+.if-ui .if-edit-num input:focus { cursor: text }
+.if-ui .if-edit-swatch { flex: none; width: 28px; height: 28px }
+.if-edit-swatch i { width: 16px; height: 16px; border-radius: 5px; box-shadow: inset 0 0 0 1px #0002; background: conic-gradient(#ccc 25%, #fff 0 50%, #ccc 0 75%, #fff 0) 0 0 / 8px 8px }
+.if-edit-swatch i::after { content: ''; display: block; width: 100%; height: 100%; border-radius: inherit; background: inherit }
+.if-ui .if-edit-colour input { cursor: text; padding-left: 2px }
+
+.if-edit-segmented { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--if-wash) }
+.if-ui .if-edit-segmented button { flex: 1; min-width: 0; height: 26px; padding: 0 6px; border-radius: 7px; font-size: 12px; color: var(--if-body); white-space: nowrap }
+.if-ui .if-edit-segmented button[aria-pressed="true"] { background: var(--if-paper); color: var(--if-ink); box-shadow: 0 1px 4px #1a1b1e1f }
+.if-edit-matrix { display: grid; grid-template-columns: repeat(3, 1fr); width: 72px; padding: 3px; border-radius: 9px; background: var(--if-wash) }
+.if-ui .if-edit-matrix button { width: 22px; height: 18px; border-radius: 5px }
+.if-ui .if-edit-matrix button::after { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--if-sub) }
+.if-ui .if-edit-matrix button:hover { background: var(--if-press) }
+.if-ui .if-edit-matrix button[aria-pressed="true"]::after { width: 10px; height: 10px; border-radius: 3px; background: var(--if-focus) }
+
+.if-edit-float { position: fixed; z-index: 130; display: grid; gap: 7px; width: 204px; padding: 10px; border: 1px solid var(--if-line); border-radius: 12px; background: var(--if-paper); box-shadow: 0 1px 3px #1a1b1e14, 0 12px 36px #1a1b1e2e }
+.if-edit-used { display: flex; flex-wrap: wrap; gap: 4px }
+.if-ui .if-edit-used button { min-width: 34px; height: 26px; padding: 0 6px; border-radius: 7px; background: var(--if-wash); font-size: 12px }
+.if-ui .if-edit-used button:hover { background: var(--if-press) }
+.if-edit-palette { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px }
+.if-ui .if-edit-palette button { aspect-ratio: 1; border-radius: 6px; box-shadow: inset 0 0 0 1px #0002 }
+.if-ui .if-edit-palette button[aria-pressed="true"] { outline: 2px solid var(--if-focus); outline-offset: 1px }
+.if-edit-picker { display: grid; gap: 9px; touch-action: none }
+.if-edit-square { position: relative; height: 120px; border-radius: 8px; cursor: crosshair }
+.if-edit-hue, .if-edit-alpha { position: relative; height: 12px; margin-inline: 6px; border-radius: 6px; cursor: pointer }
+.if-edit-hue { background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00) }
+.if-edit-alpha { background-size: auto, 8px 8px }
+.if-edit-picker i { position: absolute; width: 13px; height: 13px; translate: -50% -50%; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #0005; pointer-events: none }
+.if-edit-hue i, .if-edit-alpha i { top: 50% }
+.if-edit-picker [role="slider"]:focus-visible { outline: 2px solid var(--if-focus); outline-offset: 2px }
+
+.if-edit-bar { display: flex; align-items: center; gap: 2px }
+.if-edit-bar:empty { display: none }
+.if-stage .if-edit-bar .is-talk[aria-pressed="true"] { background: color-mix(in srgb, currentColor 14%, transparent) }
+.if-stage .if-edit-bar .is-talk:disabled { opacity: .35; cursor: default }
+.if-stage .if-edit-bar .is-share { margin-left: 6px }
+.if-edit-fault { padding: 8px 14px; font-size: 12px; color: var(--if-seal) }
+.if-ui .if-edit-swap { grid-column: 2 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 30px; border-radius: 8px; background: var(--if-wash); font-size: 13px }
+.if-top > strong svg { flex: none }
+/* A narrow window keeps the name of the work readable while editing. */
+@container (max-width: 760px) {
+  .if-top[data-editing] > small { display: none }
+  .if-stage .if-top[data-editing] > .is-share:has(svg) { width: 34px; padding: 0 }
+  .if-top[data-editing] > .is-share:has(svg) span { display: none }
+}
+.is-menu:has(.if-edit-changes) { width: 300px }
+.if-edit-changes > div { display: flex; align-items: flex-start; gap: 2px }
+.if-edit-changes > div + div { border-top: 1px solid var(--if-line) }
+.if-ui .if-edit-changes .if-edit-what { flex: 1; min-width: 0; flex-wrap: wrap; justify-content: start; align-items: baseline; gap: 1px 8px; padding: 8px 9px; border-radius: 8px; text-align: left; overflow-wrap: anywhere }
+.if-ui .if-edit-what span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--if-sub); font-weight: 400 }
+.if-ui .if-edit-what :is(small, em) { flex: 0 0 100%; font-style: normal; font-weight: 400 }
+.if-ui .if-edit-what em { font-size: 12px; color: var(--if-seal) }
+.if-ui .if-edit-what small b { margin-left: 6px; font-weight: 600; color: var(--if-ink) }
+.if-ui .if-edit-changes p { padding: 6px 9px; font-size: 12px; color: var(--if-seal) }
+.if-ui .if-edit-changes .if-edit-all.is-check { justify-content: start; gap: 8px; padding: 0 9px; text-align: left }
+.if-edit-all i { display: grid; place-items: center; flex: none; width: 15px; height: 15px; border: 1px solid var(--if-border); border-radius: 4px }
+.if-edit-all[aria-pressed="true"] i { border-color: var(--if-ink); background: var(--if-ink); color: var(--if-paper) }
+.if-ui .if-edit-drop { flex: none; width: 28px; height: 28px; margin-top: 5px; border-radius: 7px; color: var(--if-sub) }
+.if-ui .if-edit-changes .if-edit-all { width: 100%; min-height: 32px; margin-top: 4px; border-radius: 8px; font-size: 13px; color: var(--if-body) }
+.if-ui .if-edit-changes button:hover { background: var(--if-wash) }
+
+@media (max-width: 599px) {
+  .if-edit-panel, .if-edit-panel.is-left { top: auto; right: 0; bottom: 0; left: 0 !important; width: auto; max-height: 46dvh; border-width: 1px 0 0; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom) }
+  .if-ui .if-edit-num input, .if-ui .if-edit-colour input, .if-ui textarea.if-edit-text { min-width: 0 }
+  .if-ui .if-edit-num input, .if-ui .if-edit-colour input { font-size: 16px }
+  .if-edit-num, .if-edit-colour { height: 36px }
+  .if-ui .if-edit-segmented button { height: 32px }
+  .if-ui .if-edit-head .if-icon { width: 40px; min-height: 40px }
+  /* The bar has room for this mode's own buttons only. */
+  .if-top[data-editing] > :is(.is-share, .is-talk, .if-faces, small, strong) { display: none }
+  .if-top[data-editing] > .if-edit-bar { margin-left: auto }
+  .if-stage .if-edit-bar .is-talk { width: 32px; height: 40px }
+  .if-stage .if-edit-bar .is-share { margin-left: 4px; padding: 0 10px }
+}
+
+/* The narrowest phones give up spacing before they give up a button. */
+@media (max-width: 379px) {
+  .if-top[data-editing] { gap: 3px; padding-inline: 8px }
+  .if-stage .if-top[data-editing] .if-edit-bar .is-share { margin-left: 3px; padding: 0 8px }
+  .if-stage .if-top[data-editing] .if-edit-bar .is-talk { width: 30px }
+  .if-top[data-editing] > .if-edit-bar { gap: 0 }
+}

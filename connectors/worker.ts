@@ -1,8 +1,37 @@
 // The entry of the connector gateway. scripts/connectors.mjs copies it, beside the list of services,
 // into the src/ folder of the pinned OpenConnector checkout and builds it from there. No upstream
 // file is changed.
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { createCloudflareWorker } from './server/cloudflare.ts'
 import list from './inkflow-services.json' with { type: 'json' }
+
+// A disconnect deletes the credential and only then asks the other service to take the grant back, and a
+// failure is merely logged. What could not be delivered goes back to the site with the answer, to be asked
+// again there.
+type Undelivered = { url: string; method: string; headers: Record<string, string>; body?: string }
+const removing = new AsyncLocalStorage<Undelivered[]>()
+const outside = globalThis.fetch
+globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+  const missed = removing.getStore()
+  if (!missed) return outside(input, init)
+  const request = new Request(input, init), copy = request.clone()
+  // The runtime looks names up with a request of its own, which is not one to repeat.
+  if (new URL(request.url).hostname === 'cloudflare-dns.com') return outside(request)
+  const keep = async () => {
+    const body = copy.body ? await copy.text() : undefined
+    // A token is renewed on the way to taking it back. That is not a request to repeat later.
+    if (body?.includes('grant_type')) return
+    missed.push({ url: request.url, method: request.method, headers: Object.fromEntries(copy.headers), body })
+  }
+  try {
+    const response = await outside(request)
+    if (response.status >= 500 || response.status === 429) await keep()
+    return response
+  } catch (error) {
+    await keep()
+    throw error
+  }
+}) as typeof fetch
 
 const inner = createCloudflareWorker()
 type Env = Parameters<typeof inner.fetch>[1] & Record<string, unknown>
@@ -98,6 +127,11 @@ export default {
     if (!routes.some(([method, path]) => method === request.method && path.test(pathname))) {
       return Response.json({ error: 'not_found' }, { status: 404 })
     }
-    return inner.fetch(request, settings(env), context)
+    if (request.method !== 'DELETE') return inner.fetch(request, settings(env), context)
+    const missed: Undelivered[] = []
+    const response = await removing.run(missed, async () => inner.fetch(request, settings(env), context))
+    if (!missed.length) return response
+    const said = await response.json().catch(() => ({})) as object
+    return Response.json({ ...said, undelivered: missed }, { status: response.status })
   },
 }
