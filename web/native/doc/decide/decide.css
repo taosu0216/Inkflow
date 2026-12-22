@@ -14,8 +14,8 @@
 
 .ink-paper .tiptap .ink-compare-title { margin: 0 0 9px; font-weight: 600; font-size: 1.1em; color: var(--ink) }
 .ink-review.ink-cmp { margin-bottom: .4em }
-.ink-cmp-row { display: flex; align-items: stretch; gap: 8px; min-width: 0 }
-.ink-cmp-body { flex: 1; min-width: 0 }
+.ink-cmp-row { position: relative; min-width: 0 }
+.ink-cmp-body { min-width: 0 }
 .ink-cmp-body:not(.ink-cmp-stored) > [data-node-view-content-react], .ink-cmp-stored { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); align-items: stretch; gap: 12px }
 .ink-cmp-body [data-node-view-content-react] > .ink-compare-title { grid-column: 1 / -1; margin: 0 0 -2px }
 .ink-cmp-body [data-node-view-content-react] > .react-renderer { display: grid; min-width: 0 }
@@ -46,7 +46,8 @@
 .ink-native .ink-cmp-tools button[aria-pressed="true"] { color: var(--accent) }
 .ink-native .ink-cmp-tools button[aria-pressed="true"] svg { fill: currentColor }
 .ink-cmp[data-cards="1"] .ink-cmp-remove, .ink-cmp[data-cards="2"] .ink-cmp-remove { display: none }
-.ink-native .ink-cmp-add { flex: none; display: grid; place-items: center; align-self: stretch; width: 30px; padding: 0; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); opacity: 0; transition: opacity .15s }
+/* It stands beside the cards, in the page's margin, so the cards are as wide for a writer as for a reader. */
+.ink-native .ink-cmp-add { position: absolute; top: calc(50% - 11px); left: calc(100% + 1px); display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 50%; color: var(--muted); opacity: 0; transition: opacity .15s }
 .ink-native .ink-cmp-add:hover { background: var(--hover); color: var(--ink) }
 .ink-native .ink-cmp:is(:hover,:focus-within) .ink-cmp-add, .ink-native .ink-cmp-add:focus-visible { opacity: 1 }
 .ink-cmp footer { display: flex; justify-content: flex-end; min-height: 30px; font-size: 13px; color: var(--muted); user-select: none }
@@ -99,7 +100,7 @@
 .ink-native .ink-vf-tools button { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border-radius: 7px; font-size: 12.5px; color: var(--muted) }
 .ink-native .ink-vf-tools > button:hover, .ink-native .ink-vf-tools .ink-drop > button:hover { background: var(--hover); color: var(--ink) }
 .ink-native .ink-vf-tools .ink-vf-remove { margin-left: auto }
-.ink-drop { position: relative; display: inline-block }
+.ink-drop { position: relative; display: inline-flex }
 .ink-drop .ink-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; display: block; width: max-content; min-width: 150px; max-width: min(300px, 78cqw) }
 .ink-native .ink-drop .ink-menu button { display: flex; width: 100%; font-size: 13.5px; color: var(--body) }
 .ink-native .ink-drop .ink-menu button[aria-checked="true"] { color: var(--accent) }
@@ -116,9 +117,8 @@
 .ink-paper .ProseMirror-selectednode > :is(.ink-cmp,.ink-vf,.ink-speaker,.ink-poll) { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 5px; border-radius: 10px }
 
 @container (max-width: 599px) {
-  .ink-cmp-row { flex-direction: column }
   .ink-cmp { --cols: 1 !important }
-  .ink-native .ink-cmp-add { width: auto; height: 34px; opacity: 1 }
+  .ink-native .ink-cmp-add { position: static; width: 100%; height: 34px; margin-top: 8px; border: 1px dashed var(--line); border-radius: 10px; opacity: 1 }
   .ink-vf-main { grid-template-columns: minmax(0, 1fr) }
   .ink-paper .tiptap .ink-vf .ink-verify-claim { padding-right: 0 }
   .ink-vf-buttons { position: static; order: 6; margin-top: 9px }
