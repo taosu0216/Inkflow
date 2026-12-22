@@ -211,7 +211,8 @@ export function createBridge(access: Manifest, publishedId: string | undefined, 
 
 // Transfer one private port directly to this frame. No global message listener.
 export function attachBridge(target: Window, access: Manifest, publishedId: string|undefined, host:Host,
-  onPlaces?:(places:[string,{x:number;y:number;top?:number;bottom?:number;hidden:boolean}|null][])=>void) {
+  onPlaces?:(places:[string,{x:number;y:number;top?:number;bottom?:number;hidden:boolean}|null][])=>void,
+  onInspected?:(message:unknown)=>void) {
   const { port1, port2 } = new MessageChannel()
   // The focused element here is the frame itself while the person is working inside it.
   const focused = () => (document.activeElement as HTMLIFrameElement | null)?.contentWindow === target
@@ -220,6 +221,7 @@ export function attachBridge(target: Window, access: Manifest, publishedId: stri
   const captures = new Map<number,(place:Place|null)=>void>()
   port1.onmessage = async ({ data }) => {
     if (Array.isArray(data?.places)) { onPlaces?.(data.places); return }
+    if (data?.inspected) { onInspected?.(data.inspected); return }
     if (data?.captured !== undefined) { captures.get(data.captured)?.(data.value); captures.delete(data.captured); return }
     if (!Number.isSafeInteger(data?.id)) return
     const { id, method, args } = data
@@ -248,5 +250,6 @@ export function attachBridge(target: Window, access: Manifest, publishedId: stri
     },
     watch(items:({key:string}&Place)[]) { port1.postMessage({place:{watch:items}}) },
     reveal(item:Place) { port1.postMessage({place:{reveal:item}}) },
+    inspect(message:object) { port1.postMessage({inspect:message}) },
   }
 }

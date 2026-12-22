@@ -1,5 +1,5 @@
 // Injected as text inside the sandbox. All host state stays on the other side of the port.
-function connectInkflow(demo) {
+function connectInkflow(demo, inspector) {
   const pending = new Map()
   const subscriptions = new Map()
   let sequence = 0
@@ -13,12 +13,13 @@ function connectInkflow(demo) {
   const host = window.parent, activation = navigator.userActivation
   const activeOf = activation && getter(window.UserActivation, 'isActive')
   const acted = () => !!activation && apply(activeOf, activation, [])
-  let port
+  let port, inspect
   const say = message => apply(post, port, [message])
 
   function answer(event) {
     const data = apply(dataOf, event, [])
     if (data.place) { places(data.place); return }
+    if (data.inspect) { (inspect ??= inspector?.(message => say({ inspected: message }), describe))?.(data.inspect); return }
     if (data.collection) {
       subscriptions.get(data.collection)?.forEach(callback => queueMicrotask(callback))
       return
