@@ -1,0 +1,43 @@
+.if-files { flex: none; width: 188px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--if-line); background: color-mix(in srgb, var(--if-wash) 55%, var(--if-paper)) }
+.if-files header { display: flex; align-items: center; justify-content: space-between; padding: 7px 6px 3px 14px; font-size: 12px; color: var(--if-sub) }
+.if-files .if-icon { width: 28px; min-height: 28px; border-radius: 8px }
+.if-files ul { margin: 0; padding: 0; list-style: none }
+.if-files > ul { flex: 1; overflow: auto; padding: 0 6px 12px }
+.if-files p { font-size: 12px; line-height: 1.5; padding: 4px 8px 8px }
+.if-file { display: flex; align-items: center; height: 30px; padding-right: 4px; border-radius: 8px; font-size: 13px; color: var(--if-body); padding-left: calc(8px + var(--depth) * 14px) }
+.if-file svg { flex: none }
+.if-file-name { flex: 1; align-self: stretch; justify-content: flex-start; gap: 7px; font-weight: 450 }
+.if-file-name:not(.is-folder) { padding-left: 18px }
+.if-file-name.is-folder { gap: 4px }
+.if-file-name.is-folder svg + svg { margin-right: 3px }
+.if-file-name[aria-expanded] > svg:first-child { color: var(--if-sub); transition: rotate .18s var(--if-motion) }
+.if-file-name[aria-expanded="true"] > svg:first-child { rotate: 90deg }
+.if-file-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.if-file [data-tone="ts"] { color: #2f78b7 } .if-file [data-tone="js"], .if-file [data-tone="json"] { color: #b98308 }
+.if-file [data-tone="html"] { color: #d6532b } .if-file [data-tone="css"] { color: #12866a } .if-file [data-tone="text"] { color: var(--if-sub) }
+.if-file[data-on] { background: var(--if-press); color: var(--if-ink) }
+.if-file[data-on] .if-file-name { font-weight: 550 }
+.if-file small { padding-right: 5px }
+.if-file > button:not(.if-file-name) { flex: none; width: 24px; height: 24px; border-radius: 6px; color: var(--if-sub); opacity: 0 }
+.if-file:is([data-on], :focus-within) > button { opacity: 1 }
+.if-ui .if-file-name:focus-visible { outline-offset: -2px; border-radius: 7px }
+.if-file.is-asking { background: var(--if-press); gap: 6px }
+.if-file.is-asking span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.if-file.is-asking > button { width: auto; padding: 0 5px; opacity: 1; font-size: 12px }
+.if-file.is-asking > button.if-danger { color: var(--if-seal); font-weight: 600 }
+.if-file.is-editing { gap: 7px; padding-left: calc(26px + var(--depth) * 14px); box-shadow: inset 0 0 0 1px var(--if-ink); background: var(--if-paper) }
+.if-file.is-editing svg { color: var(--if-sub) }
+.if-file.is-editing input { flex: 1; width: 0; height: 100%; padding: 0; border: 0; background: none }
+@media (hover: hover) {
+  .if-file:not([data-on], .is-editing, .is-asking):hover { background: color-mix(in srgb, var(--if-press) 55%, transparent) }
+  .if-file:hover > button { opacity: 1 }
+  .if-file > button:not(.if-file-name):hover { background: #1a1b1e14; color: var(--if-ink) }
+}
+/* A narrow screen has the files above the code. */
+@media (max-width: 599px) {
+  .if-work { flex-direction: column }
+  .if-files { width: auto; max-height: 34%; border-right: 0; border-bottom: 1px solid var(--if-line) }
+  .if-file { height: 38px; font-size: 14px }
+  .if-file > button:not(.if-file-name) { width: 36px; height: 36px }
+  .if-file.is-editing input { font-size: 16px }
+}

@@ -152,7 +152,9 @@ export function useReview(session: StudioProps, presenting: boolean) {
   const last: FeedbackRound | undefined = state?.rounds.findLast(round => !round.withdrawnAt)
   // An answer picked and then undone leaves nothing to tell.
   const undone = (item: FeedbackEntry) => item.kind === 'answer' && waiting.get(item.target) && !item.told
-  const drafts = [...entries.values()].filter(item => item.round === undefined && !undone(item))
+  // A choice on a block that has left the page is not sent, so it does not ask to be. Every block on the page says it is there.
+  const gone = (item: FeedbackEntry) => ['pick', 'verdict', 'answer'].includes(item.kind) && !waiting.has(item.target)
+  const drafts = [...entries.values()].filter(item => item.round === undefined && !undone(item) && !gone(item))
   // Reading the document costs something, and it changes while people type. Only a cell draft needs it here.
   const blocks = drafts.some(item => item.kind === 'cell') ? blocksIn(session.draft) : []
   // The same as the room leaves out, so the bar counts what will be sent.

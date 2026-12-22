@@ -116,16 +116,16 @@ export const PollTitle = Node.create({
 })
 export const PollOption = Node.create({
   name: 'pollOption', content: 'paragraph (paragraph | image)*', defining: true,
-  // A copy is another option, so it gets a name of its own.
-  addAttributes: () => ({ id: { default: null, rendered: false, keepOnSplit: false } }),
+  // The name travels with a cut or a drag, so that the votes follow. A copy is given a new one.
+  addAttributes: () => ({ id: { default: null, keepOnSplit: false, parseHTML: node => node.getAttribute('data-id'), renderHTML: a => a.id ? { 'data-id': a.id } : {} } }),
   parseHTML: () => [{ tag: 'div[data-type="poll-option"]' }],
-  renderHTML: () => ['div', { 'data-type': 'poll-option' }, 0],
+  renderHTML: ({ HTMLAttributes }) => ['div', { ...HTMLAttributes, 'data-type': 'poll-option' }, 0],
 })
 export const Poll = Node.create({
   // Two people can each remove one of the last two options. The poll must survive that.
   name: 'poll', group: 'block', content: 'pollTitle pollOption*', defining: true, isolating: true, draggable: true,
   addAttributes: () => ({
-    id: { default: null, rendered: false },
+    id: { default: null, parseHTML: node => node.getAttribute('data-id'), renderHTML: a => a.id ? { 'data-id': a.id } : {} },
     multiple: { default: false, parseHTML: node => node.hasAttribute('data-multiple'), renderHTML: a => a.multiple ? { 'data-multiple': '' } : {} },
     closed: { default: false, rendered: false },
     anonymous: { default: false, parseHTML: node => node.hasAttribute('data-anonymous'), renderHTML: a => a.anonymous ? { 'data-anonymous': '' } : {} },

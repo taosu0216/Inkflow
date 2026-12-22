@@ -1,3 +1,4 @@
+import type { DragEvent } from 'react'
 import type { ChainedCommands, Editor } from '@tiptap/core'
 import type { Node, Schema } from '@tiptap/pm/model'
 import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
@@ -70,6 +71,17 @@ export function removeBlock(editor: Editor, at: number) {
   }))
   return true
 }
+
+/** Files let go over a block go into it. The editor does not hear a drop inside a block that draws itself. */
+export const takesFiles = (upload: ((files: File[], at?: number) => void) | undefined, at: () => number) => ({
+  onDrop: (event: DragEvent) => {
+    const files = [...event.dataTransfer.files]
+    if (!files.length || !upload) return
+    event.preventDefault()
+    event.stopPropagation()
+    upload(files, at())
+  },
+})
 
 /** Pasted lines, without the bullets and numbers that came with them. Cells from a sheet stay apart. */
 export const pastedLines = (text: string) => text.split(/\r?\n/)
