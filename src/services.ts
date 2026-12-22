@@ -22,7 +22,6 @@ export interface Services {
   runtime?: RunFunction
   assets: (req:Request)=>Promise<Response>
   /** Work that may finish after the answer has left. */
-  later?: (work:Promise<unknown>)=>void
   mcp?: (req:Request,call:(req:Request)=>Promise<Response>)=>Promise<Response>
 }
 

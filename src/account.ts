@@ -7,7 +7,7 @@ import type { Database, RoomSummary, Statement } from './platform'
 import type { Services } from './services'
 import { endSession, expired, openSession, unconfigured, withCookies } from './session'
 import { ensureSpace, leave, makeSpace, spaceInvitations, transferOwner } from './spaces'
-import { purgeExpired, trash } from './trash'
+import { trash } from './trash'
 
 const uuid = () => crypto.randomUUID()
 
@@ -127,7 +127,6 @@ export async function account(req:Request,{services,user,disconnect}:Options):Pr
     const query=url.searchParams.get('q')?.trim(), project=url.searchParams.get('project')
     if(query&&query.length>100) return invalid('搜索内容最多 100 个字。')
     const space=url.searchParams.get('workspace'), beside=url.searchParams.get('beside')
-    if(space||beside) services.later?.(purgeExpired(services,req))
     return json({rooms:query?await searchRooms(db,user,query,project):await listRooms(db,user,project,space,beside)})
   }
   if(route==='projects'&&method==='POST'&&!id) {

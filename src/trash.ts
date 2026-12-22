@@ -34,9 +34,9 @@ async function purge(services: Services, request: Request, room: string) {
   await db.batch(roomRows(list))
 }
 
-/** There is no timer in this service, so what is due is cleared while other requests are served, a few at a time. */
+/** Run by the timer, a few at a time. A work which could not be cleared is still listed, and is tried again. */
 export async function purgeExpired(services: Services, request: Request) {
-  const due = await services.db!.all<{ id: string }>('SELECT id FROM artifacts WHERE deleted IS NOT NULL AND NOT ' + kept + ' LIMIT 3')
+  const due = await services.db!.all<{ id: string }>('SELECT id FROM artifacts WHERE deleted IS NOT NULL AND NOT ' + kept + ' LIMIT 20')
   for (const { id } of due) await purge(services, request, id).catch(error => console.error('A deleted work was not cleared', (error as Error).message))
 }
 
@@ -46,7 +46,6 @@ export async function trash(services: Services, request: Request, user: Identity
   if (method === 'GET' && !id) {
     const workspace = new URL(request.url).searchParams.get('workspace') ?? ''
     if (!editable((await authorization(db, user, 'workspace', workspace))?.role)) return forbidden()
-    services.later?.(purgeExpired(services, request))
     return json({ works: await db.all('SELECT a.id,a.title,a.kind,p.name AS project,u.name AS deletedBy,' +
       'CAST((a.deleted+' + trashDays * day + '-unixepoch()+' + (day - 1) + ')/' + day + ' AS INTEGER) AS days ' +
       'FROM artifacts a JOIN projects p ON p.id=a.project LEFT JOIN people u ON u.id=a.deletedBy ' +

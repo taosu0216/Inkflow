@@ -1,11 +1,13 @@
 import { cloudflare } from './cloudflare'
 import { retryClosing } from './connect/panel'
+import { retryRevocations } from './connect/revoke'
 import { createGateway } from './gateway'
 import type { Env } from './env'
 import { createRegistry } from './connectors'
 import { available } from './registry'
 import { handleMcp } from './mcp'
 import { portableRuntime } from './portable'
+import { purgeExpired } from './trash'
 export { ArtifactRoom } from './room'
 
 const registry=createRegistry(available)
@@ -17,7 +19,10 @@ const site=createGateway(provide)
 
 export default {
   fetch:site.fetch,
-  // An account disconnected while its source could not be reached is removed there once it can.
-  scheduled:(_event:unknown,env:Env,context:ExecutionContext)=>context.waitUntil(
-    retryClosing(provide(env),env.INKFLOW_SITE?.split(',')[0]??'https://inkflow.invalid')),
+  // An account disconnected, or deleted, while its service could not be reached is taken back there once it can.
+  // Works deleted long enough ago are cleared away.
+  scheduled:(_event:unknown,env:Env,context:ExecutionContext)=>{
+    const services=provide(env),origin=env.INKFLOW_SITE?.split(',')[0]??'https://inkflow.invalid'
+    context.waitUntil(Promise.all([retryClosing(services,origin),retryRevocations(services,origin),purgeExpired(services,new Request(origin))]))
+  },
 }

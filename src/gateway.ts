@@ -265,7 +265,7 @@ async function route(req:Request,services:Services,user:Identity|null,bytes:Uint
 
 export function createGateway<E extends object>(provide:(env:E)=>Services) {
   const app=new Hono<{Bindings:E}>()
-  app.all('*',c=>handle(c.req.raw,{...provide(c.env),later:work=>c.executionCtx.waitUntil(work)}))
+  app.all('*',c=>handle(c.req.raw,provide(c.env)))
   app.onError((error)=>{
     console.error('Request processing failed',error.name)
     return unavailable()
