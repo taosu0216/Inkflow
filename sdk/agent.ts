@@ -11,7 +11,7 @@ import { compositionChanges } from './diff.ts'
 import { boardWarnings, commentPlace, composeNative, describeNative } from './native.ts'
 import { pack } from './public.ts'
 import { annotate, runSource } from './annotate.ts'
-import { blockLine, describeChanges } from '../src/changes.ts'
+import { askedIn, blockLine, describeChanges } from '../src/changes.ts'
 import { chartFromCsv, recordsFromCsv } from '../src/csv.ts'
 import { describeDecisions, describeRound, pendingRounds } from '../src/decisions.ts'
 import { isReference, reviewBlocks, type Column, type Records } from '../src/review.ts'
@@ -122,7 +122,7 @@ const client = async () => new InkflowClient(origin(), await token(), agent())
 
 // Work IDs are not credentials. They may live in the project beside the files.
 /** `heard` and `round` are what this folder has already been told, so the same answer is not returned again. */
-type Read = { heard?: string; round?: number }
+type Read = { heard?: string; round?: number; asked?: string[] }
 type Work = Read & { origin: string; id: string; revision: number; sent?: string[] }
 const ledger = join('.inkflow', 'works.json')
 /** Works opened by ID have no local file, so what was read is noted apart from the ledger. */
@@ -451,13 +451,17 @@ function unanswered(all: Awaited<ReturnType<InkflowClient['comments']>>, heard?:
 /** Everything a person handed over, in one answer. Comments alone count once they have been quiet for a moment. */
 async function review(id: string) {
   const api = await client(), room = { id, key: '' }, until = deadline(), seen = position(id)
-  for (;;) {
-    const [{ entries, rounds }, all] = await Promise.all([api.feedback(room), api.comments(room)])
+  let calls: string[] = [], earlier: string[] | undefined
+  for (let look = 0; ; look++) {
+    const [{ entries, rounds }, all, asked] = await Promise.all([api.feedback(room), api.comments(room), look % 3 ? calls : api.read(room).then(({ draft }) => askedIn(compositionOf(draft)))])
+    // A line someone is still writing changes between two looks. A finished one stays the same.
+    if (look % 3 === 0) { earlier = look ? calls : undefined; calls = asked }
+    const fresh = calls.filter(line => !seen.asked?.includes(line)), called = fresh.length > 0 && !!earlier && fresh.every(line => earlier!.includes(line))
     const waiting = pendingRounds(rounds).filter(round => round.number > (seen.round ?? 0)), spoken = unanswered(all, seen.heard)
     const unsent = entries.filter(entry => entry.round === undefined)
     // Someone who is still choosing will press the button. Someone who only wrote comments may not know there is one.
     const settled = spoken.length > 0 && !unsent.length && Date.now() - Date.parse(spoken[spoken.length - 1].createdAt) > 20_000
-    if (waiting.length || settled || Date.now() >= until) {
+    if (waiting.length || settled || called || Date.now() >= until) {
       const { draft, revision } = await api.read(room), { blocks } = compositionOf(draft)
       const closed = new Set(all.filter(item => !item.parentId && item.resolved).map(item => item.id))
       const latest = waiting.at(-1)?.number
@@ -469,15 +473,16 @@ async function review(id: string) {
           return true
         })
         const heard = all.at(-1)?.id
-        if (heard || unmarked) keep(id, { ...(heard ? { heard } : {}), ...(unmarked ? { round: latest } : {}) })
+        if (heard || unmarked || calls.length || seen.asked?.length) keep(id, { ...(heard ? { heard } : {}), ...(unmarked ? { round: latest } : {}), asked: calls })
       }
       return {
         id, revision, submitted: waiting.length > 0, rounds: waiting.map(round => describeRound(blocks, round, entries)),
         comments: all.filter(item => !closed.has(item.parentId ?? item.id)).map(({ id, parentId, author, text, anchor }) => ({ id, ...(parentId && { parentId }), author, text, ...(anchor && { place: commentPlace(draft, anchor) }) })),
         decided: describeDecisions(blocks, entries.filter(entry => entry.round !== undefined && !waiting.some(round => round.number === entry.round)), entries),
+        ...(fresh.length && { asked: fresh }),
         ...(unsent.length && { undecided: unsent.length + ' 项选择还没提交，先不要照着做。' }),
         ...(unmarked && { notMarked: '你对这件作品没有编辑权限，页面上不会显示已收到。本机记下了这几轮，下次不再返回。' }),
-        next: unmarked ? '这些是用户的决定和意见。你改不了正文，需要回应时用 reply。' : waiting.length || spoken.length ? '这些是用户的决定和意见。照着修改后 push，再用 reply 逐条说明，然后继续等下一轮。改之前可以用 changes 看用户自己改了什么。' : '没有新的提交或评论。要继续等，执行 review --wait 3600。',
+        next: unmarked ? '这些是用户的决定和意见。你改不了正文，需要回应时用 reply。' : waiting.length || spoken.length || fresh.length ? '这些是用户的决定和意见。照着修改后 push，再用 reply 逐条说明，然后继续等下一轮。改之前可以用 changes 看用户自己改了什么。' : '没有新的提交或评论。要继续等，执行 review --wait 3600。',
       }
     }
     await new Promise(done => setTimeout(done, 4000))
@@ -585,10 +590,10 @@ async function hook() {
   const site = config().sites[origin()], recent = Object.entries(works()).filter(([path, work]) => work.origin === origin() && listable(path)).slice(-5)
   if (!recent.length || !(process.env.INKFLOW_CREATE_KEY || site?.token && (site.expires ?? 0) > Date.now())) return ''
   const api = new InkflowClient(origin(), process.env.INKFLOW_CREATE_KEY || site!.token, agent()), lines: string[] = []
-  const asked = Promise.all(recent.map(async ([path, { id, heard, round = 0 }], at) => {
-    const room = { id, key: '' }, [{ rounds }, all] = await Promise.all([api.feedback(room), api.comments(room)])
-    const waiting = pendingRounds(rounds).filter(item => item.number > round).length, spoken = unanswered(all, heard).length
-    if (waiting || spoken) lines[at] = '- ' + path + '：' + [waiting && waiting + ' 轮评审已提交', spoken && spoken + ' 条新评论'].filter(Boolean).join('，') + '。用 inkflow review ' + JSON.stringify(path) + ' 读取。'
+  const asked = Promise.all(recent.map(async ([path, { id, heard, round = 0, asked = [] }], at) => {
+    const room = { id, key: '' }, [{ rounds }, all, named] = await Promise.all([api.feedback(room), api.comments(room), api.read(room).then(({ draft }) => askedIn(compositionOf(draft))).catch(() => [])])
+    const waiting = pendingRounds(rounds).filter(item => item.number > round).length, spoken = unanswered(all, heard).length, called = named.filter(line => !asked.includes(line)).length
+    if (waiting || spoken || called) lines[at] = '- ' + path + '：' + [waiting && waiting + ' 轮评审已提交', spoken && spoken + ' 条新评论', called && '正文里 ' + called + ' 处 @ 了你'].filter(Boolean).join('，') + '。用 inkflow review ' + JSON.stringify(path) + ' 读取。'
   }).map(work => work.catch(() => {})))
   // Whatever answered in time is reported. The process then exits without waiting for the rest.
   await Promise.race([asked, new Promise(done => setTimeout(done, 2000).unref())])

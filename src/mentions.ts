@@ -5,25 +5,11 @@ import { describeNative } from './native'
 import type { Database } from './platform'
 import type { RoomComment } from './room/types'
 import type { RequestScope } from './services'
-import { blockLine } from './changes'
+import { namesIn, type Named } from './changes'
 
-type Fields = Record<string, any>
-type Found = { id?: string; name: string; excerpt: string; author?: string }
+type Found = Named & { author?: string }
 
-/** Every person named in a document, with the block around the name. */
-export function mentionsIn(project: Project): Found[] {
-  if (project.kind !== 'document') return []
-  const found: Found[] = []
-  const visit = (value: unknown, block?: Fields) => {
-    if (Array.isArray(value)) return value.forEach(item => visit(item, block))
-    if (!value || typeof value !== 'object') return
-    const item = value as Fields
-    if (item.mention) found.push({ id: item.mention.id, name: item.mention.name, excerpt: block ? blockLine(block) : '' })
-    else Object.values(item).forEach(child => visit(child, typeof item.type === 'string' && item.text !== undefined ? item : block))
-  }
-  visit((describeNative(project) as { blocks?: unknown }).blocks)
-  return found
-}
+const mentionsIn = (project: Project): Found[] => project.kind === 'document' ? namesIn(describeNative(project)) : []
 
 /** Tell members who were named since the last time. Only a higher count opens a notice, so rewording is quiet. */
 export async function noteMentions(db: D1Database, room: string, draft: Project, comments: RoomComment[], latest: () => string) {

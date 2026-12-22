@@ -326,6 +326,18 @@ describe.skipIf(!origin || !existsSync(tool))('working against a server', () => 
     rmSync(at, { recursive: true, force: true })
   }, 60000)
 
+  it('hears a call from inside the document once', async () => {
+    const at = temporary()
+    document(at, [{ type: 'paragraph', text: [{ mention: { name: 'AI 助手', id: 'agent' } }, { text: ' 补上预算' }] }])
+    const { id } = await cli(['push', 'work.json'], at)
+    expect((await cli(['review', 'work.json', '--peek'], at)).asked).toEqual(['@AI 助手 补上预算'])
+    expect((await cli(['review', id], at)).asked).toEqual(['@AI 助手 补上预算'])
+    const again = await cli(['review', id], at)
+    expect(again.asked).toBeUndefined()
+    expect(again.next).toContain('没有新的提交或评论')
+    rmSync(at, { recursive: true, force: true })
+  }, 30000)
+
   it('answers someone who may only comment, and does not repeat that round', async () => {
     const call = async (path: string, cookie: string, body?: object) => {
       const response = await fetch(origin + path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(cookie && { Cookie: cookie }) }, body: body && JSON.stringify(body) })
