@@ -47,8 +47,8 @@ type Unsending = { again: (item: Said) => void; drop: (item: Said) => void }
 export function Unsent({ item, unsent }: { item: Said; unsent: Unsending }) {
   if (!item.failed) return
   return <small className="if-unsent" role="alert">没有发出。{item.failed}
-    <button type="button" className="if-quiet" onClick={() => unsent.again(item)}>重试</button>
-    <button type="button" className="if-quiet" onClick={() => unsent.drop(item)}>删除</button></small>
+    <span><button type="button" className="if-quiet" onClick={() => unsent.again(item)}>重试</button>
+      <button type="button" className="if-quiet" onClick={() => unsent.drop(item)}>删除</button></span></small>
 }
 
 /** What was said in one discussion. `left` counts the answers folded away after the first. */
