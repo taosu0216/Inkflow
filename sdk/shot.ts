@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gather, inspectPage, type Problem } from './check.ts'
 
 const candidates = () => [
   process.env.INKFLOW_CHROME,
@@ -14,10 +15,10 @@ const candidates = () => [
 export const findChrome = () => candidates().find(path => path && existsSync(path))
 
 type Message = { id?: number; method?: string; params?: any; result?: any; error?: { message: string }; sessionId?: string }
-type Options = { url: string; cookie: { name: string; value: string; path: string }; width: number; height: number; phone: boolean }
+type Options = { url: string; cookie: { name: string; value: string; path: string }; width: number; height: number; phone: boolean; /** Whether the page is the author's own and can be looked over. */ check: boolean }
 
 /** Open a page in a separate, temporary browser profile. The grant is stored as a cookie, never in the address. */
-export async function capture(chrome: string, { url, cookie, width, height, phone }: Options) {
+export async function capture(chrome: string, { url, cookie, width, height, phone, check }: Options) {
   const profile = mkdtempSync(join(tmpdir(), 'inkflow-shot-'))
   const browser = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run',
     '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', '--mute-audio', 'about:blank'], { stdio: 'ignore' })
@@ -35,7 +36,7 @@ export async function capture(chrome: string, { url, cookie, width, height, phon
     const connection = socket = new WebSocket('ws://127.0.0.1:' + port + path)
     await new Promise((done, fail) => { connection.onopen = done; connection.onerror = () => fail(new Error('无法连接浏览器。')) })
     const pending = new Map<number, { done: (value: any) => void; fail: (error: Error) => void }>()
-    const errors = new Set<string>()
+    const errors = new Set<string>(), frames = new Set<string>()
     let next = 0
     const send = (method: string, params: object = {}, sessionId?: string) => new Promise<any>((done, fail) => {
       pending.set(++next, { done, fail })
@@ -52,7 +53,10 @@ export async function capture(chrome: string, { url, cookie, width, height, phon
         const waiter = pending.get(message.id)
         pending.delete(message.id)
         if (message.error) waiter?.fail(new Error(message.error.message)); else waiter?.done(message.result)
-      } else if (message.method === 'Target.attachedToTarget') void watch(message.params.sessionId).catch(() => {})
+      } else if (message.method === 'Target.attachedToTarget') {
+        if (message.params.targetInfo.type === 'iframe') frames.add(message.params.sessionId)
+        void watch(message.params.sessionId).catch(() => {})
+      } else if (message.method === 'Target.detachedFromTarget') frames.delete(message.params.sessionId)
       else if (message.method === 'Runtime.exceptionThrown') {
         const detail = message.params.exceptionDetails
         errors.add(String(detail.exception?.description ?? detail.text).replace(/data:\S*?(:\d+:\d+)/g, '页面$1').slice(0, 300))
@@ -74,7 +78,19 @@ export async function capture(chrome: string, { url, cookie, width, height, phon
     // Diagrams, fonts and entrance animations finish after the document opens.
     await pause(2000)
     const { data } = await send('Page.captureScreenshot', { format: 'png' }, sessionId)
-    return { image: Buffer.from(data, 'base64'), errors: [...errors].slice(0, 10) }
+    // The picture is taken first: what follows changes the width of the page.
+    const look = async () => (await Promise.all([...frames].map(async frame => {
+      const found = await send('Runtime.evaluate', { expression: '(' + inspectPage + ')()', returnByValue: true }, frame).catch(() => undefined)
+      return found?.result?.value as { width: number; problems: Problem[] } | undefined
+    }))).filter(found => !!found)
+    const seen = await look()
+    if (seen.length && check) {
+      const other = width > 600 ? { width: 390, height: 844, mobile: true } : { width: 1280, height: 900, mobile: false }
+      await send('Emulation.setDeviceMetricsOverride', { ...other, deviceScaleFactor: 1 }, sessionId)
+      await pause(900)
+      seen.push(...await look())
+    }
+    return { image: Buffer.from(data, 'base64'), errors: [...errors].slice(0, 10), problems: check ? gather(seen) : [] }
   } finally {
     socket?.close()
     browser.kill()

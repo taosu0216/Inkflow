@@ -42,15 +42,17 @@ title 显示在页面顶栏和作品列表，不会出现在正文里。正文�
 | embed | html，可选 height（80 至 1600）。适合小的可交互内容 |
 | calendar | from，可选 id、span、items。一段时间的日历，格子里是待办，见[日历](#日历) |
 | divider | 无 |
-| file | src、name、size，可选 caption、folded。任何类型的附件，见 [file 文件](#file-文件) |
+| file | src、name、size，可选 caption、folded、transcript。任何类型的附件，见 [file 文件](#file-文件) |
+| stats | 一排大数字，见 [stats 数字卡片](#stats-数字卡片) |
 | gallery、check、records、chart、image、notes | 请人评审用的内容块，见[评审内容块](#评审内容块) |
 | live | 从外部服务取数据，打开文档时显示最新结果，见[实时数据](#实时数据) |
 
-- text 可以是一段文字，也可以是片段数组。片段有 {text, marks, href}、{break: true}、{choice}、{mention}、{work} 和 {date}。
+- text 可以是一段文字，也可以是片段数组。片段有 {text, marks, href}、{break: true}、{choice}、{mention}、{work}、{date} 和 {cite}。
 - {"mention": {"name": "小林", "id": 成员编号}} 点名一位空间成员。成员编号从 GET /api/rooms/作品编号/people 取得，只写 name 时按名字对应。id 写 agent 表示叫助手来处理，name 写 AI 助手。
 - 被点名的成员在 inkFlow 左侧栏的「Inbox」看到提醒。提醒只在站内，没有邮件和推送。凭链接进来、不是空间成员的人收不到。
 - {"work": {"id": 作品编号, "title": "发布计划", "kind": "document"}} 引用另一件作品，页面上显示成一个可以点开的标签。kind 可省略。对方有权限才打得开。
 - {"date": "2026-12-25"} 是一个日期。能编辑的人点它打开日历改期，只能看的人看到日期文字。写真实日期，不要写「下周三」。
+- {"cite": {"title": "渠道周报", "href": "https://example.com/report", "quote": "本周自然搜索带来 7,120 位新用户。"}} 标明前面那句话的出处。页面上是一个小标签，指上去或点一下能看到原文和网址。title 必填，最多 120 个字，写短一点。quote 逐字抄原文，最多 1000 个字，不要改写。href 只能是网页地址。没有出处的话不要加。
 - marks 可用 bold、italic、underline、strike、code、highlight。code 不能和其他样式一起用。
 - align 可用 center、right、justify。
 - 单元格可以是文字、片段数组，或 {text, header, colspan, rowspan, widths}。合并后每行的列数仍要相同。
@@ -126,13 +128,14 @@ choice 是句子里的选项，2 至 12 个，每个最多 80 个字。recommend
 | 几个设计或做法并排看，选一个 | gallery（方案对比） |
 | 逐条确认有没有做到 | check（验收项） |
 | 几十行数据，让人筛选、排序、逐格改 | records（数据表）。几行固定的对照用 table |
+| 开头几个要紧的数字，带涨跌 | stats（数字卡片） |
 | 看变化趋势、比大小 | chart（图表） |
 | 放截图或示意图 | image（图片） |
 | 放映时给讲的人看的话 | notes（演讲者备注） |
 
 - 能评论的人就能选、改格子和提交。只读链接只能看。
 - 公开页的读者不能选，也看不到别人的选择和结论。要让读者看到定下来的结果，写进正文再发布。
-- gallery、check、records、chart 要有 id，格式和 choice 的 id 相同。整份文档里不要重复。用户的选择按 id 记录，改内容时不要换。
+- gallery、check、records、chart、stats 要有 id，格式和 choice 的 id 相同。整份文档里不要重复。用户的选择按 id 记录，改内容时不要换。
 - 写了表里没有的字段会报错。
 - 修改时，一个内容块算一段。
 - gallery、check、notes 在页面上逐字编辑，多人可以同时改。用户还没填完时，读到的 question、label、claim、text 可能是空字符串，原样写回即可。
@@ -270,6 +273,7 @@ MCP 不能读本地文件。先建好文档，用 upload_image 传图片的 base
 | size | 必填，字节数 |
 | caption | 文件下面的说明，最多 300 个字 |
 | folded | true 表示打开文档时先收起 |
+| transcript | 只用于录音和视频。逐字稿，见下文 |
 
 ```json
 {"type": "file", "src": "asset:<sha256>.pdf", "name": "方案.pdf", "size": 182044, "caption": "第二版"}
@@ -278,6 +282,41 @@ MCP 不能读本地文件。先建好文档，用 upload_image 传图片的 base
 上传用 POST /api/rooms/{id}/assets，请求内容就是文件本身，返回 src 和 bytes，bytes 填进 size。纯文本包括 HTML 和 SVG，都只当文字显示，不会当网页打开。
 
 src 只在上传它的作品里能打开。把地址抄进别的作品读不到文件。复制作品、导入草稿时，你本来能看的文件会一起带过去。
+
+#### 逐字稿
+
+录音和视频下面可以放逐字稿。播放时跟着走，点哪个字就从哪里播。
+
+```json
+{"type": "file", "src": "周会.mp3", "transcript": "周会.srt"}
+```
+
+- 命令行里 transcript 写本地文件，可用 srt、vtt、lrc，或每句话前面带时间的文字，例如「0:07 小林：我们先看数据」。文件要和 JSON 在同一目录。
+- 也可以直接写列表 [{"at": 7, "who": "小林", "text": "我们先看数据"}]。at 是这句话开始的秒数，按先后排列。who 可省略。最多 3000 句，合计 6 万字。
+- inkFlow 不会把录音转成文字。没有带时间的文字稿时不要自己编时间。
+
+### stats 数字卡片
+
+```json
+{"type": "stats", "id": "week", "title": "这一周", "items": [
+  {"label": "新增用户", "value": 12840, "change": "+6%", "good": "up", "note": "比上周", "trend": [9800, 10200, 11300, 12840]},
+  {"label": "投诉", "value": 14, "unit": "件", "change": "+3", "good": "down"}
+]}
+```
+
+| 字段 | 写法 |
+| --- | --- |
+| id、items | 必填。items 是 1 至 12 个数字，最好 3 至 4 个 |
+| title | 最多 120 个字 |
+| label | 必填，这个数字是什么，最多 60 个字 |
+| value | 必填，数字，或最多 30 个字的文字，如「约 3 天」。数字会自动加千分位 |
+| unit | 单位，最多 20 个字 |
+| change | 变化，最多 20 个字，以 + 或 - 开头时显示箭头 |
+| good | up 表示涨是好事，down 表示跌是好事。写了才上颜色：好事绿，坏事红 |
+| note | 一句说明，最多 60 个字，写清楚和什么比 |
+| trend | 2 至 60 个数字，画成一条小线 |
+
+items 里每个数字可以写 id，改的时候保留它。
 
 ### notes 演讲者备注
 

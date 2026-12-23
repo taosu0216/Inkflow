@@ -3,7 +3,7 @@ import { useUrl, type Address } from './address'
 
 export const Missing = ({ children }: { children: string }) => <p role="status" className="ink-attach-note">{children}</p>
 
-export function Media({ kind, name, address }: { kind: 'image' | 'video' | 'audio'; name: string; address: Address }) {
+export function Media({ kind, name, address, hold }: { kind: 'image' | 'video' | 'audio'; name: string; address: Address; /** Hands the player to what follows it. */ hold?: (player: HTMLMediaElement | null) => void }) {
   const { url, failed, reload, fail } = useUrl(address)
   const [sound, soundOnly] = useState(false)
   const resume = useRef({ tried: '', at: 0 })
@@ -22,9 +22,9 @@ export function Media({ kind, name, address }: { kind: 'image' | 'video' | 'audi
     onError: (event: React.SyntheticEvent<HTMLMediaElement>) => retry(event.currentTarget),
   }
   // A time in the address makes iOS show the first frame instead of an empty box.
-  return kind === 'video' && !sound ? <video {...common} playsInline src={url + '#t=0.001'} onLoadedMetadata={event => {
+  return kind === 'video' && !sound ? <video {...common} ref={hold} playsInline src={url + '#t=0.001'} onLoadedMetadata={event => {
     const player = event.currentTarget
     if (!player.videoWidth) soundOnly(true)
     else if (resume.current.at) player.currentTime = resume.current.at
-  }} /> : <audio {...common} src={url} onLoadedMetadata={event => { if (resume.current.at) event.currentTarget.currentTime = resume.current.at }} />
+  }} /> : <audio {...common} ref={hold} src={url} onLoadedMetadata={event => { if (resume.current.at) event.currentTarget.currentTime = resume.current.at }} />
 }

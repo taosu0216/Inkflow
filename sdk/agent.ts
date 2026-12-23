@@ -17,6 +17,7 @@ import { chartFromCsv, recordsFromCsv } from '../src/csv.ts'
 import { describeDecisions, describeRound, editAdvice, pendingRounds } from '../src/decisions.ts'
 import { isReference, reviewBlocks, type Column, type Records } from '../src/review.ts'
 import { assetType, pictureType } from '../src/picture.ts'
+import { readTranscript } from '../src/transcript.ts'
 import { capture, findChrome } from './shot.ts'
 import { projectProblem, publishableSegment, type Project, type Snapshot } from '../src/domain.ts'
 import { ContentError } from '../src/errors.ts'
@@ -230,6 +231,12 @@ function readLocal(composition: any, root: string, tables?: Tables) {
     if (item.type === 'image') return { ...item, src: picture(item.src) }
     if (item.type === 'gallery' && Array.isArray(item.options)) return { ...item, options: item.options.map(shown) }
     if (item.type === 'check') return { ...item, ...(item.before && { before: shown(item.before) }), ...(item.after && { after: shown(item.after) }) }
+    // Subtitles become timed lines, whether the recording itself is new or already here.
+    if (item.type === 'file' && typeof item.transcript === 'string') {
+      const transcript = readTranscript(new TextDecoder().decode(localFile(item.transcript, root, 5 * 1024 * 1024)))
+      if (!transcript.length) stop(item.transcript + ' 里没有找到时间。可用 srt、vtt、lrc，或每句话前面带时间的文字，例如 0:07 小林：大家好。')
+      return block({ ...item, transcript })
+    }
     if (item.type === 'file' && typeof item.src === 'string' && !item.src.startsWith('asset:')) {
       const data = localFile(item.src, root, 25 * 1024 * 1024)
       return { ...item, src: address(data, assetType(data), false), name: item.name ?? basename(item.src), size: data.length }
@@ -424,10 +431,10 @@ async function shot(id: string, path?: string) {
   const response = await fetch(origin() + '/api/rooms/' + id + '/browser', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(15000), redirect: 'error' })
   const grant = response.headers.getSetCookie().map(item => /^(ink_review)=([\w-]+)/.exec(item)).find(Boolean)
   if (!response.ok || !grant) throw new RequestError(response.status, '无法打开这件作品的草稿。')
-  const { image, errors } = await capture(chrome, { url: origin() + '/room/' + id, cookie: { name: grant[1], value: grant[2], path: '/api/rooms/' + id }, width, height, phone })
+  const { image, errors, problems } = await capture(chrome, { url: origin() + '/room/' + id, cookie: { name: grant[1], value: grant[2], path: '/api/rooms/' + id }, width, height, phone, check: true })
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, image)
-  return { id, path: resolve(path), width, height, pageErrors: errors, next: '请查看图片，检查文字是否溢出、图形是否重叠。' }
+  return { id, path: resolve(path), width, height, pageErrors: errors, problems, next: (problems.length ? '先改掉 problems 里的问题，再截一次图。有意这样做的可以留着。width 是出问题时的页面宽度。' : '') + '请查看图片，检查文字是否溢出、图形是否重叠。' }
 }
 
 /** The moment to stop waiting. */

@@ -269,6 +269,17 @@
 .ink-work a { padding: .04em .34em; border-radius: 6px; color: var(--accent); font-weight: 550; text-decoration: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background .15s } .ink-work a:hover { background: var(--accent-wash) } .ink-work svg { display: inline; margin-right: .26em; vertical-align: -.13em }
 :is(.ink-work, .ink-mention).ProseMirror-selectednode, .ProseMirror-selectednode > :is(.ink-work, .ink-mention) { border-radius: 6px; background: var(--accent-wash); outline: 2px solid var(--accent) }
 .ink-mention img { display: inline; width: .95em; height: .95em; margin-right: .28em; vertical-align: -.1em }
+.ink-cite { white-space: nowrap }
+.ink-cite > span { margin: 0 .1em 0 .3em; padding: .2em .55em; border-radius: 20px; background: var(--hover); color: var(--muted); font: 500 .74em/1 var(--ui); vertical-align: .12em; white-space: nowrap; cursor: pointer; transition: background .12s, color .12s }
+.ink-cite > span:is(:hover, [aria-expanded="true"]) { background: var(--accent-wash); color: var(--accent) } .ink-cite > span:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px } .ink-cite > span[data-empty] { outline: 1px dashed var(--faint); outline-offset: -1px; background: none }
+.ink-native .ink-source { position: absolute; z-index: 30; display: grid; gap: 9px; width: min(320px, calc(100vw - 24px)); padding: 13px 15px; font: 13.5px/1.6 var(--ui); color: var(--body); white-space: normal; cursor: auto; user-select: text; -webkit-user-select: text }
+.ink-source q { display: -webkit-box; max-height: 14.4em; overflow: auto; quotes: none; overflow-wrap: anywhere; white-space: pre-line } .ink-source b { font-weight: 550; color: var(--ink); overflow-wrap: anywhere }
+.ink-native .ink-source > a { display: grid; gap: 1px; color: var(--ink); text-decoration: none } .ink-source > a > span { display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted) } .ink-native .ink-source > a:hover > span { color: var(--accent) }
+.ink-source q + :is(a, b) { padding-top: 9px; border-top: 1px solid var(--line) }
+.ink-native .ink-source :is(input, textarea) { width: 100%; margin: 0; padding: 7px 9px; border: 0; border-radius: 8px; outline: 0; background: var(--canvas); color: var(--ink); font: 13.5px/1.55 var(--ui); resize: none } .ink-native .ink-source :is(input, textarea):focus { box-shadow: inset 0 0 0 1.5px var(--accent) }
+.ink-source p { margin: 0; color: var(--seal); font-size: 12.5px } .ink-source footer { display: flex; justify-content: space-between }
+.ink-native .ink-source footer button { width: auto; padding: 5px 12px; border-radius: 8px; color: var(--muted) } .ink-native .ink-source footer button:hover { background: var(--hover) } .ink-native .ink-source footer button[type="submit"] { background: var(--hover); color: var(--ink) }
+@media (hover: none), (pointer: coarse) { .ink-native .ink-source :is(input, textarea) { font-size: 16px } .ink-native .ink-source footer button { min-height: 40px } }
 .ink-day { position: relative; display: inline-block; font-family: var(--ui) }
 .ink-native .ink-day > :is(button,time) { display: inline-flex; align-items: baseline; gap: 5px; padding: .02em .5em; border-radius: 7px; background: var(--hover); color: var(--ink); font-size: .9em; line-height: 1.6; white-space: nowrap }
 .ink-native .ink-day > button:hover { background: var(--press) } .ink-day > * > svg { align-self: center; color: var(--muted) }

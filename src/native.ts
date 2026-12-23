@@ -193,7 +193,7 @@ function element(name: string, children: Inline[] = [], attrs: Record<string, st
 /** The format version that first had each kind of node. Released pages are version 1 and need no entry.
  * An editor deletes a node it does not know, for everyone, so the room turns that page away instead. */
 export const nodeFormats: Record<string, number> = { mention: 2, date: 2, work: 3, poll: 3, calendar: 6, calendarItem: 6, ...Object.fromEntries(reviewTypes.map(name => [name, 2])),
-  ...Object.fromEntries(['compare', 'compareTitle', 'compareOption', 'compareName', 'compareBody', 'verify', 'verifyClaim', 'verifyReason', 'verifyShot', 'verifyText', 'verifyEvidence', 'speakerNotes'].map(name => [name, 4])), words: 5 }
+  ...Object.fromEntries(['compare', 'compareTitle', 'compareOption', 'compareName', 'compareBody', 'verify', 'verifyClaim', 'verifyReason', 'verifyShot', 'verifyText', 'verifyEvidence', 'speakerNotes'].map(name => [name, 4])), words: 5, stats: 7, cite: 7 }
 /** The same for shapes on a board. A page from before a shape existed does not draw it, and would move and copy around it. */
 export const shapeFormats: Record<string, number> = { image: 5 }
 /** The newest version of either kind of work. A page says which version it knows when it connects. */
@@ -235,7 +235,7 @@ export function formatNeeded(doc: Y.Doc) {
     needed = Math.max(needed, shapeFormats[String(item.get('type'))] ?? 1)
   }
   // A page that does not know a poll is anonymous would drop that as it edits, and later votes would carry names.
-  for (const node of elements(doc)) needed = Math.max(needed, node.nodeName === 'poll' && node.getAttribute('anonymous') ? 4 : blockFields[node.nodeName]?.some(key => node.getAttribute(key) !== undefined) ? 5 : nodeFormats[node.nodeName] ?? 1)
+  for (const node of elements(doc)) needed = Math.max(needed, node.nodeName === 'file' && String(node.getAttribute('data')).includes('"transcript":') ? 7 : node.nodeName === 'poll' && node.getAttribute('anonymous') ? 4 : blockFields[node.nodeName]?.some(key => node.getAttribute(key) !== undefined) ? 5 : nodeFormats[node.nodeName] ?? 1)
   return needed
 }
 
@@ -352,6 +352,19 @@ function inline(input: unknown): Inline[] {
       check(isDay(run.date), 'date 请写成 2026-01-31，' + received(run.date) + '。')
       flush()
       nodes.push(element('date', [], { value: run.date }))
+      continue
+    }
+    if (run.cite !== undefined) {
+      only(run, 'cite')
+      const source = fields(run.cite)
+      only(source, 'title', 'href', 'quote')
+      const title = string(source.title, true).trim()
+      check(title.length <= 120 && !/[\r\n]/.test(title), 'cite.title 最多 120 个字。')
+      check(source.quote === undefined || string(source.quote).length <= 1000, 'cite.quote 最多 1000 个字。')
+      const address = source.href === undefined ? undefined : href(source.href)
+      check(!address?.startsWith('mailto:'), 'cite.href 请填写网页地址。')
+      flush()
+      nodes.push(element('cite', [], { title, ...address !== undefined && { href: address }, ...source.quote !== undefined && { quote: string(source.quote) } }))
       continue
     }
     only(run, 'text', 'marks', 'href')
@@ -644,6 +657,12 @@ function readInline(parent: Y.XmlElement): string | Fields[] {
         const { id, title, kind, ...rest }: Fields = node.getAttributes()
         only(rest)
         runs.push({ work: { id: string(id), title: string(title), ...kind !== undefined && kind !== null && { kind } } })
+        continue
+      }
+      if (node.nodeName === 'cite') {
+        const { title, href: address, quote, ...rest }: Fields = node.getAttributes()
+        only(rest)
+        runs.push({ cite: { title: string(title), ...address ? { href: string(address) } : {}, ...quote ? { quote: string(quote) } : {} } })
         continue
       }
       if (node.nodeName === 'date') {

@@ -44,6 +44,7 @@ const spaceWide = new Set<Panel>(['create', 'reload'])
 export default function Studio(session: StudioProps) {
   const { room, draft, dirty, busy, pending, connected, error, conflict, access, commentsTick } = session
   const [panel, setPanel] = useState<Panel>()
+  const [since, setSince] = useState<{ from: number; by: string }>()
   const [settings, arrange] = useState<SettingsPart>()
   const [selection, setSelection] = useState<{anchor: string; quote: string}>()
   const [editing, edit] = useState(false)
@@ -125,7 +126,7 @@ export default function Studio(session: StudioProps) {
     return () => window.removeEventListener('resize', measure)
   }, [])
 
-  const open = (next?: Panel) => setPanel(next)
+  const open = (next?: Panel) => { setSince(undefined); setPanel(next) }
   const [unselect] = useState(() => () => setSelection(undefined))
 
   function annotate(anchor: string, quote: string) {
@@ -199,7 +200,7 @@ export default function Studio(session: StudioProps) {
       case 'review': return <ReviewPanel review={review} />
       case 'publish': return editable && <Publish session={session} />
       case 'comments': return <Comments session={session} focus={focus} />
-      case 'versions': return editable && <Versions session={session} close={close} />
+      case 'versions': return editable && <Versions key={since?.from} since={since} session={session} close={close} />
       case 'reload': return <div className="if-stack">
         <p>读取新版本会替换未保存的更改。可以下载当前草稿留作副本。</p>
         <button className="if-secondary" onClick={download}><Download trigger="auto" size={17} />下载当前草稿</button>
@@ -300,7 +301,8 @@ export default function Studio(session: StudioProps) {
         {panel && <Sheet title={panel === 'members' && session.canInvite ? '邀请协作' : panels[panel]} center={spaceWide.has(panel)} close={close}>
           <Suspense fallback={<p role="status">正在打开…</p>}>{content()}</Suspense>
         </Sheet>}
-        {session.visit && !conflict && !error && <div className="if-visit" role="status"><i aria-hidden="true" />{session.visit}</div>}
+        {session.visit && !conflict && !error && <div className="if-visit" role="status"><i aria-hidden="true" />{session.visit}
+          {editable && session.visitFrom !== undefined && panel !== 'versions' && <button type="button" onClick={() => { const from = session.visitFrom!, by = session.visit!.replace(/ 更新了作品$/, ''); open('versions'); setSince({ from, by }) }}>看改动</button>}</div>}
         {(conflict || error) && panel !== 'reload' && <div className="if-alert" role="alert">
           {conflict ? <>其他人保存了新版本。<button className="if-secondary" onClick={() => open('reload')}>读取最新版本</button></> : error}
         </div>}

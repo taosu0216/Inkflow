@@ -118,12 +118,53 @@
    space between blocks. A touch screen has no such edge and keeps the tab above each block. */
 @media (hover: hover) and (pointer: fine) {
   .ink-edge { position: absolute; left: 0; right: 0; top: -18px; height: 21px }
-  .ink-paper .tiptap .ink-review:is(.ink-records, .ink-chart, .ink-live) > .ink-embed-actions { top: -21px; height: 21px; padding-block: 0; opacity: 0; pointer-events: none }
-  .ink-native .ink-paper .tiptap .ink-review:is(.ink-records, .ink-chart, .ink-live) > .ink-embed-actions .ink-tool { min-width: 24px; height: 19px }
-  .ink-paper .tiptap .ink-review:is(.ink-records, .ink-chart, .ink-live) > :is(.ink-embed-actions:is(:hover, :focus-within), .ink-edge:hover ~ .ink-embed-actions),
-  .ink-paper .tiptap .ProseMirror-selectednode > .ink-review:is(.ink-records, .ink-chart, .ink-live):not(:focus-within) > .ink-embed-actions { opacity: 1; pointer-events: auto }
+  .ink-paper .tiptap .ink-review:is(.ink-records, .ink-chart, .ink-live, .ink-stats) > .ink-embed-actions { top: -21px; height: 21px; padding-block: 0; opacity: 0; pointer-events: none }
+  .ink-native .ink-paper .tiptap .ink-review:is(.ink-records, .ink-chart, .ink-live, .ink-stats) > .ink-embed-actions .ink-tool { min-width: 24px; height: 19px }
+  .ink-paper .tiptap .ink-review:is(.ink-records, .ink-chart, .ink-live, .ink-stats) > :is(.ink-embed-actions:is(:hover, :focus-within), .ink-edge:hover ~ .ink-embed-actions),
+  .ink-paper .tiptap .ProseMirror-selectednode > .ink-review:is(.ink-records, .ink-chart, .ink-live, .ink-stats):not(:focus-within) > .ink-embed-actions { opacity: 1; pointer-events: auto }
 }
 
 /* While someone types inside a block, the text's own selection is not what they are working on. */
 .ink-paper .tiptap:not(.ProseMirror-focused):focus-within .ProseMirror-selectednode .ink-review { outline: none }
 .ink-data td time, .ink-data .ink-pick { white-space: nowrap }
+
+/* A few numbers in a row. A hairline above each keeps them apart, without boxes. */
+.ink-review.ink-stats { --gain: #2c7a4d; margin-bottom: 1.9em; container-type: inline-size }
+.ink-page[data-theme="night"] .ink-stats { --gain: #7cc79b }
+.ink-stats h4 { margin-bottom: 12px !important }
+.ink-paper .tiptap .ink-stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 44%), 1fr)); gap: 22px 24px; margin: 0; padding: 0 }
+.ink-stats-grid > div { position: relative; min-width: 0; padding-top: 11px; border-top: 1px solid var(--edge) }
+.ink-paper .tiptap .ink-stats-grid :is(dt, dd) { margin: 0; padding: 0; font-weight: 400 }
+.ink-stats-grid :is(dt, .ink-stat-label) { display: flex; align-items: center; min-height: 22px; font-size: .93em; line-height: 1.55; color: var(--muted) }
+.ink-stat-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; font-size: 2.15em; line-height: 1.35; font-weight: 600 !important; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--ink); overflow-wrap: anywhere }
+.ink-review .ink-stat-value small { font-size: .46em; font-weight: 450; letter-spacing: 0; color: var(--muted) }
+.ink-stat-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: .9em; line-height: 1.6; color: var(--muted) }
+.ink-stat-change > svg { display: inline; margin-right: 2px; vertical-align: -.12em }
+.ink-stat-change { font-weight: 550; font-variant-numeric: tabular-nums; color: var(--body) }
+.ink-stat-change[data-news="good"] { color: var(--gain) } .ink-stat-change[data-news="bad"] { color: var(--seal) }
+.ink-stat-trend { display: block; width: 100%; height: 26px; margin-top: 8px; overflow: visible } .ink-stat-trend path { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke }
+.ink-fit { display: inline-grid; max-width: 100%; min-width: .7em }
+.ink-fit::after, .ink-native .ink-data .ink-fit > input { grid-area: 1 / 1; font: inherit; letter-spacing: inherit; line-height: inherit }
+/* The hidden copy alone decides the width. A field brings a width of its own otherwise. */
+.ink-native .ink-data .ink-fit > input { width: 0; min-width: 100% }
+.ink-fit::after { content: attr(data-value); visibility: hidden; white-space: pre; overflow: hidden }
+.ink-native .ink-data .ink-stat-value small { flex: 1; min-width: 3em } .ink-native .ink-data .ink-stat-value small input { line-height: inherit }
+.ink-native .ink-data .ink-stat-foot { flex-wrap: nowrap } .ink-native .ink-data .ink-stat-foot > input { flex: 1; line-height: inherit }
+.ink-native .ink-data .ink-stat-more { flex: none; display: grid; place-items: center; width: 24px; height: 22px; margin-right: -4px; border-radius: 6px; color: var(--muted); opacity: 0; transition: opacity .12s }
+.ink-stats-grid > div:is(:hover, :focus-within) .ink-stat-more, .ink-native .ink-data .ink-stat-more[aria-expanded="true"] { opacity: 1 }
+.ink-native .ink-data .ink-stat-more:is(:hover, [aria-expanded="true"]) { background: var(--hover); color: var(--ink) }
+/* What is not filled in shows only where someone is working. */
+.ink-stats [data-quiet] { opacity: 0; transition: opacity .12s } .ink-stats > .ink-data > header[data-quiet] { height: 0; min-height: 0; margin-bottom: -8px; overflow: hidden }
+.ink-stats:is(:hover, :focus-within) [data-quiet] { opacity: 1 } .ink-stats:is(:hover, :focus-within) > .ink-data > header[data-quiet] { height: auto; margin: 0; overflow: visible }
+.ink-native .ink-data .ink-stat-add { position: absolute; left: 0; right: 0; top: calc(100% + 3px); height: 20px; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); opacity: 0; transition: opacity .12s }
+.ink-stats:is(:hover, :focus-within) .ink-stat-add { opacity: 1 } .ink-native .ink-data .ink-stat-add:hover { background: var(--hover); color: var(--ink) }
+.ink-stats-grid > div:focus-within { border-top-color: var(--accent) }
+.ink-pop .ink-data-problem { padding: 0 9px 6px }
+@media (hover: none), (pointer: coarse) {
+  .ink-stats [data-quiet], .ink-native .ink-data :is(.ink-stat-more, .ink-stat-add) { opacity: 1 }
+  .ink-stats > .ink-data > header[data-quiet] { height: auto; margin: 0; overflow: visible }
+  .ink-native .ink-data .ink-stat-add { position: static; height: 40px }
+  .ink-native .ink-data .ink-stat-more { width: 40px; height: 40px; margin: -9px -8px -9px 0 }
+  .ink-native .ink-data .ink-stat-value .ink-fit > input { font-size: inherit }
+}
+@media print { .ink-stat-add, .ink-stat-more, .ink-stats [data-quiet] { display: none !important } }

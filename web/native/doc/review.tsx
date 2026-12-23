@@ -23,6 +23,7 @@ import { renameCopies } from './reviewIndex'
 import { DataDialog } from './forms'
 import { RecordsNode } from './data/Records'
 import { ChartNode } from './data/ChartBlock'
+import { StatsNode } from './data/Stats'
 import { mergeFields } from './data/merge'
 import './data/data.css'
 
@@ -36,7 +37,7 @@ export const signed = (entry: FeedbackEntry) => entry.author + (entry.round === 
 
 export { DataDialog }
 
-export const titles: Record<ReviewType, string> = { gallery: '方案对比', check: '验收项', records: '数据表', chart: '图表', image: '图片', notes: '演讲者备注', file: '文件', live: '连接器数据' }
+export const titles: Record<ReviewType, string> = { gallery: '方案对比', check: '验收项', records: '数据表', chart: '图表', image: '图片', notes: '演讲者备注', file: '文件', live: '连接器数据', stats: '数字卡片' }
 
 export function Shell({ type, view, label, plain, actions, children }: { type: ReviewType; view: ReactNodeViewProps; label: string; children: ReactNode
   /** Edited where it stands, so there is no form to open. */
@@ -93,7 +94,7 @@ function LiveNode(view: ReactNodeViewProps) {
   return <Shell type="live" view={view} label={live?.title ?? '连接器数据'}>{live ? <LiveView live={live} /> : <Broken />}</Shell>
 }
 
-const views: Record<ReviewType, (view: ReactNodeViewProps) => ReactNode> = { gallery: GalleryNode, check: CheckNode, records: RecordsNode, chart: ChartNode, image: ImageNode, notes: NotesNode, file: FileNode, live: LiveNode }
+const views: Record<ReviewType, (view: ReactNodeViewProps) => ReactNode> = { gallery: GalleryNode, check: CheckNode, records: RecordsNode, chart: ChartNode, image: ImageNode, notes: NotesNode, file: FileNode, live: LiveNode, stats: StatsNode }
 /** One block that cannot be drawn must not take the page with it. It tries again when its data or the decisions change. */
 class Guard extends Component<{ reset: unknown; fallback: ReactNode; children: ReactNode }, { failed: boolean; reset: unknown }> {
   state = { failed: false, reset: this.props.reset }

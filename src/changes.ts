@@ -79,9 +79,10 @@ export function blockRuns(before: unknown[], after: unknown[]): BlockChange[] {
 }
 
 const words = (value: unknown): string => typeof value === 'string' ? value : Array.isArray(value)
-  ? value.map(run => run?.break ? ' ' : run?.mention ? '@' + run.mention.name : run?.work ? '《' + run.work.title + '》' : run?.date ? run.date : run?.choice ? '〔' + (run.choice.answer ?? '待选：' + run.choice.options.join('/')) + '〕' : run?.text ?? '').join('') : ''
+  ? value.map(run => run?.break ? ' ' : run?.mention ? '@' + run.mention.name : run?.work ? '《' + run.work.title + '》' : run?.date ? run.date : run?.cite ? '［' + run.cite.title + '］' : run?.choice ? '〔' + (run.choice.answer ?? '待选：' + run.choice.options.join('/')) + '〕' : run?.text ?? '').join('') : ''
 /** One line that names a block, short enough to scan. */
 export function blockLine(block: Fields): string {
+  if (block.type === 'stats') return ((block.title ? block.title + '：' : '') + (block.items as Fields[]).map(item => item.label + ' ' + item.value + (item.unit ?? '') + (item.change ? '（' + item.change + '）' : '')).join('，')).slice(0, 200)
   if (block.type === 'calendar') return ('日历（' + block.items.length + ' 件）' + (block.items as CalendarItem[]).slice(0, 3).map(item => item.text).join('、')).slice(0, 200)
   const rows = block.type === 'table' ? (block.rows as unknown[][]).slice(0, 3).map(row => row.map(cell => words((cell as Fields)?.text ?? cell)).join(' | ')).join(' / ') : ''
   const text = words(block.text) || words(block.question) || block.claim || block.title || block.alt || block.name || rows || (block.blocks as Fields[] | undefined)?.map(blockLine).join(' ') || ''

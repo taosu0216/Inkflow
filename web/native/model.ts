@@ -104,6 +104,19 @@ export const Day = Node.create({
   renderText: ({ node }) => node.attrs.value,
 })
 
+/** Where a sentence comes from. The words it rests on travel with it, so they can be read without leaving the page. */
+export const Cite = Node.create({
+  name: 'cite', group: 'inline', inline: true, atom: true,
+  addAttributes: () => ({
+    title: { default: '', parseHTML: node => (node.dataset.title ?? '').slice(0, 120), renderHTML: a => ({ 'data-title': a.title }) },
+    href: { default: null, parseHTML: node => /^https?:\/\//i.test(node.dataset.source ?? '') ? node.dataset.source : null, renderHTML: a => a.href ? { 'data-source': a.href } : {} },
+    quote: { default: null, parseHTML: node => node.dataset.quote?.slice(0, 1000) || null, renderHTML: a => a.quote ? { 'data-quote': a.quote } : {} },
+  }),
+  parseHTML: () => [{ tag: 'span[data-type="cite"]' }],
+  renderHTML: ({ node, HTMLAttributes }) => ['span', { ...HTMLAttributes, 'data-type': 'cite' }, '［' + node.attrs.title + '］'],
+  renderText: ({ node }) => '［' + node.attrs.title + '］',
+})
+
 /** One value per block keeps two editors from merging halves of a list. */
 
 /** Pasted HTML may come from anywhere. Only content the room would accept becomes a block. */
@@ -148,7 +161,7 @@ export const Poll = Node.create({
 })
 
 // The interactive editor replaces some nodes with a richer view of the same schema.
-const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Embed, PollTitle, PollOption, Poll, ...calendarPlainNodes, ...reviewNodes, ...decideNodes]
+const plainNodes = [CodeBlock, Callout, Choice, Mention, Work, Day, Cite, Embed, PollTitle, PollOption, Poll, ...calendarPlainNodes, ...reviewNodes, ...decideNodes]
 
 export const writingExtensions = (readOnly = false, nodes: AnyExtension[] = plainNodes) => [
   ...nodes,

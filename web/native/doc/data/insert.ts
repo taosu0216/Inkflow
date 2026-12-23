@@ -1,11 +1,12 @@
 import type { ChainedCommands } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
-import type { Chart, Records } from '../../../../src/review'
+import type { Chart, Records, Stats } from '../../../../src/review'
 import { justAdded, newId } from './fresh'
 
 export const emptyRecords = (): Records => ({ type: 'records', id: 'table-' + newId(), columns: [0, 1, 2].map(() => ({ id: 'c' + newId(), label: '', type: 'text' })),
   rows: [0, 1, 2].map(() => ({ id: 'r' + newId() })) })
 export const emptyChart = (): Chart => ({ type: 'chart', id: 'chart-' + newId(), form: 'line', x: ['', '', ''], series: [{ name: '', values: [null, null, null] }] })
+export const emptyStats = (): Stats => ({ type: 'stats', id: 'stats-' + newId(), items: [0, 1, 2].map(() => ({ id: 'n' + newId(), label: '', value: '' })) })
 
 /** Puts a block in place of an empty line, or after the block in use. The caret waits on a line below it. */
 function place(chain: ChainedCommands, type: string, attrs: object) {
@@ -21,8 +22,8 @@ function place(chain: ChainedCommands, type: string, attrs: object) {
   })
 }
 
-export const insertData = (type: 'records' | 'chart') => (chain: ChainedCommands) => {
-  const { type: _, ...data } = type === 'records' ? emptyRecords() : emptyChart()
+export const insertData = (type: 'records' | 'chart' | 'stats') => (chain: ChainedCommands) => {
+  const { type: _, ...data } = type === 'records' ? emptyRecords() : type === 'chart' ? emptyChart() : emptyStats()
   justAdded.add(data.id)
   return place(chain, type, { data: JSON.stringify(data) })
 }

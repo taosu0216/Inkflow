@@ -10,11 +10,14 @@ import { Surface } from './Surface'
 import { SavePrompt } from './Publication'
 import {groupHistory} from './history'
 import { when } from './discussion'
+import Changes from './Changes'
 
-export default function Versions({ session, close }: { session: StudioProps; close: () => void }) {
+/** `since` opens at once on what changed after that version. */
+export default function Versions({ session, close, since }: { session: StudioProps; close: () => void; since?: { from: number; by: string } }) {
   const { room, revision, dirty, busy, pending, conflict, reviewTick, restore } = session
   const [versions, setVersions] = useState<HistoryEntry[]>()
   const [preview, view] = useState<{ project: Project; version: number }>()
+  const [changed, compare] = useState<{ from: number; to: number; by: string } | undefined>(() => since && { ...since, to: session.revision })
   const [error, report] = useState('')
   const [loading, wait] = useState(false)
   const [confirm, select] = useState<number>()
@@ -60,7 +63,9 @@ export default function Versions({ session, close }: { session: StudioProps; clo
       report(messageFor(error))
     } finally {wait(false)}
   }
-  function entry(item:HistoryEntry) {
+  /** `first` is the oldest save told of here. What came before it is what to compare with. */
+  function entry(item:HistoryEntry,first=item) {
+    const prior=item.kind==='document'?versions?.find(other=>other.revision<first.revision&&other.kind==='document'):undefined
     return <div className="if-version" key={item.revision}>
       <div className="if-inline">
         <strong>版本 {item.revision}</strong>
@@ -93,6 +98,7 @@ export default function Versions({ session, close }: { session: StudioProps; clo
         </div>
       </div> : <div className="if-inline">
         <button className="if-quiet" disabled={loading} onClick={() => void load(item.revision)}><Eye trigger="auto" size={16} />预览</button>
+        {prior && <button className="if-quiet" onClick={() => compare({ from: prior.revision, to: item.revision, by: item.actor })}>看改动</button>}
         <button className="if-quiet" disabled={loading} onClick={()=>{select(undefined);editName(item)}}>{item.label?'修改名称':'命名版本'}</button>
         {item.revision !== revision && <button className="if-quiet" disabled={busy || dirty || pending || conflict} onClick={() => {editName(undefined);select(item.revision)}}>
           <Rewind trigger="auto" size={16} />恢复此版本
@@ -108,16 +114,17 @@ export default function Versions({ session, close }: { session: StudioProps; clo
       const key=earlier.at(-1)?.revision??item.revision
       const open=expanded.has(key)
       return <div className="if-stack if-period" key={key}>
-        {entry(item)}
+        {entry(item,open?item:earlier.at(-1)??item)}
         {earlier.length>0&&<button className="if-quiet" aria-expanded={open} onClick={()=>{
           const next=new Set(expanded)
           if(open)next.delete(key)
           else next.add(key)
           expand(next)
         }}>{open?'收起':'展开'}这段编辑的 {earlier.length} 次保存</button>}
-        {open&&earlier.map(entry)}
+        {open&&earlier.map(other=>entry(other))}
       </div>
     })}
+    {changed && <Changes session={session} {...changed} close={() => { compare(undefined); if (since) close() }} />}
     {preview && createPortal(<div className="if-ui if-history" role="dialog" aria-label="历史版本预览">
       <header className="if-head">
         <h2>版本 {preview.version} · {preview.project.title}</h2>

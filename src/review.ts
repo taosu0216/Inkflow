@@ -1,4 +1,5 @@
 import { ContentError } from './errors.ts'
+import { transcriptLimits, type Line } from './transcript.ts'
 
 /** Blocks a person decides on, and the evidence beside them. Each is one element holding one JSON value,
  * so two editors never see half of a replaced list. Decisions live in the room's feedback, not here. */
@@ -24,7 +25,12 @@ export type Chart = {
 export type Image = { type: 'image'; src: string; alt: string; caption?: string; width?: number }
 export type Notes = { type: 'notes'; text: string }
 /** Anything a person attaches. The page shows what it can and offers the rest as a download. */
-export type Attachment = { type: 'file'; src: string; name: string; size: number; caption?: string; folded?: boolean }
+export type Attachment = { type: 'file'; src: string; name: string; size: number; caption?: string; folded?: boolean
+  /** What is said in a recording, in order. */
+  transcript?: Line[] }
+/** A few numbers worth a glance. `change` is written as it should read, such as +6% or -3. */
+export type Stat = { id: string; label: string; value: string | number; unit?: string; change?: string; good?: 'up' | 'down'; note?: string; trend?: number[] }
+export type Stats = { type: 'stats'; id: string; title?: string; items: Stat[]; source?: string }
 /** An answer from an outside service, asked again for each viewer. The block fixes the question, so a viewer cannot change it. */
 export type Live = {
   type: 'live'; id: string; connection: string; input: Record<string, unknown>; title?: string
@@ -36,8 +42,8 @@ export type Live = {
   /** Seconds between reloads while someone is looking. */
   every?: number
 }
-export type ReviewBlock = Gallery | Check | Records | Chart | Image | Notes | Attachment | Live
-export const reviewTypes = ['gallery', 'check', 'records', 'chart', 'image', 'notes', 'file', 'live'] as const
+export type ReviewBlock = Gallery | Check | Records | Chart | Image | Notes | Attachment | Live | Stats
+export const reviewTypes = ['gallery', 'check', 'records', 'chart', 'image', 'notes', 'file', 'live', 'stats'] as const
 export type ReviewType = typeof reviewTypes[number]
 export const isReviewType = (type: unknown): type is ReviewType => reviewTypes.some(name => name === type)
 
@@ -139,6 +145,19 @@ function readColumn(value: unknown, index: number): Column {
 
 const sourceName = (item: Fields) => item.source === undefined ? {} : { source: name(item.source, 'source') }
 
+function transcript(value: unknown, src: unknown): Line[] {
+  check(/\.(?:mp4|webm|mov|mp3|m4a|wav|ogg)$/.test(String(src)), 'transcript 只用于录音和视频。')
+  const lines = many(value, 'transcript', 1, transcriptLimits.lines).map((entry, index): Line => {
+    const field = 'transcript[' + index + ']', item = fields(entry, field)
+    only(item, 'at', 'who', 'text')
+    check(typeof item.at === 'number' && item.at >= 0 && item.at < 360_000, field + '.at 请填写这句话开始的秒数，' + shown(item.at) + '。')
+    return { at: item.at, text: words(item.text, field + '.text', 5000), ...optional(item, 'who', 60) }
+  })
+  check(lines.every((line, index) => !index || line.at >= lines[index - 1].at), 'transcript 请按时间先后排列。')
+  check(lines.reduce((sum, line) => sum + line.text.length, 0) <= transcriptLimits.words, 'transcript 合计最多 ' + transcriptLimits.words / 10_000 + ' 万字。')
+  return lines
+}
+
 export function readReviewBlock(input: Fields): ReviewBlock {
   const type = input.type as ReviewType
   if (type === 'gallery') {
@@ -204,11 +223,27 @@ export function readReviewBlock(input: Fields): ReviewBlock {
     return { type, src: source(input.src, 'src'), alt: words(input.alt, 'alt', 300), ...optional(input, 'caption', 300), ...input.width === undefined ? {} : { width: Number(input.width) } }
   }
   if (type === 'file') {
-    only(input, 'type', 'src', 'name', 'size', 'caption', 'folded')
+    only(input, 'type', 'src', 'name', 'size', 'caption', 'folded', 'transcript')
     check(typeof input.src === 'string' && filePattern.test(input.src), 'src 请填写文件。用命令行上传时可以写本地路径，用接口时先上传文件，再填返回的 asset 地址。')
     check(Number.isSafeInteger(input.size) && Number(input.size) >= 0, 'size 请填写文件的字节数。')
     check(input.folded === undefined || typeof input.folded === 'boolean', 'folded 请填写 true 或 false。')
-    return { type, src: input.src, name: words(input.name, 'name', 200), size: Number(input.size), ...optional(input, 'caption', 300), ...input.folded === true && { folded: true } }
+    return { type, src: input.src, name: words(input.name, 'name', 200), size: Number(input.size), ...optional(input, 'caption', 300), ...input.folded === true && { folded: true },
+      ...input.transcript !== undefined && { transcript: transcript(input.transcript, input.src) } }
+  }
+  if (type === 'stats') {
+    only(input, 'type', 'id', 'title', 'items', 'source')
+    const items = many(input.items, 'items', 1, 12).map((value, index): Stat => {
+      const field = 'items[' + index + ']', item = fields(value, field)
+      only(item, 'id', 'label', 'value', 'unit', 'change', 'good', 'note', 'trend')
+      check(typeof item.value === 'number' && Number.isFinite(item.value) || typeof item.value === 'string' && item.value.length <= 30, field + '.value 请填写数字，或 30 个字以内的文字，' + shown(item.value) + '。')
+      check(item.good === undefined || item.good === 'up' || item.good === 'down', field + '.good 可用 up（涨是好事）、down（跌是好事）。不写就不上颜色。')
+      const trend = item.trend === undefined ? undefined : many(item.trend, field + '.trend', 2, 60)
+      check(!trend || trend.every(number => typeof number === 'number' && Number.isFinite(number)), field + '.trend 请填写数字。')
+      return { id: item.id === undefined ? 'n' + (index + 1) : name(item.id, field + '.id'), label: unfinished(item.label, field + '.label', 60), value: item.value as string | number,
+        ...optional(item, 'unit', 20), ...optional(item, 'change', 20), ...item.good !== undefined && { good: item.good as 'up' }, ...optional(item, 'note', 60), ...trend && { trend: trend as number[] } }
+    })
+    distinct(items.map(item => item.id), '数字的 id')
+    return { type, id: name(input.id, 'id'), ...optional(input, 'title', 120), items, ...sourceName(input) }
   }
   if (type === 'live') {
     only(input, 'type', 'id', 'connection', 'input', 'title', 'view', 'path', 'fields', 'every')

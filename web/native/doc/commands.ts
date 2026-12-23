@@ -1,7 +1,7 @@
 import type { ChainedCommands, Editor, JSONContent } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
 import {
-  Blocks, CalendarDays, CalendarRange, ChartLine, Code, GalleryHorizontal, Heading1, Heading2, Heading3, ImageIcon, Info,
+  BookMarked, Blocks, CalendarDays, CalendarRange, ChartLine, Code, GalleryHorizontal, Gauge, Heading1, Heading2, Heading3, ImageIcon, Info,
   List, ListChecks, ListOrdered, MicVocal, Minus, Pilcrow, Plug, Quote, Sheet, Table2, Vote, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { ReviewType } from '../../../src/review'
@@ -70,12 +70,15 @@ export const blockCommands: BlockCommand[] = [
     run: chain => chain.insertContent({ type: 'callout', attrs: { tone: 'note' }, content: [{ type: 'paragraph' }] }) },
   { id: 'mermaid', title: '流程图', hint: '一步一步画出来', icon: Workflow, keys: 'mermaid diagram flow liuchengtu lct huatu 画图', group: '插入',
     run: chain => { fresh.flow = true; return insertSelected(chain, { type: 'codeBlock', attrs: { language: 'mermaid' }, content: [{ type: 'text', text: blankFlow }] }) } },
+  { id: 'cite', title: '来源', hint: '句子后面的小标签，指上去能看到原文', icon: BookMarked, keys: 'cite source citation reference laiyuan ly yinyong chuchu cc 引用来源 出处', group: '插入',
+    run: chain => { fresh.cite = true; return chain.insertContent([{ type: 'cite' }, { type: 'text', text: ' ' }]) } },
   { id: 'embed', title: '网页片段', hint: '粘贴一段 HTML，直接能用', icon: Blocks, keys: 'embed html jiaohu jh wangye', group: '插入', rare: true, run: chain => { fresh.embed = true; return insertSelected(chain, { type: 'embed', content: [{ type: 'words' }] }) } },
   { id: 'poll', title: '投票', hint: '每个人投自己的一票，能看到谁投了什么', icon: Vote, keys: 'poll vote choice question toupiao tp xuanze xz xuanzeti 选择题 选项 多选 单选', group: '一起决定', run: insertPoll },
   { id: 'gallery', title: '方案对比', hint: '几个方案并排放，请人选一个', icon: GalleryHorizontal, keys: 'gallery options compare fanganzu fangan fa bijiao', group: '一起决定', run: insertCompare },
   { id: 'calendar', title: '日历', hint: '一段时间的格子，在里面记待办、指派给人', icon: CalendarRange, keys: 'calendar schedule rili rl riqi 日期 日程 排期 待办', group: '数据', run: insertCalendar },
   { id: 'records', title: '数据表', hint: '列有类型，能排序、筛选和合计，可以导入 CSV', icon: Sheet, keys: 'records data csv shujubiao sjb', group: '数据', run: insertData('records') },
   { id: 'chart', title: '图表', hint: '折线图或柱状图', icon: ChartLine, keys: 'chart graph line bar tubiao tb', group: '数据', run: insertData('chart') },
+  { id: 'stats', title: '数字卡片', hint: '一排大数字，带涨跌和一句说明', icon: Gauge, keys: 'stats kpi number metric shuzi shuzikapian szkp sz zhibiao zb 指标', group: '数据', run: insertData('stats') },
   { id: 'live', title: '连接器数据', hint: '从已连接的服务取数据，显示成表格、数字或图', icon: Plug, keys: 'live connector data api mcp lianjieqi ljq shuju sj', group: '数据', open: 'live' },
   { id: 'notes', title: '演讲者备注', hint: '放映时只出现在你的演讲者窗口', icon: MicVocal, keys: 'notes speaker beizhu bz yanjiang', group: '放映', rare: true,
     run: insertNotes },

@@ -56,7 +56,7 @@ const definitions: Definition[] = [
   { name: 'list_rooms', description: '列出可访问的作品，最近更新的在前。query 在标题和正文里搜索，返回的 excerpt 是匹配的那一段。', properties: { query: text }, readOnly: true },
   { name: 'list_projects', description: '列出工作区和项目编号。', properties: {}, workspace: true, readOnly: true },
   { name: 'create_document', description: '新建多人文档，适合方案、报告、会议记录和要人确认的事项。第一次写请先调用 guide，topic 填 document。',
-    properties: { title, blocks: { type: 'array', items: { type: 'object' }, description: '段落列表。type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、calendar、embed、divider，请人评审用 gallery、check、records、chart、image、notes，外部服务的数据用 live。文字片段里可以放 {mention:{name}} 点名和 {date:"2026-12-25"} 日期' },
+    properties: { title, blocks: { type: 'array', items: { type: 'object' }, description: '段落列表。type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、calendar、embed、divider，请人评审用 gallery、check、records、chart、image、notes，一排大数字用 stats，外部服务的数据用 live。文字片段里可以放 {mention:{name}} 点名、{cite:{title,href?,quote?}} 引用来源和 {date:"2026-12-25"} 日期' },
       theme: { type: 'string', enum: ['ink', 'paper', 'pine', 'night'] }, project }, required: ['title', 'blocks'], workspace: true },
   { name: 'create_board', description: '新建多人白板，适合流程、结构图和便签讨论。第一次画请先调用 guide，topic 填 board。',
     properties: { title, shapes: { type: 'array', items: { type: 'object' }, description: '图形列表。箭头用 from 和 to 填图形 id，会跟着图形移动' }, project }, required: ['title', 'shapes'], workspace: true },

@@ -335,6 +335,20 @@
   color: var(--if-on-solid); background: var(--if-solid); font-size: 13px; font-weight: 550; box-shadow: 0 8px 28px #1a1b1e33;
   animation: if-in .24s var(--if-motion);
 }
+.if-visit button { margin: -4px -7px -4px 2px; padding: 4px 8px; border-radius: 6px; color: inherit; font: inherit; background: #ffffff24 } .if-visit button:hover { background: #ffffff3d }
+@media (pointer: coarse) { .if-visit button { min-height: 36px } }
+.if-changes { overflow: auto; overscroll-behavior: contain }
+.if-changes > div { max-width: 760px; margin: auto; padding: 26px 24px 90px }
+.if-head h2 > small { margin-left: 10px; font-size: 13px; font-weight: 450; color: var(--if-sub) }
+.if-changes h3 { margin: 30px 0 4px; font-size: 13px; font-weight: 550; color: var(--if-sub); overflow-wrap: anywhere } .if-changes section:first-of-type h3 { margin-top: 0 }
+.if-changes article { display: flex; align-items: flex-start; gap: 6px 14px; padding: 13px 0; border-bottom: 1px solid var(--if-line); font-size: 15px; line-height: 1.75 }
+.if-changes article > small { flex: none; margin-top: 2px; padding: 0 7px; border-radius: 6px; background: var(--if-wash); font-size: 12px; line-height: 22px }
+.if-changes article > div { flex: 1; min-width: 0 } .if-changes article p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap }
+.if-changes article > button { flex: none; margin-top: -2px } .if-changes article > em { flex: none; margin-top: 3px; font-style: normal; font-size: 12.5px; color: var(--if-sub) }
+.if-changes ins { text-decoration: none; border-radius: 3px; background: #dff1e4; color: #1c5a34; box-shadow: 0 0 0 1px #dff1e4 } .if-changes del { border-radius: 3px; background: #fbe6e2; color: #96321f; text-decoration-color: #96321f80; box-shadow: 0 0 0 1px #fbe6e2 }
+.if-changes article[data-undone] > div { opacity: .45 }
+.if-change-pictures { display: flex; flex-wrap: wrap; gap: 10px } .if-change-pictures img { max-width: min(100%, 300px); max-height: 180px; border-radius: 7px } .if-change-pictures img:first-child:not(:last-child) { opacity: .5 }
+@media (max-width: 599px) { .if-changes > div { padding: 18px 16px 90px } .if-changes article { flex-wrap: wrap } .if-changes article > div { flex-basis: 100%; order: -1 } .if-changes article > :is(button, em) { margin-left: auto } }
 .if-visit i { width: 9px; height: 9px; border-radius: 3px; background: var(--if-seal) }
 .if-agent { padding: 0 5px; border-radius: 4px; background: var(--if-wash) }
 .if-alert {

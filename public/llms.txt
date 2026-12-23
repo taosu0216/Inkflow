@@ -40,13 +40,14 @@ inkflow push plan.json
 
 1. login 会给出网址和短码，退出码是 2。把两样都发给用户，等用户在浏览器里批准，再继续执行后面的命令，不用再次 login。
 2. push 保存草稿，返回 url。把 url 发给用户。
-3. 用 inkflow shot plan.json out.png 截图，看过实际效果再交给用户。本机需要有 Chrome。
+3. 用 inkflow shot plan.json out.png 截图，改掉返回的 problems 里列的毛病，看过实际效果再交给用户。本机需要有 Chrome。
 4. 改完本地文件再次 push，会更新同一件作品，网址不变。
 5. 文档里可以放方案对比、验收项和可修改的表格，让用户直接选。push 后在后台执行 inkflow review plan.json --wait 3600，用户提交后它会返回决定和评论。改完 push，再用 reply 逐条说明改了什么。写法见 [/guide/document.md](/guide/document.md) 和 [/guide/comments.md](/guide/comments.md)。
 6. 用户明确要求公开时，才执行 publish。
 
 文档里还能做这些事，写法都在 [/guide/document.md](/guide/document.md)：
 
+- 用 stats 放一排大数字，用 {cite} 标明一句话的出处，给录音配上带时间的逐字稿。
 - 用 {mention} 点名空间成员，用 {date} 写日期。成员只在站内的「Inbox」看到提醒。
 - 用户在正文里写「@AI 助手」，或在日历里把待办指派给它时，review 返回 asked。正文里的做完把那个 @ 去掉，日历里的做完把 done 改成 true。
 - 用 live 内容块显示连接器取来的数据。先查能用哪些操作。连接器由用户添加和授权。

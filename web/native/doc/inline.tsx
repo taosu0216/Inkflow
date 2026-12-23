@@ -3,8 +3,9 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from 
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { kindIcons } from '../../shell/kinds'
 import { agentLogo } from '../logos'
-import { Day, Mention, Work } from '../model'
+import { Cite, Day, Mention, Work } from '../model'
 import { action } from './action'
+import { CiteNode } from './Cite'
 import { DocumentContext } from './blocks'
 import { dayOf, dayText, shift, showDay } from './days'
 
@@ -90,4 +91,5 @@ export const inlineNodes = [
   Mention.extend({ addNodeView: () => ReactNodeViewRenderer(MentionNode, { as: 'span' }) }),
   Work.extend({ addNodeView: () => ReactNodeViewRenderer(WorkNode, { as: 'span' }) }),
   Day.extend({ addNodeView: () => ReactNodeViewRenderer(DayNode, { as: 'span' }) }),
+  Cite.extend({ addNodeView: () => ReactNodeViewRenderer(CiteNode, { as: 'span' }) }),
 ]

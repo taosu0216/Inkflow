@@ -1,8 +1,8 @@
-import type { Chart, Column, Live, Records } from '../../../../src/review.ts'
+import type { Chart, Column, Live, Records, Stat, Stats } from '../../../../src/review.ts'
 
 /** One change to one place in a data block. `was` is what the person saw there when they made it. */
 export type Edit = { path: (string | number)[]; was: unknown; now: unknown; /** The row or column a new one follows. */ after?: string }
-export type Block = Records | Chart | Live
+export type Block = Records | Chart | Live | Stats
 
 /** Two values that are stored alike. The order of keys does not matter. */
 export function same(a: unknown, b: unknown): boolean {
@@ -157,8 +157,38 @@ function liveApply(live: Live, { path: [key], was, now }: Edit): Live | undefine
   return next as Live
 }
 
+function statsDiff(old: Stats, next: Stats) {
+  const edits: Edit[] = [], held = new Map(old.items.map(item => [item.id, item]))
+  const put = (path: Edit['path'], was: unknown, now: unknown, after?: string) => { if (!same(was, now)) edits.push({ path, was, now, ...after !== undefined && { after } }) }
+  put(['title'], old.title ?? null, next.title ?? null)
+  next.items.forEach((item, at) => {
+    const before = held.get(item.id)
+    if (!before) return put(['item', item.id], null, item, next.items[at - 1]?.id ?? '')
+    for (const key of new Set([...Object.keys(before), ...Object.keys(item)]) as Set<keyof Stat>) put(['item', item.id, key], before[key] ?? null, item[key] ?? null)
+  })
+  for (const item of old.items) if (!next.items.some(other => other.id === item.id)) put(['item', item.id], item, null)
+  return edits
+}
+function statsApply(stats: Stats, { path: [kind, id, key], was, now, after }: Edit): Stats | undefined {
+  if (kind === 'title') {
+    if (!same(stats.title ?? null, was)) return
+    const { title: _, ...rest } = stats
+    return now === null ? rest : { ...rest, title: String(now) }
+  }
+  const found = stats.items.find(item => item.id === id)
+  if (key === undefined) {
+    if (now === null) return found && stats.items.length > 1 ? { ...stats, items: stats.items.filter(item => item !== found) } : undefined
+    return found || stats.items.length >= 12 ? undefined : { ...stats, items: insertAfter(stats.items, now as Stat, after) }
+  }
+  if (!found || !same(found[key as keyof Stat] ?? null, was)) return
+  const changed: Record<string, unknown> = { ...found, [key]: now }
+  if (now === null) delete changed[key]
+  return { ...stats, items: stats.items.map(item => item === found ? changed as Stat : item) }
+}
+
 export const shapes = {
   records: { diff: recordsDiff, apply: recordsApply },
   chart: { diff: chartDiff, apply: chartApply },
   live: { diff: liveDiff, apply: liveApply },
+  stats: { diff: statsDiff, apply: statsApply },
 } as Record<string, { diff: (old: Block, next: Block) => Edit[]; apply: (block: Block, edit: Edit) => Block | undefined }>

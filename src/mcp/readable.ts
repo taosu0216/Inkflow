@@ -1,6 +1,7 @@
 import { byTime, calendarLine, type CalendarItem } from '../calendar'
 import type { Project } from '../domain'
 import { describeNative } from '../native'
+import { moment } from '../transcript'
 
 /** A published work as plain content, for readers that fetch a page without running its scripts. */
 type Part =
@@ -21,6 +22,7 @@ function inline(value: unknown): string {
   return value.map((run: Fields) => run.break ? '\n' : run.choice
     ? run.choice.answer ?? '（待选：' + run.choice.options.join(' / ') + '）'
     : run.mention ? '@' + run.mention.name : run.work ? '《' + run.work.title + '》（/room/' + run.work.id + '）' : run.date ? run.date
+    : run.cite ? '（来源：' + run.cite.title + (run.cite.href ? '，' + run.cite.href : '') + '）'
     : run.href ? run.text + '（' + run.href + '）' : run.text ?? '').join('')
 }
 
@@ -56,13 +58,20 @@ function blocks(input: Fields[], depth = 0): Part[] {
         { type: 'table', rows: [['', ...block.series.map((item: Fields) => item.name)], ...block.x.map((label: string, index: number) => [label, ...block.series.map((item: Fields) => String(item.values[index] ?? ''))])] },
         ...block.note ? [{ type: 'paragraph', text: block.note } as Part] : []]
       case 'image': return [{ type: 'paragraph', text: '［图片：' + block.alt + '］' + (block.caption ?? '') }]
-      case 'file': return [{ type: 'paragraph', text: '［文件：' + block.name + '］' + (block.caption ?? '') }]
+      case 'file': return [{ type: 'paragraph', text: '［文件：' + block.name + '］' + (block.caption ?? '') },
+        ...(block.transcript ?? []).map((line: Fields): Part => ({ type: 'paragraph', text: moment(line.at) + ' ' + (line.who ? line.who + '：' : '') + line.text }))]
+      case 'stats': return [...block.title ? [{ type: 'heading', level: 4, text: block.title } as Part] : [],
+        ...block.items.map((item: Fields): Part => ({ type: 'item', depth: 0, mark: '-', text: item.label + '：' + item.value + (item.unit ?? '') + (item.change || item.note ? '（' + [item.change, item.note].filter(Boolean).join('，') + '）' : '') }))]
       // The answer belongs to whoever asks. A plain reader gets the question's name only.
       case 'live': return [{ type: 'paragraph', text: '［连接器数据：' + (block.title ?? block.connection) + '］' }]
       default: return [{ type: 'paragraph', text }]
     }
   })
 }
+
+/** A block as the lines of text someone would read in it. */
+export const linesOf = (block: Fields): string[] => blocks([block]).flatMap(part => part.type === 'table' ? part.rows.map(row => row.join(' | '))
+  : part.type === 'item' ? [(part.mark.includes('[') ? part.mark.includes('x') ? '☑ ' : '☐ ' : '') + part.text] : part.type === 'code' ? part.text.split('\n') : part.text.split('\n')).filter(line => line.trim())
 
 function board(shapes: Fields[]): Part[] {
   const name = (id: string) => { const found = shapes.find(shape => shape.id === id); return flat(found?.text || found?.alt || '') || id }

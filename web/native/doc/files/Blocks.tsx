@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
-import { Accessibility, Captions, ChevronsDownUp, GripVertical, ImageUp, Trash2 } from 'lucide-react'
+import { Accessibility, AudioLines, Captions, ChevronsDownUp, GripVertical, ImageUp, Trash2 } from 'lucide-react'
 import { stored } from '../../../../src/native'
 import { readReviewBlock, type Attachment, type Image } from '../../../../src/review'
 import { Tool } from '../../toolbar'
@@ -11,6 +11,7 @@ import { useDraft } from '../merge'
 import { Photo } from '../Photo'
 import { useLiveText, writeWords } from '../words'
 import { kindOf } from './kinds'
+import { TranscriptDialog } from './Transcript'
 import { pictureName, send } from './upload'
 
 function Block({ view, type, name, label, tools, children }: { view: ReactNodeViewProps; type: 'image' | 'file'; name: string; label: string; tools?: ReactNode; children: ReactNode }) {
@@ -138,12 +139,18 @@ export function FileNode(view: ReactNodeViewProps) {
   const { editing } = useContext(DocumentContext)
   const [file, write] = useStored<Attachment>(view, 'file')
   const [asked, ask] = useState(false)
+  const [writing, transcribe] = useState(false)
   if (!file) return <Block view={view} type="file" name="文件" label="文件"><p role="alert" className="ink-missing">这一块的内容无法读取。</p></Block>
   return <Block view={view} type="file" name="文件" label={file.name} tools={<>
     <Tool icon={Captions} label="说明" active={asked} onClick={() => ask(true)} />
+    {(kindOf(file) === 'audio' || kindOf(file) === 'video') && <Tool icon={AudioLines} label="逐字稿" active={!!file.transcript} onClick={() => transcribe(true)} />}
     {kindOf(file) !== 'other' && <Tool icon={ChevronsDownUp} label="默认收起" active={!!file.folded} onClick={() => write({ folded: !file.folded })} />}
   </>}>
     <FileView file={file} rename={editing ? name => write({ name }) : undefined}
       caption={editing && (file.caption || asked) ? <p className="ink-attach-caption"><Caption view={view} label="说明" value={file.caption ?? ''} hint="写一句说明" focus={asked} enter={() => ask(true)} leave={() => ask(false)} /></p> : undefined} />
+    {writing && <TranscriptDialog host={view.editor.view.dom.closest('.ink-native') ?? document.body} lines={file.transcript} close={() => transcribe(false)} save={lines => {
+      const { transcript: _, ...data } = JSON.parse(String(view.node.attrs.data))
+      write({ data: JSON.stringify(lines ? { ...data, transcript: lines } : data) })
+    }} />}
   </Block>
 }

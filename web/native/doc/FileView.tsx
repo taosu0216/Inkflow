@@ -8,6 +8,7 @@ import { iconOf, kindOf, sizeOf, type Kind } from './files/kinds'
 import { Media, Missing } from './files/Media'
 import type { Paged } from './files/sheets'
 import { TextContent } from './files/Text'
+import { Transcript } from './files/Transcript'
 import './files.css'
 
 // Files made of pages bring a lot of code. It is fetched when the first one comes into view.
@@ -21,9 +22,15 @@ const Content = memo(function Content({ kind, file, address, ...reading }: { kin
   if (paged(kind)) return <Suspense fallback={reading.large ? <Missing>正在打开文件…</Missing> : waiting}>
     <PagedView src={file.src} name={file.name} kind={kind} address={address} {...reading} />
   </Suspense>
+  if (file.transcript && (kind === 'video' || kind === 'audio')) return <Recording kind={kind} file={file} address={address} />
   if (kind === 'image' || kind === 'video' || kind === 'audio') return <Media kind={kind} name={file.name} address={address} />
   return <TextContent kind={kind} name={file.name} size={file.size} address={address} />
 })
+
+function Recording({ kind, file, address }: { kind: 'video' | 'audio'; file: Attachment; address: Address }) {
+  const [player, hold] = useState<HTMLMediaElement | null>(null)
+  return <><Media kind={kind} name={file.name} address={address} hold={hold} /><Transcript lines={file.transcript!} player={player} /></>
+}
 
 /** The editor must not treat a click, a drag or a copy here as selecting or moving the whole block. The name still does. */
 function guardSelection(node: HTMLElement) {

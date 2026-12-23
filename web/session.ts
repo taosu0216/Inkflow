@@ -91,6 +91,8 @@ type State = Revision & Access & {
   names: string[]
   /** An agent just changed this work, in words. Shown for a few seconds. */
   visit?: string
+  /** The version before that agent began, for a document whose changes can be looked through. */
+  visitFrom?: number
   publishedUrl: string | null
   /** The revision readers see, and the newest one this page has heard of. */
   publishedRevision: number | null
@@ -267,10 +269,11 @@ export function useSession(id?: string, from?: { key: string; opened?: Opened })
         let info: LiveEvent
         try { info = JSON.parse(event.data) } catch { return }
         const now = current.current
-        if (info.by && !info.incremental && info.event in visits) {
+        const looked = now.draft.kind === 'document' && info.event === 'save'
+        if (info.by && (!info.incremental || looked) && info.event in visits) {
           clearTimeout(farewell)
-          farewell = window.setTimeout(() => update({ visit: undefined }), 6000)
-          update({ visit: info.by + visits[info.event] })
+          farewell = window.setTimeout(() => update({ visit: undefined, visitFrom: undefined }), looked ? 12_000 : 6000)
+          update({ visit: info.by + visits[info.event], visitFrom: looked ? now.visitFrom ?? Math.max(now.revision, incremental) : undefined })
         }
         const spoken = info.event === 'comment' && !(info.comment && hear(room.id, info.comment))
         update({
