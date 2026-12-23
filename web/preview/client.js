@@ -131,21 +131,24 @@ function connectInkflow(demo, inspector) {
   }
   function choose() {
     clearTimeout(waiting)
-    // A button that moves under a drag would get in its way.
+    // A button that moves under a drag would get in its way. A release outside the window is never heard, so words that
+    // have stood still for a while count as chosen too.
     waiting = setTimeout(() => {
-      if (pressing) return
       const value = chosen(), next = JSON.stringify(value)
       if (next === told) return
       told = next
       say({ selected: value })
-    }, 60)
+    }, pressing ? 500 : 60)
   }
   function listenForWords() {
     if (choosing) return
     choosing = true
     document.addEventListener('selectionchange', choose)
     addEventListener('pointerdown', event => { pressing = event.pointerType === 'mouse' }, true)
-    for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, () => { if (pressing) { pressing = false; choose() } }, true)
+    // The host puts its button away by itself when something else is pressed, so what it was told last no longer counts.
+    const again = () => { pressing = false; told = ''; choose() }
+    for (const type of ['pointerup', 'pointercancel', 'focus']) addEventListener(type, again, true)
+    addEventListener('pointermove', event => { if (pressing && !event.buttons) again() }, { passive: true })
     addEventListener('scroll', choose, true)
     addEventListener('resize', choose)
   }
@@ -250,6 +253,16 @@ function connectInkflow(demo, inspector) {
       send('unsubscribe', collection).catch(console.warn)
     }
   }
+
+  // A browser frames the button last clicked as soon as any key goes down, even for a shortcut. The frame is for people
+  // who move with the keyboard, so it waits for a key that moves. Fields keep theirs.
+  const root = document.documentElement, calm = document.createElement('style')
+  calm.textContent = '[data-inkflow-pointer] :focus-visible:not(input,textarea,select,[contenteditable]){outline:none!important}'
+  addEventListener('pointerdown', () => {
+    if (!calm.isConnected) root.append(calm)
+    root.setAttribute('data-inkflow-pointer', '')
+  }, true)
+  addEventListener('keydown', event => { if (event.key === 'Tab' || event.key?.startsWith('Arrow')) root.removeAttribute('data-inkflow-pointer') }, true)
 
   // An iframe owns keyboard focus after a tap, so Escape never reaches the host.
   addEventListener('keydown', event => {

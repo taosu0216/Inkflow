@@ -33,6 +33,10 @@ function again() {
 }
 const arrived = () => { delete sessionStorage.inkAgain }
 
+// A browser frames the button last clicked as soon as any key goes down, even for a shortcut. The frame waits for a key that moves.
+addEventListener('pointerdown', () => document.documentElement.setAttribute('data-pointer', ''), true)
+addEventListener('keydown', event => { if (event.key === 'Tab' || event.key?.startsWith('Arrow')) document.documentElement.removeAttribute('data-pointer') }, true)
+
 // The front page arrives as complete HTML, so it never waits for the editor.
 if (location.pathname === '/' && !/^#(agent|join|transfer|invite|account)=/.test(location.hash)) {
   void import('./shell/home').then(home => { home.startHome(); arrived() }).catch(() => {

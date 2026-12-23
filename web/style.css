@@ -425,3 +425,4 @@
 .if-ui .if-back:hover { background: var(--if-wash) }
 .if-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .if-back svg { flex: none; color: var(--if-sub) }
+[data-pointer] :focus-visible:not(input, textarea, select, [contenteditable]) { outline: none !important }
