@@ -1,19 +1,24 @@
-import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, Download, Maximize2 } from 'lucide-react'
 import type { Attachment } from '../../../src/review'
 import { Dialog } from './blocks'
 import { useAddress, type Address } from './files/address'
 import { iconOf, kindOf, sizeOf, type Kind } from './files/kinds'
 import { Media, Missing } from './files/Media'
+import type { Paged } from './files/sheets'
 import { TextContent } from './files/Text'
 import './files.css'
 
-// The PDF reader is large. It is fetched when the first PDF comes into view.
-const PdfView = lazy(() => import('./files/PdfView'))
+// Files made of pages bring a lot of code. It is fetched when the first one comes into view.
+const PagedView = lazy(() => import('./files/PagedView'))
+const paged = (kind: Kind): kind is Paged => kind === 'pdf' || kind === 'word' || kind === 'slides'
+type Reading = { large: boolean; paused: boolean; page: number; turn: (page: number) => void; read: () => void }
 
 // The page around a card changes with every keystroke. A long table or a PDF must not be laid out again for that.
-const Content = memo(function Content({ kind, file, address }: { kind: Exclude<Kind, 'other'>; file: Attachment; address: Address }) {
-  if (kind === 'pdf') return <Suspense fallback={<Missing>正在打开 PDF…</Missing>}><PdfView name={file.name} address={address} /></Suspense>
+const Content = memo(function Content({ kind, file, address, ...reading }: { kind: Exclude<Kind, 'other'>; file: Attachment; address: Address } & Reading) {
+  if (paged(kind)) return <Suspense fallback={<Missing>正在打开文件…</Missing>}>
+    <PagedView src={file.src} name={file.name} kind={kind} address={address} {...reading} />
+  </Suspense>
   if (kind === 'image' || kind === 'video' || kind === 'audio') return <Media kind={kind} name={file.name} address={address} />
   return <TextContent kind={kind} name={file.name} size={file.size} address={address} />
 })
@@ -80,6 +85,7 @@ export function FileView({ file, rename, caption }: { file: Attachment; rename?:
   const address = useAddress(file.src)
   const [folded, fold] = useState(!!file.folded)
   const [large, enlarge] = useState(false)
+  const [page, turn] = useState(1)
   const [failed, fail] = useState(false)
   const [card, seen] = useSeen()
   useEffect(() => guardSelection(card.current!), [card])
@@ -95,7 +101,10 @@ export function FileView({ file, rename, caption }: { file: Attachment; rename?:
       link.click()
     } catch { fail(true) }
   }
-  const content = shows && (address ? <Content kind={kind} file={file} address={address} /> : <Missing>保存作品后，才能在这里打开文件。</Missing>)
+  const read = useCallback(() => enlarge(true), [])
+  const content = (inLarge: boolean) => shows && (address
+    ? <Content kind={kind} file={file} address={address} large={inLarge} paused={large && !inLarge} page={page} turn={turn} read={read} />
+    : <Missing>保存作品后，才能在这里打开文件。</Missing>)
 
   return <div className="ink-attach" ref={card} data-kind={kind}>
     <div className="ink-attach-bar">
@@ -107,10 +116,10 @@ export function FileView({ file, rename, caption }: { file: Attachment; rename?:
       {address && <button type="button" aria-label="下载" title="下载" onClick={() => void download()}><Download size={16} /></button>}
     </div>
     {failed && <p role="alert" className="ink-attach-note">下载失败，请检查网络和访问权限。</p>}
-    {shows && !folded && <div className="ink-attach-body">{seen && !large ? content : <div className="ink-attach-wait" />}</div>}
+    {shows && !folded && <div className="ink-attach-body">{seen && (!large || paged(kind)) ? content(false) : <div className="ink-attach-wait" />}</div>}
     {caption ?? (file.caption && <p className="ink-attach-caption">{file.caption}</p>)}
     {large && <Dialog label={file.name} close={() => enlarge(false)}>
-      <div className="ink-attach-full" data-kind={kind}>{content}</div>
+      <div className="ink-attach-full" data-kind={kind}>{content(true)}</div>
       <footer><button type="button" onClick={() => void download()}>下载</button><button type="button" onClick={() => enlarge(false)}>关闭</button></footer>
     </Dialog>}
   </div>

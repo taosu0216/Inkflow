@@ -20,6 +20,7 @@
     "@codemirror/lang-markdown": "^6.5.3",
     "@fontsource-variable/hanken-grotesk": "^5.3.1",
     "@jitl/quickjs-wasmfile-release-sync": "^0.32.0",
+    "@silurus/ooxml": "0.91.2",
     "@tiptap/core": "^3.35.3",
     "@tiptap/extension-code-block": "^3.35.3",
     "@tiptap/extension-code-block-lowlight": "^3.35.3",

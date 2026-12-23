@@ -1,7 +1,7 @@
 import { File, FileArchive, FileCode, FileHeadphone, FileImage, FilePlay, FileSpreadsheet, FileText, type LucideIcon } from 'lucide-react'
 import type { Attachment } from '../../../../src/review'
 
-export type Kind = 'image' | 'video' | 'audio' | 'pdf' | 'markdown' | 'table' | 'json' | 'code' | 'other'
+export type Kind = 'image' | 'video' | 'audio' | 'pdf' | 'word' | 'slides' | 'markdown' | 'table' | 'json' | 'code' | 'other'
 
 const languages: Record<string, string> = {
   js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript', py: 'python', rb: 'ruby', go: 'go',
@@ -21,14 +21,16 @@ export function kindOf({ src, name }: Attachment): Kind {
   if (/^(?:mp4|webm|mov)$/.test(type)) return 'video'
   if (/^(?:mp3|m4a|wav|ogg)$/.test(type)) return 'audio'
   if (type === 'pdf') return 'pdf'
-  if (type !== 'txt') return 'other'
   const ending = extension(name)
+  // Office files are stored without a type of their own. A wrong ending is found out when the file is opened.
+  if (type === 'bin') return ending === 'docx' ? 'word' : ending === 'pptx' ? 'slides' : 'other'
+  if (type !== 'txt') return 'other'
   if (ending === 'md' || ending === 'markdown') return 'markdown'
   if (ending === 'csv' || ending === 'tsv') return 'table'
   return ending === 'json' ? 'json' : 'code'
 }
 
-const icons: Record<Kind, LucideIcon> = { image: FileImage, video: FilePlay, audio: FileHeadphone, pdf: FileText, markdown: FileText,
+const icons: Record<Kind, LucideIcon> = { image: FileImage, video: FilePlay, audio: FileHeadphone, pdf: FileText, word: FileText, slides: FileText, markdown: FileText,
   table: FileSpreadsheet, json: FileCode, code: FileCode, other: File }
 export function iconOf(kind: Kind, name: string) {
   const ending = extension(name)
