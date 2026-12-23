@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, Download, Maximize2 } from 'lucide-react'
 import type { Attachment } from '../../../src/review'
 import { Dialog } from './blocks'
@@ -11,12 +11,13 @@ import './files.css'
 
 // Files made of pages bring a lot of code. It is fetched when the first one comes into view.
 const PagedView = lazy(() => import('./files/PagedView'))
+const waiting = <div className="ink-desk ink-desk-wait"><Missing>正在打开文件…</Missing></div>
 const paged = (kind: Kind): kind is Paged => kind === 'pdf' || kind === 'word' || kind === 'slides'
-type Reading = { large: boolean; paused: boolean; page: number; turn: (page: number) => void; read: () => void }
+type Reading = { large: boolean; paused: boolean; page: number; turn: (page: number) => void; read: () => void; label: ReactNode; tools: ReactNode }
 
 // The page around a card changes with every keystroke. A long table or a PDF must not be laid out again for that.
 const Content = memo(function Content({ kind, file, address, ...reading }: { kind: Exclude<Kind, 'other'>; file: Attachment; address: Address } & Reading) {
-  if (paged(kind)) return <Suspense fallback={<Missing>正在打开文件…</Missing>}>
+  if (paged(kind)) return <Suspense fallback={reading.large ? <Missing>正在打开文件…</Missing> : waiting}>
     <PagedView src={file.src} name={file.name} kind={kind} address={address} {...reading} />
   </Suspense>
   if (kind === 'image' || kind === 'video' || kind === 'audio') return <Media kind={kind} name={file.name} address={address} />
@@ -92,7 +93,7 @@ export function FileView({ file, rename, caption }: { file: Attachment; rename?:
   // The author's choice is where it starts. Opening it here changes nothing for anyone else.
   useEffect(() => fold(!!file.folded), [file.folded])
 
-  async function download() {
+  const download = useCallback(async () => {
     fail(false)
     try {
       const link = document.createElement('a')
@@ -100,23 +101,31 @@ export function FileView({ file, rename, caption }: { file: Attachment; rename?:
       link.download = file.name
       link.click()
     } catch { fail(true) }
-  }
+  }, [address, file.name])
   const read = useCallback(() => enlarge(true), [])
+  // A stack of paper stands on the page by itself. Its name and buttons are under it.
+  const bare = paged(kind) && !folded && !!address, renaming = useRef(rename)
+  renaming.current = rename
+  const label = useMemo(() => <Name name={file.name} rename={rename && (name => renaming.current?.(name))} />, [file.name, !rename])
+  const tools = useMemo(() => <span className="ink-stack-tools">
+    <button type="button" aria-label="全屏查看" title="全屏查看" onClick={read}><Maximize2 size={14} /></button>
+    <button type="button" aria-label="下载" title="下载整个文件" onClick={() => void download()}><Download size={15} /></button>
+  </span>, [read, download])
   const content = (inLarge: boolean) => shows && (address
-    ? <Content kind={kind} file={file} address={address} large={inLarge} paused={large && !inLarge} page={page} turn={turn} read={read} />
+    ? <Content kind={kind} file={file} address={address} large={inLarge} paused={large && !inLarge} page={page} turn={turn} read={read} label={label} tools={tools} />
     : <Missing>保存作品后，才能在这里打开文件。</Missing>)
 
-  return <div className="ink-attach" ref={card} data-kind={kind}>
-    <div className="ink-attach-bar">
+  return <div className="ink-attach" ref={card} data-kind={kind} data-bare={bare || undefined}>
+    {!bare && <div className="ink-attach-bar">
       <Icon size={18} strokeWidth={1.7} aria-hidden="true" />
       <Name name={file.name} rename={rename} />
       <small>{sizeOf(file.size)}</small>
       {shows && <button type="button" aria-expanded={!folded} aria-label={folded ? '展开' : '收起'} title={folded ? '展开' : '收起'} onClick={() => fold(!folded)}><ChevronDown size={16} /></button>}
       {shows && address && <button type="button" aria-label="全屏查看" title="全屏查看" onClick={() => enlarge(true)}><Maximize2 size={15} /></button>}
       {address && <button type="button" aria-label="下载" title="下载" onClick={() => void download()}><Download size={16} /></button>}
-    </div>
+    </div>}
     {failed && <p role="alert" className="ink-attach-note">下载失败，请检查网络和访问权限。</p>}
-    {shows && !folded && <div className="ink-attach-body">{seen && (!large || paged(kind)) ? content(false) : <div className="ink-attach-wait" />}</div>}
+    {shows && !folded && <div className="ink-attach-body">{seen && (!large || paged(kind)) ? content(false) : bare ? waiting : <div className="ink-attach-wait" />}</div>}
     {caption ?? (file.caption && <p className="ink-attach-caption">{file.caption}</p>)}
     {large && <Dialog label={file.name} close={() => enlarge(false)}>
       <div className="ink-attach-full" data-kind={kind}>{content(true)}</div>

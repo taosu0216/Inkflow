@@ -38,42 +38,72 @@
 .ink-attach-page .textLayer ::selection { background: rgb(0 90 255 / .26); color: transparent }
 .hiddenCanvasElement { position: absolute; top: 0; left: 0; width: 0; height: 0; display: none }
 
-/* A stack of paper on the card. */
-.ink-desk { position: relative; display: flex; flex-direction: column; align-items: center; padding: 26px 0 14px; background: var(--canvas); user-select: none; -webkit-user-select: none }
-.ink-stack { position: relative; isolation: isolate; box-shadow: 0 1px 2px #0000001a, 0 14px 30px -12px #00000040; color-scheme: only light }
-.ink-stack > i { position: absolute; inset: 0; background: #f6f5f2; box-shadow: inset 0 0 0 .5px #0000002e, 0 1px 2px #00000014 }
+/* A stack of paper. It lies on the page itself, without a card around it, and leans a little. */
+.ink-attach[data-bare] { overflow: visible; border: 0; border-radius: 0; background: none }
+.ink-attach[data-bare] .ink-attach-body, .ink-attach[data-bare] .ink-attach-caption { border: 0 }
+.ink-attach[data-bare] .ink-attach-caption { padding: 0 14px 8px; text-align: center }
+.ink-desk { position: relative; display: flex; flex-direction: column; align-items: center; padding: 30px 0 14px; overflow-x: clip; user-select: none; -webkit-user-select: none }
+.ink-desk-wait { justify-content: center; height: 470px }
+.ink-stack { position: relative; isolation: isolate; box-shadow: 0 16px 34px -4px #0000001c, 0 3px 10px #0000000d; color-scheme: only light; transform: rotate(-1.5deg) }
+.ink-stack > i { position: absolute; inset: 0; background: linear-gradient(#efeeea, #dcdbd5); box-shadow: 0 0 0 .5px #00000026, 0 1px 1.5px #00000024 }
+.ink-stack > [data-sheet="0"] { transform: translate(1.5px, 3.5px) rotate(.12deg); z-index: -1 }
+.ink-stack > [data-sheet="1"] { transform: translate(1px, 6.5px) rotate(-.3deg); z-index: -2 }
+.ink-stack > [data-sheet="2"] { transform: translate(2.5px, 10px) rotate(.22deg); z-index: -3 }
+.ink-stack > [data-sheet="3"] { transform: translate(2px, 13px) rotate(-.1deg); z-index: -4 }
 .ink-stack-page { position: absolute; inset: 0; z-index: 2; cursor: grab; touch-action: pan-y; -webkit-touch-callout: none }
-.ink-stack-page canvas { position: absolute; inset: 0; width: 100%; height: 100%; background: #fff; box-shadow: 0 0 0 .5px #00000024 }
+.ink-stack-page canvas { position: absolute; inset: 0; width: 100%; height: 100%; background: #fff; box-shadow: 0 0 0 .5px #0000001f, 0 1px 2px #00000014 }
+.ink-stack-blank { position: absolute; inset: 0; display: grid; place-items: center; background: #fff; box-shadow: 0 0 0 .5px #0000001f; font: 13px var(--ui); color: #8b8983 }
 .ink-stack-page:focus-visible, .ink-stack-rail:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
 .ink-desk[data-pulling], .ink-desk[data-pulling] .ink-stack-page { cursor: grabbing }
-.ink-stack-air { position: absolute; inset: 0; z-index: 3; pointer-events: none }
+.ink-stack-air { position: absolute; z-index: 3; pointer-events: none }
 .ink-stack-air canvas { display: block; width: 100%; height: 100% }
 
-/* Tabs look out from behind the page while someone is near it. */
-.ink-stack-rail { position: absolute; top: 0; bottom: 0; left: calc(100% - 4px); z-index: 1; width: 40px; cursor: pointer; touch-action: none }
-.ink-stack-rail span { position: absolute; left: 0; width: 26px; height: 22px; margin-top: -11px; padding-right: 5px; border-radius: 0 4px 4px 0; background: #fbfaf8; box-shadow: 0 0 0 .5px #0000002e, 0 1px 2px #0000001f; color: #8b8983; font: 10.5px/22px var(--ui); font-variant-numeric: tabular-nums; text-align: right; transform: translateX(-28px); transition: transform .28s cubic-bezier(.2, .8, .3, 1), top .2s cubic-bezier(.2, .8, .3, 1) }
-.ink-stack-rail span[data-current] { z-index: 1; width: 34px; background: #fff; color: #1d1c1a; font-weight: 600; transform: translateX(-36px) }
+/* Labels cut from the same paper slide out from behind the page while someone is near it. */
+.ink-stack-rail { position: absolute; top: 0; bottom: 0; left: calc(100% - 8px); z-index: 1; width: 42px; cursor: grab; touch-action: none }
+.ink-stack-rail span { position: absolute; left: 0; padding-right: 3.5px; background: #f8f7f4; box-shadow: 0 0 0 .5px #0000001c, 1px 1.5px 3px #00000014; color: #a5a39c; font-family: var(--ui); font-size: 10px; font-variant-numeric: tabular-nums; text-align: right; transform: translateX(-34px); transition: transform .3s cubic-bezier(.2, .8, .3, 1), width .2s cubic-bezier(.2, .8, .3, 1), color .15s }
+.ink-stack-rail span[data-current] { z-index: 1; background: #fdfcfa; color: #2b2a27; font-weight: 500 }
 .ink-desk:is(:hover, :focus-within):not([data-pulling]) .ink-stack-rail span { transform: none }
 
-.ink-stack-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-top: 20px; font-size: 13px; color: var(--muted); white-space: nowrap }
-.ink-stack-foot nav { display: flex; align-items: center; gap: 2px; margin-right: -8px; font-variant-numeric: tabular-nums }
-.ink-stack-foot nav span { min-width: 54px; text-align: center }
-.ink-native .ink-stack-foot button { display: flex; align-items: center; gap: 5px; height: 32px; padding: 0; border-radius: 8px; background: none; color: inherit; font-size: inherit }
-.ink-native .ink-stack-foot nav button { justify-content: center; width: 28px }
-.ink-native .ink-stack-foot button:hover:not(:disabled) { color: var(--ink) }
-.ink-native .ink-stack-foot button:disabled { opacity: .35 }
-.ink-stack-foot b { display: inline-block; font-weight: inherit; animation: ink-digit .26s cubic-bezier(.2, .8, .3, 1) }
-@keyframes ink-digit { from { opacity: 0; transform: translateY(.6em) } }
+.ink-stack-foot { margin-top: 37px; font: 13px/20px var(--ui); color: var(--muted); white-space: nowrap }
+.ink-stack-foot > div { display: flex; align-items: center; gap: 12px; min-height: 24px }
+.ink-stack-foot > div > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 500; color: var(--ink) }
+/* Once a page has been taken out the hint has done its work. The keyboard still finds it. */
+.ink-native .ink-stack-foot > button { margin-top: 6px; transition: opacity .12s }
+.ink-desk[data-pulling] .ink-stack-foot > button { opacity: 0 }
+.ink-native .ink-stack-foot > button[data-done]:not(:focus-visible) { position: absolute; opacity: 0; pointer-events: none }
+.ink-stack-count { flex: none; display: flex; margin-left: auto; font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: pre }
+.ink-native .ink-stack-foot button { display: flex; align-items: center; gap: 5px; height: 24px; padding: 0; background: none; color: inherit; font: inherit }
+.ink-native .ink-stack-foot button:hover { color: var(--ink) }
+.ink-native .ink-stack-foot .ink-attach-name { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; cursor: text }
+.ink-stack-foot input { width: 170px; padding: 1px 4px; border: 1px solid var(--accent); border-radius: 6px; outline: 0; background: var(--paper); color: var(--ink); font: inherit }
+.ink-stack-tools { display: flex; flex: none; gap: 2px; margin-left: -6px; opacity: 0; transition: opacity .15s }
+.ink-native .ink-stack-foot .ink-stack-tools button { justify-content: center; width: 24px }
+.ink-attach:is(:hover, :focus-within) .ink-stack-tools { opacity: 1 }
+.ink-stack-foot b { position: relative; display: inline-block; font-weight: inherit }
+.ink-stack-foot b i { position: absolute; inset: 0; font-style: normal; --to: .8em; animation: ink-digit-out .24s cubic-bezier(.3, .7, .3, 1) both }
+.ink-stack-foot b span { display: inline-block; --from: -.8em }
+.ink-stack-foot b span[data-new] { animation: ink-digit-in .24s cubic-bezier(.3, .7, .3, 1) }
+.ink-stack-foot b[data-up] i { --to: -.8em }
+.ink-stack-foot b[data-up] span { --from: .8em }
+@keyframes ink-digit-in { from { opacity: 0; transform: translateY(var(--from)) } }
+@keyframes ink-digit-out { to { opacity: 0; transform: translateY(var(--to)) } }
+
+.ink-desk-off { padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px }
+.ink-desk-off .ink-stack-foot { display: flex; justify-content: space-between; margin: 0 }
+.ink-desk-off .ink-stack-tools { opacity: 1 }
 
 .ink-stack-tray { display: grid; gap: 6px; margin-top: 8px }
-.ink-stack-tray > div { display: flex; align-items: center; gap: 11px; padding: 7px 8px 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper) }
-.ink-review .ink-stack-tray img { flex: none; width: auto; height: 38px; margin: 0; border-radius: 2px; box-shadow: 0 0 0 .5px #0000003d, 0 1px 3px #0000001f; opacity: 0 }
+.ink-stack-tray > div { display: flex; align-items: center; gap: 11px; height: 58px; padding: 0 10px 0 13px; border: 1px solid var(--line); border-radius: 13px; animation: ink-tray .3s .3s backwards }
+@keyframes ink-tray { from { border-color: transparent } }
+.ink-review .ink-stack-tray img { flex: none; width: auto; max-width: 48px; height: 36px; margin: 0; border-radius: 1px; box-shadow: 0 0 0 .5px #0000002e, 0 1px 3px #0000001a; opacity: 0 }
 .ink-review .ink-stack-tray img[data-landed] { opacity: 1 }
-.ink-paper .tiptap .ink-stack-tray p { flex: 1; min-width: 0; margin: 0; font: 13px/1.45 var(--ui) }
-.ink-stack-tray b { font-weight: 550; color: var(--ink) }
+.ink-paper .tiptap .ink-stack-tray p, .ink-stack-tray p { flex: 1; min-width: 0; margin: 0; font: 13px/18px var(--ui) }
+.ink-stack-tray b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--ink) }
 .ink-stack-tray small { display: block; font-size: 12px; color: var(--muted) }
-.ink-native .ink-stack-tray button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--muted) }
-.ink-native .ink-stack-tray button:hover { background: var(--hover); color: var(--ink) }
+.ink-native .ink-stack-tray button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--ink) }
+.ink-native .ink-stack-tray button:hover { background: var(--hover) }
+.ink-stack-tray :is(p,button) { opacity: 0; transition: opacity .2s }
+.ink-stack-tray [data-ready] :is(p,button) { opacity: 1 }
 
 .ink-attach-code { display: flex; align-items: flex-start; max-height: 420px; overflow: auto; background: var(--code); color: var(--ink); font: 12.5px/1.65 var(--mono); scrollbar-width: thin }
 .ink-paper .tiptap .ink-attach-code pre { flex: none; margin: 0; padding: 12px 14px; overflow: visible; border-radius: 0; background: none; color: inherit; font: inherit; white-space: pre; tab-size: 4 }
@@ -118,6 +148,7 @@
 
 @media (max-width: 600px) {
   .ink-attach-bar { padding-left: 10px }
+  .ink-desk { margin-inline: -16px }
   .ink-attach-bar > small { font-size: 12px }
   .ink-dialog:has(.ink-attach-full) > div { padding: 12px 10px }
 }
@@ -127,11 +158,12 @@
 @media (max-width: 599px), (pointer: coarse) {
   .ink-native .ink-attach-bar button, .ink-native .ink-attach-tools button, .ink-native .ink-uploads button { min-width: 40px; height: 40px }
   .ink-attach-tools input { height: 36px; font-size: 16px }
-  .ink-native .ink-stack-foot button, .ink-native .ink-stack-tray button { height: 40px }
-  .ink-native .ink-stack-foot nav button, .ink-native .ink-stack-tray button { width: 40px }
+  .ink-native .ink-stack-foot button { height: 36px }
+  .ink-native .ink-stack-foot .ink-stack-tools button { width: 36px }
+  .ink-native .ink-stack-tray button { width: 40px; height: 40px }
 }
-@media (hover: none) { .ink-desk:not([data-pulling]) .ink-stack-rail span { transform: none } }
-@media (prefers-reduced-motion: reduce) { .ink-stack-rail span { transition: none } .ink-stack-foot b { animation: none } }
+@media (hover: none) { .ink-desk:not([data-pulling]) .ink-stack-rail span { transform: none } .ink-stack-tools { opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { .ink-stack-rail span { transition: none } .ink-stack-foot b :is(i,span) { animation-duration: .01s !important } }
 
 /* A picture is sized and captioned where it stands. */
 .ink-image figure { margin: 0 }
