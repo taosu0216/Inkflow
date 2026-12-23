@@ -193,7 +193,7 @@ class Opening extends Component<{ children: ReactNode }, { failed?: boolean }> {
 function Missing({ id, error }: { id?: string; error?: string }) {
   const side = useContext(SideContext)
   const [settings, arrange] = useState(false)
-  const face: Face = { room: id ? { id, key: '' } : undefined, title: '', kind: 'document', rows: [], actions: [], settings: () => arrange(true), known: () => {} }
+  const face: Face = { room: id ? { id, key: '' } : undefined, title: '', kind: 'document', rows: [], actions: [], settings: () => arrange(true) }
   // Outside the editor there is no list to tell.
   useLayoutEffect(() => { if (side) report(face) })
   return <>

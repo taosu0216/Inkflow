@@ -290,8 +290,8 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
   const { narrow, toggle } = side, rail = !side.open, fresh = notices.filter(item => !item.seen).length
   // What went wrong belongs to the work it happened on.
   useEffect(() => tell(undefined), [id])
-  // One person keeps one name, in the member list and on the page.
-  useEffect(() => { if (info) latestFace()?.known(info.user.name) }, [info?.user.name, !!face])
+  // One person keeps one name, in the member list and on the page. The name often arrives before the work does.
+  useEffect(() => { if (info) latestFace()?.known?.(info.user.name) }, [info?.user.name, !!face?.known])
   useEffect(() => { if (face?.title) change(face.room?.id ?? '', { title: face.title, kind: face.kind }) }, [face?.title, face?.kind])
   useEffect(() => { if (id && face?.title) visited({ id, title: face.title, kind: face.kind }) }, [id, face?.title, face?.kind])
   useEffect(() => {

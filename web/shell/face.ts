@@ -23,8 +23,8 @@ export type Face = {
   /** Opens templates and drafts. Only a work that could be read has somewhere to show them. */
   create?: () => void
   settings: () => void
-  /** The name on this person's account. */
-  known: (name: string) => void
+  /** Takes the name on this person's account. Missing until the work itself is open. */
+  known?: (name: string) => void
 }
 
 export const SideContext = createContext<ReturnType<typeof useSidebar>>(null!)
