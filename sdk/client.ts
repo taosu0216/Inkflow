@@ -40,6 +40,14 @@ function apiError(status:number,creating:boolean) {
   return new RequestError(status,message)
 }
 
+/** A call to an outside service has nothing to do with a work, so it needs words of its own. */
+const callProblem=(status:number)=>new RequestError(status,
+  status===400 ? '填的输入和这个操作要求的不一致。请重新查一遍能用的操作，照它的 inputs 填写。'
+    : status===401 ? '这个账号需要重新授权。请用户在「连接器」里处理。'
+    : status===403 || status===404 ? '没有这个操作，或者账号的主人没有把它勾给 AI 助手。请重新查一遍能用的操作。'
+    : status===429 ? '请求太多，请稍后重试。'
+    : '外部服务没有返回可用的结果。重试一次还是这样时，请用户在「连接器」里检查这个服务。')
+
 function assetPath(src:string) {
   const [,hash,type]=filePattern.exec(src)??[]
   if(!hash) throw new RequestError(400,'文件地址无效。')
@@ -87,6 +95,7 @@ export class InkflowClient {
         throw new RequestError(response.status,response.status===413?'内容超出容量。请拆分改动或缩小文档。'
           :'请检查文档段落、白板图形与引用，或重新读取作品后核对修改位置。')
       }
+      if(path.endsWith('/invoke')) throw callProblem(response.status)
       throw apiError(response.status,path.split('?')[0]==='/api/rooms')
     }
     return response.json() as Promise<T>

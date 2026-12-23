@@ -45,7 +45,7 @@ const usage = {
     'reply 作品 讨论编号 文字': '回复一条讨论',
     'resolve 作品 讨论编号': '把讨论标为已解决',
     'connections': '列出能用的连接器操作：编号、来自哪个服务、要填的输入、会不会改数据',
-    'call 编号 [JSON]': '调用一个连接器操作。会改数据的只在用户明确要求时调用，账号的主人没有打开「AI 助手可用」时会被拒绝',
+    'call 编号 [JSON]': '调用一个连接器操作。会改数据的只在用户明确要求时调用。账号的主人没有勾给 AI 助手的操作会被拒绝',
     'publish 作品 --revision 版本': '公开指定版本。只在用户明确要求时使用',
     'unpublish 作品': '撤下公开页',
     'install [--agent 名称] [--hooks]': '给本机的编程助手安装技能。名称有 claude-code、codex、cursor、gemini、opencode、agents。--hooks 让 Claude Code 每次开始时自动看到还没处理的评审',
