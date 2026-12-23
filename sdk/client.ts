@@ -96,6 +96,7 @@ export class InkflowClient {
           :'请检查文档段落、白板图形与引用，或重新读取作品后核对修改位置。')
       }
       if(path.endsWith('/invoke')) throw callProblem(response.status)
+      if(method==='GET'&&/^\/api\/rooms(?:\?|$)/.test(path)&&[401,403].includes(response.status)) throw new RequestError(response.status,'登录已失效，或没有权限查看这个空间。请重新登录。')
       throw apiError(response.status,path.split('?')[0]==='/api/rooms')
     }
     return response.json() as Promise<T>
