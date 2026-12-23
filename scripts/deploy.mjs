@@ -22,7 +22,7 @@ if(!/^[a-z0-9.-]+\.[a-z]+$/i.test(domain)||!name||!/^[\da-f-]{36}$/i.test(databa
 if(!/^[\w-]{32,128}$/.test(secrets.ROOM_CREATE_KEY||'')||
   Buffer.from(secrets.CONNECTOR_CIPHER||'','base64').length!==32)fail('请准备创建密钥和 32 字节的连接器加密密钥。')
 if(!/^\S{32,128}$/.test(secrets.BETTER_AUTH_SECRET||''))fail('请在密钥文件里准备 BETTER_AUTH_SECRET（至少 32 个字符），登录要用它。')
-const known=['ROOM_CREATE_KEY','CONNECTOR_CIPHER','INKFLOW_OAUTH','CONNECTORS_TOKEN','BETTER_AUTH_SECRET','RESEND_API_KEY','MAIL_FROM','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','CONNECTORS_GOOGLE_CLIENT_ID','CONNECTORS_GOOGLE_CLIENT_SECRET']
+const known=['ROOM_CREATE_KEY','CONNECTOR_CIPHER','INKFLOW_OAUTH','CONNECTORS_TOKEN','BETTER_AUTH_SECRET','RESEND_API_KEY','MAIL_FROM','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','CONNECTORS_GOOGLE_CLIENT_ID','CONNECTORS_GOOGLE_CLIENT_SECRET','CONNECTORS_GOOGLE_SERVICES']
 if(Object.keys(secrets).some(key=>!known.includes(key))) {
   fail('请为该站点单独准备一份密钥文件，移除其他配置。')
 }
@@ -39,6 +39,11 @@ if(!secrets.GOOGLE_CLIENT_ID) console.log('没有配置 Google 登录：页面�
 if(secrets.CONNECTORS_GOOGLE_CLIENT_ID&&secrets.CONNECTORS_GOOGLE_CLIENT_ID.split('-')[0]===secrets.GOOGLE_CLIENT_ID?.split('-')[0]) {
   fail('CONNECTORS_GOOGLE_CLIENT_ID 要用单独的 Google Cloud 项目，不能和登录用的是同一个。')
 }
+// Said in full on a public site, so that no service appears before Google has let its permissions through.
+if(!secrets.CONNECTORS_GOOGLE_CLIENT_ID!==!secrets.CONNECTORS_GOOGLE_SERVICES||
+  secrets.CONNECTORS_GOOGLE_SERVICES?.split(',').some(name=>!['gmail','googlecalendar'].includes(name.trim()))) {
+  fail('CONNECTORS_GOOGLE_SERVICES 要和 CONNECTORS_GOOGLE_CLIENT_ID 一起填写，写明开放哪些：gmail、googlecalendar，用逗号分开。')
+}
 
 run('npm',['run','check'])
 run('npm',['run','build'])
@@ -49,8 +54,8 @@ const domains=env.INKFLOW_WWW==='on' ? [domain,'www.'+domain] : [domain]
 if(config.name!==name||config.domains.length!==domains.length||!domains.every(d=>config.domains.includes(d))||
   config.env.DB.id!==database||config.env.BUNDLES.name!==bucket)fail('构建结果和目标站点不一致。')
 
-// The sending address is printed on every letter. Everything else in the file stays private.
-const publicDir=join(root,'assets'),privateValues=[database,...Object.entries(secrets).filter(([key])=>key!=='MAIL_FROM').map(([,value])=>value)].filter(Boolean)
+// The sending address is printed on every letter, and the names of services are on the page. Everything else in the file stays private.
+const publicDir=join(root,'assets'),privateValues=[database,...Object.entries(secrets).filter(([key])=>!['MAIL_FROM','CONNECTORS_GOOGLE_SERVICES'].includes(key)).map(([,value])=>value)].filter(Boolean)
 for(const asset of readdirSync(publicDir,{recursive:true})) {
   const file=join(publicDir,asset)
   if(!statSync(file).isFile())continue

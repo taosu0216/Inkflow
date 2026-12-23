@@ -268,7 +268,7 @@ Gmail 和 Google 日历用 Google 自己的 MCP 服务（[说明](https://develo
    - Gmail、日历：`https://<你的域名>/api/connections/oauth/google/callback`
    - 网关里的 Google 服务：`https://<你的域名>/oauth/callback`
    - 本机调试把域名换成 `http://127.0.0.1:8787`。
-8. 客户端 ID 和密钥填成 `CONNECTORS_GOOGLE_CLIENT_ID`、`CONNECTORS_GOOGLE_CLIENT_SECRET`：Gmail 和日历读站点密钥文件，网关服务读网关密钥文件。密钥只在创建时完整显示。站点没配这两项时，Gmail 和日历不显示。
+8. 客户端 ID 和密钥填成 `CONNECTORS_GOOGLE_CLIENT_ID`、`CONNECTORS_GOOGLE_CLIENT_SECRET`：Gmail 和日历读站点密钥文件，网关服务读网关密钥文件。密钥只在创建时完整显示。站点没配这两项时，Gmail 和日历不显示。只开放其中一个，用 [`CONNECTORS_GOOGLE_SERVICES`](DEPLOY.md) 写明。
 
 同一个人连了几个 Google 服务时，断开其中一个只删除本站保存的凭证；断开最后一个才向 Google 撤销授权，因为撤销会让同一应用的授权一起失效。
 

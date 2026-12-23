@@ -16,7 +16,7 @@ export interface Services {
   cipher?: string
   oauth?: string
   /** Applications the deployment registered for services which register nobody themselves. */
-  apps?: Partial<Record<'google', { id: string; secret: string }>>
+  apps?: Partial<Record<'google', { id: string; secret: string; services?: string[] }>>
   /** The connector gateway of this deployment, when it runs one. */
   gateway?: Gateway
   runtime?: RunFunction

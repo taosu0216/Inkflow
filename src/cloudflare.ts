@@ -21,8 +21,8 @@ function gateway(env: Env) {
 }
 
 function apps(env: Env) {
-  const {CONNECTORS_GOOGLE_CLIENT_ID:id,CONNECTORS_GOOGLE_CLIENT_SECRET:secret}=env
-  return id&&secret?{google:{id,secret}}:{}
+  const {CONNECTORS_GOOGLE_CLIENT_ID:id,CONNECTORS_GOOGLE_CLIENT_SECRET:secret,CONNECTORS_GOOGLE_SERVICES:only}=env
+  return id&&secret?{google:{id,secret,services:only?.split(',').map(name=>name.trim())}}:{}
 }
 
 export function cloudflare(env: Env) {
