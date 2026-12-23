@@ -1,5 +1,5 @@
 /* The calendar in a document. Every colour comes from the page theme. */
-.ink-paper .tiptap > .node-calendar { margin: 1.3em calc(-1 * min(var(--bleed), 130px)) }
+.ink-paper .tiptap > .node-calendar { margin: 1.3em calc(-1 * min(var(--sides), 130px)) }
 .ink-paper .tiptap > .node-calendar:first-child { margin-top: 0 }
 /* The todos are kept as content of the block. The grid draws them, so their plain copy stays out of sight. */
 .node-calendar > [data-node-view-content-react] { display: none }
