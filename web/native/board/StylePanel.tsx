@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { Ellipsis } from 'lucide-react'
+import { Ellipsis, MessageSquareText } from 'lucide-react'
 import Trash from 'kubai-icons-react/line/icons/trash'
 import Left from 'kubai-icons-react/line/icons/align-left'
 import Center from 'kubai-icons-react/line/icons/align-center'
@@ -68,6 +68,7 @@ export type StyleProps = {
   edit: () => void
   duplicate: () => void
   remove: () => void
+  comment?: () => void
   align: (how: Arrange) => void
   layer: (to: Layer) => void
   group?: () => void
@@ -97,7 +98,7 @@ const keepFocus = (e: MouseEvent) => { if (!(e.target as Element).closest('input
 
 /** One row beside what it changes, with the rest a click away. */
 export function StyleBar(props: StyleProps) {
-  const { selected, color, colorable, styles, fields, compact, around, limits, editable, recolor, restyle, duplicate, remove } = props
+  const { selected, color, colorable, styles, fields, compact, around, limits, editable, recolor, restyle, duplicate, remove, comment } = props
   const [open, show] = useState<Panel>()
   const [at, place] = useState<{ left: number; top: number }>()
   const [sheet, fit] = useState<{ left: number; up: boolean }>()
@@ -178,6 +179,7 @@ export function StyleBar(props: StyleProps) {
       {colorable && opener('color', '颜色', <span className="ink-dot" style={{ background: color || 'conic-gradient(#d25d54, #ca871c, #1d876b, #387cce, #8664ca, #d25d54)' }} />)}
       {has('size') && opener('size', '字号', <b>{styles.size?.toUpperCase() ?? (several ? '字' : 'M')}</b>)}
       {arranging ? opener('align', '对齐和分布', line('M3.5 3v14', 'M5.5 7h10M5.5 13h6')) : has('align') && opener('align', '文字对齐', <Align size={17} trigger="parent" />)}
+      {comment && <button type="button" className="ink-tool" aria-label="评论这个图形" title="评论" onClick={comment}><MessageSquareText size={16} /></button>}
       {selected.length > 0 && <button type="button" className="ink-tool" aria-label="删除" title="删除 · Delete" onClick={remove}><Trash size={17} trigger="parent" /></button>}
       {opener('more', '更多', <Ellipsis size={18} strokeWidth={1.75} />)}
     </div>

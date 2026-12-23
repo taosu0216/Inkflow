@@ -1,51 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowUp, Check, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Check, X } from 'lucide-react'
 import type { RoomComment } from '../../src/room/types'
 import type { StudioProps } from '../session'
 import { locateAnchor, markedAt, observeAnchors, parseAnchor, type Marker } from './anchors'
 import { stack } from './geometry'
-import { agentLogo } from '../native/logos'
-import { naming, useDiscussion, when } from './discussion'
+import { useDiscussion } from './discussion'
+import { Entry, Messages } from './Talk'
 
 type Selection = { anchor: string; quote: string }
 const draftId = 'draft'
-const tints = ['#c23b22', '#2f6db3', '#2c7d59', '#7a55b0', '#b5651d', '#0f7f8a']
-const tint = (name: string) => tints[[...name].reduce((sum, letter) => sum + letter.codePointAt(0)!, 0) % tints.length]
-
-function Entry({ label, placeholder, names, pending, focus, send, cancel, text, write }: {
-  label: string
-  placeholder: string
-  names: string[]
-  pending: boolean
-  focus?: unknown
-  send: () => void
-  cancel?: () => void
-  text: string
-  write: (text: string) => void
-}) {
-  const field = useRef<HTMLTextAreaElement>(null)
-  useLayoutEffect(() => { if (focus) field.current?.focus({ preventScroll: true }) }, [focus])
-  const { typed = '', people = [] } = naming(text, names) ?? {}
-  const pick = (name: string) => { write(text.slice(0, text.length - typed.length) + name + ' '); field.current?.focus() }
-  function key(event: KeyboardEvent) {
-    event.stopPropagation()
-    if (event.key === 'Escape') cancel?.()
-    if (event.key === 'Tab' && people.length && !event.shiftKey) { event.preventDefault(); return pick(people[0]) }
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault()
-      if (text.trim()) send()
-    }
-  }
-  return <div className="if-entry">
-    <textarea ref={field} aria-label={label} placeholder={placeholder} rows={1} maxLength={2000} value={text} disabled={pending}
-      onChange={event => write(event.target.value)} onKeyDown={key} />
-    <button type="button" className="if-send" aria-label={label === '评论内容' ? '发送' : '发送回复'} title="发送 · Enter" disabled={!text.trim() || pending} onClick={send}>
-      <ArrowUp size={16} strokeWidth={2.2} /></button>
-    {people.length > 0 && <div className="if-people">{people.map(name => <button type="button" key={name}
-      onClick={() => pick(name)}>@{name}</button>)}</div>}
-  </div>
-}
-
 export default function Margin({ session, selection, clear }: { session: StudioProps; selection?: Selection; clear: () => void }) {
   const { comments, error, pending, names, post, resolve, retry } = useDiscussion(session)
   const [active, activate] = useState<string>()
@@ -157,12 +120,7 @@ export default function Margin({ session, selection, clear }: { session: StudioP
             onClick={event => { event.stopPropagation(); void resolve(root) }}><Check size={16} /></button>}
         </header>
         {root.anchor && places.get(root.id) === null && <small>原内容已删除或替换</small>}
-        {shown.map((item, index) => <div className="if-message" key={item.id}>
-          {item.agent && agentLogo(item.author) ? <img className="if-logo" src={agentLogo(item.author)} alt="" />
-            : <b aria-hidden="true" className={item.agent ? 'is-agent' : undefined} style={{ background: tint(item.author) }}>{[...item.author][0]}</b>}
-          <div><strong>{item.author}</strong> <time dateTime={item.createdAt}>{when(item.createdAt)}</time><p>{item.text}</p>
-            {index === 0 && shown.length < messages.length && <small>还有 {messages.length - 2} 条回复</small>}</div>
-        </div>)}
+        <Messages items={shown} left={messages.length - shown.length} />
         {canWrite && active === root.id && <Entry label="回复内容" placeholder="回复" names={names} pending={pending} text={replies[root.id] ?? ''}
           write={text => reply(old => ({ ...old, [root.id]: text }))} send={() => void answer(root)} cancel={() => activate(undefined)} />}
       </article>

@@ -10,26 +10,22 @@ import type { RoomComment } from '../../src/room/types'
 import type { StudioProps } from '../session'
 import { naming, useDiscussion, when } from './discussion'
 import { anchorPoint } from './geometry'
-import { captureAnchor, locateAnchor, markedAt, observeAnchors, parseAnchor, resolveAnchor, shadeAnchors, type Marker } from './anchors'
+import { elementKey, locateAnchor, markedAt, observeAnchors, parseAnchor, resolveAnchor, shadeAnchors, threadEvent, type Marker } from './anchors'
 import './anchors.css'
 import { SavePrompt } from './Publication'
 
 type Props = {
   session: StudioProps
-  picking: boolean
-  pick: (active: boolean) => void
-  selection?: { anchor: string; quote: string }
   /** A thread to open, chosen on the board. */
   focus?: { id: string }
 }
 
-export default function Comments({ session, picking, pick, selection, focus }: Props) {
+export default function Comments({ session, focus }: Props) {
   const { room } = session
   const { comments, error, pending, names, post, resolve, retry } = useDiscussion(session)
   const [text, write] = useState('')
   const [resolved, filter] = useState(false)
   const [parent, reply] = useState<RoomComment>()
-  const [anchor, locate] = useState('')
   const [mentioning, suggest] = useState(false)
   const typing = naming(text, names)
   const entry = useRef<HTMLTextAreaElement>(null)
@@ -43,11 +39,10 @@ export default function Comments({ session, picking, pick, selection, focus }: P
   const target = locating && roots.find(item => item.id === active)
   const marker = points.get(active)
   const { top, bottom } = marker?.insets ?? { top: 18, bottom: 18 }
-  const quote = selection?.anchor === anchor ? selection.quote : undefined
-  // Marked words are shaded where they stand and a board keeps its own marks. Other places get a number that stays with its thread.
+  // Words are shaded where they stand and a board keeps its own marks. Places marked before that was so have a number.
   const numbers = useMemo(() => new Map((comments ?? []).filter(item => {
     const ref = parseAnchor(item.anchor)
-    return !item.parentId && item.anchor && (anchorPoint(item.anchor) || (ref && ref.kind !== 'text' && ref.kind !== 'board'))
+    return !item.parentId && item.anchor && (anchorPoint(item.anchor) || (ref && ref.kind !== 'text' && ref.kind !== 'board' && !(ref.kind === 'element' && ref.quote)))
   }).map((item, i) => [item.id, i + 1])), [comments])
 
   useLayoutEffect(() => {
@@ -62,25 +57,20 @@ export default function Comments({ session, picking, pick, selection, focus }: P
 
   useEffect(() => {
     const node = surface()
-    if (!node || picking) return
+    if (!node) return
     const click = (event: Event) => {
       const id = markedAt(points, (event as MouseEvent).clientX, (event as MouseEvent).clientY)
       if (id) openThread(id)
     }
+    const page = (event: Event) => {
+      const key = (event as CustomEvent<string>).detail
+      const hit = key && roots.find(item => { const ref = parseAnchor(item.anchor); return ref?.kind === 'element' && elementKey(ref) === key })
+      if (hit) openThread(hit.id)
+    }
     node.addEventListener('click', click)
-    return () => node.removeEventListener('click', click)
-  }, [points, picking])
-
-  useEffect(() => {
-    if (!selection) return
-    reply(undefined)
-    locate(selection.anchor)
-    filter(false)
-    setLocating(false)
-    suggest(false)
-    entry.current?.focus()
-    entry.current?.scrollIntoView({ block: 'nearest' })
-  }, [selection])
+    node.addEventListener(threadEvent, page)
+    return () => { node.removeEventListener('click', click); node.removeEventListener(threadEvent, page) }
+  }, [points])
 
   useLayoutEffect(() => {
     const node = surface()
@@ -96,14 +86,14 @@ export default function Comments({ session, picking, pick, selection, focus }: P
     })
   }, [room, roots])
 
-  // A web page shades the words being discussed itself, and those about to be.
+  // A web page shades the words being discussed itself.
   const current = roots.find(item => item.id === active)?.anchor
   useEffect(() => {
     const node = surface()
     if (!node) return
-    shadeAnchors(node, [...roots.map(item => item.anchor), quote && anchor], quote ? anchor : current)
+    shadeAnchors(node, roots.map(item => item.anchor), current)
     return () => shadeAnchors(node, [])
-  }, [roots, current, quote, anchor])
+  }, [roots, current])
 
   const opened = useRef<object>(undefined)
   useEffect(() => {
@@ -136,18 +126,20 @@ export default function Comments({ session, picking, pick, selection, focus }: P
     const ref = parseAnchor(anchor)
     if (!ref && !anchorPoint(anchor)) return <blockquote>{anchor}</blockquote>
     const excerpt = ref?.kind === 'text' ? ref.quote : ref?.kind === 'element' ? ref.quote ?? ref.text : undefined
+    const go = () => {
+      const node = surface()
+      const point = node && resolveAnchor(node, anchor, true)
+      if (point) {
+        mark(current => new Map(current).set(id, point))
+        select(id)
+        setLocating(true)
+      }
+    }
+    const gone = points.get(id) === null
+    // The words themselves lead to where they stand.
     return <>
-      {excerpt && <blockquote>{excerpt}</blockquote>}
-      {points.get(id) === null ? <small>原内容已删除或替换</small>
-        : <button className="if-quiet" onClick={() => {
-          const node = surface()
-          const point = node && resolveAnchor(node, anchor, true)
-          if (point) {
-            mark(current => new Map(current).set(id, point))
-            select(id)
-            setLocating(true)
-          }
-        }}><Pin trigger="auto" size={15} />{numbers.has(id) ? '位置 ' + numbers.get(id) : excerpt ? '查看原文' : '查看位置'}</button>}
+      {excerpt && (gone ? <blockquote>{excerpt}</blockquote> : <button type="button" className="if-excerpt" title="查看原文" onClick={go}>{excerpt}</button>)}
+      {gone ? <small>原内容已删除或替换</small> : !excerpt && <button className="if-quiet" onClick={go}><Pin trigger="auto" size={15} />{numbers.has(id) ? '位置 ' + numbers.get(id) : '查看位置'}</button>}
     </>
   }
 
@@ -162,7 +154,7 @@ export default function Comments({ session, picking, pick, selection, focus }: P
     return () => window.removeEventListener('keydown', escape, true)
   }, [target, active])
 
-  if (!room) return <SavePrompt session={session}>保存作品后，可以标记画面位置、留言和回复。</SavePrompt>
+  if (!room) return <SavePrompt session={session}>保存作品后，可以留言和回复。</SavePrompt>
 
   function name(person: string) {
     write(value => (typing ? value.slice(0, value.length - typing.typed.length) + person + ' ' : value + '@' + person + ' ').slice(0, 2000))
@@ -174,10 +166,9 @@ export default function Comments({ session, picking, pick, selection, focus }: P
     if (!room || pending || (!item && !text.trim())) return
     if (item) {
       if (await resolve(item) && parent?.id === item.id) reply(undefined)
-    } else if (await post(text.trim(), { parentId: parent?.id, anchor })) {
+    } else if (await post(text.trim(), { parentId: parent?.id })) {
       reply(undefined)
       write('')
-      locate('')
       filter(false)
       suggest(false)
     }
@@ -188,10 +179,6 @@ export default function Comments({ session, picking, pick, selection, focus }: P
       {parent && <div className="if-inline">
         <small>回复 {parent.author}</small>
         <button className="if-icon" aria-label="取消回复" onClick={() => reply(undefined)}><Close trigger="auto" size={15} /></button>
-      </div>}
-      {anchor && <div className={quote ? 'if-quote' : 'if-inline'}>
-        {quote ? <blockquote>{quote}</blockquote> : <small>已标记画面位置</small>}
-        <button className="if-icon" aria-label={quote ? '移除引用' : '移除位置'} onClick={() => locate('')}><Close trigger="auto" size={15} /></button>
       </div>}
       <textarea ref={entry} aria-label="评论内容" placeholder="写下想法，用 @ 提及成员" value={text} maxLength={2000}
         disabled={pending} onChange={e => write(e.target.value)}
@@ -215,9 +202,6 @@ export default function Comments({ session, picking, pick, selection, focus }: P
           if (names.length) suggest(!mentioning)
           else { write(value => (value + '@').slice(0, 2000)); entry.current?.focus() }
         }}><Mention trigger="auto" size={17} /></button>
-        {!parent && <button className="if-quiet" onClick={() => pick(true)}>
-          <Pin trigger="auto" size={16} />{anchor ? '重选位置' : '标记位置'}
-        </button>}
         <button className="if-primary" title="发送 · Enter" disabled={!text.trim() || pending} onClick={() => void submit()}>
           <Send trigger="auto" size={15} />发送
         </button>
@@ -246,7 +230,6 @@ export default function Comments({ session, picking, pick, selection, focus }: P
       {session.access !== 'read' && <div className="if-inline">
         {!resolved && <button className="if-quiet" onClick={() => {
           reply(root)
-          locate('')
           entry.current?.focus()
           entry.current?.scrollIntoView({ block: 'nearest' })
         }}><Reply trigger="auto" size={15} />回复</button>}
@@ -261,7 +244,7 @@ export default function Comments({ session, picking, pick, selection, focus }: P
         const point = points.get(root.id), number = numbers.get(root.id)
         // A board place has no number. While it is being looked at, a ring shows the exact spot.
         const ringed = target && target.id === root.id && !point?.range
-        if (picking || (target && root.id !== active) || !(number || ringed)) return
+        if ((target && root.id !== active) || !(number || ringed)) return
         // Words in a web page are shaded where they stand, so a ring over them would only cover them.
         const ref = parseAnchor(root.anchor)
         if (target && ref?.kind === 'element' && ref.quote) return
@@ -275,20 +258,6 @@ export default function Comments({ session, picking, pick, selection, focus }: P
         <Reply trigger="auto" size={16} /> 返回评论
         <span>{marker === null ? '原内容已删除或替换' : target.text}</span>
       </button>}
-      {picking && <div className="if-pick" onClick={e => {
-        // Let the native renderer hit-test the content underneath this click layer.
-        e.currentTarget.style.pointerEvents = 'none'
-        void captureAnchor(surface(), { x: e.clientX, y: e.clientY }).then(place => {
-          locate(place)
-          pick(false)
-          requestAnimationFrame(() => entry.current?.focus())
-        })
-      }}>
-        <div className="if-inline" onClick={e => e.stopPropagation()}>
-          点选当前画面的位置
-          <button className="if-secondary" onClick={() => pick(false)}>取消</button>
-        </div>
-      </div>}
     </div>, document.body)}
   </div>
 }

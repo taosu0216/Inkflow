@@ -1,10 +1,8 @@
-import { registerAnchors, wordsEvent, type AnchorHost, type ChosenWords, type ContentAnchor } from '../shell/anchors'
+import { elementKey as key, registerAnchors, threadEvent, wordsEvent, type AnchorHost, type ChosenWords, type ContentAnchor } from '../shell/anchors'
 import type { attachBridge } from './bridge'
 
 type Element = Extract<ContentAnchor, { kind: 'element' }>
-type Found = { x: number; y: number; top?: number; bottom?: number; hidden: boolean } | null
-const key = ({ selector, text, x, y, quote }: Element) => JSON.stringify([selector, text, x, y, ...quote ? [quote] : []])
-
+type Found = { x: number; y: number; top?: number; bottom?: number; foot?: { x: number; y: number }; hidden: boolean } | null
 /** The page can send anything, so only what has the right shape is passed on, moved to where the frame stands. */
 function wordsIn(frame: HTMLIFrameElement, value: unknown): ChosenWords | undefined {
   const { selector, text, quote, x, y, start, end } = (value ?? {}) as Record<string, unknown>
@@ -36,10 +34,14 @@ export function pageAnchors(frame: HTMLIFrameElement) {
     })
   }
   const host: AnchorHost = {
-    async capture(point) {
-      const box = frame.getBoundingClientRect()
-      const place = await bridge?.capture(point.x - box.left, point.y - box.top)
-      return place ? { kind: 'element', epoch: '', ...place } : undefined
+    locate(anchor) {
+      if (anchor.kind !== 'element') return null
+      const id = key(anchor)
+      if (!watched.has(id)) { watched.set(id, anchor); watch() }
+      const place = found.get(id)
+      if (!place || place.hidden) return place && undefined
+      const box = frame.getBoundingClientRect(), { top = place.y, bottom = place.y, foot = { x: place.x, y: bottom } } = place
+      return { x: box.left + place.x, y: box.top + place.y, above: box.top + top, below: box.top + bottom, foot: { x: box.left + foot.x, y: box.top + foot.y } }
     },
     resolve(anchor, reveal) {
       if (anchor.kind !== 'element') return null
@@ -77,6 +79,7 @@ export function pageAnchors(frame: HTMLIFrameElement) {
       if (watched.size) watch()
       if (shaded[0].length) queueMicrotask(() => bridge?.shade(...shaded))
     },
+    opened(key: string) { if (!key || watched.has(key)) root?.dispatchEvent(new CustomEvent(threadEvent, { detail: key })) },
     selected(value: unknown) {
       const words = wordsIn(frame, value)
       tell(words && { ...words, clear: () => bridge?.select(false) })
@@ -86,8 +89,8 @@ export function pageAnchors(frame: HTMLIFrameElement) {
         if (!Array.isArray(entry) || !watched.has(entry[0])) continue
         const [id, place] = entry
         // The page can send anything. A place that is not all numbers is one that was not found.
-        const { x, y, top, bottom } = place ?? {}
-        const sound = place && [x, y, top ?? 0, bottom ?? 0].every(Number.isFinite)
+        const { x, y, top, bottom, foot } = place ?? {}
+        const sound = place && [x, y, top ?? 0, bottom ?? 0, foot?.x ?? 0, foot?.y ?? 0].every(Number.isFinite)
         found.set(id, sound ? place : null)
       }
       changed()

@@ -150,28 +150,25 @@ function connectInkflow(demo, inspector) {
     for (const type of ['pointerup', 'pointercancel', 'focus']) addEventListener(type, again, true)
     addEventListener('pointermove', event => { if (pressing && !event.buttons) again() }, { passive: true })
     addEventListener('scroll', choose, true)
+    // A press on discussed words opens the discussion. Any other press lets the host put an open one away.
+    addEventListener('click', event => {
+      const free = getSelection()?.isCollapsed !== false
+      const key = free && shaded.keys.find(key => [...ranges.get(key)?.getClientRects() ?? []].some(box =>
+        event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom))
+      say({ opened: key || '' })
+    }, true)
     addEventListener('resize', choose)
   }
 
   const watched = new Map()
   let watching = false, scheduled = false, last = ''
-  function places({ capture, watch, reveal, select, shade: marks }) {
+  function places({ watch, reveal, select, shade: marks }) {
     if (select !== undefined) {
       if (select) listenForWords()
       else getSelection()?.removeAllRanges()
       return
     }
     if (marks) { shaded = marks; shade(); report(); return }
-    if (capture) {
-      const node = document.elementFromPoint(capture.x, capture.y), box = node && node.getBoundingClientRect()
-      const part = (value, start, size) => size ? Math.max(0, Math.min(1, (value - start) / size)) : 0
-      const selector = node && describe(node)
-      // A press on the empty part of a container would otherwise quote everything inside it.
-      const said = node && (!node.children.length || [...node.childNodes].some(child => child.nodeType === 3 && child.textContent.trim()))
-      say({ captured: capture.id, value: node && selector.length <= 220
-        ? { selector, text: said ? words(node) : '', x: part(capture.x, box.left, box.width), y: part(capture.y, box.top, box.height) } : null })
-      return
-    }
     if (reveal) {
       const node = find(reveal), range = reveal.quote && passage(reveal, node)
       ;(range ? range.startContainer.parentElement : node)?.scrollIntoView({ block: 'center' })
@@ -198,8 +195,8 @@ function connectInkflow(demo, inspector) {
     const found = [...watched.values()].map(item => {
       const node = find(item), range = item.quote && passage(item, node)
       if (range) {
-        const box = range.getClientRects()[0]
-        return [item.key, { x: box?.right ?? 0, y: box ? (box.top + box.bottom) / 2 : 0, top: box?.top ?? 0, bottom: box?.bottom ?? 0, hidden: !box }]
+        const boxes = range.getClientRects(), box = boxes[0], end = boxes[boxes.length - 1]
+        return [item.key, { foot: end && { x: end.left, y: end.bottom }, x: box?.right ?? 0, y: box ? (box.top + box.bottom) / 2 : 0, top: box?.top ?? 0, bottom: box?.bottom ?? 0, hidden: !box }]
       }
       // Words that are gone from the page are gone, even if what held them is still there.
       const box = !item.quote && node && node.getBoundingClientRect()

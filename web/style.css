@@ -301,7 +301,7 @@
 .if-thread p { white-space: pre-wrap; color: var(--if-ink) }
 .if-thread blockquote, .if-reply { margin: 4px 0 3px 10px; padding-left: 10px; border-left: 2px solid var(--if-border); overflow-wrap: anywhere }
 .if-annotations { position: fixed; inset: 0; z-index: 118; pointer-events: none; overflow: hidden }
-.if-annotations button, .if-pick { pointer-events: auto }
+.if-annotations button { pointer-events: auto }
 .if-pin {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -315,16 +315,6 @@
   box-shadow: 0 3px 14px #1a1b1e3b;
 }
 .if-pin.is-active { background: var(--if-seal); box-shadow: 0 0 0 6px #ff93593d }
-.if-pick { position: fixed; inset: 0; background: #1a1b1e12; cursor: crosshair }
-.if-pick .if-inline {
-  width: fit-content;
-  margin: 22px auto;
-  padding: 7px 9px 7px 16px;
-  background: var(--if-paper);
-  border-radius: 15px;
-  box-shadow: 0 4px 18px #1a1b1e24;
-  cursor: default;
-}
 .if-history { position: fixed; inset: 0; background: var(--if-paper); z-index: 170; display: flex; flex-direction: column }
 .if-history-body { flex: 1; min-height: 0 }
 .if-source-slot { width: clamp(440px, 48vw, 860px); position: relative; z-index: 10 }

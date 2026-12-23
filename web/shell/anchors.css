@@ -69,3 +69,21 @@
 .if-people { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 8px }
 .if-people button { padding: 3px 8px; font-size: 12px; background: var(--if-wash); border-radius: 7px }
 ::highlight(ink-threads) { background-color: #f6dd8a66 }
+/* A comment written or read right under what it is about. */
+.if-beside {
+  position: fixed; z-index: 16; width: min(320px, calc(100vw - 16px)); max-height: min(420px, 70dvh); overflow-y: auto; padding: 11px 13px 12px; border-radius: 13px;
+  background: var(--if-paper); box-shadow: 0 0 0 1px #1a1b1e14, 0 10px 30px #1a1b1e24; transition: opacity .14s;
+}
+.if-beside header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px }
+.if-beside header blockquote { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--if-sub) }
+.if-beside .if-icon { width: 26px; min-height: 26px; margin: -3px -5px -3px 0; padding: 0 }
+.if-beside .if-entry { margin-top: 0 }
+.if-beside article { position: relative }
+.if-beside article + article { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--if-line) }
+.if-beside article > .if-icon { position: absolute; top: 0; right: 0 }
+.if-beside article + article > .if-icon { top: 12px }
+.if-beside article .if-message:first-child { padding-right: 26px }
+.if-beside article .if-entry { margin-top: 10px }
+@media (pointer: coarse) { .if-beside textarea { font-size: 16px } }
+.if-thread .if-excerpt { display: block; width: 100%; margin: 4px 0 3px; padding: 0 0 0 10px; border-radius: 0; border-left: 2px solid var(--if-border); text-align: left; font-size: 13px; color: var(--if-sub); overflow-wrap: anywhere }
+.if-thread .if-excerpt:hover { color: var(--if-ink); background: none }

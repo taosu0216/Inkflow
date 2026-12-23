@@ -8,10 +8,8 @@ export type ContentAnchor = { epoch: string } & (
   /** A place inside one element of a web page. The text tells a moved element from a different one. */
   | ({ kind: 'element'; selector: string; text: string; quote?: string } & Point)
 )
-export type Marker = Point & { insets?: { top: number; bottom: number }; range?: Range; above?: number; below?: number }
+export type Marker = Point & { insets?: { top: number; bottom: number }; range?: Range; above?: number; below?: number; foot?: Point }
 export type AnchorHost = {
-  /** A web page answers from its own frame, so its place arrives later. */
-  capture(point: Point): ContentAnchor | undefined | Promise<ContentAnchor | undefined>
   // Missing content is different from a marker that is simply scrolled out of view.
   resolve(anchor: ContentAnchor, reveal: boolean): Marker | null | undefined
   /** Position regardless of scrolling, for notes that sit beside the content. */
@@ -24,6 +22,9 @@ type Edge = { left: number; right: number; top: number; bottom: number }
 /** Words chosen inside a web page, and where they stand on the screen. */
 export type ChosenWords = { place: { selector: string; text: string } & Point; quote: string; start: Edge; end: Edge; frame: Edge; clear?: () => void }
 export const wordsEvent = 'inkflow:words'
+/** A press inside a web page: on the words of a discussion, named by elementKey, or on nothing that is discussed. */
+export const threadEvent = 'inkflow:thread'
+export const elementKey = ({ selector, text, x, y, quote }: Extract<ContentAnchor, { kind: 'element' }>) => JSON.stringify([selector, text, x, y, ...quote ? [quote] : []])
 
 const prefix = 'ink:1:'
 const position = (value: unknown) => typeof value === 'string' && /^[A-Za-z0-9+/]{1,120}={0,2}$/.test(value)
@@ -91,13 +92,10 @@ function quoting(text: string, place: (quote: string) => ContentAnchor) {
   }
 }
 
-export async function captureAnchor(root: Element | null, point: Point) {
-  const anchor = root && await surfaces.get(root)?.capture(point)
-  if (anchor) {
-    const encoded = prefix + JSON.stringify(anchor)
-    if (parseAnchor(encoded)) return encoded
-  }
-  return 'view:' + ((point.x * 100) / innerWidth).toFixed(2) + ',' + ((point.y * 100) / innerHeight).toFixed(2)
+/** The place of one shape on a board. A comment on it opens under its lower left corner. */
+export function shapeAnchor(epoch: string, id: string) {
+  const anchor = prefix + JSON.stringify({ kind: 'board', epoch, id, x: 0, y: 1 })
+  return parseAnchor(anchor) && anchor
 }
 
 export function resolveAnchor(root: Element, value: string, reveal = false): Marker | null | undefined {

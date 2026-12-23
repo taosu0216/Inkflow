@@ -217,18 +217,17 @@ export function createBridge(access: Manifest, publishedId: string | undefined, 
 
 // Transfer one private port directly to this frame. No global message listener.
 export function attachBridge(target: Window, access: Manifest, publishedId: string|undefined, host:Host,
-  onPlaces?:(places:[string,{x:number;y:number;top?:number;bottom?:number;hidden:boolean}|null][])=>void, onSelected?:(words:unknown)=>void) {
+  onPlaces?:(places:[string,{x:number;y:number;top?:number;bottom?:number;foot?:{x:number;y:number};hidden:boolean}|null][])=>void, onSelected?:(words:unknown)=>void, onOpened?:(key:string)=>void) {
   const { port1, port2 } = new MessageChannel()
   // The focused element here is the frame itself while the person is working inside it.
   const focused = () => (document.activeElement as HTMLIFrameElement | null)?.contentWindow === target
   const bridge = createBridge(access, publishedId, collection => port1.postMessage({ collection }),{...host,focused})
-  let pending = 0, questions = 0
-  const captures = new Map<number,(place:Place|null)=>void>()
+  let pending = 0
   port1.onmessage = async ({ data }) => {
     if (Array.isArray(data?.places)) { onPlaces?.(data.places); return }
     if (data?.selected !== undefined) { onSelected?.(data.selected); return }
     if (data?.inspected) { host.inspected?.(data.inspected); return }
-    if (data?.captured !== undefined) { captures.get(data.captured)?.(data.value); captures.delete(data.captured); return }
+    if (typeof data?.opened === 'string') { onOpened?.(data.opened); return }
     if (!Number.isSafeInteger(data?.id)) return
     const { id, method, args } = data
     pending++
@@ -244,16 +243,7 @@ export function attachBridge(target: Window, access: Manifest, publishedId: stri
   }
   target.postMessage('inkflow:ready', '*', [port2])
   return {
-    close() { port1.close(); bridge.close(); captures.forEach(done => done(null)) },
-    capture(x:number,y:number) {
-      const id=++questions
-      return new Promise<Place|null>(resolve=>{
-        captures.set(id,resolve)
-        // A page that never answers must not block the comment.
-        setTimeout(()=>{ if(captures.delete(id)) resolve(null) },800)
-        port1.postMessage({place:{capture:{id,x,y}}})
-      })
-    },
+    close() { port1.close(); bridge.close() },
     watch(items:({key:string}&Place)[]) { port1.postMessage({place:{watch:items}}) },
     /** Asks to hear of words chosen in the page, or lets go of them. */
     select(on:boolean) { port1.postMessage({place:{select:on}}) },

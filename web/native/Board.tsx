@@ -11,7 +11,9 @@ import { boardFields, boardSize, composeNative, isConnector } from '../../src/na
 import { HistoryTools, Tool, TopBar, type Workspace } from './toolbar'
 import { drawing, labelStyle, Outline, palette, Selection, Shape, type Styles } from './shapes'
 import { addShape, boardItems, editLabel, nativeData, openNative, readShapes, type BoardShape } from './model'
+import { MessageSquareText } from 'lucide-react'
 import { boardAnchors } from './anchors'
+import { shapeAnchor } from '../shell/anchors'
 import {
   anchorAt, anchoredArrow, arrange, bounds, center as middleOf, curve, distance, fitView, fromScreen, isBox, midpoint, rect,
   relayer, resizeBox, rotate, snap, toScreen, zoomAt, type Arrange, type Bounds, type Guide, type Handle, type Layer, type Point, type View,
@@ -269,6 +271,13 @@ export default function Whiteboard(workspace: Workspace) {
   }
   function fit(targets = painted) {
     if (targets.length || !shapes.length) navigate(frame(targets, viewportOf(canvas.current!, readOnly)))
+  }
+  // Someone who may only comment has no toolbar over a shape, so pressing one offers that alone.
+  const [asked, ask] = useState<string>()
+  function remark(shape: BoardShape) {
+    const anchor = shapeAnchor(epoch, shape.id)
+    ask(undefined)
+    if (anchor) workspace.onAnnotate?.(anchor, (shape.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 130))
   }
   function focusShape(shape?: BoardShape) {
     if (!area?.compact || !shape || !isBox(shape)) return
@@ -729,6 +738,7 @@ export default function Whiteboard(workspace: Workspace) {
     if (e.type === 'pointerup') {
       if (drag.kind === 'pan' && drag.target && distance(screen, drag.start) < 5) {
         focusShape(painted.find(s => s.id === drag.target))
+        ask(drag.target)
       }
       if (drag.kind === 'erase') remove([...drag.ids])
       if (drag.kind === 'draw') {
@@ -1047,11 +1057,18 @@ export default function Whiteboard(workspace: Workspace) {
         colorable={selected.length ? coloured.length > 0 : !!drawable && inked(drawable)} around={around}
         limits={{ width: area.width, height: area.height, top: 62, bottom: area.height - area.bottom + 20 }}
         editable={!!single && labelable(single)} recolor={recolor} restyle={restyle} edit={() => single && edit(single.id)}
-        duplicate={() => duplicate()} align={align} layer={layer}
+        duplicate={() => duplicate()} align={align} layer={layer} comment={workspace.onAnnotate && selected.length ? () => remark(selected[selected.length - 1]) : undefined}
         remove={() => { remove(selection); canvas.current?.focus({ preventScroll: true }) }}
         leave={() => canvas.current?.focus({ preventScroll: true })}
         group={selected.length > 1 && !selected.every(s => s.group && s.group === selected[0].group) ? () => group(crypto.randomUUID()) : undefined}
         ungroup={selected.some(s => s.group) ? () => group() : undefined} /> : null}
+    {readOnly && workspace.onAnnotate && !dragging && (() => {
+      const shape = painted.find(s => s.id === asked)
+      if (!shape) return null
+      const box = bounds([shape]), spot = toScreen({ x: box.x, y: box.y + box.h }, view)
+      return <div className="ink-shape-bar" style={{ left: Math.max(8, Math.min(spot.x, (area?.width ?? 0) - 90)), top: Math.max(8, Math.min(spot.y + 8, (area?.height ?? 0) - 60)) }}>
+        <div className="ink-shape-strip"><button type="button" className="ink-tool" onClick={() => remark(shape)}><MessageSquareText size={16} /><b>评论</b></button></div></div>
+    })()}
     <div className="ink-zoom ink-tools" role="toolbar" aria-label="画布视图">
       {area?.layout !== 'short' && history && <>{history}<i /></>}
       <Tool icon={ZoomOut} label="缩小" shortcut="−" onClick={() => zoom(1 / 1.2)} />

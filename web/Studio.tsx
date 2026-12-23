@@ -26,6 +26,7 @@ import { useShared } from './edit/shared'
 
 const NewWork = lazy(() => import('./shell/NewWork'))
 const Margin = lazy(() => import('./shell/Margin'))
+const Beside = lazy(() => import('./shell/Beside'))
 const Comments = lazy(() => import('./shell/Comments'))
 const Versions = lazy(() => import('./shell/Versions'))
 const Source = lazy(() => import('./shell/Source'))
@@ -57,7 +58,7 @@ export default function Studio(session: StudioProps) {
   const [refresh, refreshPreview] = useState(0)
   const [preview, render] = useState(draft)
   const [seen, markSeen] = useState(0)
-  const [picking, pick] = useState(false)
+  const written = useRef('')
   const side = useContext(SideContext)
   const [span, measureSpan] = useState(() => innerWidth)
   const wide = span - side.width >= 1120
@@ -124,21 +125,19 @@ export default function Studio(session: StudioProps) {
     return () => window.removeEventListener('resize', measure)
   }, [])
 
-  function open(next?: Panel) {
-    if (next !== 'comments') setSelection(undefined)
-    setPanel(next)
-  }
+  const open = (next?: Panel) => setPanel(next)
+  const [unselect] = useState(() => () => setSelection(undefined))
 
   function annotate(anchor: string, quote: string) {
-    if (!room || access === 'read' || presenting || picking) return
+    if (!room || access === 'read' || presenting) return
     setSelection({ anchor, quote })
-    if (!beside || panel === 'comments') open('comments')
+    // It is written beside its words, which the panel would cover.
+    setPanel(undefined)
   }
 
   function close() {
     setFocus(undefined)
     open(undefined)
-    pick(false)
   }
 
   function startPresentation() {
@@ -175,15 +174,14 @@ export default function Studio(session: StudioProps) {
         if (!blocked && !panel) void session.save()
       }
       if (event.key === 'Escape') {
-        if (picking) pick(false)
-        else if (presenting) exitPresentation()
+        if (presenting) exitPresentation()
         else if (panel) close()
         else if (editing) edit(false)
       }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [blocked, panel, settings, session.save, editing, picking, presenting, editable])
+  }, [blocked, panel, settings, session.save, editing, presenting, editable])
 
   async function duplicate() {
     try {
@@ -200,7 +198,7 @@ export default function Studio(session: StudioProps) {
       case 'members': return <Members session={session} manage={() => { close(); arrange('people') }} />
       case 'review': return <ReviewPanel review={review} />
       case 'publish': return editable && <Publish session={session} />
-      case 'comments': return <Comments session={session} picking={picking} pick={pick} selection={selection} focus={focus} />
+      case 'comments': return <Comments session={session} focus={focus} />
       case 'versions': return editable && <Versions session={session} close={close} />
       case 'reload': return <div className="if-stack">
         <p>读取新版本会替换未保存的更改。可以下载当前草稿留作副本。</p>
@@ -217,14 +215,14 @@ export default function Studio(session: StudioProps) {
   const unsent = unsentIn(review), last = sentIn(review), sent = last?.edits ? undefined : last
   const publishing = !session.publishedUrl ? '发布' : session.unpublished ? '更新发布' : '已发布'
   const collaboration = room && !presenting && <>
-    {(unsent > 0 || sent || panel === 'review') && <button className="is-share is-line is-hand" type="button" title={unsent ? '提交给助手' : '已提交，等助手读取'} aria-label={unsent ? '提交给助手，' + unsent + ' 项' : '已提交，等助手读取'} disabled={picking} aria-expanded={panel === 'review'} onClick={press('review')}>
+    {(unsent > 0 || sent || panel === 'review') && <button className="is-share is-line is-hand" type="button" title={unsent ? '提交给助手' : '已提交，等助手读取'} aria-label={unsent ? '提交给助手，' + unsent + ' 项' : '已提交，等助手读取'} aria-expanded={panel === 'review'} onClick={press('review')}>
       <Send size={14} strokeWidth={2} /><span>{unsent ? '提交给助手' : '已提交'}</span>{unsent > 0 && <b>{unsent}</b>}</button>}
-    <button className="is-talk" type="button" title="查看评论" aria-label="查看评论" aria-description={unread ? '有新评论' : undefined} disabled={picking} aria-expanded={panel === 'comments'} onClick={press('comments')}>
+    <button className="is-talk" type="button" title="查看评论" aria-label="查看评论" aria-description={unread ? '有新评论' : undefined} aria-expanded={panel === 'comments'} onClick={press('comments')}>
       <MessageSquare size={17} strokeWidth={1.75} />{unread && <i />}</button>
-    <button className="is-share is-line" type="button" title={permissions} aria-label={permissions} disabled={picking} aria-expanded={panel === 'members'} onClick={press('members')}>
+    <button className="is-share is-line" type="button" title={permissions} aria-label={permissions} aria-expanded={panel === 'members'} onClick={press('members')}>
       <UserPlus size={15} strokeWidth={2} /><span>{permissions}</span></button>
     {/* With nothing new to send, the button reads as a state and stops calling for a press. */}
-    {editable && <button className={'is-share ' + (trying || session.publishedUrl && !session.unpublished ? 'is-line' : 'is-solid')} type="button" disabled={picking} aria-expanded={panel === 'publish'} onClick={press('publish')}>
+    {editable && <button className={'is-share ' + (trying || session.publishedUrl && !session.unpublished ? 'is-line' : 'is-solid')} type="button" aria-expanded={panel === 'publish'} onClick={press('publish')}>
       {publishing}</button>}
   </>
   const menu = side.narrow && !presenting && <button type="button" className="if-open" aria-label="展开 inkFlow 菜单" aria-expanded={side.open} onClick={() => side.toggle(true)}>
@@ -286,11 +284,12 @@ export default function Studio(session: StudioProps) {
         project={native || draft.kind !== preview.kind ? draft : preview} room={room} readOnly={readOnly} localPreview={!editable}
         margin={beside && <Suspense fallback={null}>
           {/* The space stays when the cards hide, so the text never moves sideways under the pointer. */}
-          {panel !== 'comments' && !picking && <Margin session={session} selection={selection} clear={() => setSelection(undefined)} />}</Suspense>}
+          {panel !== 'comments' && <Margin session={session} selection={selection} clear={unselect} />}</Suspense>}
         actions={native && collaboration} menu={menu} presenting={presenting}
-        threads={threads} onThread={picking ? undefined : id => { setFocus({ id }); open('comments') }} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
+        threads={threads} onThread={id => setFocus({ id })} onAnnotate={native && room && !presenting && access !== 'read' ? annotate : undefined}
         onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} /></InspectContext.Provider>
-      {!native && room && access !== 'read' && !presenting && !picking && !directing && <WordsBar annotate={annotate} />}
+      {!native && room && access !== 'read' && !presenting && !directing && <WordsBar annotate={annotate} />}
+      {room && !beside && !presenting && !directing && panel !== 'comments' && <Suspense fallback={null}><Beside session={session} selection={selection} clear={unselect} focus={focus} draft={written} /></Suspense>}
       {directable && directed && <Suspense fallback={null}><DirectEdit link={page} kind={draft.kind as 'html' | 'react' | 'bundle'} room={room}
         shared={shared} active={directing && !presenting} presenting={presenting} slot={bar} count={count} done={() => direct(false)} closable={side.narrow} text={draft.files['index.html'] ?? ''} rewrite={session.rewrite} hand={hand} /></Suspense>}
     </main></div>
@@ -298,7 +297,7 @@ export default function Studio(session: StudioProps) {
       {presenting ? <button className="if-exit" title="退出演示" aria-label="退出演示" onClick={exitPresentation}>
         <Close trigger="auto" size={17} />
       </button> : <>
-        {panel && <Sheet title={panel === 'members' && session.canInvite ? '邀请协作' : panels[panel]} center={spaceWide.has(panel)} hidden={picking} close={close}>
+        {panel && <Sheet title={panel === 'members' && session.canInvite ? '邀请协作' : panels[panel]} center={spaceWide.has(panel)} close={close}>
           <Suspense fallback={<p role="status">正在打开…</p>}>{content()}</Suspense>
         </Sheet>}
         {session.visit && !conflict && !error && <div className="if-visit" role="status"><i aria-hidden="true" />{session.visit}</div>}

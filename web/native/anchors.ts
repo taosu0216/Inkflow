@@ -99,44 +99,6 @@ export function documentAnchors(editor: Editor, epoch: string) {
     }
   }
   const { changed, dispose } = registerAnchors(page, {
-    capture({ x, y }) {
-      const binding = ySyncPluginKey.getState(editor.state)?.binding
-      const target = document.elementFromPoint(x, y)
-      if (!binding || !target || !page.contains(target)) return
-      const area = target.closest('.ink-review') ?? (target.matches('iframe') ? target : null)
-      if (area) {
-        const box = area.getBoundingClientRect()
-        let position = ''
-        editor.state.doc.forEach((node, pos, index) => {
-          if ((node.type.name === 'embed' || isReviewType(node.type.name)) && view.nodeDOM(pos)?.contains(target)) {
-            position = reference(Y.createRelativePositionFromTypeIndex(binding.type, index))
-          }
-        })
-        if (position)
-          return { kind: 'embed', epoch, position, x: (x - box.left) / box.width, y: (y - box.top) / box.height }
-      }
-      const hit = view.posAtCoords({ left: x, top: y })
-      let cursor = hit && editor.state.doc.resolve(hit.pos)
-      // A checkbox, list bullet or page margin doesn't itself have a text position.
-      if (!cursor?.parent.isTextblock) {
-        const box = view.dom.getBoundingClientRect()
-        const line = view.posAtCoords({ left: box.left + box.width / 2, top: y })
-        if (!line) return
-        const block = editor.state.doc.resolve(line.pos)
-        if (!block.parent.isTextblock) return
-        cursor = editor.state.doc.resolve(x < box.left + box.width / 2 ? block.start() : block.end())
-      }
-      let pos = cursor.pos
-      let caret = view.coordsAtPos(pos, -1)
-      // Tiptap attaches a position to the preceding character, even across a soft wrap.
-      if ((!cursor.parentOffset || y > caret.bottom + 10) && pos < cursor.end()) {
-        caret = view.coordsAtPos(++pos, -1)
-      }
-      if (y < caret.top - 10 || y > caret.bottom + 10) return
-      const relative = absolutePositionToRelativePosition(pos, binding.type, binding.mapping)
-      const offset = Math.max(-48, Math.min(48, x - caret.left))
-      if (relative.item || relative.type) return { kind: 'text', epoch, position: reference(relative), offset }
-    },
     locate,
     resolve(anchor, reveal) {
       let point = locate(anchor)
@@ -173,23 +135,6 @@ export function boardAnchors(
   area?: { center: Point; top: number; bottom: number },
 ) {
   return registerAnchors(node, {
-    capture(point) {
-      const box = node.getBoundingClientRect()
-      if (!visible(box, point)) return
-      const world = fromScreen({ x: point.x - box.left, y: point.y - box.top }, view)
-      const id = document.elementFromPoint(point.x, point.y)?.closest('[data-shape]')?.getAttribute('data-shape')
-      const shape = shapes.find((s) => s.id === id)
-      // Leave room for the epoch and coordinates within the 500-character comment field.
-      if (!shape || JSON.stringify(shape.id).length > 300) return { kind: 'board', epoch, ...world }
-      const area = bounds([shape])
-      return {
-        kind: 'board',
-        epoch,
-        id: shape.id,
-        x: area.w ? (world.x - area.x) / area.w : 0,
-        y: area.h ? (world.y - area.y) / area.h : 0,
-      }
-    },
     resolve(anchor, reveal) {
       if (anchor.kind !== 'board' || anchor.epoch !== epoch) return null
       let world: Point = anchor
