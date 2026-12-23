@@ -1,3 +1,4 @@
+import { Busy } from '../shell/Wait'
 import { useRef, useState, type FormEvent } from 'react'
 import { Pick } from '../shell/Pick'
 import { workspaceApi as api } from '../workspace-api'
@@ -137,7 +138,7 @@ export function ServicePage({ service, canShare, alone, workspace, reload, enter
     {failed && <p role="alert">{failed}</p>}
 
     <div className="ink-page-foot">
-      <button type="button" className="ink-quiet" disabled={!!busy} onClick={() => void act('refresh', () => api('services/' + service.id + '/refresh', 'POST', {}))}>{busy === 'refresh' ? '读取中…' : '更新清单'}</button>
+      <button type="button" className="ink-quiet" disabled={!!busy} onClick={() => void act('refresh', () => api('services/' + service.id + '/refresh', 'POST', {}))}><Busy on={busy === 'refresh'}>更新清单</Busy></button>
       {!service.expired && service.sign === 'approve' && <button type="button" className="ink-quiet" disabled={!!busy} onClick={signIn}>重新授权</button>}
       {service.sign !== 'none' && <button type="button" className="ink-quiet" disabled={!!busy} aria-expanded={service.sign === 'paste' ? adding : undefined} onClick={addAccount}>再连一个账号</button>}
       {/* The second press of the same button does it, so no window has to ask. */}

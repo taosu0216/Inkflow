@@ -8,6 +8,8 @@ export type Face = {
   room?: { id: string; key: string }
   title: string
   kind: RoomSummary['kind']
+  /** Not read yet, so the list knows its name and kind better. */
+  unread?: boolean
   status?: string
   rows: Row[]
   actions: Action[]

@@ -1,3 +1,4 @@
+import { Rows } from './shell/Wait'
 import { useEffect, useState } from 'react'
 import { RequestError } from '../src/errors'
 import { BindHint } from './login/Entry'
@@ -48,7 +49,7 @@ export default function AgentApproval() {
     <section className="ink-space">
       <img alt="inkFlow" src="/inkflow.svg" width="36" height="36" />
       <h1>{title}</h1>
-      {state === 'loading' && <p role="status">正在读取…</p>}
+      {state === 'loading' && <Rows label="正在读取" shape="lines" count={4} />}
       {/* The code is gone from the address by now, so binding has to bring it back. */}
       {info?.user.temporary && (state === 'ready' || state === 'approved') && <BindHint next={state === 'ready' ? '/#agent=' + code : '/new?open=workspace'} />}
       {request && (state === 'ready' || state === 'busy') && <>

@@ -1,3 +1,4 @@
+import { Rows } from './shell/Wait'
 import { useEffect, useState } from 'react'
 import { capabilities, manifest, type Project } from '../src/domain'
 import Dock from './shell/Dock'
@@ -59,7 +60,7 @@ function Personal({id,project}:Props) {
 
   return <div className="ink-space" aria-busy={busy}>
     {error&&<p role="alert">{error}</p>}
-    {!account?(error?<button onClick={()=>run(open)}>重试</button>:<p role="status">正在读取个人操作…</p>):
+    {!account?(error?<button onClick={()=>run(open)}>重试</button>:<Rows label="正在读取个人操作" count={2} />):
       adding?<ConnectionForm {...{space:account.workspaces[0],run,busy,providers}} personalName={adding} done={name=>{
         add('')
         report('')

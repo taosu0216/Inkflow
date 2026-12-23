@@ -4,6 +4,7 @@ import type { Project } from '../../src/domain'
 import type { NativeActions } from '../native/toolbar'
 import { Preview, preparePreview } from '../Preview'
 import { preloadable } from './preload'
+import { lookFor, Outline } from './Wait'
 
 const NativeSurface = preloadable(() => import('../native'))
 const Bundle = preloadable(() => import('../Bundle'))
@@ -25,11 +26,16 @@ export function Surface(props: NativeActions & {
   onSnapshot?: (revision: number, content: string) => void
   draftRef?: Ref<() => Project>
 }) {
-  if (props.project.kind === 'document' || props.project.kind === 'board')
-    return <Suspense fallback={<div role="status" style={{ padding: 32 }}>正在打开作品…</div>}>
+  const { kind } = props.project, native = kind === 'document' || kind === 'board'
+  const look = lookFor(kind, props.publishedId ?? props.room?.id)
+  // A document and a board bring their own bar with the name.
+  const waiting = <><Outline look={look} bar={native && !props.publishedId} open={!!props.publishedId} />
+    {native && props.menu && <div style={{ position: 'absolute', top: 8, left: 18 }}>{props.menu}</div>}</>
+  if (native)
+    return <Suspense fallback={waiting}>
       <NativeSurface {...props} />
     </Suspense>
   if (props.project.kind === 'bundle')
-    return <Suspense fallback={<p role="status">正在打开作品包…</p>}><Bundle {...props}/></Suspense>
-  return <Preview project={props.project} publishedId={props.publishedId} room={props.localPreview ? undefined : props.room} />
+    return <Suspense fallback={waiting}><Bundle {...props} cover={look}/></Suspense>
+  return <Preview project={props.project} publishedId={props.publishedId} room={props.localPreview ? undefined : props.room} cover={look} />
 }

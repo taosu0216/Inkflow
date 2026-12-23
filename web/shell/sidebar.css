@@ -166,7 +166,7 @@ html.is-dragging, html.is-dragging * { cursor: grabbing !important; user-select:
 @keyframes is-going { from { translate: -100% 0 } to { translate: 300% 0 } }
 @media (prefers-reduced-motion: reduce) { .if-going::after { width: 100%; animation: none } }
 .if-alert.is-held { top: 60px; left: calc(50% + var(--side, 0px) / 2); flex-direction: row; align-items: center }
-.if-main.if-missing { align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; background: var(--if-paper); position: relative }
-.if-missing > div { display: flex; gap: 10px } .if-stage .if-missing > .if-open { position: absolute; top: 8px; left: 12px; margin: 0 }
+.if-main.if-missing { box-sizing: border-box; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; background: var(--if-paper); position: relative }
+.if-missing > div:not(.ink-wait) { display: flex; gap: 10px } .if-stage .if-missing > .if-open { position: absolute; top: 8px; left: 12px; margin: 0 }
 @media print { .if-side, .if-top, .if-sheet, .if-going { display: none !important } }
 @media (max-width: 599px) { .if-stage .is-share.is-hand:has(b) { width: auto; padding: 0 9px } }

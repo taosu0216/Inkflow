@@ -6,6 +6,7 @@ import { Frame, loadInspector, type PreviewProps } from './Preview'
 import { InspectContext } from './edit/link'
 import { bundlePage } from './bundle/inline'
 import { resolveFile } from './bundle/modules'
+import { Outline } from './shell/Wait'
 
 function message(error: unknown) {
   return error instanceof RequestError ? error.message : '作品包加载失败。请检查文件和网络。'
@@ -29,7 +30,7 @@ function Pages({ files,localPreview, ...props }: Props & { files: Unzipped }) {
     visit(target)
   }
   if (!content.html) return <p role="alert">{content.error}</p>
-  if (inspect && inspector === undefined) return <p role="status">正在打开作品…</p>
+  if (inspect && inspector === undefined) return <Outline look={props.cover ?? 'html'} open={!!props.publishedId} />
   if (inspect) inspect.code = inspector
   return <Frame {...props} room={localPreview?undefined:props.room} html={content.html} onPage={openPage} />
 }
@@ -53,8 +54,9 @@ export default function Bundle(props: Props) {
   }, [room, publishedId, metadata, retry])
 
   if (state.files) return <Pages {...props} files={state.files} />
-  return <div role="status" style={{ padding: '12vh 24px', font: '15px system-ui', textAlign: 'center' }}>
-    {state.error || '正在读取作品…'}
-    {state.error && <p><button onClick={() => refresh(n => n + 1)}>重试</button></p>}
+  if (!state.error) return <Outline look={props.cover ?? 'html'} open={!!publishedId} />
+  return <div role="alert" style={{ padding: '12vh 24px', font: '15px system-ui', textAlign: 'center' }}>
+    {state.error}
+    <p><button onClick={() => refresh(n => n + 1)}>重试</button></p>
   </div>
 }

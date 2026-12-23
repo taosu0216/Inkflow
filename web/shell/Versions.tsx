@@ -1,3 +1,4 @@
+import { Rows } from './Wait'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Rewind from 'kubai-icons-react/line/icons/history'
@@ -108,7 +109,7 @@ export default function Versions({ session, close, since }: { session: StudioPro
   }
   return <div className="if-stack">
     {error && <p role="alert">{error}<button className="if-quiet" onClick={() => refresh(n => n + 1)}>重试</button></p>}
-    {!error && !versions && <p role="status">正在读取版本…</p>}
+    {!error && !versions && <Rows label="正在读取版本" shape="lines" count={6} />}
     {(dirty || pending) && <p>有更改尚未保存。保存完成后可以恢复其他版本。</p>}
     {versions&&groupHistory(versions).map(([item,...earlier])=>{
       const key=earlier.at(-1)?.revision??item.revision

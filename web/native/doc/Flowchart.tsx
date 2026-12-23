@@ -1,3 +1,4 @@
+import { Rows } from '../../shell/Wait'
 import { useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { ArrowDownFromLine, ArrowRightFromLine, Diamond, Plus, Spline, Tag, Trash2 } from 'lucide-react'
 import { DocumentContext } from './blocks'
@@ -91,7 +92,7 @@ export function Diagram({ source, edit }: { source: string; edit?: FlowEdit }) {
   return <div className="ink-diagram" data-stale={failed || undefined}>
     {flow && edit ? <FlowEditor flow={flow} picture={picture} edit={edit}>{image}</FlowEditor> : image}
     {failed && <p role="status">流程图写法有误，改好后会重新画出。</p>}
-    {!picture && !failed && <p role="status">正在画图…</p>}
+    {!picture && !failed && <Rows label="正在画图" shape="box" style={{ '--tall': '220px' } as CSSProperties} />}
   </div>
 }
 

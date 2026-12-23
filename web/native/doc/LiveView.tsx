@@ -1,3 +1,4 @@
+import { Rows } from '../../shell/Wait'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/core'
@@ -130,7 +131,7 @@ export function LiveView({ live }: { live: Live }) {
       </span>}
     </header>
     {!saved && <p className="ink-live-empty">保存作品后显示数据。</p>}
-    {saved && !data && !problem && <div className="ink-live-loading" role="status"><span>正在取数据…</span><i /><i /><i /></div>}
+    {saved && !data && !problem && <Rows label="正在取数据" shape="lines" count={4} />}
     {problem && <div className="ink-live-problem" role="status" data-kept={data ? true : undefined}>
       <CircleAlert size={16} />
       <p>{problem.message}{data?.at && ' 下面是 ' + clock(data.at) + ' 的数据。'}</p>

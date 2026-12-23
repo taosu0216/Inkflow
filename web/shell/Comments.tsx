@@ -1,3 +1,4 @@
+import { Rows } from './Wait'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Pin from 'kubai-icons-react/line/icons/map-pin'
@@ -219,7 +220,7 @@ export default function Comments({ session, focus }: Props) {
       <button aria-pressed={resolved} onClick={() => filter(true)}>已解决</button>
     </div>}
     {error && <p role="alert">{error}<button className="if-quiet" onClick={retry}>重试</button></p>}
-    {!error && !comments && <p role="status">正在读取评论…</p>}
+    {!error && !comments && <Rows label="正在读取评论" shape="talk" />}
     {!!comments?.length && !roots.length && <p role="status">{resolved ? '还没有已解决的讨论。' : '都解决了。'}</p>}
     {roots.map(root => <article key={root.id} className={'if-thread' + (root.id === active ? ' is-active' : '')}
       ref={node => { if (node) threadRefs.current.set(root.id, node); else threadRefs.current.delete(root.id) }}>

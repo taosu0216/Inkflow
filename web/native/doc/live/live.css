@@ -12,10 +12,6 @@
 .ink-live-empty { color: var(--muted) }
 .ink-live-note { font-size: 12.5px; color: var(--muted) }
 
-.ink-live-loading { display: grid; gap: 8px }
-.ink-live-loading span { font-size: 12.5px; color: var(--muted) }
-.ink-live-loading i { height: 13px; border-radius: 5px; background: var(--hover); animation: ink-live-wait 1.4s ease-in-out infinite }
-.ink-live-loading i:nth-of-type(2) { width: 82% } .ink-live-loading i:nth-of-type(3) { width: 64% }
 @keyframes ink-live-wait { 50% { opacity: .45 } }
 
 .ink-live-problem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 11px 13px; border-radius: 9px; background: var(--canvas); color: var(--body) }
@@ -104,7 +100,7 @@
   .ink-live-block { padding: 12px }
 }
 @media (hover: none) { .ink-native .ink-live-actions button { min-width: 40px; min-height: 40px } }
-@media (prefers-reduced-motion: reduce) { .ink-live-actions [data-spin], .ink-live-loading i { animation: none } }
+@media (prefers-reduced-motion: reduce) { .ink-live-actions [data-spin] { animation: none } }
 @media print {
   .ink-live-actions, .ink-live-problem button, button.ink-live-more { display: none !important }
   .ink-live-scroll { max-height: none; overflow: visible }

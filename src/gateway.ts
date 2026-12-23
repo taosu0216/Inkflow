@@ -100,6 +100,12 @@ async function serve(req:Request,services:Services,call:(req:Request)=>Promise<R
   const mirror=/^\/p\/[\w-]+\.md$/.test(url.pathname)
   if(!mirror&&!shell.test(url.pathname)) {
     const file=await services.assets(req)
+    // The mark stands on every page, also in place of itself while the page is still loading.
+    if(url.pathname==='/inkflow.svg'&&file.ok) {
+      const mark=new Response(file.body,file)
+      mark.headers.set('Cache-Control','public, max-age=86400')
+      return mark
+    }
     // These addresses change with their content.
     if(file.status>=400||!url.pathname.startsWith('/assets/')&&!(url.pathname.startsWith('/home/')&&url.searchParams.has('v'))) return file
     const kept=new Response(file.body,file)

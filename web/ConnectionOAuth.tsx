@@ -1,3 +1,4 @@
+import { blank } from './connect/api'
 import { useEffect, useState } from 'react'
 import { workspaceApi as api, type RunTask } from './workspace-api'
 
@@ -25,11 +26,8 @@ export default function ConnectionOAuth({providers,run,busy,reload,notify}:Props
   },[waiting,run,reload])
 
   function connect(provider:Provider) {
-    const popup=window.open('about:blank','_blank')
+    const popup=blank()
     if(!popup) {notify('浏览器拦截了授权页。请允许本站打开新窗口。');return}
-    popup.opener=null
-    popup.document.title='等待授权'
-    popup.document.body.textContent='正在打开授权页…'
     wait(provider.id)
     select('')
     notify('')

@@ -1,3 +1,4 @@
+import { Rows } from './shell/Wait'
 import { useEffect, useState, type FormEvent } from 'react'
 import Plus from 'kubai-icons-react/line/icons/plus'
 import Chevron from 'kubai-icons-react/line/icons/chevron-right'
@@ -67,7 +68,7 @@ export default function WorkspacePanel(props:Props){
       window.dispatchEvent(new Event('inkflow:space'))
     })
   }
-  if(!space||!info) return <div className="ink-space">{error?<><p role="alert">{error}</p><button onClick={()=>run(async()=>{await refresh()})}>重试</button></>:<p role="status">正在打开空间…</p>}</div>
+  if(!space||!info) return <div className="ink-space">{error?<><p role="alert">{error}</p><button onClick={()=>run(async()=>{await refresh()})}>重试</button></>:<Rows label="正在打开空间" />}</div>
   const canEdit=space.role==='owner'||space.role==='edit'
   return <div className="ink-space" aria-busy={busy}>
     {/* Beside a work, the sidebar already says which project this is. */}
@@ -90,8 +91,8 @@ export default function WorkspacePanel(props:Props){
     </div>}
     {error&&<p role="alert">{error}</p>}
     {notice&&<p role="status">{notice}</p>}
-    {switching?<p role="status">正在切换项目…</p>:tab==='works'?<>
-      {rooms===undefined||rooms.some(item=>item.projectId!==current)?<p>读取中…</p>:rooms.length===0?<div className="ink-empty">
+    {switching?<Rows label="正在切换项目" />:tab==='works'?<>
+      {rooms===undefined||rooms.some(item=>item.projectId!==current)?<Rows label="正在读取作品" />:rooms.length===0?<div className="ink-empty">
         <strong>这个项目还没有作品</strong>
         <p>{!canEdit?'团队新增作品后，你可以从这里打开。':props.close?'保存草稿后，你可以从这里找到它。':'新建的作品会出现在这里。'}</p>
       </div>:<div className="ink-list">

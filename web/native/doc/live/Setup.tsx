@@ -1,3 +1,4 @@
+import { Busy, Rows } from '../../../shell/Wait'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { Room } from '../../../../sdk/client'
 import {
@@ -233,9 +234,9 @@ export function Connect({ room, catalog, operation, initial, reload, done, close
     </div>}
     {tool ? !plain && <AgendaForm tool={tool} operation={operation} catalog={catalog} input={chosen} read={ask} change={choose} />
       : <Inputs operation={operation} values={values} fill={fill} />}
-    {plain && !error && <p role="status">正在取数据…</p>}
+    {plain && !error && <Rows label="正在取数据" shape="lines" count={3} />}
     {error && <p role="alert">{error}</p>}
-    <footer><button type="button" onClick={close}>取消</button><button type="submit" disabled={busy || blocked}>{busy ? '正在取…' : '插入'}</button></footer>
+    <footer><button type="button" onClick={close}>取消</button><button type="submit" disabled={busy || blocked}><Busy on={busy}>插入</Busy></button></footer>
   </form>
 }
 

@@ -21,6 +21,8 @@ function again() {
     return
   }
   delete sessionStorage.inkAgain
+  // The words of a published work can still be read. A draft has none to show.
+  document.documentElement.classList.add(location.pathname.startsWith('/p/') ? 'ink-words' : 'ink-stopped')
   const note = document.createElement('p'), retry = document.createElement('button')
   note.setAttribute('role', 'alert')
   note.style.cssText = 'position:fixed;inset:auto 16px 16px;z-index:9;display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:440px;margin:0 auto;padding:10px 10px 10px 16px;border-radius:12px;background:#fff;color:#1a1b1e;box-shadow:0 0 0 1px #1a1b1e14,0 8px 28px #1a1b1e29;font:14px/1.5 system-ui,sans-serif'

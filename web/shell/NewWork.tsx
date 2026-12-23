@@ -1,7 +1,7 @@
+import { Busy } from './Wait'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Upload from 'kubai-icons-react/line/icons/upload'
 import Arrow from 'kubai-icons-react/line/icons/arrow-right'
-import Check from 'kubai-icons-react/line/icons/check'
 import { manifest, parseProject, type Project } from '../../src/domain'
 import { templates } from '../templates'
 import { client, messageFor, type StudioProps } from '../session'
@@ -67,8 +67,7 @@ export default function NewWork({ session, close }: { session: StudioProps; clos
       })}
     </div>
     <label className="if-secondary if-upload" data-kubai-trigger>
-      {importing ? <Check trigger="auto" size={16} /> : <Upload trigger="auto" size={16} />}
-      {importing ? '正在读取…' : '导入 inkFlow 草稿'}
+      <Busy on={importing}><Upload trigger="auto" size={16} />导入 inkFlow 草稿</Busy>
       <input aria-label="导入 inkFlow 草稿" type="file" accept=".json,application/json"
         onChange={e => {
           const source = e.target.files?.[0]
@@ -182,7 +181,7 @@ function CreateForm({ initialTitle, busy, create, cancel, session, children }: {
       {session?.dirty ? <button type="button" className="if-primary" onClick={() => void session.save()} disabled={busy || session.conflict}>
         保存当前作品
       </button> : <button className="if-primary" type="submit" disabled={!ready || !title.trim() || busy || session?.pending}>
-        {busy ? '正在创建…' : '创建并打开'}<Arrow trigger="auto" size={17} />
+        <Busy on={busy}>创建并打开<Arrow trigger="auto" size={17} /></Busy>
       </button>}
     </div>
   </form>

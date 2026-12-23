@@ -1,3 +1,4 @@
+import { Rows, SideRows } from './Wait'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent as Press, type ReactNode, type RefObject } from 'react'
 import {
   ArrowDown, ArrowUp, Bot, Check, ChevronDown, ChevronRight, Ellipsis, FolderInput, FolderPlus, Inbox, LayoutTemplate, PanelLeftClose, PanelLeftOpen,
@@ -164,7 +165,7 @@ function Work({ item, face, current, quiet, elsewhere, move, steps, grab, pin, p
   const [naming, name] = useState(false)
   const [did, say] = useState('')
   const link = useRef<HTMLAnchorElement>(null), dots = useRef<HTMLButtonElement>(null)
-  const title = (face?.title ?? item.title) || '未命名', Icon = kindIcons[face?.kind ?? item.kind]
+  const known = face?.unread ? item : face ?? item, title = known.title || '未命名', Icon = kindIcons[known.kind]
   const rename = face?.rename, actions = face?.actions ?? []
   const more = !!rename || actions.length > 0 || elsewhere.length > 0 || !!steps || !!pin || !!discard
   const remove = () => { finish(); discard!() }
@@ -417,6 +418,7 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
     <aside ref={panel} tabIndex={-1} className="if-ui if-side" data-rail={rail || undefined} data-drawer={narrow || undefined} aria-label="inkFlow">
       <span className="is-heard" role="status">{said}</span>
       {header}
+      {info === undefined && <SideRows rail={rail} />}
       {info && <button type="button" className="is-find" aria-label="搜索" title={rail ? '搜索 · ' + shortcut : undefined} aria-keyshortcuts="Meta+K Control+K" aria-haspopup="dialog" onClick={openPalette}>
         <Search size={16} strokeWidth={1.75} /><span>搜索</span><kbd>{shortcut}</kbd></button>}
       {rail && <New className="is-row" size={17} beside label="新建" make={kind => void make(kind)} more={more} />}
@@ -461,7 +463,7 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
 export function Mentions({ room }: { room?: string }) {
   const [items, show] = useState<Notice[]>()
   useEffect(() => { void api<{ mentions: Notice[] }>('mentions').then(result => show(result.mentions), () => show([])) }, [])
-  if (!items) return <p role="status">正在读取…</p>
+  if (!items) return <Rows label="正在读取" />
   if (!items.length) return <p role="status">有人在文档或评论里 @ 你时，会出现在这里。</p>
   return <div className="is-notices">{items.map(item => <a key={item.room} href={'/room/' + item.room} aria-current={item.room === room ? 'page' : undefined} data-fresh={!item.seen || undefined}>
     <strong>{item.author} 在《{item.title}》提到你</strong><span>{item.excerpt}</span><small>{when(new Date(item.created * 1000).toISOString())}</small></a>)}</div>

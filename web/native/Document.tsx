@@ -1,3 +1,5 @@
+import { lookOf } from '../../src/waiting'
+import { keepLook } from '../shell/Wait'
 import { useEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { Editor } from '@tiptap/core'
@@ -164,6 +166,8 @@ export default function Document(workspace: Workspace) {
   const [preset, choose] = useState<string>()
   const [previewing, preview] = useState(false)
   const [theme, setTheme] = useTheme(doc)
+  const { room } = workspace
+  useEffect(() => { if (room) keepLook(room.id, lookOf('document', theme)) }, [room?.id, theme])
   const slash = useRef<SlashBridge | null>(null), picker = useRef<HTMLInputElement>(null)
   const editing = !readOnly && !previewing
   const uploads = useUploads(workspace.room)

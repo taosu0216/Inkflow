@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Rows } from '../../shell/Wait'
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react'
 import Cursor from 'kubai-icons-react/line/icons/cursor'
 import Hand from 'kubai-icons-react/line/icons/hand'
 import Pencil from 'kubai-icons-react/line/icons/pencil'
@@ -88,6 +89,6 @@ export function IconPicker({ insert }: { insert: (name: string) => void }) {
   return <div className="ink-popover ink-icons" role="group" aria-label="图标库">
     <input type="search" aria-label="搜索图标" placeholder="搜索图标，如 火箭、数据" value={query} autoFocus
       onChange={e => search(e.target.value)} />
-    <Suspense fallback={<p role="status">正在打开图标库…</p>}><Library query={query} insert={insert} /></Suspense>
+    <Suspense fallback={<Rows label="正在打开图标库" shape="tiles" count={24} style={{ '--tile': '36px', '--tall': '36px' } as CSSProperties} />}><Library query={query} insert={insert} /></Suspense>
   </div>
 }

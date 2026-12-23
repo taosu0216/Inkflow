@@ -1,3 +1,4 @@
+import { Rows } from '../../../shell/Wait'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, Plug } from 'lucide-react'
 import type { Room } from '../../../../sdk/client'
@@ -103,7 +104,7 @@ export function LiveDialog({ room, preset, initial, close, apply }: {
   return <Dialog label="连接器数据" close={close}>
     <div className="ink-live-dialog" ref={box} tabIndex={-1}>
       {!room ? <p role="alert">请先保存作品，再插入连接器数据。</p>
-        : !catalog ? <p role="status">{error ? '' : '正在读取连接器…'}</p>
+        : !catalog ? error ? null : <Rows label="正在读取连接器" shape="tiles" count={6} />
         : adding ? <div className="ink-space">
           <ConnectionForm space={catalog.space ?? personal} run={run} busy={busy} providers={providers} account={adding.account} done={added} />
         </div>

@@ -2,6 +2,7 @@ import { byTime, calendarLine, type CalendarItem } from '../calendar'
 import type { Project } from '../domain'
 import { describeNative } from '../native'
 import { moment } from '../transcript'
+import { lookOf } from '../waiting'
 
 /** A published work as plain content, for readers that fetch a page without running its scripts. */
 type Part =
@@ -151,9 +152,10 @@ function markdown(source: string): Part[] {
 
 export function readable(project: Project) {
   const { kind, files, title } = project
-  let parts: Part[] = []
+  let parts: Part[] = [], theme = ''
   if (kind === 'document' || kind === 'board') {
     const work = describeNative(project) as Fields
+    theme = work.theme ?? ''
     parts = kind === 'document' ? blocks(work.blocks) : board(work.shapes)
   } else if (kind === 'html') parts = markup(files['index.html'])
   else if (kind === 'markdown') parts = markdown(files['index.md'])
@@ -164,7 +166,7 @@ export function readable(project: Project) {
   if (!parts.length) parts.push({ type: 'paragraph', text: '这是一件交互作品，内容在浏览器里运行后才会出现。请用能运行网页脚本的浏览器打开。' })
   if (parts[0].type !== 'heading' || parts[0].level !== 1) parts.unshift({ type: 'heading', level: 1, text: title })
   const first = parts.find(part => part.type === 'paragraph' || part.type === 'item') as { text: string } | undefined
-  return { title, description: flat(first?.text ?? title).slice(0, 160), html: toHtml(parts), markdown: toMarkdown(parts) }
+  return { title, look: lookOf(kind, theme), open: true, description: flat(first?.text ?? title).slice(0, 160), html: toHtml(parts), markdown: toMarkdown(parts) }
 }
 
 function toHtml(parts: Part[]) {

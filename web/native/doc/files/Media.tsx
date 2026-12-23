@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { Rows } from '../../../shell/Wait'
+import { useRef, useState, type CSSProperties } from 'react'
 import { useUrl, type Address } from './address'
 
 export const Missing = ({ children }: { children: string }) => <p role="status" className="ink-attach-note">{children}</p>
@@ -8,7 +9,7 @@ export function Media({ kind, name, address, hold }: { kind: 'image' | 'video' |
   const [sound, soundOnly] = useState(false)
   const resume = useRef({ tried: '', at: 0 })
   if (failed) return <Missing>{kind === 'image' ? '图片读取失败。' : '这个浏览器放不了这个文件，请下载后打开。'}</Missing>
-  if (!url) return <Missing>正在读取…</Missing>
+  if (!url) return <Rows label="正在读取" shape="box" style={{ '--round': '0px', '--tall': kind === 'audio' ? '78px' : 'auto', aspectRatio: kind === 'audio' ? undefined : '16/9' } as CSSProperties} />
   if (kind === 'image') return <img className="ink-attach-picture" src={url} alt={name} draggable={false} onError={fail} />
   /* An address lasts an hour. A long pause gets one more, and carries on from the same place. */
   const retry = (player: HTMLMediaElement) => {

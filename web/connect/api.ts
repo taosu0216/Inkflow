@@ -79,7 +79,8 @@ export function blank() {
     // The other site never gets a handle on this page.
     popup.opener = null
     popup.document.title = '等待授权'
-    popup.document.body.textContent = '正在打开授权页…'
+    // Nothing of this page's style reaches there.
+    popup.document.body.innerHTML = '<main style="display:grid;place-content:center;justify-items:center;gap:14px;height:100vh;margin:-8px;background:#fff;color:#6d7076;font:15px/1.5 system-ui,sans-serif"><img src="' + location.origin + '/inkflow.svg" width="40" height="40" alt="inkFlow" style="border-radius:10px">正在打开授权页…</main>'
   }
   return popup
 }

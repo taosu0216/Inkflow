@@ -1,3 +1,4 @@
+import { Rows } from './shell/Wait'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, Plug } from 'lucide-react'
 import { manifest, type Project, type Room } from '../src/domain'
@@ -41,7 +42,7 @@ export default function Connections({run,busy,space,room,project,change}:Props) 
   },[heading,name])
   // What was open is gone, such as after disconnecting it.
   useEffect(()=>{if(open&&data&&!name) back()},[open,data,name])
-  if(!data) return error?<p role="alert">{error}</p>:<p role="status">正在读取连接器…</p>
+  if(!data) return error?<p role="alert">{error}</p>:<Rows label="正在读取连接器" shape="tiles" count={6} />
   const config=manifest(project)
   const code=room&&!['document','board'].includes(project.kind)
   const allow=code?{

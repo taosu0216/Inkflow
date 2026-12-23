@@ -1,3 +1,4 @@
+import { Busy } from '../../../shell/Wait'
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import { client, messageFor } from '../../../session'
 import { DocumentContext, EmbedPreview } from '../blocks'
@@ -49,7 +50,7 @@ export function Upload({ label, done }: { label: string; done: (src: string, nam
     } catch (error) { report({ problem: messageFor(error) }) } finally { busy(-1) }
   }
   return <div className="ink-upload-field">
-    <label className="ink-filebutton">{state.sending ? '正在上传…' : label}
+    <label className="ink-filebutton"><Busy on={!!state.sending}>{label}</Busy>
       <input type="file" aria-label={label} accept="image/png,image/jpeg,image/webp,image/gif" disabled={state.sending} onChange={event => {
         const file = event.target.files?.[0]
         event.target.value = ''

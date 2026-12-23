@@ -12,6 +12,7 @@ import { Mentions, Sidebar, useSidebar, type Aside } from './Sidebar'
 import { Sheet } from './Sheet'
 import { prepare } from './Surface'
 import { Undo } from './trash'
+import { knownLook, Outline, Rows } from './Wait'
 
 const Studio = preloadable(() => import('../Studio'))
 const Start = preloadable(() => import('./Start'))
@@ -136,7 +137,7 @@ function Space({ name, close }: { name: Aside; close: () => void }) {
   const press = (event: Press) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && (event.target as Element).closest('a[href^="/room/"]')) close() }
   return <div className="if-ui" onClick={press}>
     <Sheet center title={asides[name]} close={close}>
-      <Suspense fallback={<p role="status">正在打开…</p>}>{name === 'mentions' ? <Mentions room={face?.room?.id} />
+      <Suspense fallback={<Rows label="正在打开" />}>{name === 'mentions' ? <Mentions room={face?.room?.id} />
         : <WorkspacePanel key={name} tab={name} room={work?.room} project={work?.project ?? { title: '', kind: 'html', files: {} }}
           change={project => latestFace()?.work?.change(project)} close={close} />}</Suspense>
     </Sheet>
@@ -150,7 +151,7 @@ export default function Shell() {
   const [aside, show] = useState<Aside>()
   const presenting = usePresenting() && page.kind === 'work'
   const progress = going && <div className="if-going" role="status" aria-label="正在打开" />
-  if (page.kind === 'start') return <>{progress}<Opening key={page.mount}><Suspense fallback={null}><Start /></Suspense></Opening><Undo /></>
+  if (page.kind === 'start') return <>{progress}<Opening key={page.mount}><Suspense fallback={<main style={{ position: 'relative', height: '100dvh' }}><Outline look="start" /></main>}><Start /></Suspense></Opening><Undo /></>
   return <SideContext.Provider value={side}>
     <div className="if-stage" data-presenting={presenting || undefined} style={{ '--side': (presenting ? 0 : side.width) + 'px' } as CSSProperties}>
       <Sidebar side={side} id={page.id} panel={aside} open={show} />
@@ -196,13 +197,14 @@ class Opening extends Component<{ children: ReactNode }, { failed?: boolean }> {
 function Missing({ id, error }: { id?: string; error?: string }) {
   const side = useContext(SideContext)
   const [settings, arrange] = useState(false)
-  const face: Face = { room: id ? { id, key: '' } : undefined, title: '', kind: 'document', rows: [], actions: [], settings: () => arrange(true) }
+  const face: Face = { room: id ? { id, key: '' } : undefined, title: '', kind: 'document', unread: true, rows: [], actions: [], settings: () => arrange(true) }
   // Outside the editor there is no list to tell.
   useLayoutEffect(() => { if (side) report(face) })
   return <>
     <main className="if-ui if-main if-missing" inert={side?.narrow && side.open}>
+      {!error && <Outline look={knownLook(id)} bar />}
       {side?.narrow && <button type="button" className="if-open" aria-label="展开 inkFlow 菜单" aria-expanded={side.open} onClick={() => side.toggle(true)}><Menu size={19} strokeWidth={1.75} /></button>}
-      <p role="status">{error || '正在读取作品…'}</p>
+      {error && <p role="status">{error}</p>}
       {error && <div>
         {error !== deletedWork && <button type="button" className="if-secondary" onClick={() => location.reload()}>重试</button>}
         <a className="if-quiet" href="/">返回首页</a>

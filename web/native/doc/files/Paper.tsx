@@ -98,10 +98,6 @@ function Count({ page, count, up, go }: { page: number; count: number; up: boole
   </span>
 }
 
-/** The same sheet, blank, while its file is being read. */
-export const BlankPaper = ({ label, children }: { label: ReactNode; children: string }) => <div className="ink-desk"><div className="ink-stack" style={{ width: 256, height: 352 }}>
-  <div className="ink-stack-blank" role="status">{children}</div></div><div className="ink-stack-foot" style={{ width: 256 }}><div>{label}</div></div></div>
-
 /** A stack of paper. Pages turn over, and one can be pulled out as a file of its own. A click opens the view for reading. */
 export function Paper({ sheets, name, page, turn, read, paused, label, tools }: { sheets: Sheets; name: string; page: number; turn: (page: number) => void; read: () => void; paused: boolean; label: ReactNode; tools: ReactNode }) {
   const { count, first } = sheets

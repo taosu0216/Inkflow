@@ -13,6 +13,8 @@ import type { Action, Row } from './shell/Sidebar'
 import { report, SideContext } from './shell/face'
 import { go } from './shell/router'
 import { Sheet } from './shell/Sheet'
+import { keepLook, Rows } from './shell/Wait'
+import { lookOf } from '../src/waiting'
 import { WordsBar } from './shell/WordsBar'
 import { Presence } from './native/presence'
 import { tint } from './native/mark'
@@ -261,13 +263,15 @@ export default function Studio(session: StudioProps) {
   // The draft name is in the list and in the bar. A page's own bar would repeat it over the page.
   const Kind = kindIcons[draft.kind]
   const seats = session.names.filter(name => name !== session.author).map((name, id) => ({ id, name, color: tint(name), agent: false }))
+  // A document keeps its own, with its theme.
+  useEffect(() => { if (room && draft.kind !== 'document') keepLook(room.id, lookOf(draft.kind)) }, [room?.id, draft.kind])
   // The list beside the work shows these. It stays while works come and go.
   useLayoutEffect(() => report({ room, title: draft.title, kind: draft.kind, status: standing, rows, actions, commands, rename, active: panel ?? (directing ? 'direct' : editing ? 'source' : undefined), presenting, published: !!session.publishedUrl,
     work: { room: editable ? room : undefined, project: draft, change: session.change },
     create: () => open('create'), settings: () => { close(); arrange('account') }, known: session.known }))
   return <ReviewContext.Provider value={review.context}><RenameContext.Provider value={rename}>
     {editing && sourceAvailable && <div className="if-ui if-source-slot">
-      <Suspense fallback={<p role="status">正在打开源码…</p>}><Source session={session} close={() => edit(false)} /></Suspense>
+      <Suspense fallback={<Rows label="正在打开源码" shape="lines" count={8} style={{ padding: 20, boxSizing: 'border-box' }} />}><Source session={session} close={() => edit(false)} /></Suspense>
     </div>}
     {/* The drawer covers the work, so the keyboard stays in the drawer. */}
     <div className="if-main" inert={side.narrow && side.open}>
@@ -299,7 +303,7 @@ export default function Studio(session: StudioProps) {
         <Close trigger="auto" size={17} />
       </button> : <>
         {panel && <Sheet title={panel === 'members' && session.canInvite ? '邀请协作' : panels[panel]} center={spaceWide.has(panel)} close={close}>
-          <Suspense fallback={<p role="status">正在打开…</p>}>{content()}</Suspense>
+          <Suspense fallback={<Rows label="正在打开" />}>{content()}</Suspense>
         </Sheet>}
         {session.visit && !conflict && !error && <div className="if-visit" role="status"><i aria-hidden="true" />{session.visit}
           {editable && session.visitFrom !== undefined && panel !== 'versions' && <button type="button" onClick={() => { const from = session.visitFrom!, by = session.visit!.replace(/ 更新了作品$/, ''); open('versions'); setSince({ from, by }) }}>看改动</button>}</div>}

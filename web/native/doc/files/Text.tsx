@@ -1,3 +1,4 @@
+import { Rows } from '../../../shell/Wait'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { common, createLowlight } from 'lowlight'
 import { parseCsv } from '../../../../src/csv'
@@ -88,7 +89,7 @@ export function TextContent({ kind, name, size, address }: { kind: TextKind; nam
   }, [text, kind, partial])
   const html = useMemo(() => kind === 'markdown' && shown !== undefined ? safeHtml(shown) : '', [kind, shown])
   if (failed) return <Missing>文件读取失败，请稍后重试或下载。</Missing>
-  if (shown === undefined) return <Missing>正在读取…</Missing>
+  if (shown === undefined) return <Rows label="正在读取" shape="lines" count={6} style={{ padding: '10px 16px', boxSizing: 'border-box' }} />
   return <>
     {kind === 'markdown' ? <div className="ink-attach-markdown" tabIndex={0} role="region" aria-label="文件内容" dangerouslySetInnerHTML={{ __html: html }} />
       : kind === 'table' ? <Sheet text={shown} separator={extension(name) === 'tsv' ? '\t' : ','} partial={partial} />

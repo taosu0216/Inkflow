@@ -1,3 +1,4 @@
+import { Busy } from '../shell/Wait'
 import { useRef, useState, type ReactNode } from 'react'
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowRight, CornerLeftUp, ImagePlus, SquareDashed, X } from 'lucide-react'
 import { shadows } from '../../src/edit'
@@ -122,7 +123,7 @@ export default function Panel({ details, items, tokens, set, reset, settle, all,
     </div>}
     {swap && <div className="if-edit-group">
       {row('图片', ['src'], <>
-        <button type="button" className="if-edit-swap" disabled={swapping} onClick={() => file.current!.click()}><ImagePlus size={14} />{swapping ? '正在上传…' : '换图片'}</button>
+        <button type="button" className="if-edit-swap" disabled={swapping} onClick={() => file.current!.click()}><Busy on={!!swapping}><ImagePlus size={14} />换图片</Busy></button>
         <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden
           onChange={event => { const [picked] = event.target.files ?? []; event.target.value = ''; if (picked) swap(picked) }} />
       </>)}

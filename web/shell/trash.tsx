@@ -1,4 +1,5 @@
 // Deleting is undone here: at once from the note at the bottom, or within thirty days from the window.
+import { Rows } from './Wait'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { workspaceApi as api } from '../workspace-api'
 import type { RoomSummary } from '../../src/platform'
@@ -58,7 +59,7 @@ export function Trash({ workspace, close }: { workspace: string; close: () => vo
   }
   return <div className="if-ui"><Sheet center title="最近删除" close={close}>
     {error && <p role="alert">{error}</p>}
-    {!works ? <p role="status">正在读取…</p> : !works.length ? <p role="status">删除的作品会在这里保留 30 天。</p>
+    {!works ? <Rows label="正在读取" /> : !works.length ? <p role="status">删除的作品会在这里保留 30 天。</p>
       : <ul className="if-trash">{works.map(work => { const Icon = kindIcons[work.kind]; const title = work.title || '未命名'; return <li key={work.id}>
         <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
         <span><strong>{title}</strong><small>{work.project} · {work.deletedBy ?? '已注销的账户'} 删除 · 还剩 {work.days} 天</small></span>

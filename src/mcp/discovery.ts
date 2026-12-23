@@ -1,5 +1,6 @@
 import { legacyVersions, modernVersion, serverInfo } from './guide'
 import { homeFonts, homeMarkup, homeStyle } from './home'
+import { firstOutline, giveUp, recall, waitStyle, type Look } from '../waiting'
 import { escape } from './readable'
 
 /** Files that tell agents what this deployment offers. They carry the origin they were requested from. */
@@ -47,7 +48,9 @@ export const pageLinks = [
   '</.well-known/ai-catalog.json>; rel="ai-catalog"',
 ].join(', ')
 
-type Page = { title: string; description: string; html: string; head?: string; complete?: boolean }
+type Page = { title: string; description: string; html: string; head?: string; complete?: boolean
+  /** What people see until the application runs. The words above are for readers that never run it. */
+  look?: Look; /** Read by the public, with nothing around the work. */ open?: boolean }
 /** The site also answers with www in front. Search engines are told of one address only. */
 export const mainAddress = (origin: string) => origin.replace('://www.', '://')
 export function homePage(origin: string): Page {
@@ -84,30 +87,38 @@ export function homePage(origin: string): Page {
 }
 
 export const editorPage: Page = {
-  title: '新建作品 · inkFlow', description: '在 inkFlow 里新建网页、文档或白板。',
+  look: 'start', title: '新建作品 · inkFlow', description: '在 inkFlow 里新建网页、文档或白板。',
   html: '<h1>新建作品</h1><p>请用能运行脚本的浏览器打开编辑器。AI 助手请读 <a href="/llms.txt">/llms.txt</a>，用命令行或 MCP 新建作品。</p>',
 }
 
 export function draftPage(origin: string, id: string): Page {
   return {
-    title: '草稿 · inkFlow', description: '这是一份 inkFlow 草稿，只有获得授权的人能打开。',
+    look: 'document', title: '草稿 · inkFlow', description: '这是一份 inkFlow 草稿，只有获得授权的人能打开。',
     html: `<h1>这是一份草稿</h1><p>只有获得授权的人能打开。请在浏览器里登录，或向作者索取邀请链接。</p>
 <h2>给 AI 助手</h2><p>不要抓取这个网页，内容不在这里。请运行 <code>inkflow show ${escape(origin + '/room/' + id)}</code>，或连接 MCP 后调用 read_composition 或 read_room，room 填 <code>${escape(id)}</code>。用法见 <a href="/llms.txt">/llms.txt</a>。</p>`,
   }
 }
 
 /**
- * Put the answer into the first response. The application replaces it as soon as it starts,
- * so people see it only on a slow connection or without scripts.
+ * Put the answer into the first response. The application replaces it as soon as it starts. Until then people see
+ * the outline of what they opened, and without scripts the answer itself.
  */
-export function fill(shell: string, { title, description, html, head = '', complete }: Page) {
+export function fill(shell: string, { title, description, html, head = '', complete, look, open }: Page) {
   const meta = `<title>${escape(title)}</title><meta name="description" content="${escape(description)}">` +
     `<meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">` + head +
-    '<style>.ink-plain{max-width:44rem;margin:0 auto;padding:12vh 24px 60px;font:16px/1.75 system-ui,sans-serif;color:#1a1b1e;animation:ink-plain .25s 1.2s both}.ink-plain :is(td,th){border:1px solid #ddd;padding:4px 10px;text-align:left}.ink-plain pre{overflow:auto}.ink-plain blockquote{margin:1em 0;padding-left:1em;white-space:pre-wrap}@keyframes ink-plain{from{opacity:0}}</style>' +
-    '<noscript><style>.ink-plain{animation:none}</style></noscript>'
+    '<style>.ink-plain{max-width:44rem;margin:0 auto;padding:12vh 24px 60px;font:16px/1.75 system-ui,sans-serif;color:#1a1b1e;animation:ink-plain .25s ' + (look ? '0s' : '1.2s') + ' both}.ink-plain :is(td,th){border:1px solid #ddd;padding:4px 10px;text-align:left}.ink-plain pre{overflow:auto}.ink-plain blockquote{margin:1em 0;padding-left:1em;white-space:pre-wrap}@keyframes ink-plain{from{opacity:0}}</style>' +
+    (look ? '<style>' + waitStyle + '</style><script>' + giveUp + '</script>' : '') +
+    '<noscript><style>html .ink-plain{display:block!important;animation:none}.ink-wait-all{display:none!important}</style></noscript>'
+  const list = look && look !== 'start' && !open
+  const wait = look ? firstOutline(look, !!list, !!open) + (list ? '<script>' + recall + '</script>' : '') : ''
   // web/shell/home/vite.config.ts lists here what the front page needs, so that it is asked for at once.
   const front = /<!--front([\s\S]*?)-->/.exec(shell)?.[1] ?? ''
   shell = shell.replace(/<!--front[\s\S]*?-->/, '')
   if (complete && front) shell = shell.replace(/<link rel="stylesheet"[^>]*>/, () => front)
-  return shell.replace(/<title>[\s\S]*?<\/title>/, () => meta).replace('<!--content-->', () => complete ? html : '<main class="ink-plain">' + html + '</main>')
+  // A style sheet in the head would hold back the outline until it has arrived. The application still waits for it.
+  if (look) {
+    const sheets = shell.match(/<link rel="stylesheet"[^>]*>/g)?.join('') ?? ''
+    shell = shell.replace(/<link rel="stylesheet"[^>]*>/g, '').replace('<!--content--></div>', () => '<!--content--></div>' + sheets)
+  }
+  return shell.replace(/<title>[\s\S]*?<\/title>/, () => meta).replace('<!--content-->', () => complete ? html : wait + '<main class="ink-plain">' + html + '</main>')
 }

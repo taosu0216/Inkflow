@@ -1,4 +1,6 @@
-import { useContext, useEffect, useState } from 'react'
+import { Rows } from '../../shell/Wait'
+import { useContext, useEffect, useState, type CSSProperties } from 'react'
+import { readPreference, writePreference } from '../../shell/api'
 import { client } from '../../session'
 import { DocumentContext } from './blocks'
 
@@ -22,8 +24,20 @@ function usePicture(src?: string) {
   return inside ? state : { url: src }
 }
 
+/** How large each picture was when last seen, so that its place is kept exactly the next time. */
+function shapes(): Record<string, [number, number]> {
+  try { return JSON.parse(readPreference('pictures') || '{}') ?? {} } catch { return {} }
+}
+function keepShape(src: string, { naturalWidth: wide, naturalHeight: tall }: HTMLImageElement) {
+  const kept = shapes()
+  if (!src.startsWith('asset:') || !wide || kept[src]) return
+  writePreference('pictures', JSON.stringify(Object.fromEntries([...Object.entries(kept).slice(-199), [src, [wide, tall]]])))
+}
+
 export function Photo({ src, alt, width }: { src: string; alt: string; width?: number }) {
   const { url, failed } = usePicture(src)
+  const [shape] = useState(() => shapes()[src])
   return failed ? <p role="status" className="ink-missing">图片读取失败：{alt}</p>
-    : url ? <img src={url} alt={alt} draggable={false} style={width ? { width } : undefined} /> : <p role="status" className="ink-missing">正在读取图片…</p>
+    : url ? <img src={url} alt={alt} draggable={false} style={width ? { width } : undefined} onLoad={event => keepShape(src, event.currentTarget)} />
+      : <Rows label="正在读取图片" shape="box" style={{ '--tall': shape ? 'auto' : undefined, aspectRatio: shape && shape[0] / shape[1], width: width ?? shape?.[0] ?? 640, maxWidth: '100%', margin: '0 auto' } as CSSProperties} />
 }

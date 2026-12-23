@@ -1,3 +1,4 @@
+import { Rows } from './Wait'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Close from 'kubai-icons-react/line/icons/x'
@@ -71,7 +72,7 @@ export default function Changes({ session, from, to, by, close }: { session: Stu
     </header>
     <div className="if-history-body if-changes"><div>
       {error && <p role="alert">{error}</p>}
-      {!state && !error && <p role="status">正在比较…</p>}
+      {!state && !error && <Rows label="正在比较" shape="lines" count={6} />}
       {state?.title && <p className="if-change-title">标题从「{state.title[0]}」改成「{state.title[1]}」</p>}
       {state && !units.length && !state.title && <p>正文没有变化。</p>}
       <DocumentContext.Provider value={{ room, editing: false, dark: false }}>{units.map((unit, index) => {

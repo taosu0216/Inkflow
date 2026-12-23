@@ -6,6 +6,7 @@ import { Dialog } from './blocks'
 import { useAddress, type Address } from './files/address'
 import { iconOf, kindOf, sizeOf, type Kind } from './files/kinds'
 import { Media, Missing } from './files/Media'
+import { BlankPaper, large } from './files/Blank'
 import type { Paged } from './files/sheets'
 import { TextContent } from './files/Text'
 import { Transcript } from './files/Transcript'
@@ -13,13 +14,13 @@ import './files.css'
 
 // Files made of pages bring a lot of code. It is fetched when the first one comes into view.
 const PagedView = preloadable(() => import('./files/PagedView'))
-const waiting = <div className="ink-desk ink-desk-wait"><Missing>正在打开文件…</Missing></div>
+const waiting = <BlankPaper />
 const paged = (kind: Kind): kind is Paged => kind === 'pdf' || kind === 'word' || kind === 'slides'
 type Reading = { large: boolean; paused: boolean; page: number; turn: (page: number) => void; read: () => void; label: ReactNode; tools: ReactNode }
 
 // The page around a card changes with every keystroke. A long table or a PDF must not be laid out again for that.
 const Content = memo(function Content({ kind, file, address, ...reading }: { kind: Exclude<Kind, 'other'>; file: Attachment; address: Address } & Reading) {
-  if (paged(kind)) return <Suspense fallback={reading.large ? <Missing>正在打开文件…</Missing> : waiting}>
+  if (paged(kind)) return <Suspense fallback={reading.large ? large : waiting}>
     <PagedView src={file.src} name={file.name} kind={kind} address={address} {...reading} />
   </Suspense>
   if (file.transcript && (kind === 'video' || kind === 'audio')) return <Recording kind={kind} file={file} address={address} />
