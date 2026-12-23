@@ -46,10 +46,6 @@
 .ink-desk-wait { justify-content: center; height: 470px }
 .ink-stack { position: relative; isolation: isolate; box-shadow: 0 16px 34px -4px #0000001c, 0 3px 10px #0000000d; color-scheme: only light; transform: rotate(-1.5deg) }
 .ink-stack > i { position: absolute; inset: 0; background: linear-gradient(#efeeea, #dcdbd5); box-shadow: 0 0 0 .5px #00000026, 0 1px 1.5px #00000024 }
-.ink-stack > [data-sheet="0"] { transform: translate(1.5px, 3.5px) rotate(.12deg); z-index: -1 }
-.ink-stack > [data-sheet="1"] { transform: translate(1px, 6.5px) rotate(-.3deg); z-index: -2 }
-.ink-stack > [data-sheet="2"] { transform: translate(2.5px, 10px) rotate(.22deg); z-index: -3 }
-.ink-stack > [data-sheet="3"] { transform: translate(2px, 13px) rotate(-.1deg); z-index: -4 }
 .ink-stack-page { position: absolute; inset: 0; z-index: 2; cursor: grab; touch-action: pan-y; -webkit-touch-callout: none }
 .ink-stack-page canvas { position: absolute; inset: 0; width: 100%; height: 100%; background: #fff; box-shadow: 0 0 0 .5px #0000001f, 0 1px 2px #00000014 }
 .ink-stack-blank { position: absolute; inset: 0; display: grid; place-items: center; background: #fff; box-shadow: 0 0 0 .5px #0000001f; font: 13px var(--ui); color: #8b8983 }
@@ -71,7 +67,12 @@
 .ink-native .ink-stack-foot > button { margin-top: 6px; transition: opacity .12s }
 .ink-desk[data-pulling] .ink-stack-foot > button { opacity: 0 }
 .ink-native .ink-stack-foot > button[data-done]:not(:focus-visible) { position: absolute; opacity: 0; pointer-events: none }
-.ink-stack-count { flex: none; display: flex; margin-left: auto; font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: pre }
+.ink-stack-count { flex: none; display: flex; align-items: center; margin: 0 -18px 0 auto; font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: pre }
+.ink-native .ink-stack-foot .ink-stack-count button { gap: 0; cursor: pointer }
+.ink-native .ink-stack-foot .ink-stack-count > button:is(:first-child,:last-child) { justify-content: center; width: 18px; opacity: 0; transition: opacity .15s }
+.ink-attach:is(:hover, :focus-within) .ink-stack-count > button:is(:first-child,:last-child) { opacity: 1 !important }
+.ink-attach:is(:hover, :focus-within) .ink-stack-count > button:is(:first-child,:last-child):disabled { opacity: .3 !important }
+.ink-stack-foot .ink-stack-count input { width: 38px; text-align: center }
 .ink-native .ink-stack-foot button { display: flex; align-items: center; gap: 5px; height: 24px; padding: 0; background: none; color: inherit; font: inherit }
 .ink-native .ink-stack-foot button:hover { color: var(--ink) }
 .ink-native .ink-stack-foot .ink-attach-name { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; cursor: text }
@@ -162,7 +163,7 @@
   .ink-native .ink-stack-foot .ink-stack-tools button { width: 36px }
   .ink-native .ink-stack-tray button { width: 40px; height: 40px }
 }
-@media (hover: none) { .ink-desk:not([data-pulling]) .ink-stack-rail span { transform: none } .ink-stack-tools { opacity: 1 } }
+@media (hover: none) { .ink-desk:not([data-pulling]) .ink-stack-rail span { transform: none } .ink-stack-tools { opacity: 1 } .ink-native .ink-stack-foot .ink-stack-count > button:is(:first-child,:last-child) { opacity: 1 } }
 @media (prefers-reduced-motion: reduce) { .ink-stack-rail span { transition: none } .ink-stack-foot b :is(i,span) { animation-duration: .01s !important } }
 
 /* A picture is sized and captioned where it stands. */

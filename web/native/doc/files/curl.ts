@@ -78,7 +78,8 @@ void main() {
 }`
 
 export function createCurl(canvas: HTMLCanvasElement) {
-  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true })
+  const wanted = { alpha: true, premultipliedAlpha: true, antialias: true, depth: true }
+  const newer = canvas.getContext('webgl2', wanted) as WebGL2RenderingContext | null, gl: WebGLRenderingContext | null = newer ?? canvas.getContext('webgl', wanted) as WebGLRenderingContext | null
   if (!gl) return
   const program = gl.createProgram()!
   for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
@@ -124,7 +125,10 @@ export function createCurl(canvas: HTMLCanvasElement) {
     gl.bindTexture(gl.TEXTURE_2D, texture)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, picture)
     for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE)
-    for (const size of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, size, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    // Pictures are finer than the screen. Smaller copies keep the words clean as a sheet shrinks.
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, newer ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR)
+    if (newer) gl.generateMipmap(gl.TEXTURE_2D)
   }
   return {
     /** Draw these sheets, with the stack at `frame` inside a view of this size. */

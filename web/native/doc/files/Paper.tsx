@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowRight, Download } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { extension, sizeOf } from './kinds'
 import type { Sheets, Taken } from './sheets'
 import { createStack, type Tab } from './stack'
@@ -46,7 +46,8 @@ function Digit({ digit, up }: { digit: string; up: boolean }) {
 /** Pictures of the pages, all as large as the first one, so every sheet of the stack is the same size. */
 function createPictures(sheets: Sheets, width: number, height: number) {
   const stop = new AbortController(), drawn = new Map<number, HTMLCanvasElement>(), asked = new Map<number, Promise<HTMLCanvasElement>>()
-  const ratio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(6e6 / (width * height)))
+  // The stack leans, so its pictures are drawn twice as fine as the screen. Small words stay sharp that way.
+  const ratio = Math.min(2 * (devicePixelRatio || 1), 4, Math.sqrt(6e6 / (width * height)))
   async function make(page: number) {
     const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')!
     canvas.width = Math.round(width * ratio)
@@ -74,11 +75,27 @@ function createPictures(sheets: Sheets, width: number, height: number) {
       // The ones used last stay. The rest are drawn again when someone returns to them.
       asked.delete(page)
       asked.set(page, known)
-      for (const old of asked.keys()) { if (asked.size <= 8) break; asked.delete(old); drawn.delete(old) }
+      for (const old of asked.keys()) { if (asked.size <= 6) break; asked.delete(old); drawn.delete(old) }
       return known
     },
     close: () => stop.abort(),
   }
+}
+
+/** Where the reader is. A click on the number asks for another page. */
+function Count({ page, count, up, go }: { page: number; count: number; up: boolean; go: (page: number) => void }) {
+  const [asking, ask] = useState(false)
+  const done = (field: HTMLInputElement) => { ask(false); if (/^\d+$/.test(field.value.trim())) go(Number(field.value)) }
+  return <span className="ink-stack-count">
+    <button type="button" aria-label="上一页" title="上一页" disabled={page <= 1} onClick={() => go(page - 1)}><ChevronLeft size={15} /></button>
+    {asking ? <input autoFocus inputMode="numeric" aria-label={'到第几页，共 ' + count + ' 页'} defaultValue={page} maxLength={5} onFocus={event => event.target.select()} onBlur={event => done(event.target)} onKeyDown={event => {
+      event.stopPropagation()
+      if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() }
+      if (event.key === 'Escape') { event.currentTarget.value = ''; event.currentTarget.blur() }
+    }} /> : <button type="button" title="输入页码" aria-label={'第 ' + page + ' 页，共 ' + count + ' 页，点一下输入页码'} onClick={() => ask(true)}>{[...two(page)].map((digit, index) => <Digit key={index} digit={digit} up={up} />)}</button>}
+    <span aria-live="polite" aria-label={'第 ' + page + ' 页'}> / {two(count)}</span>
+    <button type="button" aria-label="下一页" title="下一页" disabled={page >= count} onClick={() => go(page + 1)}><ChevronRight size={15} /></button>
+  </span>
 }
 
 /** The same sheet, blank, while its file is being read. */
@@ -93,6 +110,8 @@ export function Paper({ sheets, name, page, turn, read, paused, label, tools }: 
   const [room, measure] = useState(0)
   const [items, setItems] = useState<Item[]>([])
   const [pulling, pull] = useState(false)
+  // The page someone points at on the labels. It opens once the pointer rests there.
+  const [aimed, aim] = useState<number>(), resting = useRef(0)
   const busy = useRef(false), press = useRef<{ x: number; y: number; id: number; way?: 'out' | 'next' }>(undefined), entered = useRef(0), last = useRef(page)
 
   const { width, height } = room ? paperSize(room, first.height / first.width) : { width: 0, height: 0 }
@@ -213,10 +232,19 @@ export function Paper({ sheets, name, page, turn, read, paused, label, tools }: 
     if (open) read()
     else go(next!)
   }
-  const along = (event: PointerEvent<HTMLElement>) => {
+  function along(event: PointerEvent<HTMLElement>, now: boolean) {
+    if (busy.current) return
     const { top } = event.currentTarget.getBoundingClientRect()
-    go(Math.round(1 + (event.clientY - top - tabs.top) / (tabs.span || 1) * (count - 1)))
+    const next = Math.max(1, Math.min(count, Math.round(1 + (event.clientY - top - tabs.top) / (tabs.span || 1) * (count - 1))))
+    if (next === aimed && !now) return
+    clearTimeout(resting.current)
+    aim(next)
+    if (now) go(next)
+    else resting.current = window.setTimeout(() => go(next), 110)
   }
+  const away = () => { clearTimeout(resting.current); aim(undefined) }
+  useEffect(() => () => clearTimeout(resting.current), [])
+  const pointed = aimed ?? page
   const plain = (() => { const ending = extension(name); return ending ? name.slice(0, -ending.length - 1) : name })()
   const nameOf = (item: Item) => plain + ' — ' + two(item.page) + (item.taken ? '.' + item.taken.ending : '')
   function download(item: Item) {
@@ -226,24 +254,26 @@ export function Paper({ sheets, name, page, turn, read, paused, label, tools }: 
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
   }
-  const listed = tabs.list.filter(tab => tab !== page && (count === tabs.list.length || Math.abs(place(tab) - place(page)) > tabs.height * .7))
+  // A longer file is a thicker stack.
+  const thick = Math.min(count - 1, count > 60 ? 9 : count > 20 ? 6 : 4), step = thick > 4 ? 2.6 : 3.3
+  const listed = tabs.list.filter(tab => tab !== pointed && (count === tabs.list.length || Math.abs(place(tab) - place(pointed)) > tabs.height * .7))
 
   return <div className="ink-desk" ref={desk} data-pulling={pulling || undefined}>
     <div className="ink-stack" style={{ width, height }}>
-      {Array.from({ length: Math.min(4, count - 1) }, (_, index) => <i key={index} data-sheet={index} />)}
+      {Array.from({ length: thick }, (_, index) => <i key={index} style={{ zIndex: -1 - index, transform: `translate(${[1.5, 1, 2.5, 2][index % 4]}px, ${(index + 1) * step}px) rotate(${[.12, -.3, .22, -.1][index % 4]}deg)` }} />)}
       {width > 0 && count > 1 && <div className="ink-stack-rail" role="slider" tabIndex={0} aria-label="翻到哪一页" aria-orientation="vertical" aria-valuemin={1} aria-valuemax={count} aria-valuenow={page}
         onPointerEnter={() => { entered.current = performance.now() }} onKeyDown={keys}
-        onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); along(event) }}
+        onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); along(event, true) }} onPointerLeave={away}
         // Crossing it on the way elsewhere turns nothing.
-        onPointerMove={event => { if (event.pointerType === 'mouse' ? performance.now() - entered.current > 60 : event.buttons) along(event) }}>
-        {[...listed, page].map(tab => <span key={tab} data-current={tab === page ? '' : undefined} style={{ top: place(tab) - tabs.height / 2, height: tabs.height, lineHeight: tabs.height + 'px', width: reach(tab, tab === page) + 8 }}>{two(tab)}</span>)}
+        onPointerMove={event => { if (event.pointerType === 'mouse' ? performance.now() - entered.current > 60 : event.buttons) along(event, false) }}>
+        {[...listed, pointed].map(tab => <span key={tab} data-current={tab === pointed ? '' : undefined} style={{ top: place(tab) - tabs.height / 2, height: tabs.height, lineHeight: tabs.height + 'px', width: reach(tab, tab === pointed) + 8 }}>{two(tab)}</span>)}
       </div>}
       <div className="ink-stack-page" ref={holder} tabIndex={0} role="button" aria-label={'第 ' + page + ' 页，打开阅读'}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={keys} />
       <div className="ink-stack-air" ref={air} aria-hidden="true" />
     </div>
-    {width > 0 && <div className="ink-stack-foot" style={{ width: Math.max(width, 236) }}>
-      <div>{label}{tools}{count > 1 && <span className="ink-stack-count" aria-live="polite" aria-label={'第 ' + page + ' 页，共 ' + count + ' 页'}>{[...two(page)].map((digit, index) => <Digit key={index} digit={digit} up={before.current.up} />)} / {two(count)}</span>}</div>
+    {width > 0 && <div className="ink-stack-foot" style={{ width: Math.max(width, 236), marginTop: 24 + thick * step }}>
+      <div>{label}{tools}{count > 1 && <Count page={page} count={count} up={before.current.up} go={go} />}</div>
       <button type="button" data-done={items.length ? '' : undefined} onClick={() => void take()}>往右拉，取出这一页<ArrowRight size={13} /></button>
     </div>}
     {items.length > 0 && <div className="ink-stack-tray" ref={tray} style={{ width: Math.max(width, 236) + 16 }}>{items.map(item => <div key={item.page} data-ready={item.landed && (item.taken || item.failed) ? '' : undefined}>

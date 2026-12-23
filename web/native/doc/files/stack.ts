@@ -9,8 +9,8 @@ type Held = { picture: Picture; page: number; tab?: Tab; grip: Point; pull: Poin
 
 /** How far the whole stack leans, as in the stylesheet. */
 export const tilt = -1.5 * Math.PI / 180
-/** A turning page is pulled along by a stiff spring without a bounce: over in about a sixth of a second. */
-const stiff = 62, turning = .095, sending = 880, resting = 5000
+/** A turning page is pulled along by a spring without a bounce: slow enough to follow with the eye, over in under half a second. */
+const stiff = 26, turning = .27, sending = 880, resting = 5000
 
 const curve = (x1: number, y1: number, x2: number, y2: number) => (x: number) => {
   let low = 0, high = 1, t = x
