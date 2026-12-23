@@ -10,7 +10,7 @@ export type Operation = {
   id: string; name: string; description: string; method: string; inputs: Record<string, string | string[]>
   workspace: string | null; owned: boolean; host?: string; oauth?: string; reads?: boolean
   /** For an operation of a connected account: that account, its service, a readable name and what may be left out. */
-  account?: string; from?: string; brand?: string; title?: string; optional?: string[]; writes?: boolean; featured?: boolean; note?: string
+  account?: string; from?: string; brand?: string; tool?: string; title?: string; optional?: string[]; writes?: boolean; featured?: boolean; note?: string
   /** Whether it may sit in a document and run by itself. */
   live: 'yes' | 'confirm' | 'never'
   /** The service this operation reaches, for grouping. */
@@ -30,7 +30,8 @@ async function load(room: Room): Promise<Catalog> {
     info.workspace ? api<WorkspaceInfo>('session') : undefined,
   ])
   const operations = connections.map(item => ({
-    ...item, live: item.writes ? 'never' as const : readiness(item.method, item.reads),
+    // One event needs its number, which only an assistant can look up.
+    ...item, live: item.writes || item.brand === 'googlecalendar' && item.tool === 'get_event' ? 'never' as const : readiness(item.method, item.reads),
     service: item.from ?? providers.find(provider => provider.id === item.oauth)?.label ?? item.host ?? item.name.split('.')[0],
     linked: info.links.find(link => link.connection === item.id)?.audience,
   }))

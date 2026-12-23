@@ -50,6 +50,7 @@ export function ShownView({ shown, id }: { shown: Shown; id: string }) {
         </table>
       </div>
       {shown.total > shown.rows.length && <p className="ink-live-note">共 {shown.total} 条，这里显示前 {shown.rows.length} 条。</p>}
+      {shown.more && shown.total <= shown.rows.length && <p className="ink-live-note">还有更多，这里显示前 {shown.rows.length} 条。</p>}
     </>
   }
   return <Chart chart={{ type: 'chart', id, form: shown.view, x: shown.x, series: shown.series,

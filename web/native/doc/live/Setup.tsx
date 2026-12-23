@@ -6,7 +6,9 @@ import {
 import { readReviewBlock, type Live } from '../../../../src/review'
 import { Pick } from '../../../shell/Pick'
 import { workspaceApi as api } from '../../../workspace-api'
+import { resolvePeriod } from '../../../../src/connect/agenda'
 import { TextCell } from '../data/cells'
+import { AgendaForm, agendaLook, agendaTool } from './Agenda'
 import { forgetConnections, type Audience, type Catalog, type Operation } from './connections'
 
 type Values = Record<string, string | boolean>
@@ -155,7 +157,7 @@ const failure = (problem: unknown) => {
 
 /** A real answer from the service, which decides what can be shown. */
 async function ask(operation: Operation, input: Record<string, unknown>) {
-  return unwrap(await api('connections/' + operation.id + '/invoke', 'POST', { input }), operation.method)
+  return unwrap(await api('connections/' + operation.id + '/invoke', 'POST', { input: agendaTool(operation) ? resolvePeriod(input) : input }), operation.method)
 }
 
 async function allow(room: Room, operation: string, audience: Audience) {
@@ -182,17 +184,22 @@ function Inputs({ operation, values, fill }: { operation: Operation; values: Val
 export function Connect({ room, catalog, operation, initial, reload, done, close }: {
   room: Room; catalog: Catalog; operation: Operation; initial?: Live; reload: () => Promise<void>; done: (block: Live) => void; close: () => void
 }) {
+  const tool = agendaTool(operation)
   const [values, fill] = useState(() => start(operation, initial))
+  const [chosen, choose] = useState<Record<string, unknown> | undefined>(() => tool && initial?.connection === operation.id ? initial.input : undefined)
   const [accepted, accept] = useState(false)
   const [busy, work] = useState(false)
   const [error, report] = useState('')
   const manager = operation.owned || catalog.role === 'owner'
   const blocked = operation.live === 'confirm' && !(manager && accepted)
-  const plain = operation.live === 'yes' && !Object.keys(operation.inputs).length
+  const plain = operation.live === 'yes' && (tool === 'list_calendars' || !Object.keys(operation.inputs).length)
 
   async function place() {
     let input: Record<string, unknown>
-    try { input = typed(operation, values) } catch (problem) { report((problem as Error).message); return }
+    try {
+      if (tool && !plain && !chosen) throw Error(tool === 'search_events' ? '请填写关键词。' : '还没有读到日历，请稍等再试。')
+      input = plain ? {} : tool ? chosen! : typed(operation, values)
+    } catch (problem) { report((problem as Error).message); return }
     work(true)
     report('')
     try {
@@ -201,7 +208,7 @@ export function Connect({ room, catalog, operation, initial, reload, done, close
         forgetConnections()
         await reload()
       }
-      const look = suggest(await ask(operation, input))
+      const answer = await ask(operation, input), look = tool ? agendaLook(tool) : suggest(answer)
       const block = readReviewBlock({
         type: 'live', id: initial?.id ?? 'live-' + Math.random().toString(36).slice(2, 8), connection: operation.id, input,
         ...look, title: initial?.title ?? (operation.title || operation.description || operation.name).slice(0, 120), ...initial?.every && { every: initial.every },
@@ -218,13 +225,14 @@ export function Connect({ room, catalog, operation, initial, reload, done, close
 
   return <form className="ink-live-inputs" noValidate onSubmit={(event: FormEvent) => { event.preventDefault(); void place() }}>
     <p className="ink-live-chosen"><strong>{operation.title || operation.description || operation.name}</strong>
-      {operation.account && <small>{operation.service} · {operation.description}</small>}</p>
+      {operation.account && <small>{operation.service} · {operation.note ?? operation.description}</small>}</p>
     {operation.live === 'confirm' && <div className="ink-live-warning">
       <p>这个操作是{operation.method === 'MCP' ? '一个远程工具' : '用 POST 发送的'}，可能会改动数据。放进文档后，打开文档就会自动调用它。</p>
       {manager ? <label><input type="checkbox" checked={accepted} onChange={event => accept(event.target.checked)} />我确认这个操作只查询数据，不会改动任何东西。</label>
         : <p>只有添加它的人或空间所有者能确认它只查询。请让他们先插入一次。</p>}
     </div>}
-    <Inputs operation={operation} values={values} fill={fill} />
+    {tool ? !plain && <AgendaForm tool={tool} operation={operation} catalog={catalog} input={chosen} read={ask} change={choose} />
+      : <Inputs operation={operation} values={values} fill={fill} />}
     {plain && !error && <p role="status">正在取数据…</p>}
     {error && <p role="alert">{error}</p>}
     <footer><button type="button" onClick={close}>取消</button><button type="submit" disabled={busy || blocked}>{busy ? '正在取…' : '插入'}</button></footer>
@@ -240,7 +248,8 @@ export function Settings({ room, catalog, operation, block, reload, change, repl
   const [data, receive] = useState<{ value: unknown }>()
   const [error, report] = useState('')
   const [widening, widen] = useState(false)
-  const runs = operation.live === 'yes'
+  const runs = operation.live === 'yes', tool = agendaTool(operation)
+  const [wanted, want] = useState<Record<string, unknown> | undefined>(block.input)
   const fetchData = useCallback(async (input: Record<string, unknown>) => {
     report('')
     try {
@@ -249,7 +258,7 @@ export function Settings({ room, catalog, operation, block, reload, change, repl
       return { value }
     } catch (problem) { report(failure(problem)) }
   }, [operation.id])
-  useEffect(() => { if (runs) void fetchData(block.input) }, [])
+  useEffect(() => { if (runs && !tool) void fetchData(block.input) }, [])
   const look: Look = { view: block.view, path: block.path, fields: block.fields }
   const show = (next: Look) => change({ view: next.view, path: next.path, fields: next.fields })
   const shaped = data && shape(data.value, look)
@@ -270,7 +279,12 @@ export function Settings({ room, catalog, operation, block, reload, change, repl
   return <div className="ink-live-settings" role="group" aria-label="连接器设置">
     {data && <Display data={data.value} look={look} change={show} />}
     {shaped && 'problem' in shaped && <p role="alert">{shaped.problem}</p>}
-    {Object.keys(operation.inputs).length > 0 && <form className="ink-live-inputs" noValidate onSubmit={refetch}>
+    {tool && tool !== 'list_calendars' && <form className="ink-live-inputs" noValidate onSubmit={event => { event.preventDefault(); if (wanted) change({ input: wanted, ...agendaLook(tool), fields: undefined }) }}>
+      <AgendaForm tool={tool} operation={operation} catalog={catalog} input={block.input} read={ask}
+        change={input => { want(input); if (input && tool !== 'search_events') change({ input, ...agendaLook(tool), fields: undefined }) }} />
+      {tool === 'search_events' && <button type="submit" className="ink-live-fetch" disabled={!runs || !wanted}>重新取数据</button>}
+    </form>}
+    {!tool && Object.keys(operation.inputs).length > 0 && <form className="ink-live-inputs" noValidate onSubmit={refetch}>
       <Inputs operation={operation} values={values} fill={fill} />
       <button type="submit" className="ink-live-fetch" disabled={!runs}>重新取数据</button>
     </form>}

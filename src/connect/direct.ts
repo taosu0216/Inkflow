@@ -255,7 +255,7 @@ export function direct(services: Services, origin: string, transport?: Sender) {
     // Google lets people untick single permissions. An account with some missing would fail later, piece by piece.
     const granted = typeof result.answer.scope === 'string' ? result.answer.scope.split(' ') : undefined
     if (app && granted && provider.scopes.some(scope => scope.startsWith('https:') && !granted.includes(scope))) {
-      return fail(400, '授权页上有权限没有勾选。请再点一次，把列出的权限都勾上。')
+      return fail(400, '刚才在 Google 页面上有权限没有勾选。请再点一次，在 Google 页面勾上全部权限后继续。')
     }
     const held = await db.one<{ id: string }>('SELECT id FROM oauth_grants WHERE owner=? AND provider=?', user.id, provider.id)
     const grant = held?.id ?? crypto.randomUUID(), sealed = await (await box()).lock(grant, result.tokens)

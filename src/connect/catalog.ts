@@ -39,7 +39,7 @@ export const catalog: Listed[] = [
   ]),
   google('googlecalendar', 'Google 日历', 'calendarmcp', ['calendar.calendarlist.readonly', 'calendar.events.readonly', 'calendar.events.freebusy'], [
     ['list_events', '日程列表', '列出一个日历里的日程。'], ['search_events', '搜索日程', '在主日历里按内容查日程。'],
-    ['get_event', '看一个日程', '按编号读一个日程。'], ['list_calendars', '我的日历', '列出你订阅的日历。'], ['suggest_time', '找空闲时间', '找几个日历都有空的时段。'],
+    ['get_event', '看一个日程', '按编号读一个日程。'], ['list_calendars', '我的日历', '列出你订阅的日历。'], ['suggest_time', '找空闲时间', '找一个日历里还空着的时段。'],
   ]),
   { service: 'linear', label: 'Linear', url: 'https://mcp.linear.app/mcp', featured: [
     ['list_issues', '任务列表', '按条件列出任务。'], ['get_issue', '看一个任务', '读一个任务的详情。'],

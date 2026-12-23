@@ -4,7 +4,7 @@ import type { Live } from './review.ts'
 
 export type Cell = string | number | boolean | null
 export type Shown =
-  | { view: 'table'; columns: { key: string; label: string }[]; rows: Cell[][]; total: number }
+  | { view: 'table'; columns: { key: string; label: string }[]; rows: Cell[][]; total: number; more?: true }
   | { view: 'value'; value: Cell; label: string }
   | { view: 'bar' | 'line'; x: string[]; series: { name: string; values: (number | null)[] }[]; total: number; dates?: true }
   | { view: 'text'; text: string }
