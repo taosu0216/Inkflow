@@ -682,12 +682,13 @@ async function install() {
   return { installed: written, ...hooks, next: '重新打开助手后生效。之后直接说「用 inkFlow 做一份方案」。' }
 }
 
-/** The site says which version it was released with. Without an answer only the version at hand is told. */
+/** The site says which version it was released with. The first connection can take several seconds. No answer must not read as no update. */
 async function version() {
-  const latest = await fetch(origin() + '/api/sdk', { signal: AbortSignal.timeout(3000) }).then(response => response.json() as Promise<{ cliVersion?: string }>).then(found => found.cliVersion ?? '', () => '')
+  const latest = await fetch(origin() + '/api/sdk', { signal: AbortSignal.timeout(10_000) }).then(response => response.json() as Promise<{ cliVersion?: string }>).then(found => found.cliVersion ?? '', () => '')
   const parts = (text: string) => text.split('.').map(Number), mine = parts(INKFLOW_VERSION), theirs = parts(latest)
   const at = theirs.findIndex((part, index) => part !== mine[index])
-  if (!/^\d+\.\d+\.\d+$/.test(latest) || at < 0 || theirs[at] < mine[at]) return { version: INKFLOW_VERSION }
+  if (!/^\d+\.\d+\.\d+$/.test(latest)) return { version: INKFLOW_VERSION, note: '没能查到有没有新版本。' }
+  if (at < 0 || theirs[at] < mine[at]) return { version: INKFLOW_VERSION }
   return { version: INKFLOW_VERSION, update: latest, next: '有新版本。征得用户同意后执行 npm install -g https://github.com/taosu0216/Inkflow/releases/latest/download/inkflow.tgz 。技能用当初的办法一起更新：npx skills update inkflow，或 inkflow install。' }
 }
 
