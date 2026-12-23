@@ -250,10 +250,8 @@
   .ink-board .ink-top.ink-top.ink-top.ink-viewing { grid-template-columns: minmax(0,1fr) auto }
   .ink-board .ink-top.ink-top.ink-top .ink-tools { grid-area: 1 / 2 }
   .ink-board .ink-top.ink-top.ink-top .ink-tools .ink-tool { min-width: clamp(24px, 5cqw, 34px) }
-  .ink-board .ink-name svg, .ink-board .ink-connection span, .ink-board .ink-collaborate span, .ink-board .is-share svg + span, .ink-board .ink-crew { display: none }
+  .ink-board .ink-name svg, .ink-board .ink-connection span, .ink-board .is-share svg + span, .ink-board .ink-crew { display: none }
   .ink-board .ink-presence .is-share.is-line { width: 40px; padding: 0 }
-  .ink-board .ink-collaborate svg { display: block }
-  .ink-board .ink-presence .ink-collaborate { width: 34px; padding: 0 }
   .ink-board .ink-top .ink-presence.ink-presence:not(:empty) { gap: 2px; padding: 0 4px }
   .ink-board .ink-popover.ink-popover.ink-popover { top: 56px; max-height: calc(100cqh - 64px) }
   .ink-board .ink-pages.ink-pages { left: 112px; right: auto }

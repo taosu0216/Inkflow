@@ -111,19 +111,29 @@ function useLasting(now: boolean, wait = 2000) {
   return now && lasting
 }
 
-/** A reader came for the work. What else can be done stands quietly at its top and leaves as they read on. */
+/** A reader came for the work. What else can be done stands quietly at its top, leaves as they read on, and is back when they turn back. */
 function PublicBar({ children }: { children: ReactNode }) {
-  const [away, leave] = useState(false)
+  const [place, stand] = useState<'top' | 'over' | 'away'>('top')
   const bar = useRef<HTMLElement>(null)
   useEffect(() => {
     const page = bar.current?.parentElement?.querySelector('.ink-page')
     if (!page) return
-    const move = () => leave(page.scrollTop > 16)
-    move()
+    // Counted from where the reader last turned, so a trembling finger changes nothing.
+    let turned = page.scrollTop, last = turned, down = true
+    const move = () => {
+      const now = Math.max(0, Math.min(page.scrollTop, page.scrollHeight - page.clientHeight))
+      if (now !== last && now > last !== down) { down = now > last; turned = last }
+      last = now
+      if (now <= 16) stand('top')
+      else if (Math.abs(now - turned) < 12) return
+      // Someone at the button with the keyboard keeps it.
+      else stand(down && !bar.current?.querySelector(':focus-visible') ? 'away' : 'over')
+    }
+    if (turned > 16) stand('away')
     page.addEventListener('scroll', move, { passive: true })
     return () => page.removeEventListener('scroll', move)
   }, [])
-  return <header ref={bar} className="ink-top ink-public" data-away={away || undefined} inert={away}>{children}</header>
+  return <header ref={bar} className="ink-top ink-public" data-place={place} inert={place === 'away'}>{children}</header>
 }
 
 export function TopBar({ workspace, children, menu, onPeer, following }: {

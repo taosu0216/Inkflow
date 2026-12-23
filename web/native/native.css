@@ -82,16 +82,18 @@
   display: inline-flex; justify-content: center; align-items: center; gap: 6px;
   height: 32px; font-size: 13px; font-weight: 550; white-space: nowrap;
 }
-.ink-native .ink-collaborate { color: var(--muted); padding: 0 10px; border-radius: 8px; font-weight: 450 }
-.ink-native .ink-collaborate:is(:hover,[aria-expanded=true]) { background: var(--hover); color: var(--ink) }
+.ink-native .ink-collaborate { position: relative; color: var(--muted); padding: 0 10px; border-radius: 8px; font-weight: 450; transition: background .15s, color .15s }
+.ink-native .ink-collaborate:is(:hover,:active,[aria-expanded=true]) { background: var(--hover); color: var(--ink) }
 .ink-native .ink-collaborate:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 .ink-native .ink-discuss { color: var(--body); width: 32px; position: relative }
 .ink-native .ink-discuss:is(:hover,[aria-expanded=true]) { background: var(--hover); color: var(--ink) }
 .ink-discuss i { position: absolute; right: 4px; top: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--seal) }
 .ink-native .ink-top.ink-public {
   display: flex; align-items: center; justify-content: flex-end;
-  gap: 8px; padding: max(9px, env(safe-area-inset-top)) 16px 9px;
+  gap: 8px; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px;
 }
+/* A finger gets more room than the button shows. */
+@media (pointer: coarse) { .ink-native .ink-collaborate::after { content: ''; position: absolute; inset: -4px } }
 .ink-tools {
   gap: 2px;
   padding: 4px;
@@ -198,12 +200,14 @@
 @container (max-width: 585px) {
   .ink-native .ink-top .ink-presence { gap: 4px }
   .ink-name svg { display: none }
-  .ink-native .ink-discuss, .ink-native .ink-collaborate { height: 35px }
-  .ink-native .ink-top.ink-public { padding-inline: 8px }
+  .ink-native .ink-discuss { height: 35px }
+  .ink-native .ink-top.ink-public { padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 8px }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ink-native *, .ink-native *::before, .ink-native *::after { transition: none !important; animation: none !important }
+  /* Nothing moves here, it only fades. */
+  .ink-native .ink-public { transition: opacity .12s !important }
 }
 /* The icon says saved. Words are for when there is something to wait for or worry about. */
 .ink-connection[data-saved] span { display: none }
