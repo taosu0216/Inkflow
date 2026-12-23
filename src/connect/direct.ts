@@ -166,11 +166,17 @@ export function direct(services: Services, origin: string, transport?: Sender) {
   const at = async (owner: string, url: string) =>
     db.one<Row>('SELECT * FROM direct_accounts WHERE owner=? AND address=?', owner, await digest(new URL(url).href))
 
+  /** The site's own application for a listed service, when it has one that is registered for it. */
+  const registered = (item: Listed | undefined) => {
+    const held = item?.app && services.apps?.[item.app]
+    return held && (!held.services || held.services.includes(item.service)) ? held : undefined
+  }
+
   /** How to sign in at an address: with the site's own application where the server registers nobody,
    * and otherwise as the MCP authorization spec lays out. */
   async function signIn(url: string, listed: Listed | undefined, challenge?: string): Promise<{ found: Found; client: Client }> {
     if (listed?.app) {
-      const held = services.apps?.[listed.app]
+      const held = registered(listed)
       if (!held) throw new SourceProblem('这个站点还没有登记 ' + listed.label + ' 要用的应用，暂时连不了。', 422)
       return {
         found: { resource: listed.url, scopes: listed.scopes!, server: { ...apps[listed.app], documents: false, iss: true } },
@@ -315,7 +321,7 @@ export function direct(services: Services, origin: string, transport?: Sender) {
     const listed = listedAt(url)
     const known = into === undefined ? await at(owner.person, url) : into
     const service = known?.service ?? listed?.service ?? nameFor(url)
-    if (listed?.app && services.apps?.[listed.app]) {
+    if (listed && registered(listed)) {
       if (key) throw new SourceProblem('这个服务要在授权页上同意，不用密钥。')
       return { state: 'approve', ...await begin(owner, listed.url, known, service, known?.name ?? listed.label) }
     }
@@ -390,7 +396,7 @@ export function direct(services: Services, origin: string, transport?: Sender) {
 
   return {
     async catalog() {
-      return catalog.filter(item => !item.app || services.apps?.[item.app]).map(({ service, label }) => ({ service, label, sign: 'approve' as const }))
+      return catalog.filter(item => !item.app || registered(item)).map(({ service, label }) => ({ service, label, sign: 'approve' as const }))
     },
 
     async start(owner: Owner, service: string, _back: string, account?: Account, another?: boolean) {

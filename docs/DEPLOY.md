@@ -59,6 +59,7 @@ JS
 - `RESEND_API_KEY` 和 `MAIL_FROM` 可选，成对填写。见下面的[邮件验证码](#邮件验证码)。
 - `GOOGLE_CLIENT_ID` 和 `GOOGLE_CLIENT_SECRET` 可选，成对填写。见下面的[Google 登录](#google-登录)。
 - `CONNECTORS_GOOGLE_CLIENT_ID` 和 `CONNECTORS_GOOGLE_CLIENT_SECRET` 可选，成对填写，填了才能连接 Gmail 和 Google 日历。必须和登录用的应用分属两个 Google Cloud 项目，见[登记 Google 应用](CONNECTORS.md#登记-google-应用)。
+- `CONNECTORS_GOOGLE_SERVICES` 和上面两项一起填，写明开放哪些：`gmail`、`googlecalendar`，用逗号分开。没写到的不显示，也连不上。例如日历先通过了审核，就只写 `googlecalendar`。
 - `INKFLOW_OAUTH` 可选。若要让用户通过外部服务页面授权，需要注册外部应用，填写与域名匹配的回调地址，把压成单行的 JSON 数组放入同一份密钥文件。见[配置说明](CONNECTORS.md)。
 
 ### 邮件验证码
