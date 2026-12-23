@@ -119,10 +119,12 @@ function PublicBar({ children }: { children: ReactNode }) {
     const page = bar.current?.parentElement?.querySelector('.ink-page')
     if (!page) return
     // Counted from where the reader last turned, so a trembling finger changes nothing.
-    let turned = page.scrollTop, last = turned, down = true
+    let turned = page.scrollTop, last = turned, down = true, tall = page.scrollHeight
     const move = () => {
       const now = Math.max(0, Math.min(page.scrollTop, page.scrollHeight - page.clientHeight))
-      if (now !== last && now > last !== down) { down = now > last; turned = last }
+      // A file that opens above changes the height, and the browser moves the page to match. The reader did not.
+      if (page.scrollHeight !== tall) { tall = page.scrollHeight; turned = now }
+      else if (now !== last && now > last !== down) { down = now > last; turned = last }
       last = now
       if (now <= 16) stand('top')
       else if (Math.abs(now - turned) < 12) return
