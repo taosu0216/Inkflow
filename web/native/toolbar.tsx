@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import type { Awareness } from 'y-protocols/awareness'
 import type { Doc } from 'yjs'
 import { CloudCheck, CloudOff, FileText as File, PenTool as Board, Redo2 as Redo, RefreshCw as CloudSync, Undo2 as Undo } from 'lucide-react'
@@ -111,6 +111,21 @@ function useLasting(now: boolean, wait = 2000) {
   return now && lasting
 }
 
+/** A reader came for the work. What else can be done stands quietly at its top and leaves as they read on. */
+function PublicBar({ children }: { children: ReactNode }) {
+  const [away, leave] = useState(false)
+  const bar = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const page = bar.current?.parentElement?.querySelector('.ink-page')
+    if (!page) return
+    const move = () => leave(page.scrollTop > 16)
+    move()
+    page.addEventListener('scroll', move, { passive: true })
+    return () => page.removeEventListener('scroll', move)
+  }, [])
+  return <header ref={bar} className="ink-top ink-public" data-away={away || undefined} inert={away}>{children}</header>
+}
+
 export function TopBar({ workspace, children, menu, onPeer, following }: {
   workspace: Workspace
   children?: ReactNode
@@ -123,9 +138,7 @@ export function TopBar({ workspace, children, menu, onPeer, following }: {
   const seats = usePeers(awareness)
   useEffect(() => { publishSeats(seats) }, [seats])
   useEffect(() => () => publishSeats([]), [])
-  if (readOnly && workspace.publishedId) return <header className="ink-top ink-public">
-    {actions}
-  </header>
+  if (readOnly && workspace.publishedId) return <PublicBar>{actions}</PublicBar>
   if (readOnly && !actions) return null
   const Icon = project.kind === 'board' ? Board : File
   const online = connection === 'online'

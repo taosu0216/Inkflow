@@ -27,6 +27,10 @@
 }
 .ink-document { background: var(--paper); transition: background .25s }
 .ink-document .ink-top { position: relative; z-index: 21; padding: max(10px, env(safe-area-inset-top)) 18px 10px; grid-template-columns: minmax(0,1fr) auto; background: var(--paper) }
+/* It lies over the page, which keeps room for it at the start, so no empty strip cuts through the words. */
+.ink-document > .ink-top.ink-public { position: absolute; inset: 0 0 auto auto; background: none; transition: opacity .18s }
+.ink-document > .ink-public[data-away] { opacity: 0; pointer-events: none }
+.ink-document > .ink-public ~ .ink-page { padding-top: 50px }
 .ink-document .ink-name { font-size: 14px; color: var(--muted); font-weight: 500 }
 
 .ink-page {

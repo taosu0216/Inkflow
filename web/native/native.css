@@ -82,8 +82,8 @@
   display: inline-flex; justify-content: center; align-items: center; gap: 6px;
   height: 32px; font-size: 13px; font-weight: 550; white-space: nowrap;
 }
-.ink-native .ink-collaborate { color: var(--on-solid); background: var(--solid); padding: 0 12px; border-radius: 9px }
-.ink-native .ink-collaborate:is(:hover,[aria-expanded=true]) { background: var(--solid-hover) }
+.ink-native .ink-collaborate { color: var(--muted); padding: 0 10px; border-radius: 8px; font-weight: 450 }
+.ink-native .ink-collaborate:is(:hover,[aria-expanded=true]) { background: var(--hover); color: var(--ink) }
 .ink-native .ink-collaborate:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 .ink-native .ink-discuss { color: var(--body); width: 32px; position: relative }
 .ink-native .ink-discuss:is(:hover,[aria-expanded=true]) { background: var(--hover); color: var(--ink) }
@@ -198,10 +198,8 @@
 @container (max-width: 585px) {
   .ink-native .ink-top .ink-presence { gap: 4px }
   .ink-name svg { display: none }
-  .ink-native .ink-collaborate { padding: 0 9px }
-  .ink-native .ink-collaborate svg { display: none }
   .ink-native .ink-discuss, .ink-native .ink-collaborate { height: 35px }
-  .ink-native .ink-top.ink-public { padding-inline: 10px }
+  .ink-native .ink-top.ink-public { padding-inline: 8px }
 }
 
 @media (prefers-reduced-motion: reduce) {

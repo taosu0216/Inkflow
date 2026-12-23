@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Copy } from 'lucide-react'
 import {capabilities,type Project} from '../../src/domain'
 import { Surface } from './Surface'
 import { ReaderTools } from '../WorkspaceTools'
@@ -43,7 +44,7 @@ function Published({ id }: { id: string }) {
     <main style={{ height: '100dvh' }}>
       <ReaderTools id={id} />
       <Surface project={project} publishedId={id} readOnly
-        actions={<button type="button" className="ink-collaborate" onClick={() => copy(true)}>复制并编辑</button>} />
+        actions={<button type="button" className="ink-collaborate" onClick={() => copy(true)}><Copy size={14} strokeWidth={1.75} /><span>复制并编辑</span></button>} />
       {copying && <Suspense fallback={<div role="status">正在打开…</div>}>
         <CopyPublished project={project} close={() => copy(false)} />
       </Suspense>}
