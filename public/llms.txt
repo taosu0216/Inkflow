@@ -4,6 +4,20 @@
 
 下文的 $SITE 是当前站点的源地址，例如 https://inkflow.page，末尾不带斜杠。
 
+## 产品说明
+
+inkFlow 让人和 AI 助手一起写网页、文档和白板。作品可以分享、评论和多人编辑。每件作品有草稿和公开版：读者只看到作者发布的版本。
+
+- 首页：$SITE/
+- 文档：$SITE/docs
+- 开始使用：$SITE/docs/start
+- 连接助手：$SITE/docs/agents
+- 费用与限制：$SITE/docs/pricing
+- 隐私：$SITE/docs/privacy
+- 源码：https://github.com/taosu0216/Inkflow
+
+公开作品的页面带有 noindex，不会进入搜索结果。站点首页和文档可以被搜索引擎和回答引擎读取。
+
 ## 先选连接方式
 
 - 你能运行命令：用命令行工具，见下一节。
