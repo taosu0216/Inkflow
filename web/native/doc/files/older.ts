@@ -12,4 +12,11 @@ AbortSignal.any ??= signals => {
   }
   return both.signal
 }
+ArrayBuffer.prototype.transferToFixedLength ??= function (this: ArrayBuffer, length = this.byteLength) {
+  const next = new Uint8Array(length)
+  next.set(new Uint8Array(this, 0, Math.min(length, this.byteLength)))
+  return next.buffer
+}
+// A response and a file each learned to give their bytes at once only lately.
+for (const { prototype } of [Response, Blob]) prototype.bytes ??= async function (this: Response | Blob) { return new Uint8Array(await this.arrayBuffer()) }
 export {}
