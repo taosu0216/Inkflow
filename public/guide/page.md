@@ -57,6 +57,26 @@
 - 网页改版后值还在。用户按「提交给助手」，你用 inkflow review 读到 name 和 value。
 - 只在草稿页记录。公开页上控件照常能用，get 和 set 都返回 null。定下来的值要写回代码再发布。
 
+## 外观
+
+读者先看到内容，再看到控件。没有指定风格时照这里做。用户说了风格，或项目有自己的样式，就用他们的。
+
+- 选中的行用很浅的底色，约为文字颜色的 7%，文字颜色不变。不要把整行涂成黑色或深色。
+- 切换视图用一行文字，选中的加深并在下面加一条 2 像素的线。选项只有两三个字时，也可以放进一条浅灰底的圆角条，选中的那格用白底。不要给每个选项都画框。
+- 一屏最多一个实心深色按钮，留给最重要的动作。其余按钮用浅底或只有文字。
+- 按钮高 32 至 36 像素，字号 14，字重不超过 500。触屏上用 `@media (pointer: coarse)` 把高度加到 44。
+- 边框用 1 像素的浅灰。能用留白分开的不画框，框里不再套框。
+- 正文 16 像素，标题 28 至 40 像素，字重 600 以内。全页一个强调色，分类标签用灰字，不要每类一种颜色。
+- 深色模式也要看得清。颜色写成变量，用 prefers-color-scheme 切换。
+
+```css
+:root { --ink: #1f2328; --soft: #68707a; --line: #e4e6e9; --tint: color-mix(in srgb, var(--ink) 7%, transparent) }
+.row[aria-pressed=true] { background: var(--tint) }
+.tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line) }
+.tabs button { padding: 8px 0; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--soft); font: inherit }
+.tabs button[aria-selected=true] { color: var(--ink); border-color: var(--ink) }
+```
+
 ## 交付前检查
 
 - 写好 title 标签，它会成为作品名称。

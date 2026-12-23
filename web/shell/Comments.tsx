@@ -10,7 +10,7 @@ import type { RoomComment } from '../../src/room/types'
 import type { StudioProps } from '../session'
 import { naming, useDiscussion, when } from './discussion'
 import { anchorPoint } from './geometry'
-import { captureAnchor, locateAnchor, markedAt, observeAnchors, parseAnchor, resolveAnchor, type Marker } from './anchors'
+import { captureAnchor, locateAnchor, markedAt, observeAnchors, parseAnchor, resolveAnchor, shadeAnchors, type Marker } from './anchors'
 import './anchors.css'
 import { SavePrompt } from './Publication'
 
@@ -96,6 +96,15 @@ export default function Comments({ session, picking, pick, selection, focus }: P
     })
   }, [room, roots])
 
+  // A web page shades the words being discussed itself, and those about to be.
+  const current = roots.find(item => item.id === active)?.anchor
+  useEffect(() => {
+    const node = surface()
+    if (!node) return
+    shadeAnchors(node, [...roots.map(item => item.anchor), quote && anchor], quote ? anchor : current)
+    return () => shadeAnchors(node, [])
+  }, [roots, current, quote, anchor])
+
   const opened = useRef<object>(undefined)
   useEffect(() => {
     if (!focus || !comments || opened.current === focus) return
@@ -126,7 +135,7 @@ export default function Comments({ session, picking, pick, selection, focus }: P
     if (!anchor) return
     const ref = parseAnchor(anchor)
     if (!ref && !anchorPoint(anchor)) return <blockquote>{anchor}</blockquote>
-    const excerpt = ref?.kind === 'text' ? ref.quote : ref?.kind === 'element' ? ref.text : undefined
+    const excerpt = ref?.kind === 'text' ? ref.quote : ref?.kind === 'element' ? ref.quote ?? ref.text : undefined
     return <>
       {excerpt && <blockquote>{excerpt}</blockquote>}
       {points.get(id) === null ? <small>原内容已删除或替换</small>
@@ -253,6 +262,9 @@ export default function Comments({ session, picking, pick, selection, focus }: P
         // A board place has no number. While it is being looked at, a ring shows the exact spot.
         const ringed = target && target.id === root.id && !point?.range
         if (picking || (target && root.id !== active) || !(number || ringed)) return
+        // Words in a web page are shaded where they stand, so a ring over them would only cover them.
+        const ref = parseAnchor(root.anchor)
+        if (target && ref?.kind === 'element' && ref.quote) return
         return point && <button key={root.id} className={'if-pin' + (root.id === active ? ' is-active' : '')}
           aria-label={number ? '查看位置 ' + number : '返回评论'} style={target ? { left: point.x, top: point.y } : beside(point)}
           onClick={() => openThread(root.id)}>{number}</button>

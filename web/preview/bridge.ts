@@ -1,5 +1,6 @@
 import type { Manifest, Room } from '../../src/domain'
 import { createMemoryStore, type Row } from '../../src/records'
+import { parseUrl } from '../../src/address'
 import { isReference } from '../../src/review'
 
 function viewerFor(id: string) {
@@ -51,7 +52,7 @@ async function request<T = unknown>(path: string, data: unknown, session?: Room 
 
 /** Values a reviewer settles on inside a page. Absent on a published page, where controls still work but record nothing. */
 export type Settled={get(name:string):Promise<unknown>;set(name:string,value:unknown):Promise<unknown>}
-export type Place={selector:string;text:string;x:number;y:number}
+export type Place={selector:string;text:string;x:number;y:number;quote?:string}
 type Host = {room?:Room; onPage?:(path:string)=>void; review?:(request:URL|File)=>void; values?:()=>Settled|undefined; focused?:()=>boolean; inspected?:(message:unknown)=>void}
 
 function exportFile(name:string, content:unknown) {
@@ -174,7 +175,7 @@ export function createBridge(access: Manifest, publishedId: string | undefined, 
     if((method==='link'||method==='download')&&host?.review) {
       if(!navigator.userActivation?.isActive)throw failure('forbidden')
       if(method==='download')return host.review(exportFile(args[0],args[1]))
-      const url=args[0].length<=2048&&URL.parse(args[0])
+      const url=args[0].length<=2048&&parseUrl(args[0])
       if(!url||url.protocol!=='https:'||url.username||url.password)throw failure('invalid_command')
       return host.review(url)
     }
@@ -216,7 +217,7 @@ export function createBridge(access: Manifest, publishedId: string | undefined, 
 
 // Transfer one private port directly to this frame. No global message listener.
 export function attachBridge(target: Window, access: Manifest, publishedId: string|undefined, host:Host,
-  onPlaces?:(places:[string,{x:number;y:number;top?:number;bottom?:number;hidden:boolean}|null][])=>void) {
+  onPlaces?:(places:[string,{x:number;y:number;top?:number;bottom?:number;hidden:boolean}|null][])=>void, onSelected?:(words:unknown)=>void) {
   const { port1, port2 } = new MessageChannel()
   // The focused element here is the frame itself while the person is working inside it.
   const focused = () => (document.activeElement as HTMLIFrameElement | null)?.contentWindow === target
@@ -225,6 +226,7 @@ export function attachBridge(target: Window, access: Manifest, publishedId: stri
   const captures = new Map<number,(place:Place|null)=>void>()
   port1.onmessage = async ({ data }) => {
     if (Array.isArray(data?.places)) { onPlaces?.(data.places); return }
+    if (data?.selected !== undefined) { onSelected?.(data.selected); return }
     if (data?.inspected) { host.inspected?.(data.inspected); return }
     if (data?.captured !== undefined) { captures.get(data.captured)?.(data.value); captures.delete(data.captured); return }
     if (!Number.isSafeInteger(data?.id)) return
@@ -253,7 +255,10 @@ export function attachBridge(target: Window, access: Manifest, publishedId: stri
       })
     },
     watch(items:({key:string}&Place)[]) { port1.postMessage({place:{watch:items}}) },
-    reveal(item:Place) { port1.postMessage({place:{reveal:item}}) },
+    /** Asks to hear of words chosen in the page, or lets go of them. */
+    select(on:boolean) { port1.postMessage({place:{select:on}}) },
+    shade(keys:string[],active:string) { port1.postMessage({place:{shade:{keys,active}}}) },
+    reveal(item:{key:string}&Place) { port1.postMessage({place:{reveal:item}}) },
     inspect(message:object) { port1.postMessage({inspect:message}) },
   }
 }

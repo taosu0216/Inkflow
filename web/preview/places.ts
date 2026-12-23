@@ -1,21 +1,38 @@
-import { registerAnchors, type AnchorHost, type ContentAnchor } from '../shell/anchors'
+import { registerAnchors, wordsEvent, type AnchorHost, type ChosenWords, type ContentAnchor } from '../shell/anchors'
 import type { attachBridge } from './bridge'
 
 type Element = Extract<ContentAnchor, { kind: 'element' }>
 type Found = { x: number; y: number; top?: number; bottom?: number; hidden: boolean } | null
-const key = ({ selector, text, x, y }: Element) => JSON.stringify([selector, text, x, y])
+const key = ({ selector, text, x, y, quote }: Element) => JSON.stringify([selector, text, x, y, ...quote ? [quote] : []])
+
+/** The page can send anything, so only what has the right shape is passed on, moved to where the frame stands. */
+function wordsIn(frame: HTMLIFrameElement, value: unknown): ChosenWords | undefined {
+  const { selector, text, quote, x, y, start, end } = (value ?? {}) as Record<string, unknown>
+  if (typeof selector !== 'string' || !selector || selector.length > 220 || typeof text !== 'string' || typeof quote !== 'string' || !quote.trim()) return
+  if (![x, y].every(part => typeof part === 'number' && part >= 0 && part <= 1)) return
+  const box = frame.getBoundingClientRect(), within = (at: number, from: number, to: number) => Math.max(from, Math.min(to, at))
+  const moved = (edge: unknown) => {
+    const { left, right, top, bottom } = (edge ?? {}) as Record<string, number>
+    if (![left, right, top, bottom].every(Number.isFinite)) return
+    return { left: within(box.left + left, box.left, box.right), right: within(box.left + right, box.left, box.right), top: within(box.top + top, box.top, box.bottom), bottom: within(box.top + bottom, box.top, box.bottom) }
+  }
+  const first = moved(start), last = moved(end)
+  return first && last && { place: { selector, text: text.slice(0, 60), x: x as number, y: y as number }, quote: quote.slice(0, 300), start: first, end: last, frame: box }
+}
 
 /** Keeps comment markers on their elements while an isolated page scrolls, resizes or is rewritten. */
 export function pageAnchors(frame: HTMLIFrameElement) {
   let bridge: ReturnType<typeof attachBridge> | undefined
   const watched = new Map<string, Element>(), found = new Map<string, Found>()
-  let queued = false
+  let queued = false, shaded: [string[], string] = [[], '']
+  const root = frame.closest('.if-surface')
+  const tell = (detail?: ChosenWords) => root?.dispatchEvent(new CustomEvent(wordsEvent, { detail }))
   function watch() {
     if (queued) return
     queued = true
     queueMicrotask(() => {
       queued = false
-      bridge?.watch([...watched].map(([key, { selector, text, x, y }]) => ({ key, selector, text, x, y })))
+      bridge?.watch([...watched].map(([key, { selector, text, x, y, quote }]) => ({ key, selector, text, x, y, quote })))
     })
   }
   const host: AnchorHost = {
@@ -39,13 +56,31 @@ export function pageAnchors(frame: HTMLIFrameElement) {
         return { x: box.left + place.x, y: box.top + place.y, ...clear }
       }
       if (!reveal) return
-      bridge?.reveal(anchor)
+      bridge?.reveal({ ...anchor, key: id })
       return { x: box.left + Math.max(0, Math.min(box.width, place.x)), y: box.top + box.height / 2 }
+    },
+    shade(anchors, active) {
+      const elements = anchors.filter(anchor => anchor.kind === 'element' && !!anchor.quote) as Element[]
+      for (const anchor of elements) if (!watched.has(key(anchor))) { watched.set(key(anchor), anchor); watch() }
+      const keys = elements.map(key), current = active?.kind === 'element' ? key(active) : ''
+      shaded = [keys, current]
+      // After the places, so the page knows the words it is to shade.
+      queueMicrotask(() => bridge?.shade(keys, current))
     },
   }
   const { changed, dispose } = registerAnchors(frame, host)
   return {
-    connect(next: typeof bridge) { bridge = next; found.clear(); if (watched.size) watch() },
+    connect(next: typeof bridge) {
+      bridge = next
+      found.clear()
+      bridge?.select(true)
+      if (watched.size) watch()
+      if (shaded[0].length) queueMicrotask(() => bridge?.shade(...shaded))
+    },
+    selected(value: unknown) {
+      const words = wordsIn(frame, value)
+      tell(words && { ...words, clear: () => bridge?.select(false) })
+    },
     update(places: [string, Found][]) {
       for (const entry of places) {
         if (!Array.isArray(entry) || !watched.has(entry[0])) continue
@@ -57,6 +92,6 @@ export function pageAnchors(frame: HTMLIFrameElement) {
       }
       changed()
     },
-    dispose,
+    dispose() { tell(); dispose() },
   }
 }

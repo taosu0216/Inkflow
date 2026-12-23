@@ -63,7 +63,7 @@ export function Frame({html,scripts=true,project,publishedId,room,onPage}:FrameP
     onLoad={event=>{
       const frame=event.currentTarget.contentWindow
       if(!frame||!scripts||connection.current) return
-      connection.current=attachBridge(frame,access,publishedId,{room,onPage,review:ask,values,inspected:inspect?.receive},places=>anchors.current?.update(places))
+      connection.current=attachBridge(frame,access,publishedId,{room,onPage,review:ask,values,inspected:inspect?.receive},places=>anchors.current?.update(places),words=>anchors.current?.selected(words))
       anchors.current?.connect(connection.current)
       inspect?.attach(event.currentTarget,connection.current.inspect)
     }}

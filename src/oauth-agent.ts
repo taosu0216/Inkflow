@@ -1,3 +1,4 @@
+import { parseUrl } from './address'
 import { authorization, editable, issue, type Identity } from './identity'
 import { digest, forbidden, invalid, json, label, missing, payload, randomCode } from './http'
 import type { Database } from './platform'
@@ -100,7 +101,7 @@ function decodeClient(id: string | null) {
 const unsafe = ['javascript:', 'data:', 'file:', 'blob:', 'vbscript:', 'about:', 'view-source:', 'ftp:', 'ws:', 'wss:']
 /** HTTPS, a program listening on this computer, or an installed app's own scheme. */
 function callback(value: unknown): value is string {
-  const url = typeof value === 'string' && value.length <= 1024 ? URL.parse(value) : null
+  const url = typeof value === 'string' && value.length <= 1024 ? parseUrl(value) : null
   return !!url && !url.hash && !url.username && !url.password &&
     (url.protocol === 'http:' ? ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) : !unsafe.includes(url.protocol))
 }
@@ -145,7 +146,7 @@ export async function oauthServer(req: Request, db: Database, path: string) {
     const challenge = query.get('code_challenge'), resource = query.get('resource'), state = query.get('state')
     if (query.get('response_type') !== 'code' || query.get('code_challenge_method') !== 'S256' ||
       !/^[\w-]{43}$/.test(challenge ?? '') || state && state.length > 1024) return problem('invalid_request')
-    if (resource && new URL(origin + '/mcp').href !== URL.parse(resource)?.href.replace(/[?#].*$/, '')) return problem('invalid_target')
+    if (resource && new URL(origin + '/mcp').href !== parseUrl(resource)?.href.replace(/[?#].*$/, '')) return problem('invalid_target')
     const started = await begin(db, client.name, { redirect, challenge: challenge!, state })
     return new Response(null, { status: 302, headers: { Location: '/#agent=' + started.code, 'Cache-Control': 'no-store' } })
   }

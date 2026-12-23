@@ -51,9 +51,15 @@ export function createStack(desk: HTMLElement, holder: HTMLElement, air: HTMLEle
     const c = Math.cos(lean), n = Math.sin(lean)
     return { x: pull.x + grip.x - (c * grip.x - n * grip.y), y: pull.y + grip.y - (n * grip.x + c * grip.y), angle: lean, scale: 1 }
   }
+  /** A wide sheet is pulled past the text column. There is room up to the edge of the page, less what the lean takes. */
+  function beyond() {
+    const page = desk.closest('.ink-page')
+    if (!page) return 0
+    return Math.max(0, Math.min(320, Math.floor(page.getBoundingClientRect().left + page.clientWidth - desk.getBoundingClientRect().right) - 10))
+  }
   function paint() {
     const stack = air.parentElement!, width = holder.offsetWidth, height = holder.offsetHeight
-    const place = { left: stack.offsetLeft, top: stack.offsetTop, width, height }, view = { width: desk.clientWidth, height: desk.clientHeight }
+    const place = { left: stack.offsetLeft, top: stack.offsetTop, width, height }, view = { width: desk.clientWidth + beyond(), height: desk.clientHeight }
     Object.assign(air.style, { left: -place.left + 'px', top: -place.top + 'px', width: view.width + 'px', height: view.height + 'px' })
     const sheets: Flying[] = [...flights.values()].map(({ page, picture, at, tab }) => ({ picture, tab, turn: Math.min(1, Math.max(.0001, at)), depth: -page }))
     if (held) {

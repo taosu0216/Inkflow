@@ -1,6 +1,7 @@
-// The legacy build also runs in browsers a few years old.
+// The legacy build also runs in browsers a few years old, once older.ts has filled what it takes for granted.
+import './older'
 import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
+import worker from './pdf-worker?worker&url'
 import { pictureOf, stopped, type Sheets } from './sheets'
 
 GlobalWorkerOptions.workerSrc = worker

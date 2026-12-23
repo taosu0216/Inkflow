@@ -42,7 +42,7 @@
 .ink-attach[data-bare] { overflow: visible; border: 0; border-radius: 0; background: none }
 .ink-attach[data-bare] .ink-attach-body, .ink-attach[data-bare] .ink-attach-caption { border: 0 }
 .ink-attach[data-bare] .ink-attach-caption { padding: 0 14px 8px; text-align: center }
-.ink-desk { position: relative; display: flex; flex-direction: column; align-items: center; padding: 30px 0 14px; overflow-x: clip; user-select: none; -webkit-user-select: none }
+.ink-desk { position: relative; display: flex; flex-direction: column; align-items: center; padding: 30px 0 14px; user-select: none; -webkit-user-select: none }
 .ink-desk-wait { justify-content: center; height: 470px }
 .ink-stack { position: relative; isolation: isolate; box-shadow: 0 16px 34px -4px #0000001c, 0 3px 10px #0000000d; color-scheme: only light; transform: rotate(-1.5deg) }
 .ink-stack > i { position: absolute; inset: 0; background: linear-gradient(#efeeea, #dcdbd5); box-shadow: 0 0 0 .5px #00000026, 0 1px 1.5px #00000024 }
@@ -149,7 +149,6 @@
 
 @media (max-width: 600px) {
   .ink-attach-bar { padding-left: 10px }
-  .ink-desk { margin-inline: -16px }
   .ink-attach-bar > small { font-size: 12px }
   .ink-dialog:has(.ink-attach-full) > div { padding: 12px 10px }
 }

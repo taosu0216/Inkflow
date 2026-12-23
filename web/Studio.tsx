@@ -13,6 +13,7 @@ import type { Action, Row } from './shell/Sidebar'
 import { report, SideContext } from './shell/face'
 import { go } from './shell/router'
 import { Sheet } from './shell/Sheet'
+import { WordsBar } from './shell/WordsBar'
 import { Presence } from './native/presence'
 import { tint } from './native/mark'
 import { destinationFor, downloadProject, messageFor, rememberDestination } from './shell/api'
@@ -289,6 +290,7 @@ export default function Studio(session: StudioProps) {
         actions={native && collaboration} menu={menu} presenting={presenting}
         threads={threads} onThread={picking ? undefined : id => { setFocus({ id }); open('comments') }} onAnnotate={native && room && !presenting && !picking && access !== 'read' ? annotate : undefined}
         onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} /></InspectContext.Provider>
+      {!native && room && access !== 'read' && !presenting && !picking && !directing && <WordsBar annotate={annotate} />}
       {directable && directed && <Suspense fallback={null}><DirectEdit link={page} kind={draft.kind as 'html' | 'react' | 'bundle'} room={room}
         shared={shared} active={directing && !presenting} presenting={presenting} slot={bar} count={count} done={() => direct(false)} closable={side.narrow} text={draft.files['index.html'] ?? ''} rewrite={session.rewrite} hand={hand} /></Suspense>}
     </main></div>

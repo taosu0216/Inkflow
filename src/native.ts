@@ -1,4 +1,5 @@
 import * as Y from 'yjs'
+import { parseUrl } from './address.ts'
 import { ContentError } from './errors.ts'
 import { parseProject, validateProject, type Project } from './domain.ts'
 import { voteLimits } from './votes.ts'
@@ -294,7 +295,7 @@ const linkDefaults = { target: '_blank', rel: 'noopener noreferrer nofollow', cl
 
 function href(value: unknown) {
   const address = string(value, true)
-  const url = URL.parse(address)
+  const url = parseUrl(address)
   check(url && ['http:', 'https:', 'mailto:'].includes(url.protocol), 'href 请使用完整的 https 或 mailto 地址，' + received(address) + '。')
   return address
 }
@@ -1132,7 +1133,7 @@ export function commentPlace(project: Project, anchor?: string): Fields | undefi
   if (!anchor.startsWith('ink:1:')) return { quote: anchor }
   try {
     const place = JSON.parse(anchor.slice(6)) as Fields
-    if (place.kind === 'element') return { ...(place.page !== undefined && { page: place.page }), ...(place.source !== undefined && { source: place.source }), element: place.selector, text: place.text }
+    if (place.kind === 'element') return { ...(place.page !== undefined && { page: place.page }), ...(place.source !== undefined && { source: place.source }), element: place.selector, text: place.text, ...(typeof place.quote === 'string' && { quote: place.quote }) }
     const quote = typeof place.quote === 'string' ? { quote: place.quote } : {}
     if (project.kind !== 'document' && project.kind !== 'board' || place.epoch !== nativeData(project).epoch) return { ...quote, removed: true }
     const doc = openNative(project)

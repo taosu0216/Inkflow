@@ -6,7 +6,7 @@ export type ContentAnchor = { epoch: string } & (
   | ({ kind: 'embed'; position: string } & Point)
   | ({ kind: 'board'; id?: string } & Point)
   /** A place inside one element of a web page. The text tells a moved element from a different one. */
-  | ({ kind: 'element'; selector: string; text: string } & Point)
+  | ({ kind: 'element'; selector: string; text: string; quote?: string } & Point)
 )
 export type Marker = Point & { insets?: { top: number; bottom: number }; range?: Range; above?: number; below?: number }
 export type AnchorHost = {
@@ -16,7 +16,14 @@ export type AnchorHost = {
   resolve(anchor: ContentAnchor, reveal: boolean): Marker | null | undefined
   /** Position regardless of scrolling, for notes that sit beside the content. */
   locate?(anchor: ContentAnchor): Marker | null | undefined
+  /** A web page shades its own words, because nothing outside its frame can. */
+  shade?(anchors: ContentAnchor[], active?: ContentAnchor): void
 }
+
+type Edge = { left: number; right: number; top: number; bottom: number }
+/** Words chosen inside a web page, and where they stand on the screen. */
+export type ChosenWords = { place: { selector: string; text: string } & Point; quote: string; start: Edge; end: Edge; frame: Edge; clear?: () => void }
+export const wordsEvent = 'inkflow:words'
 
 const prefix = 'ink:1:'
 const position = (value: unknown) => typeof value === 'string' && /^[A-Za-z0-9+/]{1,120}={0,2}$/.test(value)
@@ -59,7 +66,8 @@ export function parseAnchor(value?: string): ContentAnchor | undefined {
       )
         return a
     } else if (a.kind === 'element') {
-      if (typeof a.selector === 'string' && a.selector && typeof a.text === 'string' && a.x >= 0 && a.x <= 1 && a.y >= 0 && a.y <= 1) return a
+      if (typeof a.selector === 'string' && a.selector && typeof a.text === 'string' && a.x >= 0 && a.x <= 1 && a.y >= 0 && a.y <= 1 &&
+        (a.quote === undefined || typeof a.quote === 'string')) return a
     } else if (a.kind === 'text' || (a.kind === 'embed' && a.x >= 0 && a.x <= 1 && a.y >= 0 && a.y <= 1)) {
       if (position(a.position)) return a
     }
@@ -68,13 +76,17 @@ export function parseAnchor(value?: string): ContentAnchor | undefined {
   }
 }
 
-export function selectionAnchor(epoch: string, start: string, end: string, text: string) {
+export const selectionAnchor = (epoch: string, start: string, end: string, text: string) =>
+  quoting(text, quote => ({ kind: 'text', epoch, position: start, end, offset: 0, quote }))
+export const wordsAnchor = ({ place, quote: text }: ChosenWords) => quoting(text, quote => ({ kind: 'element', epoch: '', ...place, quote }))
+
+function quoting(text: string, place: (quote: string) => ContentAnchor) {
   const excerptLength = 130
   const chars = Array.from(text.slice(0, 2 * (excerptLength + 1)))
   // The server accepts 500 UTF-16 units including escaped text and both Yjs references.
   for (let length = Math.min(chars.length, excerptLength); length > 0; length = Math.floor(length / 2)) {
     const quote = chars.slice(0, length).join('') + (chars.length > length ? '…' : '')
-    const anchor = prefix + JSON.stringify({ kind: 'text', epoch, position: start, end, offset: 0, quote })
+    const anchor = prefix + JSON.stringify(place(quote))
     if (parseAnchor(anchor)) return { anchor, quote }
   }
 }
@@ -99,6 +111,11 @@ export function resolveAnchor(root: Element, value: string, reveal = false): Mar
 export function locateAnchor(root: Element, value?: string): Marker | null | undefined {
   const anchor = parseAnchor(value)
   return anchor && surfaces.get(root)?.locate?.(anchor)
+}
+
+export function shadeAnchors(root: Element, values: (string | undefined)[], active?: string) {
+  const parsed = values.map(parseAnchor).filter(anchor => !!anchor)
+  surfaces.get(root)?.shade?.(parsed, parseAnchor(active))
 }
 
 /** The thread whose marked words are under this point. */

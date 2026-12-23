@@ -1,3 +1,4 @@
+import { parseUrl } from './address'
 import { forbidden, identifier, invalid, json, object } from './http'
 import { remoteMcp, responseBody, sendRequest, type Sender } from './remote'
 
@@ -23,7 +24,7 @@ export function providerResult(data:unknown,token?:string) {
 export function endpoint(value:unknown,origin?:string):value is string {
   if(typeof value!=='string'||value.length>2048) return false
   const authority=/^https:\/\/([a-z0-9.-]+)(?:\/|$)/i.exec(value)?.[1]
-  const url=URL.parse(value)
+  const url=parseUrl(value)
   return !!authority&&!!url&&url.origin!==origin&&!url.hash&&!url.username&&!url.password&&!url.port&&
     url.hostname===authority.toLowerCase()&&/^([\w-]+\.)+[a-z]{2,63}$/.test(url.hostname)&&
     !/\.(local|localhost|internal|test|invalid|onion|lan|home)$/.test(url.hostname)

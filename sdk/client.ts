@@ -1,3 +1,4 @@
+import { parseUrl } from '../src/address.ts'
 import { RequestError } from '../src/errors.ts'
 import { pictureType } from '../src/picture.ts'
 import { filePattern } from '../src/review.ts'
@@ -66,7 +67,7 @@ export class InkflowClient {
   readonly #agent?:string
   /** People who have a work open see `agent` beside each change. It grants nothing. */
   constructor(origin:string,workspaceToken?:string,agent?:string) {
-    const url=URL.parse(origin)
+    const url=parseUrl(origin)
     const loopback=url && ['localhost','127.0.0.1','[::1]'].includes(url.hostname)
     if(!url || url.pathname!=='/' || url.search || url.hash || url.username || url.password ||
       !(url.protocol==='https:' || (loopback && url.protocol==='http:'))) {
