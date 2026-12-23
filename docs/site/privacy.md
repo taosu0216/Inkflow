@@ -44,6 +44,25 @@ inkFlow 只保存让你用起来所必需的内容。没有广告，没有统计
 - **谁能用**：默认只有你。你可以把连接开放给某个空间的成员。放进作品里的内容，能看这件作品的人都看得到。
 - **断开**：立即停用。如果那个服务支持，会通知它撤销授权，没有回应就定时重试。用密钥连接的，只删除 inkFlow 保存的那一份。
 
+## 连接 Google 日历时
+
+和 Google 登录是两回事，要你另外同意一次。只申请查看，不能新建、修改或删除日程：
+
+| 权限 | 用途 |
+| --- | --- |
+| 账号邮箱 | 显示你连的是哪个账号 |
+| 你订阅的日历列表 | 让你选看哪个日历 |
+| 日程 | 按你或你授权的 AI 助手的要求，查看和搜索日程 |
+| 空闲时段 | 找几个日历都有空的时间 |
+
+日历内容只用来完成你要求的操作。不出售，不用于广告，不用来训练模型，也不会有人去看，除非你为了排查问题主动给我们看，或者法律要求。你授权的 AI 助手读取日程时，内容会发给那个助手。
+
+断开后，凭证立即删除，并请 Google 撤销授权。也可以到 [Google 账号的第三方连接](https://myaccount.google.com/connections)里撤销。
+
+inkFlow 使用和转移从 Google API 收到的信息时，遵守 [Google API 服务用户数据政策](https://developers.google.com/terms/api-services-user-data-policy)，包括其中的「有限使用」要求。
+
+> inkFlow's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.
+
 ## 存在哪里
 
 网站、数据库和文件都放在 Cloudflare。Cloudflare 会按它自己的规则处理访问请求，包括 IP 地址。inkFlow 自己的数据库不记录 IP 地址。为了防止有人反复尝试登录，会短时间保存一个无法还原成 IP 的计数。
