@@ -2,6 +2,7 @@ import { createRegistry, credentials, providerError, providerResult, validateAct
 import { parseProject, type Project } from './domain'
 import { conflict, digest, forbidden, gone, identifier, invalid, json, missing, object, payload, unavailable } from './http'
 import { authorization, editable, type Identity } from './identity'
+import { agenda, resolvePeriod } from './connect/agenda'
 import { apps } from './connect/catalog'
 import { direct } from './connect/direct'
 import { lent, placed, reachedThrough, sharedWith, spaceOfWork, use, type Contract } from './connect/panel'
@@ -415,17 +416,19 @@ export async function liveBlock(scope:RequestScope,blockId:string,send?:Sender) 
       :reader?'这份数据只给空间成员看。':'草稿里的这份数据只给空间成员看。'
     return refuse(linked||withheld?'forbidden':'not_linked',{of,message:why,...fix.length&&{fix}})
   }
-  const contract=JSON.parse(entry.contract) as {method?:string;reads?:boolean;title?:string}
+  const contract=JSON.parse(entry.contract) as {method?:string;reads?:boolean;title?:string;tool?:string}
   // A connected account is named by its service and what it does, not by the call name or a paragraph about it.
-  const from=entry.service?await db.one<{name:string}>('SELECT name FROM services WHERE id=?',entry.service):null
+  const from=entry.service?await db.one<{name:string;service:string}>('SELECT name,service FROM services WHERE id=?',entry.service):null
   const source=from?.name??entry.name,label=(entry.service?contract.title:entry.description)||undefined
   if(readiness(contract.method,contract.reads)!=='yes') return refuse('writes_data',{of,source,label})
   const origin=new URL(req.url).origin
   // The sealed settings change with every new credential, so an old answer never outlives its token.
-  const outcome=await shared([entry.id,entry.config,JSON.stringify(block.input)].join('\n'),fresh===true,
-    ()=>ask(services,entry,user,block.input,id,origin,send))
+  const calendar=from?.service==='googlecalendar'?contract.tool:undefined,input=calendar?resolvePeriod(block.input):block.input
+  const outcome=await shared([entry.id,entry.config,JSON.stringify(input)].join('\n'),fresh===true,
+    ()=>ask(services,entry,user,input,id,origin,send))
   if('problem' in outcome) return refuse(outcome.problem,{of,source,label,message:upstreamMessage(outcome.status)})
-  const shown=shape(unwrap(outcome.data,contract.method),block)
+  const data=unwrap(outcome.data,contract.method)
+  const shown=(calendar&&block.view==='table'&&!block.fields?agenda(calendar,data,input):undefined)??shape(data,block)
   if('problem' in shown) return refuse('shape',{of,source,label,message:shown.problem})
   return json({shown,at:outcome.at,source,label,of,...!reader&&{audience}})
 }
