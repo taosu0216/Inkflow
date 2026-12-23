@@ -156,7 +156,7 @@ npx cf d1 migrations apply "$INKFLOW_DB_ID" --dir migrations
 ```sh
 npm pack ./packages/cli --pack-destination /tmp
 mv /tmp/taosu0216-inkflow-*.tgz /tmp/inkflow.tgz
-gh release create cli-v1.0.0 /tmp/inkflow.tgz --title "命令行工具 1.0.0"
+gh release create cli-v<版本> /tmp/inkflow.tgz --title "命令行工具 <版本>"
 ```
 
 `server.json` 用于登记到 MCP 官方目录，名称 `page.inkflow/inkflow` 需要用域名验证所有权。
