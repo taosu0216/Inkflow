@@ -99,6 +99,10 @@
         li a {
           max-width: 150px;
         }
+        /* The button at the top goes to the same place. */
+        .all {
+          display: none;
+        }
       }
       .hint {
         margin-top: 6px !important;
