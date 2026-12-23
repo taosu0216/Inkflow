@@ -10,6 +10,7 @@ import { createRoom, messageFor, readPreference, writePreference } from './shell
 import { reconcile, type Revision } from './shell/reconcile'
 import { commitDrafts, safeToLeave, type Left } from './shell/leaving'
 import { go, readdress } from './shell/router'
+import { hear } from './talk'
 
 export const client = new InkflowClient(location.origin)
 // The server hands a newer kind of block only to a page that says it can show it.
@@ -271,12 +272,13 @@ export function useSession(id?: string, from?: { key: string; opened?: Opened })
           farewell = window.setTimeout(() => update({ visit: undefined }), 6000)
           update({ visit: info.by + visits[info.event] })
         }
+        const spoken = info.event === 'comment' && !(info.comment && hear(room.id, info.comment))
         update({
           peers: info.peers, names: info.names || [],
           publishedUrl: info.published ? client.publicUrl(room.id) : null,
           publishedRevision: info.publishedRevision ?? null,
           latest: Math.max(now.latest, info.revision),
-          ...(info.event === 'comment' ? { commentsTick: now.commentsTick + 1 } : {}),
+          ...(spoken ? { commentsTick: now.commentsTick + 1 } : {}),
           ...(info.event === 'feedback' ? { feedbackTick: now.feedbackTick + 1 } : {}),
           ...(info.event === 'publish'||info.event === 'history' ? { reviewTick: now.reviewTick + 1 } : {}),
         })

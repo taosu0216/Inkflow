@@ -24,7 +24,7 @@ export default function Beside({ session, selection, clear, focus, draft }: {
   /** Kept outside, so that looking at the list of comments loses no words. */
   draft: { current: string }
 }) {
-  const { comments, error, pending, names, post, resolve, retry } = useDiscussion(session)
+  const { comments, error, names, post, resolve, retry, unsent } = useDiscussion(session)
   const [open, show] = useState<string>()
   const [text, write] = useState(draft.current)
   const [answers, answer] = useState<Record<string, string>>({})
@@ -146,8 +146,10 @@ export default function Beside({ session, selection, clear, focus, draft }: {
     }
   }, [clear])
 
-  async function send() {
-    if (!text.trim() || !selection || !await post(text.trim(), { anchor: selection.anchor })) return
+  // What was written stays in sight, in the place it was written.
+  function send() {
+    if (!text.trim() || !selection) return
+    show(post(text.trim(), { anchor: selection.anchor }))
     write('')
     clear()
   }
@@ -158,16 +160,16 @@ export default function Beside({ session, selection, clear, focus, draft }: {
   return <><span ref={root} hidden />{selection ? <section ref={card} className="if-ui if-beside" style={style} aria-label="新评论">
     <header><blockquote>{selection.quote || '这个图形'}</blockquote>
       <button type="button" className="if-icon" aria-label="关闭评论框" title="关闭" onClick={cancel}><X size={15} /></button></header>
-    <Entry label="评论内容" placeholder="写下想法，用 @ 提及成员" names={names} pending={pending} focus={selection} text={text} write={write} send={() => void send()} cancel={cancel} />
+    <Entry label="评论内容" placeholder="写下想法，用 @ 提及成员" names={names} pending={false} focus={selection} text={text} write={write} send={send} cancel={cancel} />
     {problem}
   </section> : shown.length > 0 && <section ref={card} className="if-ui if-beside" style={style} aria-label="讨论" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); leave() } }}>
     {shown.map(item => {
       const messages = [item, ...(comments ?? []).filter(reply => reply.parentId === item.id)]
       return <article key={item.id}>
-        <Messages items={messages} />
-        {canWrite && <button type="button" className="if-icon" aria-label="标记已解决" title="标记已解决" disabled={pending} onClick={() => void resolve(item)}><Check size={16} /></button>}
-        {canWrite && <Entry label="回复内容" placeholder="回复" names={names} pending={pending} text={answers[item.id] ?? ''} write={value => answer(old => ({ ...old, [item.id]: value }))}
-          send={() => void post((answers[item.id] ?? '').trim(), { parentId: item.id }).then(sent => { if (sent) answer(old => ({ ...old, [item.id]: '' })) })} cancel={leave} />}
+        <Messages items={messages} unsent={unsent} />
+        {canWrite && <button type="button" className="if-icon" aria-label="标记已解决" title="标记已解决" disabled={!!item.sending || !!item.failed} onClick={() => resolve(item)}><Check size={16} /></button>}
+        {canWrite && <Entry label="回复内容" placeholder="回复" names={names} pending={!!item.sending || !!item.failed} text={answers[item.id] ?? ''} write={value => answer(old => ({ ...old, [item.id]: value }))}
+          send={() => { post((answers[item.id] ?? '').trim(), { parentId: item.id }); answer(old => ({ ...old, [item.id]: '' })) }} cancel={leave} />}
       </article>
     })}
     {problem}

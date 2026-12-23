@@ -5,6 +5,7 @@ import type { Project, Room } from '../src/domain'
 import { describeDecisions, outdatedCell, unfit, written } from '../src/decisions'
 import { decisionBlocks } from '../src/native'
 import { client, messageFor, type StudioProps } from './session'
+import { readTalk, useTalk } from './talk'
 
 /** Decisions people make on a work. Every block reads and writes the same list, so two people see one answer. */
 export type Review = {
@@ -56,9 +57,8 @@ function summarize(blocks: unknown, unsent: FeedbackEntry[], all: FeedbackEntry[
 }
 
 export function useReview(session: StudioProps, presenting: boolean) {
-  const { room, access, feedbackTick, commentsTick, reviewTick, author } = session
+  const { room, access, feedbackTick, reviewTick, author } = session
   const [state, show] = useState<Feedback>()
-  const [spoken, hear] = useState<string[]>([])
   const [error, report] = useState('')
   const [pending, wait] = useState(false)
   const [waiting, count] = useState<ReadonlyMap<string, boolean>>(new Map())
@@ -77,9 +77,9 @@ export function useReview(session: StudioProps, presenting: boolean) {
     if (!sending.current) load().catch(error => report(messageFor(error)))
   }, [load, feedbackTick, reviewTick])
   const used = waiting.size > 0 || !!state?.entries.length || !!state?.rounds.length
-  useEffect(() => {
-    if (room && used) client.comments(room).then(list => hear(list.filter(item => !item.agent).map(item => item.createdAt)), () => {})
-  }, [room, used, commentsTick, reviewTick])
+  const { items } = useTalk(room?.id)
+  useEffect(() => { if (room && used) readTalk(room.id, () => client.comments(room), reviewTick) }, [room, used, reviewTick])
+  const spoken = useMemo(() => items?.filter(item => !item.agent && !item.sending && !item.failed).map(item => item.createdAt) ?? [], [items])
 
   const decide = useCallback(async (target: string, kind: FeedbackKind, value: unknown, note?: string, text?: string | null) => {
     if (!room || !canDecide) return false

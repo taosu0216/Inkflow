@@ -8,7 +8,9 @@ import Close from 'kubai-icons-react/line/icons/x'
 import Mention from 'kubai-icons-react/line/icons/at-sign'
 import type { RoomComment } from '../../src/room/types'
 import type { StudioProps } from '../session'
+import type { Said } from '../talk'
 import { naming, useDiscussion, when } from './discussion'
+import { Unsent } from './Talk'
 import { anchorPoint } from './geometry'
 import { elementKey, locateAnchor, markedAt, observeAnchors, parseAnchor, resolveAnchor, shadeAnchors, threadEvent, type Marker } from './anchors'
 import './anchors.css'
@@ -22,7 +24,7 @@ type Props = {
 
 export default function Comments({ session, focus }: Props) {
   const { room } = session
-  const { comments, error, pending, names, post, resolve, retry } = useDiscussion(session)
+  const { comments, error, names, post, resolve, retry, unsent } = useDiscussion(session)
   const [text, write] = useState('')
   const [resolved, filter] = useState(false)
   const [parent, reply] = useState<RoomComment>()
@@ -162,16 +164,18 @@ export default function Comments({ session, focus }: Props) {
     entry.current?.focus()
   }
 
-  async function submit(item?: RoomComment) {
-    if (!room || pending || (!item && !text.trim())) return
+  function submit(item?: Said) {
+    if (!room || (!item && !text.trim())) return
     if (item) {
-      if (await resolve(item) && parent?.id === item.id) reply(undefined)
-    } else if (await post(text.trim(), { parentId: parent?.id })) {
-      reply(undefined)
-      write('')
-      filter(false)
-      suggest(false)
+      resolve(item)
+      if (parent?.id === item.id) reply(undefined)
+      return
     }
+    post(text.trim(), { parentId: parent?.id })
+    reply(undefined)
+    write('')
+    filter(false)
+    suggest(false)
   }
 
   return <div ref={stack} className="if-stack" data-locating={target ? 'true' : undefined}>
@@ -181,13 +185,13 @@ export default function Comments({ session, focus }: Props) {
         <button className="if-icon" aria-label="取消回复" onClick={() => reply(undefined)}><Close trigger="auto" size={15} /></button>
       </div>}
       <textarea ref={entry} aria-label="评论内容" placeholder="写下想法，用 @ 提及成员" value={text} maxLength={2000}
-        disabled={pending} onChange={e => write(e.target.value)}
+        onChange={e => write(e.target.value)}
         onKeyDown={e => {
           if (e.nativeEvent.isComposing) return
           // The same keys as the notes beside a document.
           if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault()
-            void submit()
+            submit()
           } else if (e.key === 'Tab' && !e.shiftKey && typing?.people.length) {
             e.preventDefault()
             name(typing.people[0])
@@ -202,7 +206,7 @@ export default function Comments({ session, focus }: Props) {
           if (names.length) suggest(!mentioning)
           else { write(value => (value + '@').slice(0, 2000)); entry.current?.focus() }
         }}><Mention trigger="auto" size={17} /></button>
-        <button className="if-primary" title="发送 · Enter" disabled={!text.trim() || pending} onClick={() => void submit()}>
+        <button className="if-primary" title="发送 · Enter" disabled={!text.trim()} onClick={() => submit()}>
           <Send trigger="auto" size={15} />发送
         </button>
       </div>
@@ -221,19 +225,20 @@ export default function Comments({ session, focus }: Props) {
       ref={node => { if (node) threadRefs.current.set(root.id, node); else threadRefs.current.delete(root.id) }}>
       {threadAnchor(root)}
       {[root, ...(comments || []).filter(item => item.parentId === root.id)].map(item =>
-        <div key={item.id} className={item.parentId ? 'if-reply' : undefined}>
+        <div key={item.id} className={item.parentId ? 'if-reply' : undefined} data-sending={item.sending}>
           <div className="if-inline"><strong>{item.author}</strong>{item.agent && <small className="if-agent">AI 助手</small>}
             <small><time dateTime={item.createdAt}>{when(item.createdAt)}</time></small>
           </div>
           <p>{item.text}</p>
+          <Unsent item={item} unsent={unsent} />
         </div>)}
-      {session.access !== 'read' && <div className="if-inline">
-        {!resolved && <button className="if-quiet" onClick={() => {
+      {session.access !== 'read' && !root.failed && <div className="if-inline">
+        {!resolved && <button className="if-quiet" disabled={root.sending} onClick={() => {
           reply(root)
           entry.current?.focus()
           entry.current?.scrollIntoView({ block: 'nearest' })
         }}><Reply trigger="auto" size={15} />回复</button>}
-        <button className="if-quiet" disabled={pending} onClick={() => void submit(root)}>
+        <button className="if-quiet" disabled={root.sending} onClick={() => submit(root)}>
           <Check trigger="auto" size={15} />{resolved ? '重新打开' : '标记已解决'}
         </button>
       </div>}

@@ -10,7 +10,7 @@ import { Entry, Messages } from './Talk'
 type Selection = { anchor: string; quote: string }
 const draftId = 'draft'
 export default function Margin({ session, selection, clear }: { session: StudioProps; selection?: Selection; clear: () => void }) {
-  const { comments, error, pending, names, post, resolve, retry } = useDiscussion(session)
+  const { comments, error, names, post, resolve, retry, unsent } = useDiscussion(session)
   const [active, activate] = useState<string>()
   const [draft, write] = useState('')
   const [replies, reply] = useState<Record<string, string>>({})
@@ -89,15 +89,18 @@ export default function Margin({ session, selection, clear }: { session: StudioP
     style: { transform: `translateY(${tops.get(id) ?? 0}px)`, ...(tops.has(id) ? {} : { opacity: 0, transition: 'none' }) },
   })
 
-  async function send() {
-    if (!draft.trim() || !await post(draft.trim(), { anchor })) return
+  function send() {
+    if (!draft.trim()) return
+    post(draft.trim(), { anchor })
     write('')
     activate(undefined)
     clear()
   }
-  async function answer(root: RoomComment) {
+  function answer(root: RoomComment) {
     const text = replies[root.id]?.trim()
-    if (text && await post(text, { parentId: root.id })) reply(old => ({ ...old, [root.id]: '' }))
+    if (!text) return
+    post(text, { parentId: root.id })
+    reply(old => ({ ...old, [root.id]: '' }))
   }
 
   return <aside className="if-ui if-margin" ref={column} aria-label="正文旁的评论">
@@ -105,8 +108,8 @@ export default function Margin({ session, selection, clear }: { session: StudioP
     {selection && <section key={draftId} {...card(draftId)} aria-label="新评论">
       <header>{selection.quote ? <blockquote>{selection.quote}</blockquote> : <small>交互块</small>}
         <button type="button" className="if-icon" aria-label="关闭评论框" title="关闭" onClick={clear}><X size={15} /></button></header>
-      <Entry label="评论内容" placeholder="写下想法，用 @ 提及成员" names={names} pending={pending} focus={selection} text={draft} write={write}
-        send={() => void send()} cancel={clear} />
+      <Entry label="评论内容" placeholder="写下想法，用 @ 提及成员" names={names} pending={false} focus={selection} text={draft} write={write}
+        send={send} cancel={clear} />
     </section>}
     {threads.map(root => {
       const quote = parseAnchor(root.anchor)
@@ -116,13 +119,13 @@ export default function Margin({ session, selection, clear }: { session: StudioP
       return <article key={root.id} {...card(root.id)} onClick={() => activate(root.id)} onFocus={() => activate(root.id)}>
         <header>
           {quote?.kind === 'text' && quote.quote ? <blockquote>{quote.quote}</blockquote> : <small>{quote ? '交互块' : '整篇文档'}</small>}
-          {canWrite && <button type="button" className="if-icon" aria-label="标记已解决" title="标记已解决" disabled={pending}
-            onClick={event => { event.stopPropagation(); void resolve(root) }}><Check size={16} /></button>}
+          {canWrite && <button type="button" className="if-icon" aria-label="标记已解决" title="标记已解决" disabled={!!root.sending || !!root.failed}
+            onClick={event => { event.stopPropagation(); resolve(root) }}><Check size={16} /></button>}
         </header>
         {root.anchor && places.get(root.id) === null && <small>原内容已删除或替换</small>}
-        <Messages items={shown} left={messages.length - shown.length} />
-        {canWrite && active === root.id && <Entry label="回复内容" placeholder="回复" names={names} pending={pending} text={replies[root.id] ?? ''}
-          write={text => reply(old => ({ ...old, [root.id]: text }))} send={() => void answer(root)} cancel={() => activate(undefined)} />}
+        <Messages items={shown} unsent={unsent} left={messages.length - shown.length} />
+        {canWrite && active === root.id && <Entry label="回复内容" placeholder="回复" names={names} pending={!!root.sending || !!root.failed} text={replies[root.id] ?? ''}
+          write={text => reply(old => ({ ...old, [root.id]: text }))} send={() => answer(root)} cancel={() => activate(undefined)} />}
       </article>
     })}
   </aside>

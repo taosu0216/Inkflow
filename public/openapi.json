@@ -905,6 +905,11 @@
           "type": "string",
           "maxLength": 2000
          },
+         "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "可以自己定编号。没收到结果时用同一个编号再发，不会变成两条"
+         },
          "parentId": {
           "type": "string",
           "description": "要回复的首条评论编号"

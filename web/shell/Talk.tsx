@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import { ArrowUp } from 'lucide-react'
-import type { RoomComment } from '../../src/room/types'
+import type { Said } from '../talk'
 import { agentLogo } from '../native/logos'
 import { naming, when } from './discussion'
 
@@ -42,12 +42,22 @@ export function Entry({ label, placeholder, names, pending, focus, send, cancel,
   </div>
 }
 
+type Unsending = { again: (item: Said) => void; drop: (item: Said) => void }
+/** The words stay where they were written until they are sent or thrown away. */
+export function Unsent({ item, unsent }: { item: Said; unsent: Unsending }) {
+  if (!item.failed) return
+  return <small className="if-unsent" role="alert">没有发出。{item.failed}
+    <button type="button" className="if-quiet" onClick={() => unsent.again(item)}>重试</button>
+    <button type="button" className="if-quiet" onClick={() => unsent.drop(item)}>删除</button></small>
+}
+
 /** What was said in one discussion. `left` counts the answers folded away after the first. */
-export function Messages({ items, left = 0 }: { items: RoomComment[]; left?: number }) {
-  return <>{items.map((item, index) => <div className="if-message" key={item.id}>
+export function Messages({ items, left = 0, unsent }: { items: Said[]; left?: number; unsent: Unsending }) {
+  return <>{items.map((item, index) => <div className="if-message" key={item.id} data-sending={item.sending}>
     {item.agent && agentLogo(item.author) ? <img className="if-logo" src={agentLogo(item.author)} alt="" />
       : <b aria-hidden="true" className={item.agent ? 'is-agent' : undefined} style={{ background: tint(item.author) }}>{[...item.author][0]}</b>}
     <div><strong>{item.author}</strong> <time dateTime={item.createdAt}>{when(item.createdAt)}</time><p>{item.text}</p>
+      <Unsent item={item} unsent={unsent} />
       {index === 0 && left > 0 && <small>还有 {left} 条回复</small>}</div>
   </div>)}</>
 }

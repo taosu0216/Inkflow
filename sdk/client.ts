@@ -197,7 +197,7 @@ export class InkflowClient {
   comments(room:Room){
     return this.request<RoomComment[]>('/api/rooms/'+validId(room.id)+'/comments',room.key)
   }
-  comment(room:Room,text:string,details:{parentId?:string;author?:string;anchor?:string;person?:boolean}={}){
+  comment(room:Room,text:string,details:{id?:string;parentId?:string;author?:string;anchor?:string;person?:boolean}={}){
     return this.request<RoomComment>('/api/rooms/'+validId(room.id)+'/comments',room.key,'POST',{...details,text})
   }
   resolve(room:Room,id:string,resolved=true){

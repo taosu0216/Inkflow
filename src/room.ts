@@ -355,6 +355,12 @@ export class ArtifactRoom extends DurableObject<Env> {
       if (typeof text !== 'string' || !text.trim() || text.trim().length > 2000 ||
           (anchor !== undefined && (typeof anchor !== 'string' || anchor.length > 500)) ||
           (body.author !== undefined && !nameOf(body.author))) return invalid('评论 1 至 2000 个字，anchor 最多 500 个字。')
+      // A page picks the number, so a comment whose answer was lost can be sent again without becoming two.
+      if (body.id !== undefined) {
+        if (typeof body.id !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(body.id)) return invalid('id 请填写小写的 UUID，或者不填。')
+        const kept = this.store.comment(body.id)
+        if (kept) return json(kept)
+      }
       if (parentId !== null) {
         if (typeof parentId !== 'string') return invalid()
         const thread = this.store.comment(parentId)
@@ -366,7 +372,7 @@ export class ArtifactRoom extends DurableObject<Env> {
       // A local tool may carry a person's own words with the agent's credential.
       const written = agent && body.person !== true
       comment = {
-        id: crypto.randomUUID(), text: text.trim(), parentId, resolved: false, anchor,
+        id: (body.id as string | undefined) ?? crypto.randomUUID(), text: text.trim(), parentId, resolved: false, anchor,
         author: nameOf(body.author) || (written ? agent : actor) || '协作者', ...(written && { agent: true }), createdAt: new Date().toISOString(),
         mentions: [...new Set(Array.from(matches, match => match[1]))], revision: head.revision,
       }

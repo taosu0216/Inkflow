@@ -1,39 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { RoomComment } from '../../src/room/types'
 import { client, messageFor, type StudioProps } from '../session'
+import { drop, readTalk, settle, useTalk, type Said } from '../talk'
 
-/** The panel and the page margin show the same threads. */
+/** The panel, the page margin and the card under the words show the same threads. */
 export function useDiscussion(session: StudioProps) {
-  const { room, commentsTick, reviewTick, author } = session
-  const [comments, show] = useState<RoomComment[]>()
-  const [error, report] = useState('')
-  const [pending, wait] = useState(false)
-  const [counter, refresh] = useState(0)
+  const { room, reviewTick, author } = session
+  const { items: comments, error: unread } = useTalk(room?.id)
+  const [refused, report] = useState('')
+  useEffect(() => { if (room) readTalk(room.id, () => client.comments(room), reviewTick) }, [room, reviewTick])
 
-  useEffect(() => {
-    if (!room) return
-    let current = true
-    client.comments(room)
-      .then(items => { if (current) { show(items); report('') } })
-      .catch(error => { if (current) report(messageFor(error)) })
-    return () => { current = false }
-  }, [room, commentsTick, reviewTick, counter])
-
-  async function change(run: () => Promise<unknown>) {
-    if (!room || pending) return false
-    wait(true)
-    report('')
-    try {
-      await run()
-      refresh(n => n + 1)
-      return true
-    } catch (error) {
-      report(messageFor(error))
-      return false
-    } finally {
-      wait(false)
-    }
-  }
+  const send = (item: Said) => void settle(room!.id, item,
+    () => client.comment(room!, item.text, { id: item.id, author, parentId: item.parentId ?? undefined, anchor: item.anchor }),
+    error => ({ ...item, failed: messageFor(error) }))
 
   const [members, know] = useState<string[]>([])
   useEffect(() => {
@@ -46,25 +24,28 @@ export function useDiscussion(session: StudioProps) {
     .filter(name => name !== author && /^[\p{L}\d_-]+$/u.test(name)), [members, session.names, comments, author])
 
   return {
-    comments, error, pending, names,
-    retry: () => refresh(n => n + 1),
-    post: (text: string, to: { parentId?: string; anchor?: string }) =>
-      change(() => client.comment(room!, text, { author, parentId: to.parentId, anchor: to.anchor || undefined })),
-    resolve: (item: RoomComment) => change(() => client.resolve(room!, item.id, !item.resolved)),
+    comments, names, error: refused || (unread ? messageFor(unread) : ''),
+    retry: () => { report(''); if (room) readTalk(room.id, () => client.comments(room)) },
+    /** It stands in the list at once. Its number is chosen here, so sending it again cannot make a second one. */
+    post: (text: string, to: { parentId?: string; anchor?: string }) => {
+      const id = crypto.randomUUID()
+      send({ id, text, author: author || '协作者', parentId: to.parentId ?? null, anchor: to.anchor || undefined, resolved: false, mentions: [], createdAt: new Date().toISOString(), revision: 0 })
+      return id
+    },
+    resolve: (item: Said) => {
+      report('')
+      void settle(room!.id, { ...item, resolved: !item.resolved }, () => client.resolve(room!, item.id, !item.resolved),
+        error => { report(messageFor(error)); return item })
+    },
+    unsent: { again: send, drop: (item: Said) => drop(room!.id, item.id) },
   }
 }
 
 /** Open threads, for the marks a board keeps on their places while the panel is shut. */
-export function useThreads({ room, commentsTick, reviewTick }: StudioProps, on: boolean) {
-  const [threads, show] = useState<RoomComment[]>()
-  useEffect(() => {
-    if (!room || !on) return show(undefined)
-    let current = true
-    client.comments(room).then(items => { if (current) show(items.filter(item => !item.parentId && !item.resolved)) },
-      () => { /* The panel says why comments cannot be read. */ })
-    return () => { current = false }
-  }, [room, on, commentsTick, reviewTick])
-  return threads
+export function useThreads({ room, reviewTick }: StudioProps, on: boolean) {
+  const { items } = useTalk(on ? room?.id : undefined)
+  useEffect(() => { if (room && on) readTalk(room.id, () => client.comments(room), reviewTick) }, [room, on, reviewTick])
+  return useMemo(() => items?.filter(item => !item.parentId && !item.resolved), [items])
 }
 
 /** The name being typed after an @, and the people it may mean. An address such as a@b is not a name. */
