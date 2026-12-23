@@ -20,14 +20,14 @@ inkflow login
 inkflow push plan.md
 ```
 
-安装包放在 [GitHub](https://github.com/taosu0216/Inkflow/releases)，重新执行第一条命令就会更新到最新版。不能全局安装时，下载 [单文件版本](/inkflow.mjs)，用 `node inkflow.mjs` 代替 `inkflow`。
+安装包放在 [GitHub](https://github.com/taosu0216/Inkflow/releases)，重新执行第一条命令就会更新到最新版。`inkflow --version` 会说有没有新版本。不能全局安装时，下载 [单文件版本](/inkflow.mjs)，用 `node inkflow.mjs` 代替 `inkflow`。
 
 | 命令 | 用途 |
 | --- | --- |
 | `inkflow login` | 给出网址和短码，你在浏览器里批准 |
 | `inkflow guide document` | 读写法说明 |
 | `inkflow push 路径` | 保存草稿并返回网址，同一路径再次执行会更新同一件作品 |
-| `inkflow shot 作品 out.png` | 用本机 Chrome 给草稿截图 |
+| `inkflow shot 作品 out.png` | 用本机 Chrome 给草稿截图，网页还会列出字太小、被切掉这类毛病 |
 | `inkflow review 作品 --wait 3600` | 等你提交评审，读决定和评论 |
 | `inkflow changes 作品` | 看它上次保存以后你改了什么 |
 | `inkflow refresh 文档.json` | 运行它电脑上的取数脚本，更新图表和数据表 |
@@ -64,6 +64,8 @@ inkflow push plan.md
 ```sh
 npx skills add taosu0216/Inkflow --skill inkflow
 ```
+
+更新技能用 `npx skills update inkflow`。
 
 ## MCP
 

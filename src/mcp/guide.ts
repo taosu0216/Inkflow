@@ -5,7 +5,7 @@ export const serverInfo = { name: 'inkflow', title: 'inkFlow', version: '1.1.0' 
 /** Each topic is one page under /guide, so an agent reads only what the task needs. */
 export const topics = {
   page: '单页网页、React 和 Markdown 的写法与限制',
-  document: '多人文档的段落、表格、句中选项、点名和日期、评审内容块、实时数据和放映',
+  document: '多人文档的段落、表格、句中选项、点名、日期和引用来源、投票和评审内容块、数字卡片、附件和逐字稿、日历、实时数据和放映',
   board: '多人白板的图形、连线、图标和布局尺寸',
   bundle: '用构建工具做多页网站，上传 ZIP',
   data: '保存读者的记录，写服务端规则，调用外部服务',

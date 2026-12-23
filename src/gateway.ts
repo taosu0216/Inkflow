@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import cli from '../packages/cli/package.json'
 import { account } from './account'
 import { assets, assetLimits } from './assets'
 import { people } from './mentions'
@@ -185,7 +186,7 @@ async function handle(input:Request,services:Services):Promise<Response> {
   if(path.startsWith('/oauth/')) return services.db?oauthServer(req,services.db,path):missing()
   if(path==='/mcp'&&services.mcp) return services.mcp(req,r=>handle(r,services))
   if(path==='/api/sdk'&&method==='GET') {
-    return json({version:1,guide:'/llms.txt',module:'/sdk.js',cli:'/inkflow.mjs',skill:'/.well-known/agent-skills/index.json',openapi:'/openapi.json',docs:'/docs',declarations:'/inkflow.d.ts',schema:'/inkflow.schema.json',
+    return json({version:1,cliVersion:cli.version,guide:'/llms.txt',module:'/sdk.js',cli:'/inkflow.mjs',skill:'/.well-known/agent-skills/index.json',openapi:'/openapi.json',docs:'/docs',declarations:'/inkflow.d.ts',schema:'/inkflow.schema.json',
       limits:{files:32,bytes:96*1024,nativeBytes:768*1024,...recordLimits},
       connections:services.registry.describe(),mcp:services.mcp?'/mcp':null,
       bundles:services.storage?packageLimits:null,server:!!services.runtime})

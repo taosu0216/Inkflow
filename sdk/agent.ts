@@ -37,7 +37,7 @@ const usage = {
     'pull 作品 路径 [--overwrite]': '把已有作品取到本地，之后可以 push 回去',
     'show 作品': '查看文档段落、白板图形或文件清单',
     'patch 作品 改动.json [--revision 版本] [--allow-outside]': '只改几个段落或图形，不打断其他人编辑。改动写 - 时从标准输入读取',
-    'shot 作品 图片.png [--phone] [--width 宽] [--height 高]': '用本机的 Chrome 打开草稿并截图，同时列出页面报错',
+    'shot 作品 图片.png [--phone] [--width 宽] [--height 高]': '用本机的 Chrome 打开草稿并截图。pageErrors 是脚本报错。网页还按电脑和手机宽度各检查一遍，problems 列出字太小、看不清、被切掉、大块空白这类毛病',
     'comments 作品 [--open] [--after 编号] [--wait 秒数]': '读取评论。--open 只看未解决，--wait 等到有新评论再返回，最多 3600 秒',
     'review 作品 [--wait 秒数] [--peek] [--done 轮号]': '读取用户提交的评审：选了哪个方案、验收是否通过、改过的格子和参数、在网页上直接试改的样式和文字，以及没解决的评论。--done 说某一轮的网页试改已写进代码。--wait 等到用户提交或只写了评论再返回，最多 3600 秒，--peek 只看不标记收到',
     'changes 作品 [--since 版本]': '列出你上次保存以后别人改了什么',
@@ -51,11 +51,13 @@ const usage = {
     'unpublish 作品': '撤下公开页',
     'install [--agent 名称] [--hooks]': '给本机的编程助手安装技能。名称有 claude-code、codex、cursor、gemini、opencode、agents。--hooks 让 Claude Code 每次开始时自动看到还没处理的评审',
   },
+  版本: '--version 显示版本号。有新版本时返回 update 和更新办法',
+  站点: '默认用上次登录的站点，--site 地址 可以换一个',
   名字: '在场的人会看到你的名字和光标。自动识别 Claude Code、Codex、Cursor 等，用 --as 名字 可以换一个',
   作品: '可填网址、作品编号，或 push 过的本地路径',
   路径: '可填 .html、.md、.tsx、文档或白板的 .json、含 dist/index.html 的项目目录、静态网页目录、.zip',
   退出码: { 0: '完成', 1: '出错', 2: '需要用户操作', 3: '有新版本，需要先合并' },
-  环境变量: { INKFLOW_ORIGIN: '站点地址', INKFLOW_CREATE_KEY: '空间凭证，填写后不用登录', INKFLOW_PROJECT: '新作品所在的项目' },
+  环境变量: { INKFLOW_ORIGIN: '站点地址', INKFLOW_CREATE_KEY: '空间凭证，填写后不用登录', INKFLOW_PROJECT: '新作品所在的项目', INKFLOW_CHROME: 'Chrome 的位置，shot 找不到时填写' },
 }
 
 class Stop extends Error {
@@ -357,7 +359,7 @@ async function push(path: string) {
   record(path, id, revision)
   if (!known && 'composition' in content) await sendUploads(api, id, content.uploads)
   const wait = asks(content) ? '里面有要用户决定的内容。请在后台执行 inkflow review ' + JSON.stringify(path) + ' --wait 3600：用户提交评审或只写了评论时返回，一小时内没有动静也会返回，需要时再执行一次。' : ''
-  return { id, revision, url: origin() + '/room/' + id, created: !known, ...hints(content), next: '把 url 发给用户。这是草稿，只有有权限的人能打开。' + wait + '用户要求公开时再用 publish。' }
+  return { id, revision, url: origin() + '/room/' + id, created: !known, ...hints(content), next: '先用 inkflow shot 看实际效果，再把 url 发给用户。这是草稿，只有有权限的人能打开。' + wait + '用户要求公开时再用 publish。' }
 }
 
 async function pull(id: string, path?: string) {
@@ -680,9 +682,18 @@ async function install() {
   return { installed: written, ...hooks, next: '重新打开助手后生效。之后直接说「用 inkFlow 做一份方案」。' }
 }
 
+/** The site says which version it was released with. Without an answer only the version at hand is told. */
+async function version() {
+  const latest = await fetch(origin() + '/api/sdk', { signal: AbortSignal.timeout(3000) }).then(response => response.json() as Promise<{ cliVersion?: string }>).then(found => found.cliVersion ?? '', () => '')
+  const parts = (text: string) => text.split('.').map(Number), mine = parts(INKFLOW_VERSION), theirs = parts(latest)
+  const at = theirs.findIndex((part, index) => part !== mine[index])
+  if (!/^\d+\.\d+\.\d+$/.test(latest) || at < 0 || theirs[at] < mine[at]) return { version: INKFLOW_VERSION }
+  return { version: INKFLOW_VERSION, update: latest, next: '有新版本。征得用户同意后执行 npm install -g https://github.com/taosu0216/Inkflow/releases/latest/download/inkflow.tgz 。技能用当初的办法一起更新：npx skills update inkflow，或 inkflow install。' }
+}
+
 async function main(): Promise<object | string> {
   const [command = 'help', first, second, ...rest] = args
-  if (flags.version || command === 'version') return { version: INKFLOW_VERSION }
+  if (flags.version || command === 'version') return version()
   if (command === 'help' || flags.help) return usage
   if (command === 'login') {
     if (process.env.INKFLOW_CREATE_KEY) return { site: origin(), signedInWith: '环境变量 INKFLOW_CREATE_KEY' }

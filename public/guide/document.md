@@ -44,6 +44,7 @@ title 显示在页面顶栏和作品列表，不会出现在正文里。正文�
 | divider | 无 |
 | file | src、name、size，可选 caption、folded、transcript。任何类型的附件，见 [file 文件](#file-文件) |
 | stats | 一排大数字，见 [stats 数字卡片](#stats-数字卡片) |
+| poll | 投票，见[投票](#投票) |
 | gallery、check、records、chart、image、notes | 请人评审用的内容块，见[评审内容块](#评审内容块) |
 | live | 从外部服务取数据，打开文档时显示最新结果，见[实时数据](#实时数据) |
 

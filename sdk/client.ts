@@ -18,6 +18,8 @@ export type ConnectionInfo={
 export type Audience='team'|'personal'|'public'
 export type Discovery = {
   version: 1
+  /** The command line tool released with this site. */
+  cliVersion: string
   limits: Record<string, unknown>
   connections: Array<{ name:string; description:string; inputs: Record<string,string[]|string> }>
   guide:string

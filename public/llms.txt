@@ -39,8 +39,8 @@ inkflow push plan.json
 站点不是 https://inkflow.page 时，在 login 后面加 --site $SITE，之后的命令会记住它。不能全局安装时，用 curl -fsS $SITE/inkflow.mjs -o inkflow.mjs 下载同一个工具，把命令开头换成 node inkflow.mjs。
 
 1. login 会给出网址和短码，退出码是 2。把两样都发给用户，等用户在浏览器里批准，再继续执行后面的命令，不用再次 login。
-2. push 保存草稿，返回 url。把 url 发给用户。
-3. 用 inkflow shot plan.json out.png 截图，改掉返回的 problems 里列的毛病，看过实际效果再交给用户。本机需要有 Chrome。
+2. push 保存草稿，返回 url。
+3. 用 inkflow shot plan.json out.png 截图，改掉返回的 problems 里列的毛病，看过图片再把 url 发给用户。本机没有 Chrome 时直接发，并说明没有检查过效果。
 4. 改完本地文件再次 push，会更新同一件作品，网址不变。
 5. 文档里可以放方案对比、验收项和可修改的表格，让用户直接选。push 后在后台执行 inkflow review plan.json --wait 3600，用户提交后它会返回决定和评论。改完 push，再用 reply 逐条说明改了什么。写法见 [/guide/document.md](/guide/document.md) 和 [/guide/comments.md](/guide/comments.md)。
 6. 用户明确要求公开时，才执行 publish。
@@ -53,6 +53,8 @@ inkflow push plan.json
 - 用 live 内容块显示连接器取来的数据。先查能用哪些操作。连接器由用户添加和授权。
 - 用户要你查或改他连过的服务时，用 inkflow connections 和 inkflow call。写法见 [/guide/data.md](/guide/data.md) 的「外部服务」。
 - JSON 里引用的本机图片、附件和 CSV 放在 JSON 所在目录里。目录外的文件要用户同意后加 --allow-outside。
+
+inkflow --version 的返回里有 update 时，表示有新版本，征得用户同意后重新执行上面的安装命令。
 
 输出是一行 JSON，出错时写在标准错误里，message 会说明哪里不对。全部命令见 inkflow help。想让以后的对话也能直接使用，征得用户同意后安装技能：npx skills add taosu0216/Inkflow --skill inkflow。
 

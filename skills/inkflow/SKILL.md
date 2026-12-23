@@ -8,7 +8,7 @@ license: MIT
 
 站点是 https://inkflow.page。命令行工具是 `inkflow`，需要 Node.js 22 或更高版本。
 
-先执行 `inkflow --version`。提示找不到 inkflow 或下文的某个命令时，先征得用户同意再安装最新版：
+先执行 `inkflow --version`。找不到 inkflow，或返回里有 update（有新版本，旧版会缺少下文的一些功能）时，先征得用户同意再安装最新版。用户不想更新就用现有版本继续做：
 
 ```sh
 npm install -g https://github.com/taosu0216/Inkflow/releases/latest/download/inkflow.tgz
@@ -17,9 +17,9 @@ npm install -g https://github.com/taosu0216/Inkflow/releases/latest/download/ink
 ## 做一件作品
 
 1. 选类型。要人看和拍板的内容用文档。流程和结构用白板。能操作的内容用网页。多页面或用到第三方库的用项目目录。
-2. 执行 `inkflow guide document`、`board`、`page` 或 `bundle` 读对应的写法。第一次做这种类型时必须读。网页要保存读者填的内容或调用外部服务时，还要读 `inkflow guide data`。
+2. 执行 `inkflow guide document`、`board`、`page` 或 `bundle` 读对应的写法。写法会随站点更新，这次对话里还没读过就先读。网页要保存读者填的内容或调用外部服务时，还要读 `inkflow guide data`。
 3. 把内容写成本地文件。先执行 `inkflow check 路径`，通过后再执行 `inkflow push 路径`。
-4. 执行 `inkflow shot 路径 图片.png`，先改掉返回的 problems 里列的毛病，再看图片检查文字溢出和图形重叠，改完再 push。网页还要加 `--phone` 看手机宽度。
+4. 执行 `inkflow shot 路径 图片.png`，先改掉返回的 problems 里列的毛病，再看图片检查文字溢出和图形重叠。改完再 push，再截一次确认。网页还要加 `--phone` 看手机宽度。
 5. 把返回的 url 发给用户，说明做了什么、需要用户看哪里。
 
 退出码是 2 表示要登录。把返回的网址和短码发给用户，请用户在浏览器里核对并批准，再重新执行刚才的命令。

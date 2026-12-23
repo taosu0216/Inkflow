@@ -31,7 +31,7 @@ inkflow review plan.json --wait 3600
 
 `push` 文档时，图片字段和附件块的 `src` 可以写本地路径，`records` 可以用 `csv` 字段指向 CSV 文件。这些文件要在 JSON 所在目录里，目录外的要加 `--allow-outside`，只在用户同意后用。随作品下载来的取数脚本，`refresh` 要加 `--trust` 才运行。完整步骤见[处理评审和评论](../public/guide/comments.md)。
 
-技能是助手在合适时自动读取的说明文件。用 `npx skills add taosu0216/Inkflow --skill inkflow` 安装后，直接说「用 inkFlow 做一份方案」就可以。`inkflow help` 列出全部命令。
+技能是助手在合适时自动读取的说明文件。用 `npx skills add taosu0216/Inkflow --skill inkflow` 安装后，直接说「用 inkFlow 做一份方案」就可以。更新技能用 `npx skills update inkflow`。`inkflow --version` 会说命令行工具有没有新版本。`inkflow help` 列出全部命令。
 
 退出码 0 表示完成，1 表示出错，2 表示需要你操作，3 表示有人先改过。
 
