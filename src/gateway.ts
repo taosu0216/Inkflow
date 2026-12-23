@@ -20,7 +20,7 @@ import { agentLogin, oauthMetadata, oauthServer } from './oauth-agent'
 import { creation, disconnect, forward, makeRoom, scopeFor, clone, move } from './meta'
 import { Gone } from './errors'
 import { remove } from './trash'
-import { discovery, draftPage, editorPage, fill, homePage, pageLinks } from './mcp/discovery'
+import { discovery, draftPage, editorPage, fill, homePage, mainAddress, pageLinks } from './mcp/discovery'
 import { readable } from './mcp/readable'
 import { parseProject } from './domain'
 import { recordLimits } from './records'
@@ -50,7 +50,7 @@ async function docs(req:Request,services:Services,name:string) {
   const result=await file('/docs/'+(name||'index')+'.html')
   if(!result.ok) return missing()
   // Static docs are built without a host. Crawlers and link previews want absolute addresses.
-  const origin=new URL(req.url).origin
+  const origin=mainAddress(new URL(req.url).origin)
   const source=await result.text()
   const split=source.indexOf('</head>')
   const head=(split<0?source:source.slice(0,split))

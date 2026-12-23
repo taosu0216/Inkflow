@@ -48,7 +48,10 @@ export const pageLinks = [
 ].join(', ')
 
 type Page = { title: string; description: string; html: string; head?: string; complete?: boolean }
+/** The site also answers with www in front. Search engines are told of one address only. */
+export const mainAddress = (origin: string) => origin.replace('://www.', '://')
 export function homePage(origin: string): Page {
+  origin = mainAddress(origin)
   const image = origin + '/og.jpg'
   const data = {
     '@context': 'https://schema.org',
@@ -75,7 +78,7 @@ export function homePage(origin: string): Page {
   }
   return {
     title: 'inkFlow · 人和 AI 助手一起做网页、文档和白板', description: summary,
-    head: `<link rel="canonical" href="${origin}/"><meta property="og:type" content="website"><meta property="og:site_name" content="inkFlow"><meta property="og:locale" content="zh_CN"><meta property="og:url" content="${origin}/"><meta property="og:image" content="${origin}/og.jpg"><meta property="og:image:width" content="2000"><meta property="og:image:height" content="1194"><meta property="og:image:alt" content="inkFlow 首页"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="inkFlow · 人和 AI 助手一起做网页、文档和白板"><meta name="twitter:description" content="${escape(summary)}"><meta name="twitter:image" content="${origin}/og.jpg">${homeFonts.map(url => `<link rel="preload" href="${url}" as="font" type="font/woff2" crossorigin>`).join('')}<style>${homeStyle}</style><script>if(/^#(?:agent|join|transfer)=/.test(location.hash))document.documentElement.classList.add('ink-app')</script><script type="application/ld+json">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>`,
+    head: `<link rel="canonical" href="${origin}/"><meta property="og:type" content="website"><meta property="og:site_name" content="inkFlow"><meta property="og:locale" content="zh_CN"><meta property="og:url" content="${origin}/"><meta property="og:image" content="${origin}/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="inkFlow 首页"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="inkFlow · 人和 AI 助手一起做网页、文档和白板"><meta name="twitter:description" content="${escape(summary)}"><meta name="twitter:image" content="${origin}/og.jpg">${homeFonts.map(url => `<link rel="preload" href="${url}" as="font" type="font/woff2" crossorigin>`).join('')}<style>${homeStyle}</style><script>if(/^#(?:agent|join|transfer)=/.test(location.hash))document.documentElement.classList.add('ink-app')</script><script type="application/ld+json">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>`,
     html: homeMarkup(origin), complete: true,
   }
 }
