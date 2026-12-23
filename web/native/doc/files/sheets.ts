@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { insist } from '../../../shell/preload'
 import type { Address } from './address'
 import type { Kind } from './kinds'
 
@@ -26,7 +27,8 @@ export const pictureOf = (canvas: HTMLCanvasElement) => new Promise<Blob>((resol
 
 // The readers are large. Each is fetched when the first file of its kind comes into view.
 const open = async (kind: Paged, address: Address): Promise<Sheets> => {
-  const [url, reader] = await Promise.all([address(), kind === 'pdf' ? import('./pdf') : import('./office')])
+  const [url, reader] = await Promise.all([address(), insist<typeof import('./pdf') | typeof import('./office')>(() => kind === 'pdf' ? import('./pdf') : import('./office'))
+    .catch(() => { throw Error('这个文件暂时打不开。请检查网络后重试。') })])
   return reader.open(url, kind)
 }
 

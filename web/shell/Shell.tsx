@@ -50,6 +50,9 @@ function jump(address: string) {
   return true
 }
 
+/** Opens the page anew when part of its code never came. False when that was tried already. */
+export const reopen = () => missingCode && jump(location.href)
+
 function useMoving() {
   const [page, draw] = useState<Page>(() => ({ ...routeOf(new URL(location.href))!, mount: 0 }))
   const [going, wait] = useState(false)
@@ -183,7 +186,7 @@ function Editor({ page }: { page: Page }) {
 class Opening extends Component<{ children: ReactNode }, { failed?: boolean }> {
   state: { failed?: boolean } = {}
   static getDerivedStateFromError() { return { failed: true } }
-  componentDidCatch() { if (missingCode) jump(location.href) }
+  componentDidCatch() { reopen() }
   render() {
     return this.state.failed ? <Missing error="没能打开这件作品。请稍后刷新页面再试。" /> : this.props.children
   }

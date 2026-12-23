@@ -1,6 +1,7 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, Download, Maximize2 } from 'lucide-react'
 import type { Attachment } from '../../../src/review'
+import { preloadable } from '../../shell/preload'
 import { Dialog } from './blocks'
 import { useAddress, type Address } from './files/address'
 import { iconOf, kindOf, sizeOf, type Kind } from './files/kinds'
@@ -10,7 +11,7 @@ import { TextContent } from './files/Text'
 import './files.css'
 
 // Files made of pages bring a lot of code. It is fetched when the first one comes into view.
-const PagedView = lazy(() => import('./files/PagedView'))
+const PagedView = preloadable(() => import('./files/PagedView'))
 const waiting = <div className="ink-desk ink-desk-wait"><Missing>正在打开文件…</Missing></div>
 const paged = (kind: Kind): kind is Paged => kind === 'pdf' || kind === 'word' || kind === 'slides'
 type Reading = { large: boolean; paused: boolean; page: number; turn: (page: number) => void; read: () => void; label: ReactNode; tools: ReactNode }

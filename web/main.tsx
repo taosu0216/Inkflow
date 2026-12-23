@@ -31,7 +31,7 @@ function again() {
   note.appendChild(retry)
   document.body.appendChild(note)
 }
-const arrived = () => { delete sessionStorage.inkAgain }
+const arrived = () => { delete sessionStorage.inkAgain; delete sessionStorage.inkFirst }
 
 // The front page arrives as complete HTML, so it never waits for the editor.
 if (location.pathname === '/' && !/^#(agent|join|transfer|invite|account)=/.test(location.hash)) {

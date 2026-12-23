@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {capabilities,type Project} from '../../src/domain'
 import { Surface } from './Surface'
@@ -6,7 +6,7 @@ import { ReaderTools } from '../WorkspaceTools'
 import AccountHost from '../login/Host'
 import { loadPublished, messageFor } from '../session'
 import { routeOf } from './router'
-import Shell from './Shell'
+import Shell, { reopen } from './Shell'
 
 const LoginPage = lazy(() => import('../login/Page'))
 const Join = lazy(() => import('../Join'))
@@ -56,10 +56,18 @@ function Published({ id }: { id: string }) {
   )
 }
 
+/** Without this, one missing file would take the whole page away. */
+class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch() { reopen() }
+  render() { return this.state.failed ? <Status error="页面没有完整打开。请检查网络后重试。" /> : this.props.children }
+}
+
 const route = /^\/p\/([a-zA-Z0-9_-]+)\/?$/.exec(location.pathname)
 const here = routeOf(new URL(location.href))
 
-createRoot(document.getElementById('root')!).render(<>
+createRoot(document.getElementById('root')!).render(<Guard>
   {location.pathname === '/' && location.hash.startsWith('#agent=') ? (
     <Suspense fallback={<Status />}><AgentApproval /></Suspense>
   ) : location.pathname === '/' && /^#(join|transfer|invite)=/.test(location.hash) ? (
@@ -74,4 +82,4 @@ createRoot(document.getElementById('root')!).render(<>
     <Status error="找不到该页面，请检查链接。" />
   )}
   <AccountHost />
-</>)
+</Guard>)
