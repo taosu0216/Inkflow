@@ -7,15 +7,6 @@
     <link rel="alternate" type="text/plain" href="/llms.txt" title="给 AI 助手的说明" />
     <link rel="ai-catalog" href="/.well-known/ai-catalog.json" />
     <link rel="icon" type="image/svg+xml" href="/inkflow.svg" />
-    <script>
-      // The first script starts everything else, so nothing but this can ask for it again.
-      addEventListener('error', function (event) {
-        var tries = Number(sessionStorage.inkFirst) || 0
-        if (event.target.tagName !== 'SCRIPT' || tries > 1) return
-        sessionStorage.inkFirst = tries + 1
-        setTimeout(function () { location.reload() }, 600 * (tries + 1))
-      }, true)
-    </script>
     <title>inkFlow</title>
   </head>
   <body style="margin: 0">
