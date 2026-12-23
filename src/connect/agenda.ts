@@ -70,6 +70,8 @@ export function agenda(tool: string, data: unknown, input: unknown, now = Date.n
   // Google leaves out an empty list.
   if (!isObject(data) || tool === 'list_calendars' || !Object.hasOwn(agendaPaths, tool) || list !== undefined && !Array.isArray(list)) return
   const zone = zoneOf(input), year = local(now, zone ?? fallback).date.slice(0, 4), free = tool === 'suggest_time'
+  // Asked for free time up to midnight, Google also answers with the day which begins then.
+  const until = isObject(input) && typeof input.endTime === 'string' ? input.endTime.slice(0, 16).replace('T', '') : '~'
   const rows = (list ?? []).flatMap(item => {
     const start = isObject(item) && item.status !== 'cancelled' ? point(item.start, zone) : undefined
     if (!start || !isObject(item)) return []
@@ -84,7 +86,7 @@ export function agenda(tool: string, data: unknown, input: unknown, now = Date.n
       at: start.date + (start.clock ?? ''), day: days && !start.clock ? short(start.date, year) + '至' + short(end.date, start.date.slice(0, 4)) : named(start.date, year), time,
       title: words(item.summary, 300) ?? '（没有标题）', place: words(item.location, 300),
     }]
-  }).sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0)
+  }).filter(row => !free || row.at < until).sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0)
   if (!rows.length) return { view: 'text', text: free ? '这段时间没有空闲。' : tool === 'search_events' ? '没有找到相关的日程。' : '这段时间没有日程。' }
   const columns = [{ key: 'day', label: '日期' }, { key: 'time', label: '时间' }, ...free ? [] : [{ key: 'title', label: '日程' }],
     ...!free && rows.some(row => row.place) ? [{ key: 'place', label: '地点' }] : []]
