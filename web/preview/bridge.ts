@@ -52,7 +52,7 @@ async function request<T = unknown>(path: string, data: unknown, session?: Room 
 
 /** Values a reviewer settles on inside a page. Absent on a published page, where controls still work but record nothing. */
 export type Settled={get(name:string):Promise<unknown>;set(name:string,value:unknown):Promise<unknown>}
-export type Place={selector:string;text:string;x:number;y:number;quote?:string}
+export type Place={selector:string;text:string;x:number;y:number;quote?:string;w?:number;h?:number}
 type Host = {room?:Room; onPage?:(path:string)=>void; review?:(request:URL|File)=>void; values?:()=>Settled|undefined; focused?:()=>boolean; inspected?:(message:unknown)=>void}
 
 function exportFile(name:string, content:unknown) {
@@ -217,7 +217,7 @@ export function createBridge(access: Manifest, publishedId: string | undefined, 
 
 // Transfer one private port directly to this frame. No global message listener.
 export function attachBridge(target: Window, access: Manifest, publishedId: string|undefined, host:Host,
-  onPlaces?:(places:[string,{x:number;y:number;top?:number;bottom?:number;foot?:{x:number;y:number};hidden:boolean}|null][])=>void, onSelected?:(words:unknown)=>void, onOpened?:(key:string)=>void) {
+  onPlaces?:(places:[string,{x:number;y:number;top?:number;bottom?:number;foot?:{x:number;y:number};box?:{left:number;right:number;top:number;bottom:number};hidden:boolean}|null][])=>void, onSelected?:(words:unknown)=>void, onOpened?:(key:string)=>void, onPicked?:(value:unknown)=>void) {
   const { port1, port2 } = new MessageChannel()
   // The focused element here is the frame itself while the person is working inside it.
   const focused = () => (document.activeElement as HTMLIFrameElement | null)?.contentWindow === target
@@ -227,6 +227,7 @@ export function attachBridge(target: Window, access: Manifest, publishedId: stri
     if (Array.isArray(data?.places)) { onPlaces?.(data.places); return }
     if (data?.selected !== undefined) { onSelected?.(data.selected); return }
     if (data?.inspected) { host.inspected?.(data.inspected); return }
+    if (data?.picked) { onPicked?.(data.picked); return }
     if (typeof data?.opened === 'string') { onOpened?.(data.opened); return }
     if (!Number.isSafeInteger(data?.id)) return
     const { id, method, args } = data
@@ -247,6 +248,8 @@ export function attachBridge(target: Window, access: Manifest, publishedId: stri
     watch(items:({key:string}&Place)[]) { port1.postMessage({place:{watch:items}}) },
     /** Asks to hear of words chosen in the page, or lets go of them. */
     select(on:boolean) { port1.postMessage({place:{select:on}}) },
+    /** Lets a person point at an element or draw a frame instead of using the page. */
+    pick(on:string) { port1.postMessage({place:{pick:on}}) },
     shade(keys:string[],active:string) { port1.postMessage({place:{shade:{keys,active}}}) },
     reveal(item:{key:string}&Place) { port1.postMessage({place:{reveal:item}}) },
     inspect(message:object) { port1.postMessage({inspect:message}) },

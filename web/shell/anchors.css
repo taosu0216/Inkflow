@@ -91,3 +91,16 @@
 @media (pointer: coarse) { .if-beside textarea { font-size: 16px } }
 .if-thread .if-excerpt { display: block; width: 100%; margin: 4px 0 3px; padding: 0 0 0 10px; border-radius: 0; border-left: 2px solid var(--if-border); text-align: left; font-size: 13px; color: var(--if-sub); overflow-wrap: anywhere }
 .if-thread .if-excerpt:hover { color: var(--if-ink); background: none }
+
+/* What a comment is or will be about. */
+.if-around { position: fixed; z-index: 14; box-sizing: border-box; pointer-events: none; border: 1.5px solid #d9622b; border-radius: 4px; background: #ff9a2d1a }
+.if-around[data-look=over] { background: #ff9a2d24; transition: left .08s, top .08s, width .08s, height .08s }
+.if-around[data-look=frame] { border-style: dashed }
+.if-surface[data-picking=on] :is(.tiptap, .tiptap *, .ink-canvas, .ink-canvas *:not(button, button *)) { cursor: crosshair !important }
+/* A page inside a document would keep the pointer to itself. */
+.if-surface[data-picking=on] .tiptap iframe { pointer-events: none }
+.if-mark { position: fixed; z-index: 15; display: grid; place-items: center; width: 28px; height: 28px; margin: -14px 0 0 -14px; padding: 0; border: 0; border-radius: 50% 50% 50% 4px; background: #fff; box-shadow: 0 0 0 1px #1a1b1e1a, 0 4px 14px #1a1b1e2e; cursor: pointer }
+.if-mark b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font: 600 11px/1 system-ui, sans-serif } .if-mark img { width: 18px; height: 18px }
+.if-mark:hover { scale: 1.08 } @media (pointer: coarse) { .if-mark { width: 36px; height: 36px; margin: -18px 0 0 -18px } }
+.if-tip { position: fixed; z-index: 17; top: 64px; right: 14px; display: flex; align-items: flex-start; gap: 9px; width: min(340px, calc(100vw - 28px)); box-sizing: border-box; padding: 11px 9px 11px 13px; border-radius: 12px; background: var(--if-paper); color: var(--if-body); font-size: 13px; line-height: 1.55; box-shadow: 0 0 0 1px #1a1b1e12, 0 8px 28px #1a1b1e21 }
+.if-tip p { flex: 1; margin: 0 } .if-tip > svg { flex: none; margin-top: 2px; color: var(--if-sub) } .if-tip .if-icon { flex: none; width: 24px; height: 24px; min-height: 24px; padding: 0 }

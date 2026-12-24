@@ -112,6 +112,10 @@ html.is-dragging, html.is-dragging * { cursor: grabbing !important; user-select:
 .if-side[data-drawer] { --row: 42px; position: fixed; z-index: 140; inset: 0 auto 0 0; width: min(310px, 86vw); padding-bottom: max(12px, env(safe-area-inset-bottom)); box-shadow: 0 0 60px #1a1b1e3d; font-size: 15px; animation: is-slide .22s var(--if-motion) }
 .if-side[data-drawer] .is-tree > .is-row { --row: 40px } .if-side[data-drawer] input { font-size: 16px }
 @keyframes is-slide { from { transform: translateX(-24px); opacity: 0 } }
+/* Writing a comment, with every comment behind the arrow beside it. */
+.is-split { display: inline-flex; flex: none } .if-stage .is-split .is-more { width: 20px; margin-left: 1px }
+.if-stage .is-talk[aria-pressed="true"] { background: #d9622b24; color: #d9622b }
+.is-split .is-menu { width: 160px } .is-split .is-menu button { display: flex; align-items: center; width: 100%; min-height: 32px; padding: 4px 9px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer }
 /* A finger has no hover, so the dots are always there. */
 @media (hover: none) { .is-work > .is-dots, .is-folder > .is-dots { opacity: 1 !important } .is-work:has(> .is-dots) > .is-row { padding-right: 44px !important } .is-folder:has(> .is-dots) > .is-row { padding-right: 84px !important } }
 .is-shade { position: fixed; z-index: 139; inset: 0; background: #1a1b1e4d }

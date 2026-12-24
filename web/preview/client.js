@@ -160,9 +160,110 @@ function connectInkflow(demo, inspector) {
     addEventListener('resize', choose)
   }
 
+  // Choosing a place for a comment: one element with a press, or any part of the page with a frame drawn by the mouse.
+  // While it goes on the page itself hears nothing of the pointer. The host draws what is pointed at.
+  let picking = 'off', drawn, over = false, ended = false
+  const cross = document.createElement('style')
+  cross.textContent = '*,*::before,*::after{cursor:crosshair!important}'
+  const solid = 'a,button,img,input,select,textarea,label,svg,canvas,video,[role]'
+  function thing(x, y) {
+    let node = document.elementFromPoint(x, y)
+    node = node?.closest('svg') ?? node
+    // A word in bold is part of its sentence. A link or a picture is a thing of its own.
+    while (node?.parentElement && node !== document.body && !node.matches(solid) && getComputedStyle(node).display === 'inline') node = node.parentElement
+    if (!node || node === document.body || node === document.documentElement) return null
+    const box = node.getBoundingClientRect()
+    // The wrapper around everything is the page, not a thing on it.
+    return box.width * box.height > innerWidth * innerHeight * .85 && node.children.length ? null : node
+  }
+  const edges = ({ left, right, top, bottom }) => ({ left, right, top, bottom })
+  const share = (value, size) => size ? Math.round(Math.max(0, Math.min(1, value / size)) * 1e4) / 1e4 : 0
+  function within(node, area) {
+    const found = [], walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), range = document.createRange()
+    let length = 0
+    for (let at = walker.nextNode(), tries = 0; at && tries < 4000 && length < 130; at = walker.nextNode(), tries++) {
+      const text = at.nodeValue.replace(/\s+/g, ' ').trim()
+      if (!text || at.parentElement?.closest('script,style,noscript,template')) continue
+      range.selectNodeContents(at)
+      const box = range.getBoundingClientRect(), x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2
+      if (box.width && x >= area.left && x <= area.right && y >= area.top && y <= area.bottom) { found.push(text); length += text.length }
+    }
+    return found.join(' ').slice(0, 130)
+  }
+  function placed(node, area, framed) {
+    let selector = node ? describe(node) : 'body'
+    // An address too long to keep is given from further out, where it is shorter.
+    while (selector.length > 220 && node && node !== document.body) { node = node.parentElement; selector = describe(node) }
+    if (!node || node === document.body || node === document.documentElement) { node = document.body; selector = 'body' }
+    const box = node.getBoundingClientRect(), text = node === document.body ? '' : words(node)
+    const place = { selector, text, x: share(area.left - box.left, box.width), y: share(area.top - box.top, box.height) }
+    if (area.right > area.left) Object.assign(place, { w: share(area.right - area.left, box.width), h: share(area.bottom - area.top, box.height) })
+    return { ...place, covers: framed ? within(node, area) : area.right > area.left ? words(node) : '' }
+  }
+  const framed = event => {
+    const x = drawn.x - scrollX, y = drawn.y - scrollY
+    return { left: Math.min(x, event.clientX), right: Math.max(x, event.clientX), top: Math.min(y, event.clientY), bottom: Math.max(y, event.clientY) }
+  }
+  const away = () => { if (over) { over = false; say({ picked: { none: true } }) } }
+  function point(event) {
+    const { type, clientX: x, clientY: y } = event
+    if (picking === 'off' || !event.isTrusted) return
+    const now = picking === 'on' || event.altKey
+    // The click that ends a choice belongs to it, even when the key was let go first.
+    const last = ended && /^(?:mouseup|click|auxclick)$/.test(type)
+    if (type === 'pointerdown' || type === 'click') ended = false
+    if (!now && !drawn && !last) { away(); return }
+    // A finger still scrolls. Everything else is kept from the page.
+    apply(stop, event, [])
+    if (event.pointerType !== 'touch' || !type.startsWith('pointer')) event.preventDefault()
+    if (type === 'pointerdown') {
+      if (event.button) return
+      drawn = { x: x + scrollX, y: y + scrollY, moved: false, id: event.pointerId }
+      if (event.pointerType === 'mouse') try { document.documentElement.setPointerCapture(event.pointerId) } catch { /* It may have been let go already. */ }
+    } else if (type === 'pointermove') {
+      if (drawn && event.pointerType !== 'touch') {
+        const area = framed(event)
+        drawn.moved ||= Math.max(area.right - area.left, area.bottom - area.top) > 6
+        if (drawn.moved) { over = true; say({ picked: { over: area, framing: true } }); return }
+      }
+      if (event.pointerType === 'touch') return
+      const node = thing(x, y)
+      if (!node) { away(); return }
+      over = true
+      say({ picked: { over: edges(node.getBoundingClientRect()) } })
+    } else if (type === 'pointercancel') { drawn = undefined; away() }
+    else if (type === 'pointerup' && drawn) {
+      const area = framed(event), node = thing(x, y), { moved } = drawn
+      drawn = undefined
+      ended = true
+      if (moved && area.right - area.left > 6 && area.bottom - area.top > 6) {
+        // The smallest thing that holds the whole frame. It moves with that when the page changes.
+        let root = document.elementFromPoint((area.left + area.right) / 2, (area.top + area.bottom) / 2)
+        root = root?.closest('svg') ?? root
+        const holds = box => box.left <= area.left + 1 && box.top <= area.top + 1 && box.right >= area.right - 1 && box.bottom >= area.bottom - 1
+        while (root && root !== document.body && !holds(root.getBoundingClientRect())) root = root.parentElement
+        say({ picked: { over: area, framing: true, place: placed(root, area, true) } })
+      } else {
+        const box = node ? edges(node.getBoundingClientRect()) : { left: x, right: x, top: y, bottom: y }
+        say({ picked: { over: box, place: placed(node, box) } })
+      }
+    }
+  }
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'mousedown', 'mousemove', 'mouseup', 'mouseover', 'click', 'dblclick', 'auxclick', 'dragstart'])
+    addEventListener(type, event => { if (port) point(event) }, { capture: true, passive: false })
+  document.documentElement.addEventListener('pointerleave', () => { if (!drawn) away() })
+  addEventListener('scroll', () => { if (!drawn) away() }, true)
+  addEventListener('keyup', event => { if (event.key === 'Alt' && picking === 'held' && !drawn) away() }, true)
+
   const watched = new Map()
   let watching = false, scheduled = false, last = ''
-  function places({ watch, reveal, select, shade: marks }) {
+  function places({ watch, reveal, select, shade: marks, pick }) {
+    if (pick !== undefined) {
+      picking = pick
+      if (pick === 'on') document.documentElement.append(cross)
+      else { cross.remove(); if (pick === 'off') drawn = undefined; away() }
+      return
+    }
     if (select !== undefined) {
       if (select) listenForWords()
       else getSelection()?.removeAllRanges()
@@ -172,6 +273,11 @@ function connectInkflow(demo, inspector) {
     if (reveal) {
       const node = find(reveal), range = reveal.quote && passage(reveal, node)
       ;(range ? range.startContainer.parentElement : node)?.scrollIntoView({ block: 'center' })
+      // A frame can be a small part of something much taller than the window.
+      if (node && reveal.h !== undefined) {
+        const box = node.getBoundingClientRect(), off = box.top + box.height * (reveal.y + reveal.h / 2) - innerHeight / 2
+        if (Math.abs(off) > innerHeight * .3) scrollBy({ top: off, behavior: 'instant' })
+      }
       report()
       return
     }
@@ -200,6 +306,10 @@ function connectInkflow(demo, inspector) {
       }
       // Words that are gone from the page are gone, even if what held them is still there.
       const box = !item.quote && node && node.getBoundingClientRect()
+      if (box && item.w !== undefined) {
+        const left = box.left + box.width * item.x, top = box.top + box.height * item.y, right = left + box.width * item.w, bottom = top + box.height * item.h
+        return [item.key, { x: right, y: top, top, bottom, foot: { x: left, y: bottom }, box: { left, right, top, bottom }, hidden: !box.width && !box.height }]
+      }
       return [item.key, box && { x: box.left + box.width * item.x, y: box.top + box.height * item.y, top: box.top, bottom: box.bottom, hidden: !box.width && !box.height }]
     })
     shade()

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Download from 'kubai-icons-react/line/icons/download'
 import Close from 'kubai-icons-react/line/icons/x'
-import { Send, Code2, Copy, Download as Save, Globe, History, Link, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Smartphone, UserPlus, PencilLine } from 'lucide-react'
+import { Send, ChevronDown, Code2, Copy, Download as Save, Globe, History, Link, Menu, MessageSquare, Monitor, Presentation, RotateCcw, Smartphone, UserPlus, PencilLine } from 'lucide-react'
 import { client, type StudioProps } from './session'
 import type { Project } from '../src/domain'
 import { ReviewContext, useReview } from './review'
@@ -16,6 +16,8 @@ import { Sheet } from './shell/Sheet'
 import { keepLook, Rows } from './shell/Wait'
 import { lookOf } from '../src/waiting'
 import { WordsBar } from './shell/WordsBar'
+import { Picker } from './shell/Picker'
+import { Popover } from './shell/Popover'
 import { Presence } from './native/presence'
 import { tint } from './native/mark'
 import { destinationFor, downloadProject, messageFor, rememberDestination } from './shell/api'
@@ -48,7 +50,11 @@ export default function Studio(session: StudioProps) {
   const [panel, setPanel] = useState<Panel>()
   const [since, setSince] = useState<{ from: number; by: string }>()
   const [settings, arrange] = useState<SettingsPart>()
-  const [selection, setSelection] = useState<{anchor: string; quote: string}>()
+  const [selection, setSelection] = useState<{ anchor: string; quote: string; label?: string }>()
+  // Pointing at the work to say what a comment is about.
+  const [pointing, point] = useState(false)
+  const [more, showMore] = useState(false)
+  const arrow = useRef<HTMLButtonElement>(null)
   const [editing, edit] = useState(false)
   // Changing a web page by pointing at it. What was tried stays while the work is open, in or out of the mode.
   const [page] = useState(createLink)
@@ -67,7 +73,7 @@ export default function Studio(session: StudioProps) {
   const wide = span - side.width >= 1120
   const editable = access === 'edit'
   const review = useReview(session, presenting)
-  const threads = useThreads(session, draft.kind === 'board' && !presenting)
+  const threads = useThreads(session, (draft.kind === 'board' || pointing) && !presenting)
   // A new object each time, so pressing the same mark again opens its thread again.
   const [focus, setFocus] = useState<{ id: string }>()
   const native = draft.kind === 'document' || draft.kind === 'board'
@@ -119,8 +125,8 @@ export default function Studio(session: StudioProps) {
   }, [draft, editing, native])
 
   useEffect(() => {
-    if (panel === 'comments' || beside) markSeen(commentsTick)
-  }, [panel, commentsTick, beside])
+    if (panel === 'comments' || beside || pointing) markSeen(commentsTick)
+  }, [panel, commentsTick, beside, pointing])
 
   useEffect(() => {
     const measure = () => measureSpan(innerWidth)
@@ -128,12 +134,20 @@ export default function Studio(session: StudioProps) {
     return () => window.removeEventListener('resize', measure)
   }, [])
 
-  const open = (next?: Panel) => { setSince(undefined); setPanel(next) }
+  const open = (next?: Panel) => { setSince(undefined); setPanel(next); if (next) point(false) }
   const [unselect] = useState(() => () => setSelection(undefined))
 
-  function annotate(anchor: string, quote: string) {
-    if (!room || access === 'read' || presenting) return
-    setSelection({ anchor, quote })
+  const talkable = !!room && access !== 'read' && !presenting
+  function startPointing() {
+    if (!talkable) return open('comments')
+    close()
+    direct(false)
+    point(true)
+  }
+
+  function annotate(anchor: string, quote: string, label?: string) {
+    if (!talkable) return
+    setSelection({ anchor, quote, label })
     // It is written beside its words, which the panel would cover.
     setPanel(undefined)
   }
@@ -145,6 +159,7 @@ export default function Studio(session: StudioProps) {
 
   function startPresentation() {
     close()
+    point(false)
     edit(false)
     direct(false)
     present(true)
@@ -155,11 +170,14 @@ export default function Studio(session: StudioProps) {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
   }
 
+  // Escape pressed inside a web page arrives this way.
+  const leavePointing = () => { if (selection) setSelection(undefined); else point(false) }
   useEffect(() => {
-    if (!presenting) return
-    window.addEventListener('inkflow:exit-presentation', exitPresentation)
-    return () => window.removeEventListener('inkflow:exit-presentation', exitPresentation)
-  }, [presenting])
+    if (!presenting && !pointing) return
+    const leave = presenting ? exitPresentation : leavePointing
+    window.addEventListener('inkflow:exit-presentation', leave)
+    return () => window.removeEventListener('inkflow:exit-presentation', leave)
+  }, [presenting, pointing, selection])
 
   useEffect(() => {
     const changed = () => { if (!document.fullscreenElement) present(false) }
@@ -179,12 +197,13 @@ export default function Studio(session: StudioProps) {
       if (event.key === 'Escape') {
         if (presenting) exitPresentation()
         else if (panel) close()
+        else if (pointing) leavePointing()
         else if (editing) edit(false)
       }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [blocked, panel, settings, session.save, editing, presenting, editable])
+  }, [blocked, panel, settings, session.save, editing, presenting, editable, pointing, selection])
 
   async function duplicate() {
     try {
@@ -220,8 +239,15 @@ export default function Studio(session: StudioProps) {
   const collaboration = room && !presenting && <>
     {(unsent > 0 || sent || panel === 'review') && <button className="is-share is-line is-hand" type="button" title={unsent ? '提交给助手' : '已提交，等助手读取'} aria-label={unsent ? '提交给助手，' + unsent + ' 项' : '已提交，等助手读取'} aria-expanded={panel === 'review'} onClick={press('review')}>
       <Send size={14} strokeWidth={2} /><span>{unsent ? '提交给助手' : '已提交'}</span>{unsent > 0 && <b>{unsent}</b>}</button>}
-    <button className="is-talk" type="button" title="查看评论" aria-label="查看评论" aria-description={unread ? '有新评论' : undefined} aria-expanded={panel === 'comments'} onClick={press('comments')}>
-      <MessageSquare size={17} strokeWidth={1.75} />{unread && <i />}</button>
+    {talkable ? <span className="is-split">
+      <button className="is-talk" type="button" title={pointing ? '结束评论 · Esc' : '写评论'} aria-label={pointing ? '结束评论' : '写评论'} aria-pressed={pointing} onClick={() => pointing ? point(false) : startPointing()}>
+        <MessageSquare size={17} strokeWidth={1.75} fill={pointing ? 'currentColor' : 'none'} /></button>
+      <button ref={arrow} className="is-talk is-more" type="button" title="更多评论选项" aria-label="更多评论选项" aria-description={unread ? '有新评论' : undefined} aria-haspopup="menu" aria-expanded={more} onClick={() => showMore(!more)}>
+        <ChevronDown size={13} strokeWidth={2} />{unread && <i />}</button>
+      {more && <Popover anchor={arrow} close={() => showMore(false)} label="评论">
+        <button type="button" role="menuitem" onClick={() => { showMore(false); open('comments') }}><span>显示所有评论</span></button></Popover>}
+    </span> : <button className="is-talk" type="button" title="查看评论" aria-label="查看评论" aria-description={unread ? '有新评论' : undefined} aria-expanded={panel === 'comments'} onClick={press('comments')}>
+      <MessageSquare size={17} strokeWidth={1.75} />{unread && <i />}</button>}
     <button className="is-share is-line" type="button" title={permissions} aria-label={permissions} aria-expanded={panel === 'members'} onClick={press('members')}>
       <UserPlus size={15} strokeWidth={2} /><span>{permissions}</span></button>
     {/* With nothing new to send, the button reads as a state and stops calling for a press. */}
@@ -235,7 +261,7 @@ export default function Studio(session: StudioProps) {
     ...editable ? [{ id: 'versions', label: '版本', icon: History, run: press('versions') }] : [],
     { id: 'present', label: '演示', icon: Presentation, run: () => settled(startPresentation) },
     // Changing a web page where it stands ends where it began. With the list tucked away, the bar above the page ends it.
-    ...directable && !(side.narrow && directing) ? [{ id: 'direct', label: directing ? '结束编辑' : '编辑', icon: PencilLine, run: () => { edit(false); direct(!directing); setDirected(true); close() } }] : [],
+    ...directable && !(side.narrow && directing) ? [{ id: 'direct', label: directing ? '结束编辑' : '编辑', icon: PencilLine, run: () => { edit(false); point(false); direct(!directing); setDirected(true); close() } }] : [],
     ...sourceAvailable ? [{ id: 'source', label: editing ? '关闭源码' : '编辑源码', icon: Code2, run: () => { direct(false); edit(!editing); close() } }] : [],
   ]
   const copyLink = (url: string) => navigator.clipboard.writeText(url).catch(() => {
@@ -245,7 +271,8 @@ export default function Studio(session: StudioProps) {
   const link: Action[] = session.publishedUrl ? [{ label: '复制公开链接', icon: Link, done: '链接已复制', run: () => copyLink(session.publishedUrl!) }] : []
   // The buttons over the work, for the command panel, under the names they have there.
   const commands: Action[] = room && !presenting ? [
-    { label: '评论', icon: MessageSquare, run: () => open('comments') },
+    ...talkable ? [{ label: '评论', icon: MessageSquare, run: startPointing }] : [],
+    { label: '显示所有评论', icon: MessageSquare, run: () => open('comments') },
     ...session.canInvite ? [{ label: '邀请协作', icon: UserPlus, run: () => open('members') }] : [],
     ...editable ? [{ label: publishing, icon: Globe, run: () => open('publish') }] : [],
     ...link,
@@ -293,8 +320,10 @@ export default function Studio(session: StudioProps) {
         actions={native && collaboration} menu={menu} presenting={presenting}
         threads={threads} onThread={id => setFocus({ id })} onAnnotate={native && room && !presenting && access !== 'read' ? annotate : undefined}
         onChange={session.change} onReload={session.reload} onPending={session.onPending} onSnapshot={session.onSnapshot} /></InspectContext.Provider>
-      {!native && room && access !== 'read' && !presenting && !directing && <WordsBar annotate={annotate} />}
-      {room && !beside && !presenting && !directing && panel !== 'comments' && <Suspense fallback={null}><Beside session={session} selection={selection} clear={unselect} focus={focus} draft={written} /></Suspense>}
+      {!native && room && access !== 'read' && !presenting && !directing && !pointing && <WordsBar annotate={annotate} />}
+      {talkable && !directing && <Picker on={pointing} board={draft.kind === 'board'} threads={draft.kind === 'board' || beside ? undefined : threads}
+        annotate={({ anchor, quote, label }) => annotate(anchor, quote, label)} openThread={id => setFocus({ id })} />}
+      {room && !beside && !presenting && !directing && panel !== 'comments' && <Suspense fallback={null}><Beside session={session} selection={selection} clear={unselect} focus={focus} draft={written} answering={pointing && !matchMedia('(pointer: coarse)').matches} /></Suspense>}
       {directable && directed && <Suspense fallback={null}><DirectEdit link={page} kind={draft.kind as 'html' | 'react' | 'bundle'} room={room}
         shared={shared} active={directing && !presenting} presenting={presenting} slot={bar} count={count} done={() => direct(false)} closable={side.narrow} text={draft.files['index.html'] ?? ''} rewrite={session.rewrite} hand={hand} /></Suspense>}
     </main></div>

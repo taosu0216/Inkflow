@@ -13,7 +13,7 @@ import type { Said } from '../talk'
 import { naming, useDiscussion, when } from './discussion'
 import { Unsent } from './Talk'
 import { anchorPoint } from './geometry'
-import { elementKey, locateAnchor, markedAt, observeAnchors, parseAnchor, resolveAnchor, shadeAnchors, threadEvent, type Marker } from './anchors'
+import { elementKey, locateAnchor, markedAt, observeAnchors, parseAnchor, resolveAnchor, shadeAnchors, subjectOf, threadEvent, type Marker } from './anchors'
 import './anchors.css'
 import { SavePrompt } from './Publication'
 
@@ -128,7 +128,7 @@ export default function Comments({ session, focus }: Props) {
     if (!anchor) return
     const ref = parseAnchor(anchor)
     if (!ref && !anchorPoint(anchor)) return <blockquote>{anchor}</blockquote>
-    const excerpt = ref?.kind === 'text' ? ref.quote : ref?.kind === 'element' ? ref.quote ?? ref.text : undefined
+    const excerpt = subjectOf(anchor)?.words
     const go = () => {
       const node = surface()
       const point = node && resolveAnchor(node, anchor, true)
@@ -255,7 +255,7 @@ export default function Comments({ session, focus }: Props) {
         const ref = parseAnchor(root.anchor)
         if (target && ref?.kind === 'element' && ref.quote) return
         return point && <button key={root.id} className={'if-pin' + (root.id === active ? ' is-active' : '')}
-          aria-label={number ? '查看位置 ' + number : '返回评论'} style={target ? { left: point.x, top: point.y } : beside(point)}
+          aria-label={number ? '查看位置 ' + number : '返回评论'} style={target ? point.box ? { left: point.box.left, top: point.box.top, width: point.box.right - point.box.left, height: point.box.bottom - point.box.top, transform: 'none' } : { left: point.x, top: point.y } : beside(point)}
           onClick={() => openThread(root.id)}>{number}</button>
       })}
       {target && <button className="if-anchor-back" aria-label="返回评论" autoFocus

@@ -11,7 +11,7 @@ const made: [Kind, string, LucideIcon][] = [['document', '新建文档', kindIco
 /** Besides its name an action answers to these, as the entries of the insert menu do: pinyin initials, pinyin and English. */
 const words: Record<string, string> = {
   '移到…': 'yd yidao move', 置顶: 'zd zhiding pin', 取消置顶: 'qxzd quxiaozhiding unpin', 复制一份: 'fzyf fuzhiyifen duplicate copy', 演示: 'ys yanshi present',
-  版本: 'bb banben version history', 评论: 'pl pinglun comment', 邀请协作: 'yqxz yaoqingxiezuo invite share', 发布: 'fb fabu publish', 更新发布: 'gxfb gengxinfabu publish',
+  版本: 'bb banben version history', 评论: 'pl pinglun comment', 显示所有评论: 'xssypl xianshisuoyoupinglun pinglun comments', 邀请协作: 'yqxz yaoqingxiezuo invite share', 发布: 'fb fabu publish', 更新发布: 'gxfb gengxinfabu publish',
   已发布: 'yfb yifabu publish', 复制公开链接: 'fzgklj fuzhigongkailianjie link copy', 新建文档: 'xjwd xinjianwendang wendang doc new', 新建白板: 'xjbb xinjianbaiban baiban board new',
   新建网页: 'xjwy xinjianwangye wangye html new', 新建应用: 'xjyy xinjianyingyong yingyong app react new', '上传 ZIP': 'sc sczip shangchuan upload', 新建项目: 'xjxm xinjianxiangmu xiangmu project new',
   连接器: 'ljq lianjieqi connector', '连接 AI 助手': 'ljaizs lianjiezhushou zhushou agent', Inbox: 'sjx shoujianxiang tongzhi', 设置: 'sz shezhi settings',

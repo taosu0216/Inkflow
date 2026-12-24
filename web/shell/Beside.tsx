@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import type { StudioProps } from '../session'
-import { elementKey, locateAnchor, markedAt, observeAnchors, parseAnchor, resolveAnchor, shadeAnchors, threadEvent, type Marker } from './anchors'
+import { elementKey, locateAnchor, markedAt, observeAnchors, parseAnchor, resolveAnchor, shadeAnchors, threadEvent, type Edge, type Marker } from './anchors'
 import { useDiscussion } from './discussion'
+import { Around } from './Picker'
 import { Entry, Messages } from './Talk'
 import './anchors.css'
 
@@ -15,14 +16,16 @@ function spotOf(marker: Marker): Spot {
 }
 
 /** Where the text leaves no column for notes, a comment is written and read right under what it is about. */
-export default function Beside({ session, selection, clear, focus, draft }: {
+export default function Beside({ session, selection, clear, focus, draft, answering }: {
   session: StudioProps
-  selection?: { anchor: string; quote: string }
+  selection?: { anchor: string; quote: string; label?: string }
   clear: () => void
   /** A discussion to open, chosen on a board. */
   focus?: { id: string }
   /** Kept outside, so that looking at the list of comments loses no words. */
   draft: { current: string }
+  /** Comments are what is being written now, so an open discussion takes the keyboard. Escape then closes it first. */
+  answering?: boolean
 }) {
   const { comments, error, names, post, resolve, retry, unsent } = useDiscussion(session)
   const [open, show] = useState<string>()
@@ -30,6 +33,7 @@ export default function Beside({ session, selection, clear, focus, draft }: {
   const [answers, answer] = useState<Record<string, string>>({})
   const [places, place] = useState(new Map<string, Marker | null | undefined>())
   const [spot, move] = useState<Spot>()
+  const [box, frame] = useState<Edge>()
   const [at, set] = useState<{ left: number; top: number }>()
   const [late, wait] = useState(false)
   const root = useRef<HTMLSpanElement>(null), card = useRef<HTMLElement>(null)
@@ -57,6 +61,7 @@ export default function Beside({ session, selection, clear, focus, draft }: {
   // Before the place is looked up, or what was just found would be lost.
   useLayoutEffect(() => {
     move(undefined)
+    frame(undefined)
     set(undefined)
     wait(false)
     if (!anchor && !subject) return
@@ -74,6 +79,7 @@ export default function Beside({ session, selection, clear, focus, draft }: {
       const marker = anchor && (locateAnchor(node, anchor) ?? resolveAnchor(node, anchor))
       // What is scrolled away for a moment keeps the place it had.
       if (marker) move(spotOf(marker))
+      frame(marker ? marker.box : undefined)
     })
   }, [threads, anchor])
   useLayoutEffect(() => {
@@ -157,8 +163,8 @@ export default function Beside({ session, selection, clear, focus, draft }: {
   const problem = error && <p role="alert">{error}<button type="button" className="if-quiet" onClick={retry}>重试</button></p>
   const style = at ? { left: at.left, top: at.top } : { left: 0, top: 0, opacity: 0, pointerEvents: 'none' as const }
 
-  return <><span ref={root} hidden />{selection ? <section ref={card} className="if-ui if-beside" style={style} aria-label="新评论">
-    <header><blockquote>{selection.quote || '这个图形'}</blockquote>
+  return <><span ref={root} hidden />{box && <Around box={box} />}{selection ? <section ref={card} className="if-ui if-beside" style={style} aria-label="新评论">
+    <header><blockquote>{selection.quote || selection.label || '这个图形'}</blockquote>
       <button type="button" className="if-icon" aria-label="关闭评论框" title="关闭" onClick={cancel}><X size={15} /></button></header>
     <Entry label="评论内容" placeholder="写下想法，用 @ 提及成员" names={names} pending={false} focus={selection} text={text} write={write} send={send} cancel={cancel} />
     {problem}
@@ -168,7 +174,7 @@ export default function Beside({ session, selection, clear, focus, draft }: {
       return <article key={item.id}>
         <Messages items={messages} unsent={unsent} />
         {canWrite && <button type="button" className="if-icon" aria-label="标记已解决" title="标记已解决" disabled={!!item.sending || !!item.failed} onClick={() => resolve(item)}><Check size={16} /></button>}
-        {canWrite && <Entry label="回复内容" placeholder="回复" names={names} pending={!!item.sending || !!item.failed} text={answers[item.id] ?? ''} write={value => answer(old => ({ ...old, [item.id]: value }))}
+        {canWrite && <Entry label="回复内容" placeholder="回复" names={names} pending={!!item.sending || !!item.failed} focus={answering && item === opened && !item.sending ? item.id : undefined} text={answers[item.id] ?? ''} write={value => answer(old => ({ ...old, [item.id]: value }))}
           send={() => { post((answers[item.id] ?? '').trim(), { parentId: item.id }); answer(old => ({ ...old, [item.id]: '' })) }} cancel={leave} />}
       </article>
     })}

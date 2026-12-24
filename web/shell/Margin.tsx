@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import type { RoomComment } from '../../src/room/types'
 import type { StudioProps } from '../session'
-import { locateAnchor, markedAt, observeAnchors, parseAnchor, type Marker } from './anchors'
+import { locateAnchor, markedAt, observeAnchors, subjectOf, type Marker } from './anchors'
+import { Around } from './Picker'
 import { stack } from './geometry'
 import { useDiscussion } from './discussion'
 import { Entry, Messages } from './Talk'
 
-type Selection = { anchor: string; quote: string }
+type Selection = { anchor: string; quote: string; label?: string }
 const draftId = 'draft'
 export default function Margin({ session, selection, clear }: { session: StudioProps; selection?: Selection; clear: () => void }) {
   const { comments, error, names, post, resolve, retry, unsent } = useDiscussion(session)
@@ -103,22 +104,23 @@ export default function Margin({ session, selection, clear }: { session: StudioP
     reply(old => ({ ...old, [root.id]: '' }))
   }
 
-  return <aside className="if-ui if-margin" ref={column} aria-label="正文旁的评论">
+  const around = places.get(selection ? draftId : active ?? '')?.box
+  return <><aside className="if-ui if-margin" ref={column} aria-label="正文旁的评论">
     {error && <p role="alert">{error}<button className="if-quiet" onClick={retry}>重试</button></p>}
     {selection && <section key={draftId} {...card(draftId)} aria-label="新评论">
-      <header>{selection.quote ? <blockquote>{selection.quote}</blockquote> : <small>交互块</small>}
+      <header>{selection.quote ? <blockquote>{selection.quote}</blockquote> : <small>{selection.label ?? '交互块'}</small>}
         <button type="button" className="if-icon" aria-label="关闭评论框" title="关闭" onClick={clear}><X size={15} /></button></header>
       <Entry label="评论内容" placeholder="写下想法，用 @ 提及成员" names={names} pending={false} focus={selection} text={draft} write={write}
         send={send} cancel={clear} />
     </section>}
     {threads.map(root => {
-      const quote = parseAnchor(root.anchor)
+      const subject = subjectOf(root.anchor)
       const messages = [root, ...(comments ?? []).filter(item => item.parentId === root.id)]
       const last = messages[messages.length - 1]
       const shown = active === root.id || messages.length < 4 ? messages : [root, last]
       return <article key={root.id} {...card(root.id)} onClick={() => activate(root.id)} onFocus={() => activate(root.id)}>
         <header>
-          {quote?.kind === 'text' && quote.quote ? <blockquote>{quote.quote}</blockquote> : <small>{quote ? '交互块' : '整篇文档'}</small>}
+          {subject?.words ? <blockquote>{subject.words}</blockquote> : <small>{subject?.label ?? '整篇文档'}</small>}
           {canWrite && <button type="button" className="if-icon" aria-label="标记已解决" title="标记已解决" disabled={!!root.sending || !!root.failed}
             onClick={event => { event.stopPropagation(); resolve(root) }}><Check size={16} /></button>}
         </header>
@@ -129,4 +131,5 @@ export default function Margin({ session, selection, clear }: { session: StudioP
       </article>
     })}
   </aside>
+    {around && <Around box={around} />}</>
 }

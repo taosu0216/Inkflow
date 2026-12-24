@@ -1144,6 +1144,33 @@ export function boardWarnings(composition: unknown): string[] {
 const excerpt = (nodes: { toString(): string }[]) =>
   nodes.map(String).join(' ').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
 
+const percent = (value: unknown) => Math.round(Number(value) * 100) + '%'
+
+/** The top-level block that holds a stored position, counted the way an author counts them. */
+function blockPlace(doc: Y.Doc, position: unknown): Fields | undefined {
+  const fragment = doc.getXmlFragment('default')
+  const relative = Y.decodeRelativePosition(Uint8Array.from(atob(String(position)), c => c.charCodeAt(0)))
+  const absolute = Y.createAbsolutePositionFromRelativePosition(relative, doc)
+  if (!absolute) return
+  // Climb to the top-level node, remembering the list item on the way.
+  let node: Y.AbstractType<any> | null = absolute.type, child: unknown
+  if (node === fragment) node = fragment.get(absolute.index) as Y.XmlElement
+  // A position can also stand between the items of a list.
+  else if (node instanceof Y.XmlElement && Object.values(listNames).some(name => name === (node as Y.XmlElement).nodeName)) child = node.get(absolute.index)
+  while (node && node.parent !== fragment) { child = node; node = node.parent as Y.AbstractType<any> | null }
+  const nodes = fragment.toArray(), top = nodes.findIndex(item => item === node)
+  if (top < 0) return
+  const isList = (item: unknown) => item instanceof Y.XmlElement && Object.values(listNames).some(name => name === item.nodeName)
+  const size = (item: typeof nodes[number]) => isList(item) ? (item as Y.XmlElement).length : 1
+  const element = nodes[top] as Y.XmlElement, block = nodes.slice(0, top).reduce((sum, item) => sum + size(item), 0)
+  if (isReviewType(element.nodeName)) {
+    const { id, question, claim, title, alt, name } = stored(element.nodeName, element.getAttributes())
+    return { block, type: element.nodeName, id, text: question ?? claim ?? title ?? alt ?? name }
+  }
+  const row = isList(element) ? Math.max(0, element.toArray().findIndex(item => item === child)) : 0
+  return { block: block + row, text: excerpt([isList(element) ? element.get(row) : element]) }
+}
+
 /** Browsers store comment positions as opaque references. Name the same block or shape an author can edit. */
 export function commentPlace(project: Project, anchor?: string): Fields | undefined {
   if (!anchor) return
@@ -1152,35 +1179,29 @@ export function commentPlace(project: Project, anchor?: string): Fields | undefi
   if (!anchor.startsWith('ink:1:')) return { quote: anchor }
   try {
     const place = JSON.parse(anchor.slice(6)) as Fields
-    if (place.kind === 'element') return { ...(place.page !== undefined && { page: place.page }), ...(place.source !== undefined && { source: place.source }), element: place.selector, text: place.text, ...(typeof place.quote === 'string' && { quote: place.quote }) }
-    const quote = typeof place.quote === 'string' ? { quote: place.quote } : {}
+    if (place.kind === 'element') return { ...(place.page !== undefined && { page: place.page }), ...(place.source !== undefined && { source: place.source }), element: place.selector, text: place.text, ...(typeof place.quote === 'string' && { quote: place.quote }),
+      ...(place.w !== undefined && !(place.x === 0 && place.y === 0 && place.w === 1 && place.h === 1) && { area: '在这个元素里，从左 ' + percent(place.x) + ' 到 ' + percent(Number(place.x) + Number(place.w)) + '，从上 ' + percent(place.y) + ' 到 ' + percent(Number(place.y) + Number(place.h)), ...(typeof place.covers === 'string' && { covers: place.covers }) }) }
+    const quote = typeof place.quote === 'string' ? { quote: place.quote } : typeof place.covers === 'string' ? { covers: place.covers } : {}
     if (project.kind !== 'document' && project.kind !== 'board' || place.epoch !== nativeData(project).epoch) return { ...quote, removed: true }
     const doc = openNative(project)
     if (project.kind === 'board') {
-      if (!place.id) return { x: Math.round(Number(place.x)), y: Math.round(Number(place.y)) }
+      if (!place.id) {
+        const [x, y, w, h] = [place.x, place.y, place.w, place.h].map(value => Math.round(Number(value)))
+        if (place.w === undefined) return { x, y }
+        const shapes = rawShapes(doc).filter(({ x: left, y: top, w: width, h: height }) => { const cx = left + width / 2, cy = top + height / 2; return cx >= x && cx <= x + w && cy >= y && cy <= y + h })
+        return { area: { x, y, w, h }, shapes: shapes.map(shape => shape.id).slice(0, 30), ...quote }
+      }
       const shape = rawShapes(doc).find(item => item.id === place.id)
       return shape ? { shape: shape.id, type: shape.type, text: shape.text } : { shape: place.id, removed: true }
     }
-    const fragment = doc.getXmlFragment('default')
-    const relative = Y.decodeRelativePosition(Uint8Array.from(atob(String(place.position)), c => c.charCodeAt(0)))
-    const absolute = Y.createAbsolutePositionFromRelativePosition(relative, doc)
-    if (!absolute) return { ...quote, removed: true }
-    // Climb to the top-level node, remembering the list item on the way.
-    let node: Y.AbstractType<any> | null = absolute.type, child: unknown
-    if (node === fragment) node = fragment.get(absolute.index) as Y.XmlElement
-    while (node && node.parent !== fragment) { child = node; node = node.parent as Y.AbstractType<any> | null }
-    const nodes = fragment.toArray(), top = nodes.findIndex(item => item === node)
-    if (top < 0) return { ...quote, removed: true }
-    const isList = (item: unknown) => item instanceof Y.XmlElement && Object.values(listNames).some(name => name === item.nodeName)
-    const size = (item: typeof nodes[number]) => isList(item) ? (item as Y.XmlElement).length : 1
-    const element = nodes[top] as Y.XmlElement
-    if (isReviewType(element.nodeName)) {
-      const { id, question, claim, title, alt, name } = stored(element.nodeName, element.getAttributes())
-      return { block: nodes.slice(0, top).reduce((sum, item) => sum + size(item), 0), type: element.nodeName, id, text: question ?? claim ?? title ?? alt ?? name }
-    }
-    const row = isList(element) ? Math.max(0, element.toArray().findIndex(item => item === child)) : 0
-    return { block: nodes.slice(0, top).reduce((sum, item) => sum + size(item), 0) + row, ...quote,
-      text: excerpt([isList(element) ? element.get(row) : element]) }
+    const from = blockPlace(doc, place.position)
+    if (place.kind !== 'area') return from ? { ...from, ...(!isReviewType(from.type) && quote) } : { ...quote, removed: true }
+    const to = blockPlace(doc, place.end), first = from ?? to
+    if (!first) return { ...quote, removed: true }
+    // The frame can hold part of a block, which matters for a picture or a chart.
+    const whole = place.x === 0 && place.y === 0 && place.w === 1 && place.h === 1
+    return { ...first, ...(to && to.block !== first.block && { toBlock: to.block }), ...quote,
+      ...(!whole && { area: '从左 ' + percent(place.x) + ' 到 ' + percent(Number(place.x) + Number(place.w)) + '，从第一段的 ' + percent(place.y) + ' 高处到最后一段的 ' + percent(place.h) + ' 高处' }) }
   } catch { return { removed: true } }
 }
 

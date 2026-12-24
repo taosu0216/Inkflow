@@ -16,7 +16,7 @@ export function Notes({ threads, shapes, epoch, view, width, height, open }: {
     const shape = anchor.id ? shapes.find(s => s.id === anchor.id) : undefined
     if (anchor.id && !shape) continue
     const box = shape && bounds([shape])
-    const spot = toScreen(box ? { x: box.x + box.w, y: box.y } : anchor, view)
+    const spot = toScreen(box ? { x: box.x + box.w, y: box.y } : { x: anchor.x + (anchor.w ?? 0), y: anchor.y }, view)
     // Threads on one shape share a mark.
     const key = anchor.id ?? thread.id
     const mark = marks.get(key) ?? { ...spot, shape: !!shape, talk: [] }
