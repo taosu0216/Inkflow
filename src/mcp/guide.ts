@@ -20,6 +20,7 @@ export const instructions = `inkFlow 让人和助手一起做网页、文档和�
 - 新建前先调用 guide，选对应主题。它写明可用的内容和限制，照着写能一次通过检查。
 - 方案、报告、待确认的事项用 create_document。流程和结构图用 create_board。网页和小工具用 create_room。
 - 同一件事只建一件作品，之后在原作品上修改。用 list_rooms 查已有作品。
+- 有关的几件作品放进同一个项目。用 list_projects 查项目，新建作品时填 project。
 
 怎么修改：
 - 改文档段落和白板图形用 patch_composition。改网页文件里的一小段用 edit_file。它们不会打断正在编辑的人。

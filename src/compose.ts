@@ -27,12 +27,12 @@ export async function composition(scope:RequestScope) {
   const url=new URL('/api/rooms/'+id,req.url)
   const response=await services.rooms.dispatch(id,'read',new Request(url,{headers}))
   if(!response.ok) return response
-  const {revision,draft}=await response.json() as Snapshot
+  const {revision,draft,publishedRevision}=await response.json() as Snapshot
   if(draft.kind!=='document'&&draft.kind!=='board') return invalid('这件作品的类型是 '+draft.kind+'，请按文件读取和修改。')
   let value
   try { value=describeNative(draft) }
   catch {return json({error:'unsupported_content'},422)}
-  if(req.method==='GET') return json({revision,composition:value})
+  if(req.method==='GET') return json({revision,publishedRevision,composition:value})
   const body=await payload(req)
   if(!object(body.composition)||body.composition.kind!==draft.kind||!Number.isSafeInteger(body.revision)) return invalid()
   if(revision!==body.revision) return conflict(revision)

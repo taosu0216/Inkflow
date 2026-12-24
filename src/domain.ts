@@ -5,6 +5,10 @@ export type Project = {
 }
 /** `publishedRevision` is the revision readers see, so a page can tell whether the draft has moved on. */
 export type Snapshot = { draft: Project; revision: number; published: Project | null; publishedRevision?: number | null }
+
+/** What readers can see now, in words. An assistant that is not told keeps writing private things into a work it believes is closed. */
+export const standing = (publishedRevision: number | null | undefined, revision: number) => publishedRevision === undefined ? {} : publishedRevision === null ? { published: false }
+  : { published: true, publishedRevision, readers: '公开着，有链接的人都能打开，' + (publishedRevision === revision ? '看到的就是这一版。' : '看到的是第 ' + publishedRevision + ' 版。') }
 export type Room = { id: string; key: string }
 
 export const entry = {

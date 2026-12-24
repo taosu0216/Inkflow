@@ -577,6 +577,13 @@
            "type": "integer",
            "minimum": 1
           },
+          "publishedRevision": {
+           "type": [
+            "integer",
+            "null"
+           ],
+           "description": "公开链接现在显示的版本号"
+          },
           "composition": {
            "oneOf": [
             {

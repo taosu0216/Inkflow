@@ -29,7 +29,9 @@ review --wait 在这几种情况下返回，--wait 最多 3600 秒：
 - 用户在正文里写了「@AI 助手」，那一行约 12 秒没有再变。submitted 是 false，asked 列出这些行。
 - 到了等待时间。submitted 是 false，需要继续等就再执行一次。
 
-comments 每次都带全部未解决的讨论。读到哪里记在当前目录的 .inkflow 里，只凭作品编号执行时也记。
+中途断网会自己重连。到时间那一刻正好没连上时，返回 unreachable:true，lastReached 是最后一次连上的时间。这不是出错，再执行一次可以接着等。
+
+comments 每次都带全部未解决的讨论。读到哪里记在 .inkflow 里，只凭作品编号执行时也记。
 
 wait_feedback 一次最多等 50 秒，用户提交后立即返回。到时间还没提交，也会用 asked 带回交给你的事。用户可能只写评论不提交，所以还没提交时，用 list_comments 或 wait_comments 看一下。
 

@@ -5,7 +5,7 @@ import { boardWarnings, describeNative } from '../native'
 import { blocksOf, comments, located, readFile } from './resources'
 import { askedIn, describeChanges } from '../changes'
 import { describeDecisions, describeRound, editAdvice, pendingRounds } from '../decisions'
-import type { Project } from '../domain'
+import { standing, type Project } from '../domain'
 import type { Feedback } from '../feedback'
 import { tally } from '../votes'
 import { readiness, unwrap } from '../live'
@@ -54,7 +54,9 @@ const project = { type: 'string', description: '项目编号，省略时放进�
 const definitions: Definition[] = [
   { name: 'guide', description: '查创作说明。新建某类作品前先读对应主题，省略 topic 会列出全部主题。', properties: { topic: { type: 'string', enum: Object.keys(topics) } }, open: true, readOnly: true },
   { name: 'list_rooms', description: '列出可访问的作品，最近更新的在前。query 在标题和正文里搜索，返回的 excerpt 是匹配的那一段。', properties: { query: text }, readOnly: true },
-  { name: 'list_projects', description: '列出工作区和项目编号。', properties: {}, workspace: true, readOnly: true },
+  { name: 'list_projects', description: '列出工作区和项目编号。项目就是文件夹，用来把有关的作品放在一起。', properties: {}, workspace: true, readOnly: true },
+  { name: 'create_project', description: '新建项目。先用 list_projects 看有没有合适的。', properties: { name: { type: 'string', description: '项目名称，1 至 60 个字' }, workspace: { type: 'string', description: 'list_projects 返回的工作区编号' } }, required: ['name', 'workspace'], workspace: true },
+  { name: 'move_room', description: '把作品移到同一个工作区的另一个项目。谁能打开作品不会变。移动用户已有的作品前先问用户。', properties: { room: { type: 'string', description: '作品编号' }, project: { type: 'string', description: '要移到的项目编号' } }, required: ['room', 'project'], workspace: true },
   { name: 'create_document', description: '新建多人文档，适合方案、报告、会议记录和要人确认的事项。第一次写请先调用 guide，topic 填 document。',
     properties: { title, blocks: { type: 'array', items: { type: 'object' }, description: '段落列表。type 可用 heading、paragraph、bullet、number、task、quote、code、table、callout、calendar、file、embed、divider，请人评审用 gallery、check、records、chart、image、notes，投票用 poll，一排大数字用 stats，外部服务的数据用 live。文字片段里可以放 {choice:{options,recommend?}} 让人选、{mention:{name}} 点名、{work:{id,title}} 引用另一件作品、{cite:{title,href?,quote?}} 引用来源和 {date:"2026-12-25"} 日期' },
       theme: { type: 'string', enum: ['ink', 'paper', 'pine', 'night'] }, project }, required: ['title', 'blocks'], workspace: true },
@@ -204,6 +206,8 @@ async function run(api: Api, name: string, args: Params): Promise<unknown> {
     return { id: made.id, revision: made.revision, url: api.origin + '/room/' + made.id, ...name === 'create_board' && layout({ ...content, kind: 'board' }) }
   }
   if (name === 'list_projects') return api.read('/api/session')
+  if (name === 'create_project') return api.read('/api/projects', 'POST', { name: args.name, workspace: args.workspace })
+  if (name === 'move_room') return api.read('/api/rooms/' + api.room(args.room) + '/project', 'PUT', { project: args.project })
   if (name === 'create_room') {
     const query = args.project === undefined ? '' : '?project=' + identifier(args.project)
     const { id, revision } = await api.read<{ id: string; revision: number }>('/api/rooms' + query, 'POST', args.draft)
@@ -216,13 +220,16 @@ async function run(api: Api, name: string, args: Params): Promise<unknown> {
   const { revision, path } = args
   switch (name) {
     case 'read_room': return api.snapshot(room)
-    case 'read_composition': return api.read(base + '/composition')
+    case 'read_composition': {
+      const { publishedRevision, ...found } = await api.read<{ revision: number; publishedRevision?: number | null }>(base + '/composition')
+      return { ...standing(publishedRevision, found.revision), ...found }
+    }
     case 'list_connections': return connections(api, room)
     case 'read_live': return liveData(api, room, args.id)
     case 'patch_composition': {
-      const saved = await api.read<object>(base + '/composition', 'PATCH', { revision, changes: args.changes })
-      const { composition } = await api.read<{ composition: unknown }>(base + '/composition')
-      return { ...saved, url: api.origin + '/room/' + room, ...layout(composition) }
+      const saved = await api.read<{ revision: number }>(base + '/composition', 'PATCH', { revision, changes: args.changes })
+      const { composition, publishedRevision } = await api.read<{ composition: unknown; publishedRevision?: number | null }>(base + '/composition')
+      return { ...saved, url: api.origin + '/room/' + room, ...standing(publishedRevision, saved.revision), ...layout(composition) }
     }
     case 'write_room': return api.read(base, 'PUT', { revision, draft: args.draft })
     case 'read_file': return readFile(api, room, path)
@@ -243,7 +250,8 @@ async function run(api: Api, name: string, args: Params): Promise<unknown> {
         if (typeof args.content !== 'string') invalid('content 需要填写文字。')
         draft.files[file] = args.content
       }
-      return { ...await api.read<object>(base, 'PUT', { revision, draft }), url: api.origin + '/room/' + room }
+      const saved = await api.read<{ revision: number }>(base, 'PUT', { revision, draft })
+      return { ...saved, url: api.origin + '/room/' + room, ...standing(snapshot.publishedRevision, saved.revision) }
     }
     case 'list_history': return api.read(base + '/history')
     case 'label_version': return api.read(base+'/history/'+revision,'PATCH',{label:args.label,expected:args.expected})

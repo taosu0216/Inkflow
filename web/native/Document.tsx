@@ -208,6 +208,14 @@ export default function Document(workspace: Workspace) {
         setDialog('link')
         return true
       },
+      // While writing, the browser only puts the cursor in a link. The cursor stays there, so the address can still be changed.
+      handleClick: (view, _at, event) => {
+        const link = (event.target as Element).closest?.<HTMLAnchorElement>('a[href]')
+        // Links in cards and mentions open by themselves. Shift extends the selection.
+        if (!view.editable || event.button || event.shiftKey || !link?.isContentEditable || !view.dom.contains(link)) return false
+        Object.assign(document.createElement('a'), { href: link.href, target: '_blank', rel: 'noopener noreferrer nofollow' }).click()
+        return true
+      },
       handleDrop: (view, event) => {
         const files = [...event.dataTransfer?.files ?? []]
         if (!files.length || !view.editable) return false

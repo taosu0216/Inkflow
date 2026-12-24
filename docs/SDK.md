@@ -74,6 +74,8 @@ const versions = await client.history(target)
 | 操作 | 调用 | 结果 |
 | --- | --- | --- |
 | 列出作品 | `client.rooms(projectId)` | 返回该项目的作品列表 |
+| 列出和新建项目 | `client.session()`、`client.createProject(name, workspaceId)` | 项目就是文件夹。`session()` 返回空间和里面的项目 |
+| 移到别的项目 | `client.moveToProject(target, projectId)` | 只能在同一个空间里移动，网址和权限不变 |
 | 识别站点能力 | `client.discover()` | 返回当前支持的接口及容量 |
 | 查看我的权限 | `client.readWithAccess(target)` | `access` 表示编辑、评论或阅读权限。只有 `canInvite` 为真时才能签发和收回邀请 |
 | 邀请同伴编辑 | `client.inviteUrl(await client.grant(target, 'edit'))` | 得到同一份草稿的编辑邀请，也允许发布。仅交给共同创作者。省略权限时默认只允许评论 |

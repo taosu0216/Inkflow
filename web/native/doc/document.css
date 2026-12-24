@@ -82,7 +82,7 @@
 .ink-paper .tiptap > :first-child, .ink-paper .tiptap > .ink-handle + * { margin-top: 0 }
 .ink-paper .tiptap strong { color: var(--ink); font-weight: 650 }
 .ink-paper .tiptap mark { background: var(--mark); color: inherit; border-radius: 3px; padding: .08em .12em; box-decoration-break: clone; -webkit-box-decoration-break: clone }
-.ink-paper .tiptap a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent) }
+.ink-paper .tiptap a { cursor: pointer; color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent) }
 .ink-paper .tiptap a:hover { text-decoration-color: currentColor }
 .ink-paper .tiptap .is-folded { display: none }
 /* The caret between two blocks, where there is no line of text to hold one. */

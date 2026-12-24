@@ -26,8 +26,10 @@ inkflow push plan.md
 | --- | --- |
 | `inkflow login` | 给出网址和短码，你在浏览器里批准 |
 | `inkflow guide document` | 读写法说明 |
-| `inkflow push 路径` | 保存草稿并返回网址，同一路径再次执行会更新同一件作品 |
-| `inkflow shot 作品 out.png` | 用本机 Chrome 给草稿截图，网页还会列出字太小、被切掉这类毛病 |
+| `inkflow push 路径` | 保存草稿并返回网址，同一个文件再次执行会更新同一件作品 |
+| `inkflow projects` | 列出项目和里面的作品数，加 `new 名称` 新建一个。项目就是文件夹 |
+| `inkflow move 作品 项目` | 把作品移到一个项目里，可以一次写几件作品 |
+| `inkflow shot 作品 out.png` | 用本机 Chrome 给草稿截图，网页还会列出字太小、被切掉这类毛病。加 `--full` 截整页 |
 | `inkflow review 作品 --wait 3600` | 等你提交评审，读决定和评论 |
 | `inkflow changes 作品` | 看它上次保存以后你改了什么 |
 | `inkflow refresh 文档.json` | 运行它电脑上的取数脚本，更新图表和数据表 |

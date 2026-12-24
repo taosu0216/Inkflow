@@ -67,8 +67,9 @@ export class InkflowClient {
   readonly origin:string
   readonly #workspace?:string
   readonly #agent?:string
-  /** People who have a work open see `agent` beside each change. It grants nothing. */
-  constructor(origin:string,workspaceToken?:string,agent?:string) {
+  readonly #again:number
+  /** People who have a work open see `agent` beside each change. It grants nothing. Reading is tried `again` this many times when no answer comes. */
+  constructor(origin:string,workspaceToken?:string,agent?:string,again=0) {
     const url=parseUrl(origin)
     const loopback=url && ['localhost','127.0.0.1','[::1]'].includes(url.hostname)
     if(!url || url.pathname!=='/' || url.search || url.hash || url.username || url.password ||
@@ -79,6 +80,19 @@ export class InkflowClient {
     if(workspaceToken&&!/^ink_[\w-]{43}$/.test(workspaceToken)) throw new RequestError(400,'请使用空间内生成的 Agent 凭证。')
     this.#workspace=workspaceToken
     this.#agent=agent
+    this.#again=again
+  }
+
+  /** Only a request that changes nothing may simply be sent once more. */
+  async #reach(send:()=>Promise<Response>,reading:boolean) {
+    for(let tries=0;;tries++) {
+      const last=!reading||tries>=this.#again
+      try {
+        const response=await send()
+        if(last||response.status<502||response.status>504) return response
+      } catch(error) { if(last) throw error }
+      await new Promise(done=>setTimeout(done,1000*3**tries))
+    }
   }
 
   private async request<T>(path:string, key?:string, method='GET', data?:unknown):Promise<T> {
@@ -87,10 +101,10 @@ export class InkflowClient {
     if(token) headers.set('Authorization','Bearer '+token)
     if(token&&this.#agent) headers.set('X-Inkflow-Agent',encodeURIComponent(this.#agent))
     if(data) headers.set('Content-Type','application/json')
-    const response=await fetch(this.origin+path, {
+    const response=await this.#reach(()=>fetch(this.origin+path, {
       headers,method,body:JSON.stringify(data),cache:'no-store',credentials:'same-origin',
       redirect:'error',signal:AbortSignal.timeout(15000),
-    })
+    }),method==='GET')
     if(!response.ok) {
       const detail=await response.json().catch(()=>({})) as {message?:string;error?:string}
       if(([400,410,413].includes(response.status)||detail.error==='needs_person')&&typeof detail.message==='string') throw new RequestError(response.status,detail.message)
@@ -133,11 +147,11 @@ export class InkflowClient {
     const grant=key||this.#workspace
     if(!published&&grant) headers.set('Authorization','Bearer '+grant)
     if(data) headers.set('Content-Type','application/zip')
-    return fetch(url.href,{
+    return this.#reach(()=>fetch(url.href,{
       method:data?(url.pathname==='/api/bundles'?'POST':'PUT'):'GET', headers,
       redirect:'error',cache:'no-store',credentials:published?'omit':'same-origin',
       signal:AbortSignal.timeout(45000),body:data as Uint8Array<ArrayBuffer>|undefined,
-    })
+    }),!data)
   }
   create(project:Project, creationKey?:string,projectId?:string) {
     return this.request<Room & {revision:number}>('/api/rooms'+(projectId?'?project='+validId(projectId):''),creationKey,'POST',project)
@@ -147,6 +161,17 @@ export class InkflowClient {
   /** Titles and the words of drafts. `excerpt` shows the match. */
   search(query:string,projectId?:string) {
     return this.request<{rooms:(RoomSummary&{excerpt?:string})[]}>('/api/rooms?q='+encodeURIComponent(query)+(projectId?'&project='+validId(projectId):''))
+  }
+  /** The spaces and projects this grant can use. A project holds works together, like a folder. */
+  session() {
+    return this.request<{activeProject?:string;workspaces:{id:string;name:string;role:string;projects:{id:string;name:string}[]}[]}>('/api/session')
+  }
+  createProject(name:string,workspace:string) {
+    return this.request<{id:string;name:string}>('/api/projects',undefined,'POST',{name,workspace})
+  }
+  /** To the top of a project in the same space. Who can open the work does not change. */
+  moveToProject(room:Room,project:string) {
+    return this.request<{id:string;projectId:string}>('/api/rooms/'+validId(room.id)+'/project',room.key,'PUT',{project:validId(project)})
   }
   rooms(projectId?:string) {
     return this.request<{rooms:RoomSummary[]}>('/api/rooms'+(projectId?'?project='+validId(projectId):''))
@@ -165,7 +190,7 @@ export class InkflowClient {
     return this.request<Room & {revision:number}>('/api/compose'+(projectId?'?project='+validId(projectId):''),undefined,'POST',composition)
   }
   composition(room:Room) {
-    return this.request<{revision:number;composition:unknown}>('/api/rooms/'+validId(room.id)+'/composition',room.key)
+    return this.request<{revision:number;publishedRevision?:number|null;composition:unknown}>('/api/rooms/'+validId(room.id)+'/composition',room.key)
   }
   replaceComposition(room:Room,composition:unknown,revision:number){
     return this.request<{revision:number}>('/api/rooms/'+validId(room.id)+'/composition',room.key,'PUT',{revision,composition})

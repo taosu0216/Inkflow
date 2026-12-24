@@ -40,10 +40,11 @@ inkflow push plan.json
 
 1. login 会给出网址和短码，退出码是 2。把两样都发给用户，等用户在浏览器里批准，再继续执行后面的命令，不用再次 login。
 2. push 保存草稿，返回 url。
-3. 用 inkflow shot plan.json out.png 截图，改掉返回的 problems 里列的毛病，看过图片再把 url 发给用户。本机没有 Chrome 时直接发，并说明没有检查过效果。
+3. 用 inkflow shot plan.json out.png 截图，改掉返回的 problems 里列的毛病，看过图片再把 url 发给用户。页面长时加 --full，一屏一张。本机没有 Chrome 时直接发，并说明没有检查过效果。
 4. 改完本地文件再次 push，会更新同一件作品，网址不变。
-5. 文档里可以放方案对比、验收项和可修改的表格，让用户直接选。push 后在后台执行 inkflow review plan.json --wait 3600，用户提交后它会返回决定和评论。改完 push，再用 reply 逐条说明改了什么。写法见 [/guide/document.md](/guide/document.md) 和 [/guide/comments.md](/guide/comments.md)。
+5. 文档里可以放方案对比、验收项和可修改的表格，让用户直接选。不管哪种作品，发给用户以后都在后台执行 inkflow review plan.json --wait 3600，用户提交评审或写了评论它就返回。改完 push，再用 reply 逐条说明改了什么。写法见 [/guide/document.md](/guide/document.md) 和 [/guide/comments.md](/guide/comments.md)。
 6. 用户明确要求公开时，才执行 publish。
+7. 有关的几件作品放进同一个项目，项目就是文件夹。inkflow projects 列出项目，projects new 名称新建，push 加 --project 名称直接放进去，inkflow move 作品 项目移动已有的作品。移动用户的作品前先问用户。
 
 文档里还能做这些事，写法都在 [/guide/document.md](/guide/document.md)：
 

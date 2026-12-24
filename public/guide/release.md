@@ -12,11 +12,22 @@
 ```sh
 inkflow shot 作品 desktop.png
 inkflow shot 作品 phone.png --phone
+inkflow shot 作品 all.png --full
+inkflow shot 作品 part.png --at 三、费用 --click 按年付 --dark
 ```
+
+| 选项 | 作用 |
+| --- | --- |
+| --full | 从上到下一屏一张，存成 all-1.png、all-2.png，返回里的 paths 列出全部。最多 20 屏 |
+| --at | 从写着这几个字的地方开始截 |
+| --click | 先点一下再截。可以写几次，按顺序点。只能点网页里的东西，返回里的 clicked 说明点到了哪个，matches 是有几处对得上 |
+| --dark | 用深色外观打开 |
+
+--at 和 --click 也可以填 CSS 选择器。找不到时不截图，会列出页面上有哪些标题或按钮。点击是真的操作，网页会把数据存进草稿的试用记录，公开版不受影响。白板不能用 --full 和 --at。
 
 先看返回的 problems。网页会按电脑和手机两种宽度各检查一遍，列出这些毛病：字太小、和底色太接近、被切掉、超出了框、竖着排、挤成一两个一行，大块空白，一栏下面空了一大块，手机上能左右滑动，按钮太小。width 是出问题时的页面宽度。改掉以后再截一次。有意这样做的可以留着，告诉用户为什么。
 
-再打开图片，检查图形重叠和整体效果，这些查不出来。pageErrors 列出页面里的脚本报错。需要点击和输入时，用浏览器工具，登录做法见 /guide/sdk.md。
+再打开图片，检查图形重叠和整体效果，这些查不出来。pageErrors 列出页面里的脚本报错。需要输入文字或连续操作时，用浏览器工具，登录做法见 /guide/sdk.md。
 
 ## 公开
 
@@ -26,6 +37,16 @@ inkflow shot 作品 phone.png --phone
 - MCP：publish
 
 公开后任何有链接的人都能打开，地址是 /p/编号。继续修改草稿不会改变公开内容，要更新就再发布一次，地址不变。用 unpublish 撤下。
+
+命令行的 show、push、pull、patch，和 MCP 的 read_composition、patch_composition、edit_file、write_file、remove_file，返回里都写明有没有公开：
+
+| 字段 | 含义 |
+| --- | --- |
+| published | true 表示有链接的人都能打开 |
+| publishedRevision | 读者看到的是哪一版 |
+| readers | 同样的意思，用一句话说明 |
+
+公开的内容里有不该公开的东西时，马上告诉用户，由用户决定要不要撤下。
 
 不要发布冒充他人或机构的页面、伪造的记录，以及收集密码或付款信息的表单。
 
@@ -39,7 +60,9 @@ inkflow shot 作品 phone.png --phone
 
 不要只换版本号重交旧内容，那会删掉别人的修改。
 
-命令行按路径记住作品。合并后要更新本地原路径时，执行 inkflow pull 作品 原路径 --overwrite，再写入合并结果并 push。
+保存时没有收到答复，命令行会先查这一版有没有存上，没存上才重发，不会存两遍。patch 查不出来时返回 unsure，先用 show 看一下再决定。
+
+命令行按文件记住作品，在哪个目录里执行都一样。记录放在执行命令的目录里，文件在别处时也在文件旁边放一份，都在 .inkflow 里。合并后要更新本地原路径时，执行 inkflow pull 作品 原路径 --overwrite，再写入合并结果并 push。
 
 ## 找回旧版
 
