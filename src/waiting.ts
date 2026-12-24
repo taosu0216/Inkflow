@@ -30,7 +30,7 @@ export const sideRows = '<i></i><div class="ink-wait-rows">' + ['46%', '58%', '6
 export function firstOutline(look: Look, side: boolean, open: boolean) {
   const { kind, theme, html } = outline(look, { bar: side, open })
   return `<div class="ink-wait-all" data-kind="${kind}" data-theme="${theme}">` +
-    (side ? `<div class="ink-wait-side"><header><img src="/inkflow.svg" width="26" height="26" alt=""><b>inkFlow</b></header>${sideRows}</div>` : '') +
+    (side ? `<div class="ink-wait-side"><header><img src="/inkflow.svg" width="26" height="26" alt=""><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#6d7076" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M14 9l3 3-3 3"/></svg><b>inkFlow</b></header>${sideRows}</div>` : '') +
     `<div class="ink-wait" role="status" aria-label="正在打开" data-kind="${kind}" data-theme="${theme}"${open ? ' data-open' : ''}>${html}</div></div>`
 }
 /** Runs right behind it. A work opened before is drawn as what it was, and the list as wide as it was left. */
@@ -76,7 +76,7 @@ export const waitStyle = `
 .ink-wait-side{flex:none;box-sizing:border-box;width:264px;padding:12px 10px;border-right:1px solid var(--l);background:var(--s);overflow:hidden;font:680 15.5px/1.5 'Hanken Grotesk Variable',-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;letter-spacing:-.01em;color:var(--k)}
 .ink-wait-side header{display:flex;align-items:center;gap:9px;height:34px;padding:0 0 2px 5px;box-sizing:border-box}.ink-wait-side img{border-radius:8px}.ink-wait-side>i{height:34px;margin-top:8px;border-radius:9px}
 .ink-wait-rows{margin-top:8px}.ink-wait-rows>div{display:flex;align-items:center;gap:10px;height:32px;margin-bottom:1px;padding:0 9px}
-.ink-wait-all[data-side=rail]>.ink-wait-side{width:56px}[data-side=rail] :is(header b,.ink-wait-rows i+i){display:none}
+.ink-wait-all[data-side=rail]>.ink-wait-side{width:56px}[data-side=rail] :is(header b,header img,.ink-wait-rows i+i),.ink-wait-side svg{display:none}[data-side=rail] .ink-wait-side svg{display:block;margin-left:4.5px}
 .if-side .ink-wait-side{display:contents}.if-side .ink-wait-side>*{flex:none;margin-top:0}
 .ink-wait[data-over]{z-index:3}.ink-wait[data-over=done]{pointer-events:none;-webkit-mask:linear-gradient(transparent 34%,#000 66%) 0 0/100% 300%;mask:linear-gradient(transparent 34%,#000 66%) 0 0/100% 300%;animation:ink-wait-out .36s ease-out both}
 @keyframes ink-wait-out{from{-webkit-mask-position:0 100%;mask-position:0 100%}}

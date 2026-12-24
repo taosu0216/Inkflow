@@ -409,8 +409,8 @@ export function Sidebar({ side, id, panel: aside, open: openAside }: { side: Ret
       <New className="if-icon" size={18} label="新建" make={kind => void make(kind)} more={more} />
       <button type="button" ref={knob} className="if-icon" aria-label="收起侧边栏" title="收起侧边栏 · ⌘ / Ctrl \\" onClick={flip}>
         {narrow ? <X size={18} /> : <PanelLeftClose size={17} strokeWidth={1.75} />}</button></>
-      : <button type="button" ref={knob} className="is-mark" aria-label="展开侧边栏" title="展开侧边栏 · ⌘ / Ctrl \\" onClick={flip}>
-        <img src="/inkflow.svg" width="26" height="26" alt="" /><PanelLeftOpen size={18} strokeWidth={1.75} /></button>}
+      : <button type="button" ref={knob} className="if-icon is-opener" aria-label="展开侧边栏" title="展开侧边栏 · ⌘ / Ctrl \\" onClick={flip}>
+        <PanelLeftOpen size={17} strokeWidth={1.75} /></button>}
   </header>
 
   return <>
