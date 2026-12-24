@@ -37,8 +37,15 @@ export function firstOutline(look: Look, side: boolean, open: boolean) {
 export const recall = `window.inkLooks=${JSON.stringify({ html: outline('html', { bar: true }).html, board: outline('board', { bar: true }).html })};(function(){try{var w=document.querySelector('.ink-wait-all'),m=localStorage.getItem('inkflow.sidebar')||(innerWidth>=1100?'open':'rail');` +
   `w.dataset.side=m;var id=location.pathname.split('/')[2],l=(JSON.parse(localStorage.getItem('inkflow.looks')||'[]').find(function(x){return x[0]===id})||[])[1];` +
   `if(l){l=l.split(' ');var n=w.querySelector('.ink-wait');[w,n].forEach(function(e){e.dataset.kind=l[0];e.dataset.theme=l[1]||''});if(l[0]!=='document')n.innerHTML=window.inkLooks[l[0]]||n.innerHTML}}catch(e){}})()`
-/** Without the program there is nothing to wait for. The words of the page are shown then. */
-export const giveUp = `addEventListener('error',function(e){var t=e.target;if((t===window?String(e.filename).indexOf(location.origin)===0:t.tagName==='SCRIPT')&&document.querySelector('.ink-wait-all'))document.documentElement.classList.add('ink-words')},true)`
+/**
+ * Without the program there is nothing to wait for. The words of the page are shown then.
+ * Only the program counts: the host and browser extensions add scripts of their own, and those are often refused.
+ * A file missing while a new version goes out has a new name, so the page is asked for again first, as in web/main.tsx.
+ */
+export const giveUp = `addEventListener('error',function(e){var t=e.target,own=location.origin+'/assets/',lost=t!==window&&t.tagName==='SCRIPT'&&t.src.indexOf(own)===0;` +
+  `if(!lost&&!(t===window&&String(e.filename).indexOf(own)===0)||!document.querySelector('.ink-wait-all'))return;` +
+  `if(lost)try{var n=+sessionStorage.inkAgain||0;if(n<2){sessionStorage.inkAgain=n+1;setTimeout(function(){location.reload()},600*(n+1));return}delete sessionStorage.inkAgain}catch(x){}` +
+  `document.documentElement.classList.add('ink-words')},true)`
 
 /** Nothing shows for .3s, so what opens at once never flickers. --at says how long the wait has lasted already. */
 export const waitStyle = `
